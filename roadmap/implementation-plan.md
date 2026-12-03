@@ -20,7 +20,7 @@
 1. **暫緩**（Minimal 收尾時延後）
     - PERF-02：`scripts/bench.sh launch` 通過預算後勾選；冷啟動的定義待決（見[效能與量測](#效能與量測)）。
     - PERF-06：`bench.yml` 在 CI 通過後勾選。`xcode-27` 為 GitHub 託管的 runner，XcodeGen、Vendor 建置與 `size` 已在 `main` 通過；`micro` 因 runner 的行程被降到排程優先權 20 而未完成（`Benchmarks/Support/Environment.swift` 的環境檢查），須決定 CI 如何處理此檢查與其對 gate 的意義。PR 留言要等 `main` 跑過一次才有 base。
-    - 發行 CI：`xlanstar/flow` 尚未設定 `DEVELOPER_ID_P12`、`DEVELOPER_ID_P12_PASSWORD`、`NOTARY_KEY`、`NOTARY_KEY_ID`、`NOTARY_ISSUER_ID`、`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（見 release Skill 的 `references/ci.md` §2），須由帳號擁有者匯出或建立。v0.1.0 在本機以 `scripts/build.sh`、`scripts/sign.sh` 建置並 notarize，依 `release.yml` 的步驟手動建立 GitHub Release、更新 tap 並以 `wrangler` 部署網站；推送 tag 時停用了 Release workflow。設定前的發行依同樣方式手動進行。
+    - 發行 CI：`references/ci.md` §2 的 secrets 已全部設定，`release.yml` 尚未在 CI 跑過。v0.1.0 在本機以 `scripts/build.sh`、`scripts/sign.sh` 建置並 notarize，依 `release.yml` 的步驟手動建立 GitHub Release、更新 tap 並以 `wrangler` 部署網站；下次發行確認 CI 全程通過。
     - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 未記錄；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩 VideoToolbox 的 AV1 硬解（優化，見[解碼策略](architecture.md#解碼策略)）與以下有需求時再加的項目。
