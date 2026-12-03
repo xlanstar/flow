@@ -384,15 +384,16 @@ self_test
 
 # Modules may depend on runtime modules and language frontends.
 dependable="$(runtime_modules .)"
-declare -A manifests
+# Parallel arrays, not an associative one: CI runs macOS's bash 3.2.
+module_dirs=() manifests=()
 for dir in Modules/*/; do
-    dir="${dir%/}"
-    manifests[$dir]="$(swift package dump-package --package-path "$dir")"
-    if is_frontend "${manifests[$dir]}"; then dependable+=" Flow$(basename "$dir")"; fi
+    module_dirs+=("${dir%/}")
+    manifests+=("$(swift package dump-package --package-path "${dir%/}")")
+    if is_frontend "${manifests[${#manifests[@]} - 1]}"; then dependable+=" Flow$(basename "$dir")"; fi
 done
-for dir in "${!manifests[@]}"; do
-    check_name "$dir" "${manifests[$dir]}"
-    check_module "$dir" "${manifests[$dir]}" "$dependable $(module_extras "$dir")"
+for i in "${!module_dirs[@]}"; do
+    check_name "${module_dirs[i]}" "${manifests[i]}"
+    check_module "${module_dirs[i]}" "${manifests[i]}" "$dependable $(module_extras "${module_dirs[i]}")"
 done
 # Tests drive a real `PlayerController` with stub handlers; FlowUI's settings tests also a real `SettingsFile`.
 check_package Packages/UI "$FLOW_UI" "$FLOW_UI FlowController FlowSettings"
