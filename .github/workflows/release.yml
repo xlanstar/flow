@@ -202,19 +202,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # The job token cannot write another repository.
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          # The job token cannot write another repository; the deploy key writes only the tap.
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+          # GitHub's published host key (api.github.com/meta), not one fetched at run time.
+          GITHUB_SSH_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
         run: |
-          [[ -n $TAP_TOKEN ]] || { echo "::error::no TAP_TOKEN secret"; exit 1; }
+          [[ -n $TAP_DEPLOY_KEY ]] || { echo "::error::no TAP_DEPLOY_KEY secret"; exit 1; }
           version="${TAG#v}"
           # Hash what users download.
           gh release download "$TAG" --pattern "Flow-$version.dmg" --pattern "flow-module-$version.zip" --dir "$RUNNER_TEMP"
           cask_sha256="$(shasum -a 256 "$RUNNER_TEMP/Flow-$version.dmg" | cut -d' ' -f1)"
           formula_sha256="$(shasum -a 256 "$RUNNER_TEMP/flow-module-$version.zip" | cut -d' ' -f1)"
-          # A header keeps the token out of the clone URL and .git/config.
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
+          (umask 077 && printf '%s\n' "$TAP_DEPLOY_KEY" >"$RUNNER_TEMP/deploy-key")
+          echo "github.com $GITHUB_SSH_HOST_KEY" >"$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
           tap="$RUNNER_TEMP/tap"
-          git -c http.extraHeader="$auth" clone --quiet --depth 1 https://github.com/xlanstar/homebrew-tap.git "$tap"
+          git clone --quiet --depth 1 git@github.com:xlanstar/homebrew-tap.git "$tap"
           mkdir -p "$tap/Casks" "$tap/Formula"
           sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$cask_sha256/g" packaging/homebrew/flow.rb >"$tap/Casks/flow.rb"
           sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$formula_sha256/g" packaging/homebrew/flow-module.rb \
@@ -228,7 +231,7 @@ jobs:
           fi
           git -C "$tap" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet -m "flow $version"
-          git -C "$tap" -c http.extraHeader="$auth" push --quiet origin HEAD
+          git -C "$tap" push --quiet origin HEAD
 
   # Only the latest series, like tap: a backport would replace the docs with older ones.
   website:

@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GITHUB_SSH_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
 # One push at a time: an older split pushed last would not fast-forward.
 concurrency:
   group: module-sdk
@@ -29,21 +32,23 @@ jobs:
 
       - name: Push to xlanstar/flow-module-sdk
         env:
-          # The job token cannot write another repository.
-          MODULE_SDK_TOKEN: ${{ secrets.MODULE_SDK_TOKEN }}
+          # The job token cannot write another repository; the deploy key writes only the mirror.
+          MODULE_SDK_DEPLOY_KEY: ${{ secrets.MODULE_SDK_DEPLOY_KEY }}
         run: |
-          [[ -n $MODULE_SDK_TOKEN ]] || { echo "::error::no MODULE_SDK_TOKEN secret"; exit 1; }
+          [[ -n $MODULE_SDK_DEPLOY_KEY ]] || { echo "::error::no MODULE_SDK_DEPLOY_KEY secret"; exit 1; }
           version="$(<Packages/ModuleSDK/VERSION)"
           # The same history splits into the same commits, so each push fast-forwards the mirror.
           split="$(git subtree split --prefix=Packages/ModuleSDK HEAD)"
-          # A header keeps the token out of the remote URL.
-          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$MODULE_SDK_TOKEN" | base64 | tr -d '\n')"
-          remote=https://github.com/xlanstar/flow-module-sdk.git
-          git -c http.extraHeader="$auth" push --quiet "$remote" "$split:refs/heads/main"
+          (umask 077 && printf '%s\n' "$MODULE_SDK_DEPLOY_KEY" >"$RUNNER_TEMP/deploy-key")
+          # GitHub's published host key (api.github.com/meta), not one fetched at run time.
+          echo "github.com $GITHUB_SSH_HOST_KEY" >"$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          remote=git@github.com:xlanstar/flow-module-sdk.git
+          git push --quiet "$remote" "$split:refs/heads/main"
           # SwiftPM resolves versions from tags, so a published tag never moves.
-          tagged="$(git -c http.extraHeader="$auth" ls-remote "$remote" "refs/tags/$version" | cut -f1)"
+          tagged="$(git ls-remote "$remote" "refs/tags/$version" | cut -f1)"
           if [[ -z $tagged ]]; then
-            git -c http.extraHeader="$auth" push --quiet "$remote" "$split:refs/tags/$version"
+            git push --quiet "$remote" "$split:refs/tags/$version"
             echo "Tagged $version at $split."
           elif [[ $tagged != "$split" ]]; then
             echo "::notice::$version is already tagged at $tagged; bump Packages/ModuleSDK/VERSION to release $split."

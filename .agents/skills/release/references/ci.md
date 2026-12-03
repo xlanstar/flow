@@ -29,8 +29,8 @@ CI 失敗時的本機重現見 [`signing.md`](signing.md) §2。
 | `NOTARY_KEY` | App Store Connect API key（`.p8`）內容 |
 | `NOTARY_KEY_ID` | API key ID |
 | `NOTARY_ISSUER_ID` | Issuer ID |
-| `TAP_TOKEN` | 對 `xlanstar/homebrew-tap` 有 Contents 寫入權限的 fine-grained token |
-| `MODULE_SDK_TOKEN` | 對 `xlanstar/flow-module-sdk` 有 Contents 寫入權限的 fine-grained token（§4） |
+| `TAP_DEPLOY_KEY` | `xlanstar/homebrew-tap` 可寫入的 deploy key 私鑰 |
+| `MODULE_SDK_DEPLOY_KEY` | `xlanstar/flow-module-sdk` 可寫入的 deploy key 私鑰（§4） |
 | `CLOUDFLARE_API_TOKEN` | 權限 Workers Scripts:Edit、Zone:Workers Routes:Edit（`lanstar.dev`） |
 | `CLOUDFLARE_ACCOUNT_ID` | Worker 與 `lanstar.dev` 所在的 Cloudflare 帳號 |
 
@@ -42,8 +42,13 @@ gh secret set DEVELOPER_ID_P12_PASSWORD
 gh secret set NOTARY_KEY <AuthKey_<id>.p8
 gh secret set NOTARY_KEY_ID --body <id>
 gh secret set NOTARY_ISSUER_ID --body <issuer>
-gh secret set TAP_TOKEN
-gh secret set MODULE_SDK_TOKEN
+# 只能寫入單一 repo、不會過期；私鑰設為 secret 後即刪除
+for pair in homebrew-tap:TAP_DEPLOY_KEY flow-module-sdk:MODULE_SDK_DEPLOY_KEY; do
+  ssh-keygen -q -t ed25519 -N '' -C xlanstar/flow -f key
+  gh repo deploy-key add key.pub -R "xlanstar/${pair%%:*}" --allow-write --title xlanstar/flow
+  gh secret set "${pair#*:}" <key
+  rm key key.pub
+done
 # Cloudflare › My Profile › API Tokens
 gh secret set CLOUDFLARE_API_TOKEN
 gh secret set CLOUDFLARE_ACCOUNT_ID --body <account-id>
@@ -66,5 +71,5 @@ gh secret set CLOUDFLARE_ACCOUNT_ID --body <account-id>
 2. `Packages/ModuleSDK/VERSION` 在該 repo 尚無 tag 時，在 split 的 commit 打該 tag（不加 `v`，如 `0.1.0`）；已有 tag 時不移動，只在 job 留 notice。要發布 SDK 的變更須更新 `VERSION`（`docs/architecture/modules.md#sdk`）
 
 - 該 repo 為唯讀鏡像，不收 PR、不直接 push；變更一律改 `Packages/ModuleSDK`。鏡像出現其他 commit 時 push 會失敗，須先還原該 repo 的 `main`。
-- 首次同步前建立空的公開 repo `xlanstar/flow-module-sdk`（不含 README，以免 push 失敗），並設定 `MODULE_SDK_TOKEN`（§2）。
+- 首次同步前建立空的公開 repo `xlanstar/flow-module-sdk`（不含 README，以免 push 失敗），並設定 `MODULE_SDK_DEPLOY_KEY`（§2）。
 - 首次發行 Flow 前，以 Actions › Module SDK › Run workflow 手動同步一次：發行的 `flow-module init` 依賴該 repo 的 `VERSION` tag，tag 不存在時 `flow-module build` 失敗。
