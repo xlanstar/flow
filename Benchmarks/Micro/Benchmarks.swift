@@ -16,6 +16,7 @@ let benchmarks: @Sendable () -> Void = {
     // Hot paths by thread (docs/architecture/engine.md#執行緒分級). Audio render:
     audioRendererBenchmarks()
     audioRenderStateBenchmarks()
+    pcmResamplerBenchmarks()
     playbackClockBenchmarks()
     pcmBufferBenchmarks()
     sampleRingBenchmarks()
