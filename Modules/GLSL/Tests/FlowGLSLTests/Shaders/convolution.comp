@@ -1,0 +1,35 @@
+// An FSRCNNX-style compute pass: a tile of HOOKED in shared memory, a 3×3 convolution, a second bound texture,
+// and a storage image for the output.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+uniform sampler2D HOOKED_raw;
+uniform sampler2D FEATURE_raw;
+layout(rgba16f) writeonly uniform image2D out_image;
+
+layout(std140) uniform Params {
+    vec2 HOOKED_size;
+    float weights[9];
+    mat3 rotation;
+    ivec2 offset;
+};
+
+shared vec4 tile[10][10];
+
+void main() {
+    ivec2 local = ivec2(gl_LocalInvocationID.xy);
+    ivec2 base = ivec2(gl_WorkGroupID.xy) * 8 - 1;
+    for (int i = local.y * 8 + local.x; i < 100; i += 64) {
+        ivec2 p = ivec2(i % 10, i / 10);
+        tile[p.y][p.x] = texelFetch(HOOKED_raw, clamp(base + p, ivec2(0), ivec2(HOOKED_size) - 1), 0);
+    }
+    barrier();
+
+    vec4 sum = vec4(0.0);
+    for (int y = 0; y < 3; y++) {
+        for (int x = 0; x < 3; x++) {
+            sum += weights[y * 3 + x] * tile[local.y + y][local.x + x];
+        }
+    }
+    vec4 feature = texture(FEATURE_raw, (vec2(gl_GlobalInvocationID.xy) + 0.5) / HOOKED_size);
+    imageStore(out_image, ivec2(gl_GlobalInvocationID.xy) + offset, vec4(rotation * sum.rgb, sum.a) + feature);
+}

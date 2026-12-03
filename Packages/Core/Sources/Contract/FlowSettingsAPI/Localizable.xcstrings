@@ -1,0 +1,138 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ can’t be read: %@" : {
+      "comment" : "A settings file (such as settings.json) exists but cannot be read: the file name, then the system's reason.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀取 %1$@：%2$@"
+          }
+        }
+      }
+    },
+    "%@ can’t be saved: %@" : {
+      "comment" : "Writing a settings file failed: the file name (settings.json or input.conf), then the system’s reason.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法儲存 %1$@：%2$@"
+          }
+        }
+      }
+    },
+    "Fix the errors in %@ first." : {
+      "comment" : "The settings window cannot save while the file (settings.json or input.conf) has a syntax error or cannot be read; the file name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先修正 %@ 的錯誤。"
+          }
+        }
+      }
+    },
+    "The value for “%@” is invalid." : {
+      "comment" : "A value entered in the settings window is out of range or of the wrong type, such as port 0; the property name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」的值無效。"
+          }
+        }
+      }
+    },
+    "input.conf: lines that aren’t key bindings: %@" : {
+      "comment" : "Lines of the user's input.conf that do not parse as “KEY command”; their 1-based numbers, comma-separated. The other lines apply.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "input.conf：以下各行不是按鍵綁定：%@"
+          }
+        }
+      }
+    },
+    "settings.json, line %lld, column %lld: %@" : {
+      "comment" : "settings.json does not parse: the line, the column, then an English detail such as “expected “,” or “}””. The previous settings stay.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings.json 第 %1$lld 行第 %2$lld 欄：%3$@"
+          }
+        }
+      }
+    },
+    "settings.json: invalid values in “%@” use their defaults: %@" : {
+      "comment" : "Parts of a key's value in settings.json are invalid, such as a node parameter of the wrong type, and take their defaults while the rest applies: the key, then the parts such as “[0].strength”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings.json：「%1$@」中無效的值改用預設值：%2$@"
+          }
+        }
+      }
+    },
+    "settings.json: the value of “%@” is invalid." : {
+      "comment" : "A key in settings.json has a value of the wrong type or out of range; the key.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings.json：「%@」的值無效。"
+          }
+        }
+      }
+    },
+    "settings.json: “%@” can’t be set in settings." : {
+      "comment" : "A key in settings.json names a property that is not saved, such as playback.paused; the key.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings.json：「%@」不能寫在設定檔。"
+          }
+        }
+      }
+    },
+    "settings.json: “%@” isn’t a setting." : {
+      "comment" : "A key in settings.json names no property; the key.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "settings.json：沒有「%@」這項設定。"
+          }
+        }
+      }
+    },
+    "“%@” can’t be set in settings." : {
+      "comment" : "The settings window tried to save a property that settings.json cannot hold; the property name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」不能寫在設定檔。"
+          }
+        }
+      }
+    },
+    "“%@” isn’t a key binding." : {
+      "comment" : "The settings window tried to save a line input.conf cannot hold, such as a command with a word containing a space; the line.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」不是按鍵綁定。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

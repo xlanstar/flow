@@ -1,0 +1,42 @@
+// Copies every uniform to `values`, so a dispatch shows whether the reflected offsets match the MSL layout.
+layout(local_size_x = 1) in;
+
+layout(std140) uniform Params {
+    float scale;
+    vec3 bias;
+    float gain;
+    vec2 shift;
+    int count;
+    float table[3];
+    mat2 rot;
+};
+
+layout(push_constant) uniform Push {
+    vec4 tint;
+    uint frame;
+} push;
+
+layout(std430) writeonly buffer Output {
+    float values[];
+};
+
+void main() {
+    values[0] = scale;
+    values[1] = bias.x;
+    values[2] = bias.y;
+    values[3] = bias.z;
+    values[4] = gain;
+    values[5] = shift.x;
+    values[6] = shift.y;
+    values[7] = float(count);
+    values[8] = table[0];
+    values[9] = table[1];
+    values[10] = table[2];
+    values[11] = push.tint.x;
+    values[12] = push.tint.w;
+    values[13] = float(push.frame);
+    values[14] = rot[0][0];
+    values[15] = rot[0][1];
+    values[16] = rot[1][0];
+    values[17] = rot[1][1];
+}

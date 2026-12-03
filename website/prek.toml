@@ -1,0 +1,35 @@
+# Run from the repo root by `prek` (workspace mode); hooks run in website/.
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "oxfmt"
+name = "oxfmt"
+language = "system"
+entry = "bunx oxfmt"
+files = '\.(ts|tsx|css|json|jsonc)$'
+exclude = '^(src/components/ui/|src/routeTree\.gen\.ts$)'
+
+[[repos.hooks]]
+id = "oxlint"
+name = "oxlint"
+language = "system"
+entry = "bunx oxlint --deny-warnings"
+files = '\.(ts|tsx)$'
+exclude = '^(src/components/ui/|src/routeTree\.gen\.ts$)'
+
+[[repos.hooks]]
+id = "typecheck"
+name = "typecheck"
+language = "system"
+entry = "bun check"
+files = '\.(ts|tsx)$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "test"
+name = "bun test"
+language = "system"
+entry = "bun test"
+files = '\.(ts|tsx)$'
+pass_filenames = false

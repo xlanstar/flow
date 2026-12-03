@@ -1,0 +1,255 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Home page reveals (components/home/reveal.ts). The animation runs backwards from the final state, the base style. */
+@custom-variant reveal {
+    @media (prefers-reduced-motion: no-preference) {
+        &:where([data-reveal] *) {
+            @slot;
+        }
+    }
+}
+
+:root {
+    --accent: --alpha(var(--color-black) / 4%);
+    --accent-foreground: var(--color-neutral-800);
+    --background: var(--color-white);
+    --border: --alpha(var(--color-black) / 8%);
+    --card: var(--color-white);
+    --card-foreground: var(--color-neutral-800);
+    --destructive: var(--color-red-500);
+    --destructive-foreground: var(--color-red-700);
+    --foreground: var(--color-neutral-800);
+    --info: var(--color-blue-500);
+    --info-foreground: var(--color-blue-700);
+    --input: --alpha(var(--color-black) / 10%);
+    --muted: --alpha(var(--color-black) / 4%);
+    --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-black));
+    --popover: var(--color-white);
+    --popover-foreground: var(--color-neutral-800);
+    --primary: var(--color-neutral-800);
+    --primary-foreground: var(--color-neutral-50);
+    /* neutral-400 is below 3:1 on white; focus rings need it (WCAG 1.4.11). */
+    --ring: var(--color-neutral-500);
+    --secondary: --alpha(var(--color-black) / 4%);
+    --secondary-foreground: var(--color-neutral-800);
+    --success: var(--color-emerald-500);
+    --success-foreground: var(--color-emerald-700);
+    --warning: var(--color-amber-500);
+    --warning-foreground: var(--color-amber-700);
+}
+
+.dark {
+    --accent: --alpha(var(--color-white) / 4%);
+    --accent-foreground: var(--color-neutral-100);
+    --background: var(--color-ink);
+    --border: --alpha(var(--color-white) / 6%);
+    --card: color-mix(in srgb, var(--background) 98%, var(--color-white));
+    --card-foreground: var(--color-neutral-100);
+    --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
+    --destructive-foreground: var(--color-red-400);
+    --foreground: var(--color-neutral-100);
+    --info: var(--color-blue-500);
+    --info-foreground: var(--color-blue-400);
+    --input: --alpha(var(--color-white) / 8%);
+    --muted: --alpha(var(--color-white) / 4%);
+    /* 90% fell to 4.4:1 on cards and the header; 80% keeps 4.5:1 on every surface. */
+    --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 80%, var(--color-white));
+    --popover: color-mix(in srgb, var(--background) 98%, var(--color-white));
+    --popover-foreground: var(--color-neutral-100);
+    --primary: var(--color-neutral-100);
+    --primary-foreground: var(--color-neutral-800);
+    --ring: var(--color-neutral-500);
+    --secondary: --alpha(var(--color-white) / 4%);
+    --secondary-foreground: var(--color-neutral-100);
+    --success: var(--color-emerald-500);
+    --success-foreground: var(--color-emerald-400);
+    --warning: var(--color-amber-500);
+    --warning-foreground: var(--color-amber-400);
+}
+
+@theme inline {
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-background: var(--background);
+    --color-border: var(--border);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-foreground: var(--foreground);
+    --color-info: var(--info);
+    --color-info-foreground: var(--info-foreground);
+    --color-input: var(--input);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-ring: var(--ring);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+}
+
+@theme {
+    --font-sans: "Inter Variable", "PingFang TC", -apple-system, system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+    /* Brand (docs/brand.md): INK, the dark background; SIGNAL, the dot of the mark. */
+    --color-ink: #0b0b0c;
+    --color-signal: #ff5a1f;
+
+    /* Reveals; the list of the home page's pipeline draws in 2 s, and the signal dot lands as it ends. */
+    --animate-reveal-grow-x: reveal-grow-x 900ms var(--ease-out) backwards;
+    --animate-reveal-grow-y: reveal-grow-y 2s var(--ease-in-out) backwards;
+    --animate-reveal-fill: reveal-fill 400ms var(--ease-out) backwards;
+    --animate-reveal-pop: reveal-pop 400ms var(--ease-out) 2s backwards;
+
+    @keyframes reveal-grow-x {
+        from {
+            transform: scaleX(0);
+        }
+    }
+    @keyframes reveal-grow-y {
+        from {
+            transform: scaleY(0);
+        }
+    }
+    /* From the outline of an unfinished bar. */
+    @keyframes reveal-fill {
+        from {
+            background-color: transparent;
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-foreground) 30%, transparent);
+        }
+    }
+    @keyframes reveal-pop {
+        from {
+            transform: scale(0);
+        }
+    }
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html {
+        color-scheme: light;
+        scroll-padding-top: 5rem;
+
+        /* Keeps focus clear of the Benchmark filter bar, sticky from md (WCAG 2.4.11). */
+        @variant md {
+            scroll-padding-top: calc(5rem + var(--filter-bar-height, 0px));
+        }
+    }
+
+    html.dark {
+        color-scheme: dark;
+    }
+
+    body {
+        @apply bg-background text-foreground font-sans antialiased;
+        font-feature-settings: "cv11", "ss01";
+    }
+
+    /* Holds reveals at their first frame until in view; important, as the `animate-*` shorthand resets it to running. */
+    :where([data-reveal="waiting"]) * {
+        animation-play-state: paused !important;
+    }
+
+    ::selection {
+        @apply bg-signal/20;
+    }
+
+    /* Links and plain buttons; coss components draw their own ring and win as utilities. */
+    :focus-visible {
+        @apply outline-ring outline-2 outline-offset-2;
+    }
+
+    /* Components handle reduced motion with motion-reduce: variants; a global override hides coss fades and confuses Base UI. */
+    @media (prefers-reduced-motion: reduce) {
+        html {
+            scroll-behavior: auto;
+        }
+    }
+}
+
+/* Shiki dual themes (defaultColor: false). */
+.shiki,
+.shiki span {
+    color: var(--shiki-light);
+    background-color: transparent;
+}
+
+.dark .shiki,
+.dark .shiki span {
+    color: var(--shiki-dark);
+}
+
+/* Rendered docs; elements without a component in components/mdx. In a layer, so utilities still win. */
+@layer components {
+    /* CJK glyphs need 16px to stay legible. */
+    .prose {
+        @apply text-base leading-7;
+
+        & :where(p, li) {
+            @apply text-pretty;
+        }
+
+        & :where(p, ul, ol, pre, blockquote, table, [data-slot="table-container"], [data-slot="alert"], figure) {
+            @apply my-5;
+        }
+
+        & :where(ul) {
+            @apply list-disc ps-6;
+        }
+
+        & :where(ol) {
+            @apply list-decimal ps-6;
+        }
+
+        & :where(li) {
+            @apply marker:text-muted-foreground my-1;
+
+            & > :where(ul, ol, p) {
+                @apply my-1;
+            }
+        }
+
+        /* The checkbox is placed by components/mdx. */
+        & :where(li.task-list-item) {
+            @apply relative -ms-6 list-none ps-6;
+        }
+
+        & :where(strong) {
+            @apply font-semibold;
+        }
+
+        & :where(:not(pre) > code) {
+            @apply bg-muted rounded-md border px-1 py-px font-mono text-[0.85em];
+        }
+
+        & :where(hr) {
+            @apply my-12;
+        }
+
+        /* Docs open with `---` below the intro, which the page header already separates. */
+        & > hr:first-child {
+            @apply hidden;
+        }
+
+        & > :first-child,
+        & > hr:first-child + * {
+            @apply mt-0;
+        }
+    }
+}

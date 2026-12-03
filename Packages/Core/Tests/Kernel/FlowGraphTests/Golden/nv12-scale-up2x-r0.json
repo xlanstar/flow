@@ -1,0 +1,133 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 86054400,
+    "bytesWrittenPerFrame": 116121600,
+    "passCount": 3,
+    "textureBytesPeak": 82944000
+  },
+  "geometry": {
+    "destination": {
+      "height": 2160,
+      "width": 3840,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "standard",
+      "primaries": "bt709",
+      "toneMapping": "none",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "bgra8Unorm",
+    "size": {
+      "height": 2160,
+      "width": 3840
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "fetch": {
+          "source": {
+            "chromaUpsample": {
+              "location": "left",
+              "subsampling": "yuv420"
+            },
+            "yuvToRGB": {
+              "bitDepth": 8,
+              "matrix": "bt709",
+              "range": "limited"
+            }
+          }
+        },
+        "linearize": {
+          "transfer": "bt709"
+        },
+        "output": "texture.SIGMOID",
+        "scale": false,
+        "sigmoidize": {
+          "center": 0.75,
+          "slope": 6.5
+        }
+      }
+    },
+    {
+      "node": {
+        "input": "SIGMOID",
+        "node": {
+          "id": "scaler",
+          "index": 0,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.SCALED"
+      }
+    },
+    {
+      "fused": {
+        "delinearize": {
+          "transfer": "bt709"
+        },
+        "dither": {
+          "bitDepth": 8
+        },
+        "fetch": {
+          "texture": "SCALED"
+        },
+        "output": "target",
+        "scale": true,
+        "unsigmoidize": {
+          "center": 0.75,
+          "slope": 6.5
+        }
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "left",
+      "matrix": "bt709",
+      "primaries": "bt709",
+      "range": "limited",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "nv12",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [
+    {
+      "name": "SIGMOID",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "SCALED",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 2160,
+        "width": 3840
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    }
+  ],
+  "writesOutput": false
+}

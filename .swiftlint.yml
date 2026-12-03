@@ -1,0 +1,112 @@
+# SwiftLint 設定；版本見 .tool-versions，由 prek 執行。
+
+swiftlint_version: 0.65.1
+
+included:
+  - Apps
+  - Benchmarks
+  - Modules
+  - Packages
+
+excluded:
+  - "**/.build"
+  - "**/.swiftpm"
+  - "**/DerivedData"
+  - "**/Generated"
+  - Vendor
+
+# 與既有慣例衝突：`///` 後接 `//` 說明 Why；有意以 String(decoding:as:) 容錯解碼；TODO 為正常工作標記。
+disabled_rules:
+  - orphaned_doc_comment
+  - optional_data_string_conversion
+  - todo
+
+opt_in_rules:
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - last_where
+  - redundant_nil_coalescing
+  - shorthand_optional_binding
+  - unhandled_throwing_task
+  # UI（Apps/）
+  - accessibility_label_for_image
+  - accessibility_trait_for_button
+  - private_swiftui_state
+
+# 需編譯紀錄：swiftlint analyze --compiler-log-path <log>
+analyzer_rules:
+  - unused_declaration
+  - unused_import
+
+cyclomatic_complexity:
+  ignores_case_statements: true
+
+deployment_target:
+  macOS_deployment_target: "26.0"
+
+empty_count:
+  only_after_dot: true
+
+file_length:
+  warning: 500
+  error: 1000
+  ignore_comment_only_lines: true
+
+function_body_length:
+  warning: 60
+  error: 100
+
+identifier_name:
+  min_length: 2
+  allowed_symbols: ["_"]
+  excluded: [a, b, i, j, n, x, y]
+
+line_length:
+  warning: 160
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+  ignores_interpolated_strings: true
+
+trailing_comma:
+  mandatory_comma: true
+
+type_body_length:
+  warning: 300
+  error: 500
+
+type_name:
+  allowed_symbols: ["_"]
+
+# Core 邊界（docs/architecture/packages.md#邊界規則）；編譯器無法禁止 import SDK framework，故以 lint 檢查。
+custom_rules:
+  core_banned_import:
+    name: Core Banned Import
+    message: "Packages/Core 不可匯入 UI、網路、GPU、解碼、音訊 API 或 vendored C 函式庫（docs/architecture/packages.md#邊界規則）"
+    included: /Packages/Core/
+    excluded: /Package\.swift$
+    excluded_match_kinds: [comment, doccomment, string]
+    regex: '^\s*(@\w+(\([^)]*\))?\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|FFmpeg|libav\w+|libsw\w+|[Dd]av1d|libass|libdovi|[Ff]ri[Bb]idi|[Ff]ree[Tt]ype|[Hh]arf[Bb]uzz|glslang|SPIRV_?Cross)\b'
+    severity: error
+  core_banned_link:
+    name: Core Banned Link
+    message: "Packages/Core 不可連結 UI、網路、GPU、解碼、音訊 framework 或 vendored C 函式庫（docs/architecture/packages.md#邊界規則）"
+    included: /Packages/Core/Package\.swift$
+    regex: '(linkedFramework|linkedLibrary)\(\s*"(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|av\w+|sw\w+|dav1d|ass|dovi|fribidi|freetype|harfbuzz|glslang|spirv-cross\w*)"'
+    severity: error
+  frontend_contract_banned_import:
+    name: Frontend Contract Banned Import
+    message: "前端依賴的契約（FlowMedia、FlowDiagnostics、FlowPlayerAPI）不可匯入 CoreVideo、CoreMedia、IOSurface（docs/architecture/packages.md#邊界規則）"
+    included: /Packages/Core/Sources/Contract/(FlowMedia|FlowDiagnostics|FlowPlayerAPI)/
+    excluded_match_kinds: [comment, doccomment, string]
+    regex: '^\s*(@\w+(\([^)]*\))?\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreVideo|CoreMedia|IOSurface)\b'
+    severity: error
+  metal_async_compile:
+    name: Metal Async Compile
+    message: "Metal 編譯不可用 completionHandler 或 async API，改以 Metal4Compile.run 呼叫同步 API（docs/architecture/rendering.md#displayruntime）"
+    excluded_match_kinds: [comment, doccomment, string]
+    regex: '\bawait\b[^\n]*\.make\w*(Library|PipelineState|BinaryFunction)\(|\bcompilerTaskOptions\b|\.make\w*(Library|PipelineState|BinaryFunction)\([^\n]*\bcompletionHandler\b'
+    severity: error

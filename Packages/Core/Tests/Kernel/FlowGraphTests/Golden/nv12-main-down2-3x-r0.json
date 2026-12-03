@@ -1,0 +1,119 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 36288000,
+    "bytesWrittenPerFrame": 36864000,
+    "passCount": 3,
+    "textureBytesPeak": 33177600
+  },
+  "geometry": {
+    "destination": {
+      "height": 720,
+      "width": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "standard",
+      "primaries": "bt709",
+      "toneMapping": "none",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "bgra8Unorm",
+    "size": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "fetch": {
+          "source": {
+            "chromaUpsample": {
+              "location": "left",
+              "subsampling": "yuv420"
+            },
+            "yuvToRGB": {
+              "bitDepth": 8,
+              "matrix": "bt709",
+              "range": "limited"
+            }
+          }
+        },
+        "output": "texture.MAIN",
+        "scale": false
+      }
+    },
+    {
+      "node": {
+        "input": "MAIN",
+        "node": {
+          "id": "invert",
+          "index": 0,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.MAIN2"
+      }
+    },
+    {
+      "fused": {
+        "dither": {
+          "bitDepth": 8
+        },
+        "fetch": {
+          "texture": "MAIN2"
+        },
+        "output": "target",
+        "scale": true
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "left",
+      "matrix": "bt709",
+      "primaries": "bt709",
+      "range": "limited",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "nv12",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [
+    {
+      "name": "MAIN",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "MAIN2",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    }
+  ],
+  "writesOutput": false
+}

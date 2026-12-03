@@ -1,0 +1,36 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.14902,0.14510,0.13725,1.00000",
+      "srgb:0.05490,0.05490,0.05882,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "dot.svg",
+          "name": "Dot"
+        },
+        {
+          "image-name": "bars.svg",
+          "name": "Bars"
+        }
+      ],
+      "name": "Mark",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

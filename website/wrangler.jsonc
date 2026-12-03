@@ -1,0 +1,17 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "flow-website",
+    "main": "worker.ts",
+    "compatibility_date": "2026-11-02",
+    "assets": {
+        "directory": "dist/client",
+        "binding": "ASSETS",
+        "html_handling": "auto-trailing-slash",
+        "not_found_handling": "404-page",
+        // Markdown negotiation and Content-Type; other paths skip the Worker.
+        "run_worker_first": ["/docs", "/docs/*", "/benchmark", "/benchmark.md", "/llms.txt", "/llms-full.txt"],
+    },
+    "routes": [{ "pattern": "flow.lanstar.dev", "custom_domain": true }],
+    // Pull request previews (.github/workflows/website-preview.yml).
+    "preview_urls": true,
+}

@@ -1,0 +1,222 @@
+@testable import FlowExternal
+import CoreVideo
+import Darwin
+import FlowMedia
+import FlowModuleAPI
+import FlowModuleFormat
+import Foundation
+import Synchronization
+
+/// A `.flowmodule` bundle in a temporary directory, built from `TestModules/` as authors' tools do and signed ad hoc;
+/// removed with the fixture. Each fixture is its own image, so its counters start at 0.
+final class TestModule {
+    static let manifest: [String: any Sendable] = ["id": "com.example.synthetic", "name": "Synthetic", "version": "1.0.0", "abi": 0]
+    static let sdkManifest: [String: any Sendable] = ["id": "com.example.sdk", "name": "SDK", "version": "1.0.0", "abi": 0]
+    static let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../TestModules").standardizedFileURL
+    static let moduleSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../Packages/ModuleSDK").standardizedFileURL
+    static let include = moduleSDK.appending(path: "Sources/FlowModuleABI/include")
+
+    let root: URL
+    let bundle: ModuleBundle
+
+    /// SyntheticModule.c with `defines` (`TEST_*`), or `source` instead, and AllocationCounter.c, built with clang;
+    /// checked as an installed module is, if `validated`.
+    convenience init(
+        defines: [String] = [],
+        source: String? = nil,
+        manifest: [String: any Sendable] = TestModule.manifest,
+        validated: Bool = true
+    ) async throws {
+        try await self.init(manifest: manifest, validated: validated) { root, output in
+            var input = Self.sources.appending(path: "SyntheticModule.c")
+            if let source {
+                input = root.appending(path: "Module.c")
+                try source.write(to: input, atomically: true, encoding: .utf8)
+            }
+            try await Self.run("clang", [
+                "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                "-install_name", "@rpath/Module.dylib", "-I", Self.include.path, "-framework", "CoreVideo", "-framework", "CoreFoundation",
+            ] + defines.map { "-D\($0)" } + ["-o", output.path, input.path, Self.sources.appending(path: "AllocationCounter.c").path])
+            try await Self.run("codesign", ["--force", "--sign", "-", output.path])
+        }
+    }
+
+    /// SDKModule.swift with FlowModuleSDK linked statically, built once per process and written into each fixture.
+    static func sdk(manifest: [String: any Sendable] = TestModule.sdkManifest) async throws -> TestModule {
+        let binary = try await sdkBinary.value
+        return try await TestModule(manifest: manifest, validated: true) { _, output in
+            try binary.write(to: output)
+        }
+    }
+
+    private init(manifest: [String: any Sendable], validated: Bool, build: (_ root: URL, _ output: URL) async throws -> Void) async throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: manifest).write(to: root.appending(path: "Contents/flowmodule.json"))
+        try await build(root, root.appending(path: "Contents/MacOS/Module.dylib"))
+        bundle = try ModuleBundle(at: root)
+        if validated { try bundle.validate(for: HostSupport(abiMajors: 0...0, capabilities: NativeHost.capabilities)) }
+    }
+
+    private static let sdkBinary = Task { try await buildSDKModule() }
+
+    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then SDKModule.swift against it; the
+    /// signed binary, its build directory removed.
+    private static func buildSDKModule() async throws -> Data {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sdkSources = try FileManager.default.contentsOfDirectory(at: moduleSDK.appending(path: "Sources/FlowModuleSDK"), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+            .map(\.path)
+        let common = [
+            "-target", "arm64-apple-macos26.0", "-swift-version", "6", "-parse-as-library", "-I", include.path,
+            "-enable-upcoming-feature", "MemberImportVisibility", "-enable-upcoming-feature", "ExistentialAny",
+            "-enable-upcoming-feature", "InternalImportsByDefault",
+        ]
+        try await run("swiftc", common + [
+            "-module-name", "FlowModuleSDK", "-package-name", "ModuleSDK", "-wmo", "-emit-module",
+            "-emit-module-path", directory.appending(path: "FlowModuleSDK.swiftmodule").path,
+            "-emit-library", "-static", "-o", directory.appending(path: "libFlowModuleSDK.a").path,
+        ] + sdkSources)
+        let output = directory.appending(path: "Module.dylib")
+        try await run("swiftc", common + [
+            "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",
+            "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
+            sources.appending(path: "SDKModule.swift").path,
+        ])
+        try await run("codesign", ["--force", "--sign", "-", output.path])
+        return try Data(contentsOf: output)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Whether the binary is loaded, without loading it.
+    var isLoaded: Bool {
+        guard let handle = dlopen(bundle.binary.path, RTLD_NOLOAD) else { return false }
+        dlclose(handle)
+        return true
+    }
+
+    /// `flow_test_counter(name)` of the loaded image.
+    func counter(_ name: String) -> Int64 {
+        symbol("flow_test_counter", as: (@convention(c) (UnsafePointer<CChar>) -> Int64).self)(name)
+    }
+
+    /// `flow_test_text(name)` of the loaded image.
+    func text(_ name: String) -> String {
+        String(cString: symbol("flow_test_text", as: (@convention(c) (UnsafePointer<CChar>) -> UnsafePointer<CChar>).self)(name))
+    }
+
+    /// Heap allocations on this thread while `body` runs; `nil` if another malloc logger is installed.
+    func allocations(_ body: () throws -> Void) rethrows -> UInt64? {
+        let start = symbol("flow_test_allocations_start", as: (@convention(c) () -> Int32).self)
+        let stop = symbol("flow_test_allocations_stop", as: (@convention(c) () -> UInt64).self)
+        guard start() == 0 else { return nil }
+        defer { _ = stop() }
+        try body()
+        return stop()
+    }
+
+    /// `flow_test_register_again()`: what a module that kept its registry gets from it now.
+    @MainActor
+    func registerAgain() -> Int32 {
+        symbol("flow_test_register_again", as: (@convention(c) () -> Int32).self)()
+    }
+
+    private func symbol<Function>(_ name: String, as type: Function.Type) -> Function {
+        // Loaded already: RTLD_NOLOAD only finds it, and the image is never unloaded, so the handle may go.
+        guard let handle = dlopen(bundle.binary.path, RTLD_NOLOAD) else { preconditionFailure("\(name): not loaded") }
+        defer { dlclose(handle) }
+        guard let symbol = dlsym(handle, name) else { preconditionFailure("\(name): not exported") }
+        return unsafeBitCast(symbol, to: type)
+    }
+
+    /// Runs `tool` through xcrun; throws its standard error if it fails. Awaits its exit rather than blocking: the
+    /// suites run on the main actor, where each blocking build delayed every other test, past a time limit under load.
+    static func run(_ tool: String, _ arguments: [String]) async throws {
+        let errors = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).log")
+        guard FileManager.default.createFile(atPath: errors.path, contents: nil) else {
+            throw TestModuleError(message: "\(tool): no log at \(errors.path)")
+        }
+        defer { try? FileManager.default.removeItem(at: errors) }
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/xcrun")
+        process.arguments = [tool] + arguments
+        process.standardError = try FileHandle(forWritingTo: errors)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            process.terminationHandler = { _ in continuation.resume() }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+        guard process.terminationStatus == 0 else {
+            throw try TestModuleError(message: "\(tool): \(String(decoding: Data(contentsOf: errors), as: UTF8.self))")
+        }
+    }
+}
+
+struct TestModuleError: Error, CustomStringConvertible {
+    let message: String
+    var description: String { message }
+}
+
+/// Records pushed frames and the calls that report a frame in flight gone.
+final class RecordingFrameSink: FrameSink {
+    private let pushed = Mutex<[VideoFrame]>([])
+    private let decreaseCount = Atomic<Int>(0)
+
+    var frames: [VideoFrame] { pushed.withLock { $0 } }
+    var decreases: Int { decreaseCount.load(ordering: .relaxed) }
+
+    func push(_ frame: VideoFrame) {
+        pushed.withLock { $0.append(frame) }
+    }
+
+    func framesInFlightDidDecrease() {
+        decreaseCount.wrappingAdd(1, ordering: .relaxed)
+    }
+}
+
+/// Drops every frame, allocating nothing.
+final class DiscardingFrameSink: FrameSink {
+    func push(_ frame: VideoFrame) {}
+    func framesInFlightDidDecrease() {}
+}
+
+/// Drops every write, allocating nothing.
+final class DiscardingPCMSink: PCMSink {
+    func write(_ samples: UnsafeBufferPointer<Float>, pts: MediaTime?) {}
+}
+
+/// Collects PCM writes.
+final class RecordingPCMSink: PCMSink {
+    private(set) var writes: [(samples: [Float], pts: MediaTime?)] = []
+
+    func write(_ samples: UnsafeBufferPointer<Float>, pts: MediaTime?) {
+        writes.append((Array(samples), pts))
+    }
+}
+
+/// Packet bytes owned by a Swift object, as Flow's own demuxers make them; a weak reference sees their release.
+final class PacketBytes: Sendable {
+    // Immutable after init; freed in deinit.
+    nonisolated(unsafe) let bytes: UnsafeMutableRawBufferPointer
+
+    init(_ values: [UInt8]) {
+        bytes = .allocate(byteCount: values.count, alignment: 1)
+        bytes.copyBytes(from: values)
+    }
+
+    deinit {
+        bytes.deallocate()
+    }
+
+    /// A packet of these bytes at `index` / 25 s.
+    func packet(track: Int = 0, index: Int64 = 0, generation: UInt32 = 0, trimStart: Int32 = 0) -> Packet {
+        Packet(
+            trackIndex: track, pts: MediaTime(value: index, timescale: 25), dts: nil, duration: MediaTime(value: 1, timescale: 25),
+            isKeyframe: true, bytes: UnsafeRawBufferPointer(bytes), owner: self, trim: SampleTrim(start: trimStart), generation: generation
+        )
+    }
+}

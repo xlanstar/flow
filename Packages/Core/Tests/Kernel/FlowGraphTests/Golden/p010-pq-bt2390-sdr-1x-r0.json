@@ -1,0 +1,87 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 6220800,
+    "bytesWrittenPerFrame": 8294400,
+    "passCount": 1,
+    "textureBytesPeak": 0
+  },
+  "geometry": {
+    "destination": {
+      "height": 1080,
+      "width": 1920,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "standard",
+      "primaries": "bt2020",
+      "toneMapping": "none",
+      "transfer": "srgb"
+    },
+    "pixelFormat": "bgr10a2Unorm",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "dither": {
+          "bitDepth": 10
+        },
+        "encode": {
+          "curve": "srgb",
+          "primaries": "bt2020",
+          "sourcePrimaries": "bt2020"
+        },
+        "fetch": {
+          "source": {
+            "chromaUpsample": {
+              "location": "topLeft",
+              "subsampling": "yuv420"
+            },
+            "yuvToRGB": {
+              "bitDepth": 10,
+              "matrix": "bt2020NCL",
+              "range": "limited"
+            }
+          }
+        },
+        "linearize": {
+          "transfer": "smpte2084"
+        },
+        "output": "target",
+        "scale": true,
+        "toneMap": {
+          "sourcePeak": 1000,
+          "targetPeak": 203
+        }
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "topLeft",
+      "matrix": "bt2020NCL",
+      "primaries": "bt2020",
+      "range": "limited",
+      "transfer": "smpte2084"
+    },
+    "pixelFormat": "p010",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [],
+  "writesOutput": false
+}

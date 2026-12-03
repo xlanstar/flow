@@ -1,0 +1,130 @@
+import Darwin
+import FlowModuleABI
+import FlowModuleAPI
+import FlowPlayerAPI
+
+/// `FlowComponentRegistry` of one image: wraps each factory the module registers and passes it to the registry of the
+/// current activation, for the capabilities both sides use.
+@MainActor
+final class NativeRegistry {
+    /// The current activation's; `nil` outside one, so the module's calls return FLOW_ERROR_REVOKED.
+    var registry: (any ComponentRegistry)?
+    /// Flow's and the module's in common.
+    let capabilities: Set<String>
+    /// The struct the module may keep a pointer to; never freed, like the image.
+    let vtable: UnsafeMutablePointer<FlowComponentRegistry>
+    /// Each factory registered holds it.
+    private let lifetime: Unmanaged<ModuleLifetime>
+
+    init(capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>) {
+        self.capabilities = capabilities
+        self.lifetime = lifetime
+        vtable = .allocate(capacity: 1)
+        var registry = FlowComponentRegistry.empty()
+        registry.register_media_source = { ctx, info, factory, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_MEDIA_SOURCE, info, factory) { registry, info, factory in
+                try registry.register(NativeMediaSourceFactory(info: info, factory: factory))
+            })
+        }
+        registry.register_demuxer = { ctx, info, factory, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_MEDIA_DEMUXER, info, factory) { registry, info, factory in
+                try registry.register(NativeDemuxerFactory(info: info, factory: factory))
+            })
+        }
+        registry.register_video_decoder = { ctx, info, factory, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_VIDEO_DECODER, info, factory) { registry, info, factory in
+                try registry.register(NativeVideoDecoderFactory(info: info, factory: factory))
+            })
+        }
+        registry.register_audio_decoder = { ctx, info, factory, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_AUDIO_DECODER, info, factory) { registry, info, factory in
+                try registry.register(NativeAudioDecoderFactory(info: info, factory: factory))
+            })
+        }
+        registry.register_subtitle_decoder = { ctx, info, factory, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_SUBTITLES_DECODER, info, factory) { registry, info, factory in
+                try registry.register(NativeSubtitleDecoderFactory(info: info, factory: factory))
+            })
+        }
+        vtable.initialize(to: registry)
+        vtable.pointee.ctx = Unmanaged.passUnretained(self).toOpaque()
+    }
+
+    /// One `register_*`: checks the thread, the activation, and the capability, then lets `register` wrap the factory
+    /// and register it. The module keeps a factory whose registration failed.
+    private nonisolated static func register<VTable: ModuleVTable>(
+        _ ctx: UnsafeMutableRawPointer?,
+        _ capability: String,
+        _ info: UnsafePointer<FlowComponentInfo>?,
+        _ factory: UnsafePointer<VTable>?,
+        _ register: @Sendable @MainActor (any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
+    ) -> (code: Int32, message: String?) {
+        guard pthread_main_np() != 0 else { return (FLOW_ERROR_FAILED, "registry called off the main thread") }
+        guard let ctx, let info, let factory else { return (FLOW_ERROR_FAILED, "NULL argument") }
+        // Read on the main thread, checked above.
+        nonisolated(unsafe) let vtable = VTable(reading: factory)
+        let componentInfo: ComponentInfo
+        do throws(NativeModuleError) {
+            componentInfo = try ComponentInfo(FlowComponentInfo(reading: info))
+        } catch {
+            return (FLOW_ERROR_FAILED, error.description)
+        }
+        // On the main thread, checked above; the registry lives as long as the image.
+        nonisolated(unsafe) let registry = ctx
+        return MainActor.assumeIsolated {
+            let this = Unmanaged<NativeRegistry>.fromOpaque(registry).takeUnretainedValue()
+            return this.register(capability, componentInfo, vtable, register)
+        }
+    }
+
+    /// Returns the code, with the message set in `error`.
+    private nonisolated static func report(into error: UnsafeMutablePointer<FlowError>?, _ result: (code: Int32, message: String?)) -> Int32 {
+        if let message = result.message { withFlowStr(message) { NativeHost.set(error, $0) } }
+        return result.code
+    }
+}
+
+extension NativeRegistry {
+    /// Wraps `vtable` only once the registry is active: an image retired and inactive may have no lifetime left.
+    private func register<VTable: ModuleVTable>(
+        _ capability: String,
+        _ info: ComponentInfo,
+        _ vtable: VTable,
+        _ register: @MainActor (any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
+    ) -> (code: Int32, message: String?) {
+        guard let registry else { return (FLOW_ERROR_REVOKED, "the module is deactivated") }
+        guard capabilities.contains(capability) else {
+            return (FLOW_ERROR_INCOMPATIBLE, "\(capability) is not used by both Flow and the module")
+        }
+        let object = ModuleObject(vtable, lifetime: lifetime.takeUnretainedValue())
+        do {
+            try register(registry, info, object)
+            return (FLOW_OK, nil)
+        } catch {
+            object.disown()
+            return switch error as? RegistrationError {
+            case .duplicate(let id): (FLOW_ERROR_DUPLICATE, "\(id) is registered")
+            case .revoked: (FLOW_ERROR_REVOKED, "the module is deactivated")
+            case .unavailable(let what): (FLOW_ERROR_FAILED, "\(what) is unavailable")
+            case nil: (FLOW_ERROR_FAILED, String(describing: error))
+            }
+        }
+    }
+}
+
+/// FlowComponentInfo, copied.
+struct ComponentInfo {
+    var id: String
+    var schemes: Set<String>
+
+    init(_ info: FlowComponentInfo) throws(NativeModuleError) {
+        id = info.id.string
+        guard !id.isEmpty else { throw .invalid("a component without an id") }
+        schemes = []
+        if let list = info.schemes {
+            for index in 0..<Int(info.scheme_count) {
+                schemes.insert(list[index].string.lowercased())
+            }
+        }
+    }
+}

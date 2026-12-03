@@ -1,0 +1,89 @@
+@testable import FlowModuleCLI
+import Foundation
+import Testing
+
+struct InvocationTests {
+    let cwd = URL(filePath: "/Users/me/Modules/av1", directoryHint: .isDirectory)
+
+    private func parse(_ arguments: String...) throws(UsageError) -> Invocation {
+        try Invocation(arguments: arguments, currentDirectory: cwd)
+    }
+
+    private func file(_ path: String) -> URL {
+        URL(filePath: path, directoryHint: .notDirectory)
+    }
+
+    private func directory(_ path: String) -> URL {
+        URL(filePath: path, directoryHint: .isDirectory)
+    }
+
+    @Test func help() throws {
+        #expect(try parse() == .help)
+        #expect(try parse("help") == .help)
+        #expect(try parse("--help") == .help)
+        #expect(try parse("pack", "--binary", "a.dylib", "-h") == .help)
+        #expect(try parse("checksum", "--", "--help") == .checksum([file("/Users/me/Modules/av1/--help")]))
+    }
+
+    @Test func initializesSwiftInTheCurrentDirectory() throws {
+        let expected = ModuleTemplate(directory: directory("/Users/me/Modules/av1"), language: .swift, id: "com.example.av1")
+        #expect(try parse("init", "--id", "com.example.av1") == .initialize(expected))
+    }
+
+    @Test func initializesCInADirectory() throws {
+        let expected = ModuleTemplate(directory: directory("/Users/me/Modules/new"), language: .c, id: "com.example.new", name: "New One")
+        #expect(try parse("init", "../new", "--c", "--id=com.example.new", "--name", "New One") == .initialize(expected))
+    }
+
+    @Test func builds() throws {
+        #expect(try parse("build") == .build(PackageBuilder(packagePath: directory("/Users/me/Modules/av1")), output: nil))
+        let builder = PackageBuilder(
+            packagePath: directory("/tmp/pkg"), product: "AV1",
+            contents: BundleContents(resources: directory("/Users/me/Modules/av1/res"), frameworks: [file("/a.dylib"), file("/b.dylib")])
+        )
+        let invocation = try parse(
+            "build", "--package-path", "/tmp/pkg", "--product", "AV1", "--resources", "res", "--framework", "/a.dylib", "--framework=/b.dylib",
+            "--output", "out.flowmodule"
+        )
+        #expect(invocation == .build(builder, output: file("/Users/me/Modules/av1/out.flowmodule")))
+    }
+
+    @Test func packs() throws {
+        let packer = ModulePacker(binary: file("/Users/me/Modules/av1/lib/AV1.dylib"), manifest: file("/Users/me/Modules/av1/flowmodule.json"))
+        #expect(try parse("pack", "--manifest", "flowmodule.json", "--binary", "lib/AV1.dylib") == .pack(packer, output: nil))
+    }
+
+    @Test func verifyAndChecksum() throws {
+        #expect(try parse("verify", "~/a.flowmodule") ==
+            .verify(FileManager.default.homeDirectoryForCurrentUser.appending(path: "a.flowmodule").standardizedFileURL))
+        #expect(try parse("checksum", "a.flowmodule", "/b.flowmodule") == .checksum([file("/Users/me/Modules/av1/a.flowmodule"), file("/b.flowmodule")]))
+    }
+
+    @Test func runs() throws {
+        let builder = PackageBuilder(packagePath: directory("/Users/me/Modules/av1"), product: "AV1")
+        #expect(try parse("run", "--product", "AV1") == .run(FlowLauncher(source: .package(builder))))
+        let module = FlowLauncher(app: directory("/Applications/Flow.app"), source: .module(file("/Users/me/Modules/av1/a.flowmodule")))
+        #expect(try parse("run", "--app", "/Applications/Flow.app", "a.flowmodule") == .run(module))
+    }
+
+    @Test(arguments: [
+        (["bogus"], "unknown command: bogus"),
+        (["init"], "init needs --id"),
+        (["init", "--id", "com.example.a", "a", "b"], "unexpected argument: b"),
+        (["init", "--c=yes", "--id", "com.example.a"], "--c takes no value"),
+        (["init", "--id"], "--id needs a value"),
+        (["init", "--id="], "--id needs a value"),
+        (["init", "--id", "a.b", "--id", "c.d"], "--id given more than once"),
+        (["build", "--binary", "a.dylib"], "unknown option: --binary"),
+        (["build", "x"], "unexpected argument: x"),
+        (["pack", "--manifest", "m.json"], "pack needs --binary"),
+        (["pack", "--binary", "a.dylib"], "pack needs --manifest"),
+        (["verify"], "verify needs a module"),
+        (["verify", "a", "b"], "unexpected argument: b"),
+        (["run", "a.flowmodule", "--product", "AV1"], "give a module or build options, not both"),
+        (["checksum"], "checksum needs a file"),
+    ])
+    func rejects(arguments: [String], message: String) {
+        #expect(throws: UsageError(message)) { try Invocation(arguments: arguments, currentDirectory: cwd) }
+    }
+}

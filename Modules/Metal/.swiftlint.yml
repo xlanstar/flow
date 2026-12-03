@@ -1,0 +1,8 @@
+# docs/benchmark.md#zero-copy：模組程式碼禁止 CPU 存取像素與拷貝；建立測試影像只限 Tests/。
+custom_rules:
+  zero_copy_cpu_access:
+    name: Zero-copy
+    regex: 'CVPixelBufferLockBaseAddress|\bgetBytes\(|\breplace\(region:'
+    excluded: '/Tests/'
+    message: 熱路徑禁止 CPU 存取像素或拷貝（docs/benchmark.md#zero-copy）
+    severity: error

@@ -1,0 +1,78 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 6220800,
+    "bytesWrittenPerFrame": 8294400,
+    "passCount": 1,
+    "textureBytesPeak": 0
+  },
+  "geometry": {
+    "destination": {
+      "height": 1080,
+      "width": 1920,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "extended",
+      "metadata": {
+        "displayLuminance": [0.0001, 1000],
+        "displayPrimaries": [],
+        "maxCLL": 1000,
+        "maxFALL": 400
+      },
+      "primaries": "bt2020",
+      "toneMapping": "compositor",
+      "transfer": "smpte2084"
+    },
+    "pixelFormat": "rgb10a2Unorm",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "fetch": {
+          "source": {
+            "chromaUpsample": {
+              "location": "topLeft",
+              "subsampling": "yuv420"
+            },
+            "yuvToRGB": {
+              "bitDepth": 10,
+              "matrix": "bt2020NCL",
+              "range": "limited"
+            }
+          }
+        },
+        "output": "target",
+        "scale": true
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "topLeft",
+      "matrix": "bt2020NCL",
+      "primaries": "bt2020",
+      "range": "limited",
+      "transfer": "smpte2084"
+    },
+    "pixelFormat": "p010",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [],
+  "writesOutput": false
+}

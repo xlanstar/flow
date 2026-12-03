@@ -1,0 +1,244 @@
+# Builds, signs, notarizes, and publishes a GitHub Release for each pushed version tag, then updates the
+# Homebrew cask and the flow-module formula in xlanstar/homebrew-tap and deploys the website (.agents/skills/release/).
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs:
+      latest: ${{ steps.publish.outputs.latest }}
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # All tags: the latest release is the highest tag.
+          fetch-depth: 0
+
+      - name: Check version and extract release notes
+        run: |
+          # A tag not made by scripts/release.sh may disagree with project.yml.
+          [[ v$(scripts/release.sh) == "$TAG" ]] || { echo "::error::project.yml has $(scripts/release.sh), the tag is $TAG"; exit 1; }
+          # Lines between "## [<version>]" and the next "## " heading.
+          awk -v heading="## [${TAG#v}]" 'index($0, "## ") == 1 { if (found) exit; found = index($0, heading) == 1; next } found' \
+            CHANGELOG.md | sed '/./,$!d' >"$RUNNER_TEMP/notes.md"
+          [[ -n $(tr -d '[:space:]' <"$RUNNER_TEMP/notes.md") ]] || { echo "::error::CHANGELOG.md has no [${TAG#v}] entries"; exit 1; }
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Set up tools
+        run: |
+          xcodebuild -version
+          # The Metal Toolchain is a separate Xcode component that the image may lack.
+          xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          xcodegen="$(awk '$1 == "xcodegen" { print $2 }' .tool-versions)"
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$xcodegen/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >>"$GITHUB_PATH"
+
+      - name: Cache FFmpeg
+        uses: actions/cache@v6
+        with:
+          # Only what build-ffmpeg.sh checks to skip a rebuild, plus the LGPL source.
+          path: |
+            Vendor/libav*.xcframework
+            Vendor/libsw*.xcframework
+            Vendor/Licenses/FFmpeg
+            Vendor/.work/ffmpeg.stamp
+            Vendor/.work/ffmpeg-*.tar.xz
+            Vendor/.work/ffmpeg-*/BUILD_CONFIG.txt
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-symbols.txt', 'scripts/lib/vendor.sh') }}
+
+      - name: Build FFmpeg
+        run: scripts/build-ffmpeg.sh
+
+      - name: Cache libass
+        uses: actions/cache@v6
+        with:
+          # Same as FFmpeg: what build-libass.sh checks to skip a rebuild, plus the sources (FriBidi's for LGPL).
+          path: |
+            Vendor/libass.xcframework
+            Vendor/fribidi.xcframework
+            Vendor/Licenses/libass
+            Vendor/Licenses/FreeType
+            Vendor/Licenses/HarfBuzz
+            Vendor/Licenses/FriBidi
+            Vendor/.work/libass.stamp
+            Vendor/.work/libass-*.tar.xz
+            Vendor/.work/freetype-*.tar.xz
+            Vendor/.work/harfbuzz-*.tar.xz
+            Vendor/.work/fribidi-*.tar.xz
+            Vendor/.work/fribidi-*/BUILD_CONFIG.txt
+          key: libass-${{ hashFiles('scripts/build-libass.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build libass
+        run: |
+          command -v meson >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet meson ninja
+          scripts/build-libass.sh
+
+      - name: Cache dav1d
+        uses: actions/cache@v6
+        with:
+          # What build-dav1d.sh checks to skip a rebuild, plus the source.
+          path: |
+            Vendor/dav1d.xcframework
+            Vendor/Licenses/dav1d
+            Vendor/.work/dav1d.stamp
+            Vendor/.work/dav1d-*.tar.xz
+          key: dav1d-${{ hashFiles('scripts/build-dav1d.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build dav1d
+        run: |
+          command -v meson >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet meson ninja
+          scripts/build-dav1d.sh
+
+      - name: Cache glslang
+        uses: actions/cache@v6
+        with:
+          # What build-glslang.sh checks to skip a rebuild, plus the sources.
+          path: |
+            Vendor/glslang.xcframework
+            Vendor/SPIRV-Cross.xcframework
+            Vendor/Licenses/glslang
+            Vendor/Licenses/SPIRV-Cross
+            Vendor/.work/glslang.stamp
+            Vendor/.work/glslang-*.tar.gz
+            Vendor/.work/SPIRV-Cross-*.tar.gz
+          key: glslang-${{ hashFiles('scripts/build-glslang.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build glslang
+        run: |
+          command -v cmake >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet cmake
+          command -v ninja >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ninja
+          scripts/build-glslang.sh
+
+      - name: Import signing credentials
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<<"$DEVELOPER_ID_P12" >"$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/developer-id.p12"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          # Lets codesign use the key without a UI prompt.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          read -ra keychains <<<"$(security list-keychains -d user | tr -d '"')"
+          security list-keychains -d user -s "$keychain" "${keychains[@]}"
+          # notarytool reads profiles from the default keychain.
+          security default-keychain -d user -s "$keychain"
+          printf '%s\n' "$NOTARY_KEY" >"$RUNNER_TEMP/notary.p8"
+          xcrun notarytool store-credentials notary --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"
+          rm "$RUNNER_TEMP/notary.p8"
+
+      - name: Build
+        run: |
+          scripts/generate-project.sh
+          scripts/build.sh
+
+      - name: Sign
+        run: scripts/sign.sh
+
+      - name: Publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#v}"
+          ffmpeg="$(basename Vendor/.work/ffmpeg-*.tar.xz .tar.xz)"
+          cp "Vendor/.work/$ffmpeg/BUILD_CONFIG.txt" "build/release/$ffmpeg-BUILD_CONFIG.txt"
+          fribidi="$(basename Vendor/.work/fribidi-*.tar.xz .tar.xz)"
+          cp "Vendor/.work/$fribidi/BUILD_CONFIG.txt" "build/release/$fribidi-BUILD_CONFIG.txt"
+          # A backport to an older series must not replace the latest release.
+          latest=false
+          highest="$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')"
+          [[ $highest == "$TAG" ]] && latest=true
+          echo "latest=$latest" >>"$GITHUB_OUTPUT"
+          gh release create "$TAG" --verify-tag --title "Flow $version" --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest" \
+            "build/release/Flow-$version.dmg" "build/release/flow-module-$version.zip" \
+            "Vendor/.work/$ffmpeg.tar.xz" "build/release/$ffmpeg-BUILD_CONFIG.txt" \
+            "Vendor/.work/$fribidi.tar.xz" "build/release/$fribidi-BUILD_CONFIG.txt"
+
+      - name: Delete keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+  # Its own job, so a failed tap update reruns alone. Only the latest series: a backport would downgrade the cask and
+  # the formula.
+  tap:
+    needs: release
+    if: needs.release.outputs.latest == 'true'
+    runs-on: macos-26 # brew style checks the cask and the formula
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Update xlanstar/homebrew-tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # The job token cannot write another repository.
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          [[ -n $TAP_TOKEN ]] || { echo "::error::no TAP_TOKEN secret"; exit 1; }
+          version="${TAG#v}"
+          # Hash what users download.
+          gh release download "$TAG" --pattern "Flow-$version.dmg" --pattern "flow-module-$version.zip" --dir "$RUNNER_TEMP"
+          cask_sha256="$(shasum -a 256 "$RUNNER_TEMP/Flow-$version.dmg" | cut -d' ' -f1)"
+          formula_sha256="$(shasum -a 256 "$RUNNER_TEMP/flow-module-$version.zip" | cut -d' ' -f1)"
+          # A header keeps the token out of the clone URL and .git/config.
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TAP_TOKEN" | base64 | tr -d '\n')"
+          tap="$RUNNER_TEMP/tap"
+          git -c http.extraHeader="$auth" clone --quiet --depth 1 https://github.com/xlanstar/homebrew-tap.git "$tap"
+          mkdir -p "$tap/Casks" "$tap/Formula"
+          sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$cask_sha256/g" packaging/homebrew/flow.rb >"$tap/Casks/flow.rb"
+          sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$formula_sha256/g" packaging/homebrew/flow-module.rb \
+            >"$tap/Formula/flow-module.rb"
+          # Cask and formula rules apply to files in the Casks and Formula directories.
+          brew style "$tap/Casks/flow.rb" "$tap/Formula/flow-module.rb"
+          git -C "$tap" add Casks/flow.rb Formula/flow-module.rb
+          if git -C "$tap" diff --cached --quiet; then
+            echo "The tap already has flow $version."
+            exit 0
+          fi
+          git -C "$tap" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "flow $version"
+          git -C "$tap" -c http.extraHeader="$auth" push --quiet origin HEAD
+
+  # Only the latest series, like tap: a backport would replace the docs with older ones.
+  website:
+    needs: release
+    if: needs.release.outputs.latest == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/website.yml
+    with:
+      ref: ${{ github.ref_name }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

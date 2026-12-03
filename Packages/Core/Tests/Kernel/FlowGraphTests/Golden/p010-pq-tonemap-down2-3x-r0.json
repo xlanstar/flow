@@ -1,0 +1,124 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 20966400,
+    "bytesWrittenPerFrame": 22118400,
+    "passCount": 3,
+    "textureBytesPeak": 14745600
+  },
+  "geometry": {
+    "destination": {
+      "height": 720,
+      "width": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "extended",
+      "primaries": "smpte432",
+      "toneMapping": "none",
+      "transfer": "linear"
+    },
+    "pixelFormat": "rgba16Float",
+    "size": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "fetch": {
+          "source": {
+            "chromaUpsample": {
+              "location": "topLeft",
+              "subsampling": "yuv420"
+            },
+            "yuvToRGB": {
+              "bitDepth": 10,
+              "matrix": "bt2020NCL",
+              "range": "limited"
+            }
+          }
+        },
+        "linearize": {
+          "transfer": "smpte2084"
+        },
+        "output": "texture.SCALED",
+        "scale": true
+      }
+    },
+    {
+      "node": {
+        "input": "SCALED",
+        "node": {
+          "id": "hable",
+          "index": 0,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.OUTPUT2"
+      }
+    },
+    {
+      "fused": {
+        "encode": {
+          "curve": "linear",
+          "primaries": "smpte432",
+          "sourcePrimaries": "bt2020"
+        },
+        "fetch": {
+          "texture": "OUTPUT2"
+        },
+        "output": "target",
+        "scale": false
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "topLeft",
+      "matrix": "bt2020NCL",
+      "primaries": "bt2020",
+      "range": "limited",
+      "transfer": "smpte2084"
+    },
+    "pixelFormat": "p010",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [
+    {
+      "name": "SCALED",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 720,
+        "width": 1280
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "OUTPUT2",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 720,
+        "width": 1280
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    }
+  ],
+  "writesOutput": false
+}

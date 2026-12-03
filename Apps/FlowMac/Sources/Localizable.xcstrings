@@ -1,0 +1,72 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "About Flow" : {
+      "comment" : "Flow menu item and window title: version, copyright, and licenses.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關於 Flow"
+          }
+        }
+      }
+    },
+    "Can’t Play the File" : {
+      "comment" : "Alert title when a file fails to open or play; the message says why.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法播放檔案"
+          }
+        }
+      }
+    },
+    "Flow Can’t Start" : {
+      "comment" : "Shown instead of the player when it cannot start, such as without a Metal 4 GPU.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 無法啟動"
+          }
+        }
+      }
+    },
+    "Open…" : {
+      "comment" : "File menu item that chooses a video to play.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開⋯"
+          }
+        }
+      }
+    },
+    "Problems in Settings" : {
+      "comment" : "Alert title when settings.json has errors; the message lists them. The parts without errors still apply.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定有問題"
+          }
+        }
+      }
+    },
+    "Video" : {
+      "comment" : "VoiceOver label of the video area.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "影片"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

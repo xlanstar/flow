@@ -1,0 +1,192 @@
+# Runs the prek hooks (prek.toml) and Swift tests on every pull request; website/ has its own job.
+name: Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prek:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        run: |
+          # Same versions as local runs; .swiftlint.yml also pins swiftlint_version.
+          tool() { awk -v name="$1" '$1 == name { print $2 }' .tool-versions; }
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL "https://github.com/j178/prek/releases/download/v$(tool prek)/prek-aarch64-apple-darwin.tar.gz" |
+            tar -xz -C "$bin" --strip-components 1
+          curl -fsSL -o "$RUNNER_TEMP/swiftformat.zip" "https://github.com/nicklockwood/SwiftFormat/releases/download/$(tool swiftformat)/swiftformat.zip"
+          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" "https://github.com/realm/SwiftLint/releases/download/$(tool swiftlint)/portable_swiftlint.zip"
+          unzip -qo "$RUNNER_TEMP/swiftformat.zip" swiftformat -d "$bin"
+          unzip -qo "$RUNNER_TEMP/swiftlint.zip" swiftlint -d "$bin"
+          # check-zero-copy.sh needs rg, which the image lacks.
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ripgrep
+          echo "$bin" >>"$GITHUB_PATH"
+
+      - name: prek
+        run: prek run --all-files --show-diff-on-failure --color always --skip website/
+
+  # Same Xcode and FFmpeg cache as release.yml.
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        run: |
+          xcodebuild -version
+          # The Metal Toolchain is a separate Xcode component that the image may lack.
+          xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Cache FFmpeg
+        uses: actions/cache@v6
+        with:
+          path: |
+            Vendor/libav*.xcframework
+            Vendor/libsw*.xcframework
+            Vendor/Licenses/FFmpeg
+            Vendor/.work/ffmpeg.stamp
+            Vendor/.work/ffmpeg-*.tar.xz
+            Vendor/.work/ffmpeg-*/BUILD_CONFIG.txt
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-symbols.txt', 'scripts/lib/vendor.sh') }}
+
+      - name: Build FFmpeg
+        run: scripts/build-ffmpeg.sh
+
+      - name: Cache libass
+        uses: actions/cache@v6
+        with:
+          # Same as FFmpeg: what build-libass.sh checks to skip a rebuild, plus the sources (FriBidi's for LGPL).
+          path: |
+            Vendor/libass.xcframework
+            Vendor/fribidi.xcframework
+            Vendor/Licenses/libass
+            Vendor/Licenses/FreeType
+            Vendor/Licenses/HarfBuzz
+            Vendor/Licenses/FriBidi
+            Vendor/.work/libass.stamp
+            Vendor/.work/libass-*.tar.xz
+            Vendor/.work/freetype-*.tar.xz
+            Vendor/.work/harfbuzz-*.tar.xz
+            Vendor/.work/fribidi-*.tar.xz
+            Vendor/.work/fribidi-*/BUILD_CONFIG.txt
+          key: libass-${{ hashFiles('scripts/build-libass.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build libass
+        run: |
+          command -v meson >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet meson ninja
+          scripts/build-libass.sh
+
+      - name: Cache dav1d
+        uses: actions/cache@v6
+        with:
+          # What build-dav1d.sh checks to skip a rebuild, plus the source.
+          path: |
+            Vendor/dav1d.xcframework
+            Vendor/Licenses/dav1d
+            Vendor/.work/dav1d.stamp
+            Vendor/.work/dav1d-*.tar.xz
+          key: dav1d-${{ hashFiles('scripts/build-dav1d.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build dav1d
+        run: |
+          command -v meson >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet meson ninja
+          scripts/build-dav1d.sh
+
+      - name: Cache glslang
+        uses: actions/cache@v6
+        with:
+          # What build-glslang.sh checks to skip a rebuild, plus the sources.
+          path: |
+            Vendor/glslang.xcframework
+            Vendor/SPIRV-Cross.xcframework
+            Vendor/Licenses/glslang
+            Vendor/Licenses/SPIRV-Cross
+            Vendor/.work/glslang.stamp
+            Vendor/.work/glslang-*.tar.gz
+            Vendor/.work/SPIRV-Cross-*.tar.gz
+          key: glslang-${{ hashFiles('scripts/build-glslang.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build glslang
+        run: |
+          command -v cmake >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet cmake
+          command -v ninja >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ninja
+          scripts/build-glslang.sh
+
+      - name: Cache test clips
+        id: fixtures
+        uses: actions/cache@v6
+        with:
+          path: Benchmarks/Corpus/Generated
+          key: fixtures-${{ hashFiles('scripts/make-fixtures.sh') }}
+
+      - name: Make test clips
+        if: steps.fixtures.outputs.cache-hit != 'true'
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg aom
+          scripts/make-fixtures.sh
+
+      - run: scripts/test.sh
+
+  # The build checks docs/ links, the sidebar, and Benchmarks/History/ records (website/DESIGN.md §10.4).
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Set up prek
+        working-directory: .
+        run: |
+          prek="$(awk '$1 == "prek" { print $2 }' .tool-versions)"
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL "https://github.com/j178/prek/releases/download/v$prek/prek-x86_64-unknown-linux-gnu.tar.gz" |
+            tar -xz -C "$RUNNER_TEMP/bin" --strip-components 1
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('website/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      # Before prek: typecheck needs the generated routeTree.gen.ts and .source/.
+      - run: bun run build
+
+      - name: prek
+        working-directory: .
+        run: prek run --all-files --show-diff-on-failure --color always website/
+
+      - run: bun test
+
+      # Smoke tests of the built site under `wrangler dev`.
+      - run: bunx playwright install --with-deps --only-shell chromium
+
+      - run: bun run e2e

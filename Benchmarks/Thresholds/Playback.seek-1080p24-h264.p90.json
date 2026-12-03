@@ -1,0 +1,7 @@
+{
+  "counters.cpuPixelAccess": 0,
+  "counters.gpuCopy": 0,
+  "engineThreadsMallocsPerFrame": 95,
+  "passCountMismatch": 0,
+  "surfaceMismatches": 0
+}

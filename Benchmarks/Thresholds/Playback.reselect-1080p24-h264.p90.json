@@ -1,0 +1,7 @@
+{
+  "counters.gpuCopy": 0,
+  "engineThreadsMallocsPerFrame": 95,
+  "passCountMismatch": 0,
+  "reselect.stallMicrosecondsP90": 600000,
+  "surfaceMismatches": 0
+}

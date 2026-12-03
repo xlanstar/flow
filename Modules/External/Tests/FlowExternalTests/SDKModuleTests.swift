@@ -1,0 +1,344 @@
+@testable import FlowExternal
+import CoreVideo
+import FlowMedia
+import FlowModuleABI
+import FlowModuleAPI
+import FlowTestSupport
+import Foundation
+import OSLog
+import Testing
+
+/// SDKModule.swift, activated through the loader as an installed module is.
+@MainActor
+struct ActivatedSDKModule {
+    let fixture: TestModule
+    let registrar = RecordingComponentRegistrar()
+
+    init() async throws {
+        fixture = try await TestModule.sdk()
+        try NativeModule(bundle: fixture.bundle).activate(registrar.context)
+    }
+
+    // swiftlint:disable:next force_unwrapping - The module registered one of each.
+    var sources: any MediaSourceFactory { registrar.mediaSources.first! }
+    // swiftlint:disable:next force_unwrapping - The module registered one of each.
+    var demuxers: any DemuxerFactory { registrar.demuxers.first! }
+    // swiftlint:disable:next force_unwrapping - The module registered one of each.
+    var videoDecoders: any VideoDecoderFactory { registrar.videoDecoders.first! }
+    // swiftlint:disable:next force_unwrapping - The module registered one of each.
+    var audioDecoders: any AudioDecoderFactory { registrar.audioDecoders.first! }
+    // swiftlint:disable:next force_unwrapping - The module registered one of each.
+    var subtitleDecoders: any SubtitleDecoderFactory { registrar.subtitleDecoders.first! }
+
+    func open(_ url: String) throws -> any MediaSource {
+        // swiftlint:disable:next force_unwrapping - Test URLs are valid.
+        try sources.open(URL(string: url)!)
+    }
+
+    func demuxer(_ url: String = "sdk://media", tracks: Set<Int> = [0, 1, 2]) throws -> any Demuxer {
+        let demuxer = try demuxers.make(open(url), opener: NoMediaOpener())
+        demuxer.setEnabledTracks(tracks)
+        return demuxer
+    }
+}
+
+/// Negotiation and registration of a module written with FlowModuleSDK.
+@MainActor
+struct SDKModuleTests {
+    @Test func registersEveryComponent() async throws {
+        let module = try await ActivatedSDKModule()
+        let registrar = module.registrar
+        #expect(registrar.mediaSources.map(\.id) == ["com.example.sdk.source"])
+        #expect(registrar.mediaSources.first?.schemes == ["sdk"])
+        #expect(registrar.demuxers.map(\.id) == ["com.example.sdk.demuxer"])
+        #expect(registrar.videoDecoders.map(\.id) == ["com.example.sdk.video"])
+        #expect(registrar.audioDecoders.map(\.id) == ["com.example.sdk.audio"])
+        #expect(registrar.subtitleDecoders.map(\.id) == ["com.example.sdk.subtitle"])
+        for kind in ["source", "demuxer", "video", "audio", "subtitle"] {
+            #expect(module.fixture.counter("register_\(kind)") == Int64(FLOW_OK), "\(kind)")
+        }
+        #expect(module.fixture.counter("entry") == 1)
+        #expect(module.fixture.counter("host_capabilities") == Int64(NativeHost.capabilities.count))
+    }
+
+    @Test func registersOnlyCapabilitiesFlowHas() async throws {
+        let fixture = try await TestModule.sdk()
+        let registrar = RecordingComponentRegistrar()
+        try NativeModule(bundle: fixture.bundle, capabilities: NativeHost.capabilities.subtracting([FLOW_CAP_AUDIO_DECODER]))
+            .activate(registrar.context)
+        #expect(fixture.counter("host_capabilities") == 4)
+        #expect(fixture.counter("register_audio") == Int64(FLOW_ERROR_INCOMPATIBLE))
+        #expect(fixture.counter("factory_destroy") == 1, "The module keeps and releases a factory Flow refused")
+        #expect(registrar.audioDecoders.isEmpty)
+        #expect(registrar.videoDecoders.count == 1)
+    }
+
+    @Test func entryFailureCarriesTheModulesError() async throws {
+        let fixture = try await TestModule.sdk()
+        let module = NativeModule(bundle: fixture.bundle, capabilities: NativeHost.capabilities.subtracting([FLOW_CAP_MEDIA_DEMUXER]))
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks media.demuxer")) {
+            try module.activate(RecordingComponentRegistrar().context)
+        }
+        #expect(fixture.counter("activate") == 0)
+    }
+
+    @Test func registryIsRevokedAfterDeactivate() async throws {
+        let fixture = try await TestModule.sdk()
+        let registrar = RecordingComponentRegistrar()
+        let module = NativeModule(bundle: fixture.bundle)
+        try module.activate(registrar.context)
+        #expect(fixture.registerAgain() == FLOW_OK)
+        #expect(registrar.demuxers.map(\.id) == ["com.example.sdk.demuxer", "com.example.sdk.late"])
+        module.deactivate()
+        #expect(fixture.counter("deactivate") == 1)
+        #expect(fixture.registerAgain() == FLOW_ERROR_REVOKED)
+    }
+
+    @Test func storageAndLogComeFromFlow() async throws {
+        let start = Date()
+        let module = try await ActivatedSDKModule()
+        #expect(module.fixture.text("storage") == module.registrar.storage.url.path(percentEncoded: false))
+        let store = try OSLogStore(scope: .currentProcessIdentifier)
+        let entries = try store.getEntries(at: store.position(date: start))
+            .compactMap { $0 as? OSLogEntryLog }
+            .filter { $0.subsystem == "Flow" && $0.category == "com.example.sdk" }
+        #expect(entries.map(\.composedMessage).contains("sdk module activated"))
+    }
+
+    /// The module's `deinit` runs from FlowModule.destroy, once it is retired and nothing made from it is in use.
+    @Test func retiredModuleIsReleasedOnceNothingIsInUse() async throws {
+        let fixture = try await TestModule.sdk()
+        let module = NativeModule(bundle: fixture.bundle)
+        var registrar: RecordingComponentRegistrar? = RecordingComponentRegistrar()
+        try module.activate(#require(registrar).context)
+        let url = try #require(URL(string: "sdk://media"))
+        var demuxer: (any Demuxer)? = try registrar?.demuxers.first?.make(#require(registrar?.mediaSources.first).open(url), opener: NoMediaOpener())
+        demuxer?.setEnabledTracks([0])
+        var packet = try demuxer?.readPacket()
+        #expect(packet?.owner != nil)
+        module.deactivate()
+        LoadedImage.retire(fixture.bundle)
+        registrar = nil
+        demuxer = nil
+        #expect(fixture.counter("factory_destroy") == 5)
+        #expect(fixture.counter("module_destroy") == 0, "The packet holds its reference")
+        packet = nil
+        #expect(fixture.counter("packet_release") == 1)
+        #expect(fixture.counter("module_destroy") == 1)
+    }
+}
+
+@MainActor
+struct SDKMediaTests {
+    let module: ActivatedSDKModule
+
+    init() async throws {
+        module = try await ActivatedSDKModule()
+    }
+
+    private func readAll(_ demuxer: any Demuxer) throws -> [Packet] {
+        var packets: [Packet] = []
+        while let packet = try demuxer.readPacket() {
+            packets.append(packet)
+        }
+        return packets
+    }
+
+    @Test func sourceReadsTheModulesBytes() throws {
+        let source = try module.open("sdk://media")
+        #expect(source.url.absoluteString == "sdk://media")
+        #expect(source.isSeekable)
+        #expect(source.length == 8)
+        var bytes = [UInt8](repeating: 0, count: 16)
+        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 4) } == 4)
+        #expect(Array(bytes[0..<4]) == Array("SDK".utf8) + [4])
+        source.cancel()
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "cancelled")) {
+            try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 0) }
+        }
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "cannot open sdk://fail")) { try module.open("sdk://fail") }
+    }
+
+    @Test func demuxerProbesThroughFlowsSource() throws {
+        #expect(try module.demuxers.probe(module.open("sdk://media")) == .certain)
+        #expect(module.demuxers.probe(MemorySource(data: Data("NOTFLOW!".utf8))) == .unsupported)
+    }
+
+    /// Flow's adapter reads what the SDK wrote: every field of every track.
+    @Test func tracksAreConverted() throws {
+        let demuxer = try module.demuxer()
+        let video = VideoFormat(
+            codec: CodecID("sdktest"), codecTag: 0x7364_6B74, profile: 1, level: nil, bitDepth: 8, chromaFormat: .yuv420,
+            chromaBitDepth: 8, size: PixelSize(width: 64, height: 48),
+            color: ColorInfo(primaries: .bt2020, transfer: .smpte2084, matrix: .bt2020NCL, range: .full, chromaLocation: .topLeft),
+            hdr: HDRMetadata(
+                displayPrimaries: [SIMD2(0.708, 0.292), SIMD2(0.170, 0.797), SIMD2(0.131, 0.046), SIMD2(0.3127, 0.3290)],
+                displayLuminance: 0.005...1000, maxCLL: 1000, maxFALL: 400
+            ),
+            geometry: FrameGeometry(rotation: .clockwise90, mirrored: true, pixelAspectRatio: PixelAspectRatio(4, 3)),
+            frameRate: FrameRate(25), reorderDepth: 1, extradata: [1, 2, 3, 4]
+        )
+        #expect(demuxer.tracks[0] == Track(
+            index: 0, format: .video(video), duration: MediaTime(value: 1, timescale: 1), isDefault: true, language: "en", title: "SDK"
+        ))
+        #expect(demuxer.tracks[1].format == .audio(AudioFormat(
+            codec: CodecID("sdktest-pcm"), sampleRate: 48_000, channelLayout: .stereo, blockAlign: 8, extradata: [1, 2, 3, 4]
+        )))
+        #expect(demuxer.tracks[2].format == .subtitle(SubtitleFormat(
+            codec: CodecID("sdktest-ass"), extradata: Array("[Script Info]\nScriptType: v4.00+\n".utf8), size: PixelSize(width: 640, height: 480)
+        )))
+        #expect(demuxer.attachments.map(\.name) == ["font.ttf"])
+        #expect(demuxer.attachments.first?.mimeType == "font/ttf")
+        #expect(demuxer.attachments.first?.data == Data("ttf".utf8))
+    }
+
+    @Test func demuxerReadsAndSeeks() throws {
+        let demuxer = try module.demuxer()
+        do {
+            let packets = try readAll(demuxer)
+            #expect(packets.map(\.trackIndex) == Array(repeating: [0, 1, 2], count: 4).flatMap(\.self))
+            #expect(packets[1].pts == MediaTime(value: 0, timescale: 25))
+            #expect(packets[1].trim == SampleTrim(start: 2))
+            #expect(packets[1].padding == 8)
+            #expect(Array(packets[1].bytes) == [0, 1, 0, 0])
+            #expect(module.fixture.counter("packet_release") == 0)
+        }
+        #expect(module.fixture.counter("packet_release") == 12)
+
+        demuxer.setEnabledTracks([0])
+        try demuxer.seek(to: MediaTime(value: 80, timescale: 1000), mode: .exact)
+        #expect(try readAll(demuxer).map(\.pts) == (2..<4).map { MediaTime(value: $0, timescale: 25) })
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "seek past the end")) {
+            try demuxer.seek(to: MediaTime(value: 1, timescale: 1), mode: .keyframe)
+        }
+    }
+
+    @Test func demuxerErrorsCarryTheModulesMessage() throws {
+        let broken = try module.demuxer("sdk://broken", tracks: [0, 1])
+        _ = try broken.readPacket()
+        _ = try broken.readPacket()
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "broken stream")) { try broken.readPacket() }
+
+        let cancelled = try module.demuxer()
+        cancelled.cancel()
+        #expect(module.fixture.counter("demuxer_cancel") == 1)
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "cancelled")) { try cancelled.readPacket() }
+    }
+
+    @Test func demuxerOpensFurtherURLsThroughFlow() throws {
+        _ = try module.demuxers.make(module.open("sdk://opener"), opener: FactoryOpener(factory: module.sources))
+        #expect(module.fixture.counter("opened") == 1)
+        #expect(module.fixture.counter("open_failed") == 1)
+        #expect(module.fixture.text("open_failure") == "cannot open sdk://fail (-1)")
+        #expect(module.fixture.counter("demuxer_destroy") == 1)
+        // sdk://media through the opener, then sdk://opener with the demuxer.
+        #expect(module.fixture.counter("source_destroy") == 2)
+    }
+}
+
+@MainActor
+struct SDKDecoderTests {
+    let module: ActivatedSDKModule
+    let format = VideoFormat(codec: CodecID("sdktest"), chromaFormat: .yuv420, chromaBitDepth: 8, size: PixelSize(width: 32, height: 16))
+
+    init() async throws {
+        module = try await ActivatedSDKModule()
+    }
+
+    private func makeVideo(_ format: VideoFormat? = nil, sink: RecordingFrameSink = RecordingFrameSink()) throws -> any VideoDecoder {
+        try module.videoDecoders.make(format ?? self.format, accepting: [.nv12, .p010], heldFrames: 6, sink: sink)
+    }
+
+    @Test func videoSupportCarriesTheModulesReason() {
+        #expect(module.videoDecoders.support(for: format, accepting: [.nv12]) == .software)
+        #expect(module.videoDecoders.support(for: format, accepting: [.p010]) == .none(reason: "NV12 is not accepted"))
+    }
+
+    @Test func videoMakeNegotiatesTheConfiguration() throws {
+        let decoder = try makeVideo()
+        #expect(decoder.outputFormat == .nv12)
+        #expect(decoder.outputIsNative)
+        #expect(decoder.outputDelay == 1)
+        #expect(decoder.framesInFlight == 0)
+        #expect(module.fixture.counter("held_frames") == 6)
+        _ = try module.videoDecoders.makeBackground(format, accepting: [.nv12], heldFrames: 2, sink: RecordingFrameSink())
+        #expect(module.fixture.counter("background") == 1)
+
+        var bad = format
+        bad.codec = CodecID("sdktest-bad")
+        #expect(throws: NativeModuleError.invalid("output format \(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange) is not accepted")) {
+            try module.videoDecoders.make(bad, accepting: [.nv12], heldFrames: 2, sink: RecordingFrameSink())
+        }
+    }
+
+    @Test func videoPushesFramesAndHoldsThePacketMeanwhile() throws {
+        let sink = RecordingFrameSink()
+        let decoder = try makeVideo(sink: sink)
+        weak var firstBytes: PacketBytes?
+        do {
+            let bytes = PacketBytes([7, 0, 0, 0])
+            firstBytes = bytes
+            try decoder.decode(bytes.packet(index: 3, generation: 2))
+        }
+        #expect(firstBytes != nil)
+        #expect(sink.frames.isEmpty)
+        try decoder.decode(PacketBytes([9, 0, 0, 0]).packet(index: 4, generation: 2))
+        #expect(firstBytes == nil)
+        try decoder.drain()
+
+        let frames = sink.frames
+        #expect(frames.map(\.pts) == [MediaTime(value: 3, timescale: 25), MediaTime(value: 4, timescale: 25)])
+        #expect(frames.map(\.generation) == [2, 2])
+        #expect(frames.first?.color == ColorInfo(primaries: .bt2020, transfer: .smpte2084, matrix: .bt2020NCL, range: .full, chromaLocation: .topLeft))
+        #expect(frames.first?.geometry == FrameGeometry(rotation: .clockwise90, mirrored: true, pixelAspectRatio: PixelAspectRatio(4, 3)))
+        #expect(frames.allSatisfy { CVPixelBufferGetIOSurface($0.pixelBuffer) != nil })
+    }
+
+    @Test func videoErrorsKeepTheirMeaning() throws {
+        let decoder = try makeVideo()
+        #expect(throws: VideoDecoderError.resetRequired) { try decoder.decode(PacketBytes(Array("R".utf8)).packet()) }
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "corrupt packet")) {
+            try decoder.decode(PacketBytes(Array("E".utf8)).packet())
+        }
+    }
+
+    @Test func audioWritesPCM() throws {
+        let format = AudioFormat(codec: CodecID("sdktest-pcm"), sampleRate: 48_000, channelLayout: .stereo)
+        #expect(module.audioDecoders.support(for: format) == .software)
+        let sink = RecordingPCMSink()
+        let decoder = try module.audioDecoders.make(format, output: PCMFormat(sampleRate: 48_000, channelCount: 2), sink: sink)
+        try decoder.decode(PacketBytes([255]).packet(index: 1, trimStart: 1))
+        try decoder.drain()
+        #expect(sink.writes.map(\.samples) == [[Float](repeating: 1, count: 6), [0, 0]])
+        #expect(sink.writes.map(\.pts) == [MediaTime(value: 1, timescale: 25), nil])
+        #expect(module.audioDecoders.passthroughFormat(for: AudioFormat(codec: .eac3, sampleRate: 48_000, channelLayout: .stereo))
+            == PCMFormat(sampleRate: 192_000, channelCount: 2, passthrough: .eac3))
+        #expect(module.audioDecoders.passthroughFormat(for: format) == nil)
+    }
+
+    @Test func subtitlesDecodeEvents() throws {
+        let ass = try module.subtitleDecoders.make(SubtitleFormat(codec: CodecID("sdktest-ass")))
+        #expect(ass.kind == .ass)
+        #expect(ass.assHeader == "[Script Info]\nScriptType: v4.00+\n")
+        var events: [SubtitleEvent] = []
+        try ass.decode(PacketBytes([0]).packet(index: 2), into: &events)
+        guard case .ass(let event) = events.first else {
+            Issue.record("no ASS event")
+            return
+        }
+        #expect(event.line == "0,0,Default,,0,0,0,,SDK")
+        #expect(event.pts == MediaTime(value: 2, timescale: 25))
+
+        let bitmap = try module.subtitleDecoders.make(SubtitleFormat(codec: CodecID("sdktest-bitmap")))
+        #expect(bitmap.kind == .bitmap)
+        events = []
+        try bitmap.decode(PacketBytes([0]).packet(), into: &events)
+        guard case .bitmap(let picture) = events.first else {
+            Issue.record("no bitmap event")
+            return
+        }
+        #expect(picture.canvasSize == PixelSize(width: 640, height: 480))
+        #expect(picture.rects.map(\.frame) == [PixelRect(x: 10, y: 20, width: 2, height: 2)])
+        #expect(picture.rects.first?.pixels.count == 16)
+    }
+}

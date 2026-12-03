@@ -1,0 +1,80 @@
+import FlowComponents
+import FlowMedia
+import FlowModuleAPI
+import FlowPlayerAPI
+import Foundation
+import Testing
+
+private struct StubNodeType: NodeType {
+    let id: String
+    var title: LocalizedStringResource { LocalizedStringResource(stringLiteral: id) }
+    let runtime = RuntimeID("frame")
+    let parameters: [NodeParameter] = []
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] { [] }
+}
+
+private final class StubFrameRuntime: FrameRuntime {
+    let id = RuntimeID("frame")
+    func requirements(for nodes: [any RenderNode]) -> SegmentRequirements {
+        SegmentRequirements(pixelFormats: [], heldInputFrames: 0)
+    }
+
+    func makeSegment(_ nodes: [any RenderNode], input: any FrameSource, maxHeldFrames: Int) throws -> any FrameSource {
+        input
+    }
+}
+
+private final class StubShaderNode: ShaderNode {
+    let descriptor = NodeDescriptor(id: "stub", placement: .display(.main))
+    let runtime = RuntimeID("display")
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { input }
+    func setQuality(_ level: Int) {}
+}
+
+/// Node types, nodes, and Frame Graph runtimes register like other components (docs/architecture/modules.md#module-api).
+@MainActor
+struct ComponentStoreTests {
+    let store = ComponentStore()
+
+    @Test func nodeTypesAreUniqueAndRevokedWithTheirOwner() throws {
+        let alpha = RegistrationOwner(id: "alpha"), beta = RegistrationOwner(id: "beta")
+        store.add(alpha)
+        store.add(beta)
+        try store.makeRegistrar(owner: beta).register(StubNodeType(id: "blur"))
+        try store.makeRegistrar(owner: alpha).register(StubNodeType(id: "script"))
+        #expect(store.nodeTypes.map(\.id) == ["script", "blur"])
+        #expect(store.nodeType("blur")?.id == "blur")
+        #expect(throws: RegistrationError.duplicate("blur")) { try store.makeRegistrar(owner: alpha).register(StubNodeType(id: "blur")) }
+
+        let registrar = store.makeRegistrar(owner: beta)
+        store.removeAll(ownedBy: beta)
+        #expect(store.nodeTypes.map(\.id) == ["script"])
+        #expect(store.nodeType("blur") == nil)
+        #expect(throws: RegistrationError.revoked) { try registrar.register(StubNodeType(id: "late")) }
+    }
+
+    /// A module replaces its own nodes; another owner's, or after revocation, stay as they are.
+    @Test func nodesUnregisterByIdentity() throws {
+        let alpha = RegistrationOwner(id: "alpha"), beta = RegistrationOwner(id: "beta")
+        let first = StubShaderNode(), second = StubShaderNode()
+        let registrar = store.makeRegistrar(owner: alpha)
+        try registrar.register(first)
+        try registrar.register(second)
+        let revision = store.revision
+        try store.makeRegistrar(owner: beta).unregister(first)
+        #expect(store.revision == revision)
+        try registrar.unregister(first)
+        #expect(store.renderNodes.map(ObjectIdentifier.init) == [ObjectIdentifier(second)])
+        #expect(store.revision == revision + 1)
+
+        store.removeAll(ownedBy: alpha)
+        #expect(throws: RegistrationError.revoked) { try registrar.unregister(second) }
+    }
+
+    @Test func frameRuntimesRegisterAsRuntimes() throws {
+        try store.makeRegistrar(owner: RegistrationOwner(id: "frame")).register(StubFrameRuntime())
+        #expect(store.frameRuntimes.map(\.id) == [RuntimeID("frame")])
+        #expect(store.runtime(RuntimeID("frame")) is any FrameRuntime)
+        #expect(store.displayRuntimes.isEmpty)
+    }
+}

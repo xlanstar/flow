@@ -1,0 +1,5 @@
+// The Shader ABI header the shaders include, so Swift and Metal share one copy (docs/architecture/modules.md#metal).
+module FlowShaderABI {
+    header "../../../Shaders/Include/Flow/ShaderABI.h"
+    export *
+}

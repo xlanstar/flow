@@ -1,0 +1,80 @@
+import Foundation
+
+/// The Unix socket over which `flow --command` runs a command line in Flow (docs/cli.md#command). Per
+/// connection one line each way: the command (`seek 10`), then `ok` or `error: <message>`.
+enum CommandChannel {
+    /// In the user's private temporary directory (mode 0700), so only the user can connect; the same for every process
+    /// of the user, unlike `TMPDIR`.
+    static var socketPath: String {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let directory = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count) > 0
+            ? String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            : NSTemporaryDirectory()
+        return URL(filePath: directory, directoryHint: .isDirectory).appending(path: "dev.lanstar.flow.sock").path
+    }
+
+    static let ok = "ok"
+    static let errorPrefix = "error: "
+    /// A command is one short line.
+    static let maximumLength = 4096
+
+    /// `nil` if `path` does not fit in `sun_path`.
+    static func address(_ path: String) -> sockaddr_un? {
+        var address = sockaddr_un()
+        let bytes = Array(path.utf8)
+        // Room for the terminating zero `sockaddr_un()` leaves.
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return nil }
+        address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        return address
+    }
+
+    /// `bind` or `connect`.
+    static func withAddress(_ address: sockaddr_un, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+        withUnsafePointer(to: address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+    }
+
+    /// Blocking with timeouts, and no SIGPIPE when the other end is gone.
+    static func configure(_ fd: Int32, timeout seconds: Int) {
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    }
+
+    /// The line without its newline, or the text before EOF; `nil` on error, timeout, nothing, or a longer line.
+    static func readLine(_ fd: Int32) -> String? {
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 512)
+        while data.count <= maximumLength {
+            let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            if count < 0, errno == EINTR { continue }
+            guard count > 0 else { return count == 0 && !data.isEmpty ? String(decoding: data, as: UTF8.self) : nil }
+            data.append(contentsOf: buffer[..<count])
+            if let newline = data.firstIndex(of: UInt8(ascii: "\n")) { return String(decoding: data[..<newline], as: UTF8.self) }
+        }
+        return nil
+    }
+
+    @discardableResult
+    static func writeLine(_ line: String, to fd: Int32) -> Bool {
+        let data = Data((line + "\n").utf8)
+        var sent = 0
+        while sent < data.count {
+            let count = data[sent...].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+            if count < 0, errno == EINTR { continue }
+            guard count > 0 else { return false }
+            sent += count
+        }
+        return true
+    }
+}
+
+extension POSIXError {
+    static var current: POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+}

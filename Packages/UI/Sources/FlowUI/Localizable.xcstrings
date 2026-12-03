@@ -1,0 +1,2547 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ (%@)" : {
+      "comment" : "Tooltip of a control: its name (such as “Play”), then the keys bound to it, such as “Space” or “↑ ↓”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "%@ (%lld)" : {
+      "comment" : "Subtitle menu item for tracks with the same name: the name (such as “English – SDH”), then the track's number.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@（%2$lld）"
+          }
+        }
+      }
+    },
+    "%@ ms per frame" : {
+      "comment" : "Under a Preprocessing node: the time it takes per frame, such as “3.2”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每幀 %@ ms"
+          }
+        }
+      }
+    },
+    "%@ of %@" : {
+      "comment" : "VoiceOver value of the seek bar: the position, then the length, both spelled out like “1 minute, 5 seconds”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，共 %2$@"
+          }
+        }
+      }
+    },
+    "%@ replaces “%@”." : {
+      "comment" : "Shortcut editor: the key typed is already bound; the key, such as ⌘R, then the title of what it runs now, such as “Mute”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 會取代「%2$@」。"
+          }
+        }
+      }
+    },
+    "%@ · bypassed: %@" : {
+      "comment" : "Pipeline section, under a Display Graph hook: a node's id the player bypassed while playing, then why, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 已旁通：%2$@"
+          }
+        }
+      }
+    },
+    "%@ · pass %lld of %lld" : {
+      "comment" : "Pipeline section, under a Display Graph hook: a node's id that runs, then its pass and the passes in all, such as “sharpen · pass 2 of 3”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 第 %2$lld 個 pass，共 %3$lld 個"
+          }
+        }
+      }
+    },
+    "%@ · skipped: %@" : {
+      "comment" : "Pipeline section, under a Display Graph hook: a node's id that does not run, then why, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · 已略過：%2$@"
+          }
+        }
+      }
+    },
+    "%lld-bit (chroma %lld-bit)" : {
+      "comment" : "Statistics overlay: luma bit depth, then a different chroma bit depth.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld-bit（色度 %2$lld-bit）"
+          }
+        }
+      }
+    },
+    "0 leaves the picture unchanged." : {
+      "comment" : "Settings window: note below the brightness, contrast, saturation, and gamma sliders.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 為不調整。"
+          }
+        }
+      }
+    },
+    "A default key you remove is written as “ignore”." : {
+      "comment" : "Settings window, Shortcuts page: note below the key bindings; “ignore” is the input.conf command, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除的預設按鍵在檔案中寫為「ignore」。"
+          }
+        }
+      }
+    },
+    "A module turned off stops at once; the video playing switches to other modules right away." : {
+      "comment" : "Settings window, Modules page: note below the module switches.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉的模組立即停用；播放中的影片隨即改用其他模組。"
+          }
+        }
+      }
+    },
+    "Actions for %@" : {
+      "comment" : "Settings window, Shortcuts page: VoiceOver label of the menu beside a key binding; the binding’s title, such as “Mute”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」的動作"
+          }
+        }
+      }
+    },
+    "Add Node" : {
+      "comment" : "Accessibility label of the + menu under the Preprocessing list; its items are node types.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入節點"
+          }
+        }
+      }
+    },
+    "Add Shortcut" : {
+      "comment" : "Shortcut editor: title when adding a key binding.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增快捷鍵"
+          }
+        }
+      }
+    },
+    "Add Shortcut…" : {
+      "comment" : "Settings window, Shortcuts page: button that opens the editor for a new key binding.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增快捷鍵⋯"
+          }
+        }
+      }
+    },
+    "Added: %@" : {
+      "comment" : "Settings window, Shortcuts page: below a key input.conf adds; the command line, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已新增：%@"
+          }
+        }
+      }
+    },
+    "Adjustments" : {
+      "comment" : "Control bar button and panel with color and subtitle adjustments for the playing video.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調整"
+          }
+        }
+      }
+    },
+    "Also sets %@" : {
+      "comment" : "Under a user shader's parameter: the other shaders with a parameter of the same name, which it sets too, such as “a.glsl and b.metal”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同時設定 %@"
+          }
+        }
+      }
+    },
+    "Audio" : {
+      "comment" : "Statistics overlay section: the audio track; also the settings window page of audio settings.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音訊"
+          }
+        }
+      }
+    },
+    "Audio Passthrough" : {
+      "comment" : "Settings window, Audio page: toggle of audio.passthrough.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音訊直通"
+          }
+        }
+      }
+    },
+    "Automatic" : {
+      "comment" : "Adjustments panel and settings window choice (render.scale, render.scale-light, render.tonemap, render.dither): Flow picks.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動"
+          }
+        }
+      }
+    },
+    "Automatic leaves it to the system where it can." : {
+      "comment" : "Settings window, Video page: below the HDR tone mapping picker.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「自動」在系統能處理時交給系統。"
+          }
+        }
+      }
+    },
+    "Back %@ Seconds" : {
+      "comment" : "Menu item that seeks back; the number of seconds.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "倒轉 %@ 秒"
+          }
+        }
+      }
+    },
+    "Bilinear" : {
+      "comment" : "Adjustments panel scaler choice: plain bilinear filtering.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雙線性"
+          }
+        }
+      }
+    },
+    "Brightness" : {
+      "comment" : "Settings window slider (video.brightness).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "亮度"
+          }
+        }
+      }
+    },
+    "Brings quiet and loud videos to a similar level." : {
+      "comment" : "Settings window: description below the Normalize Loudness toggle.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讓小聲與大聲的影片音量相近。"
+          }
+        }
+      }
+    },
+    "Bypass" : {
+      "comment" : "Checkbox of a Preprocessing node: playback passes the frames through without the node.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旁通"
+          }
+        }
+      }
+    },
+    "Bypass %@" : {
+      "comment" : "VoiceOver label of a Preprocessing node's Bypass checkbox: the node's title, such as “Blur”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旁通%@"
+          }
+        }
+      }
+    },
+    "Bypassed" : {
+      "comment" : "Pipeline section, under a Preprocessing node the user bypassed with its checkbox.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已旁通"
+          }
+        }
+      }
+    },
+    "Bypassed: %@" : {
+      "comment" : "Under a Frame Graph node or segment, or a user shader, the player bypassed while playing, such as when it took too long: the reason, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已旁通：%@"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "comment" : "Shortcut editor: button that closes it without saving.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消"
+          }
+        }
+      }
+    },
+    "Can’t Save the Setting" : {
+      "comment" : "Settings window alert title when writing settings.json fails; the message says why.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法儲存設定"
+          }
+        }
+      }
+    },
+    "Can’t be turned off: no other module provides %@." : {
+      "comment" : "Settings window, Modules page: below a module whose switch is disabled; the component kinds only it provides, such as “display runtime”, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法關閉：沒有其他模組提供 %@。"
+          }
+        }
+      }
+    },
+    "Changed: %@" : {
+      "comment" : "Settings window, Shortcuts page: below a key whose command input.conf replaced; the command line, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已更改：%@"
+          }
+        }
+      }
+    },
+    "Checked shaders run in list order at the hooks they name. Parameters of the same name are shared by every shader that has them." : {
+      "comment" : "Footer of the User Shaders list.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "勾選的 shader 依清單順序在各自指定的 hook 執行。同名的參數由具有它的所有 shader 共用。"
+          }
+        }
+      }
+    },
+    "Clockwise, on top of the video’s own rotation." : {
+      "comment" : "Settings window, Video page: below the rotation picker.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "順時針，疊加在影片本身的旋轉之上。"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "comment" : "Adjustments panel: button that closes it.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉"
+          }
+        }
+      }
+    },
+    "Codec" : {
+      "comment" : "Statistics overlay row: the video codec, such as hevc.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編碼"
+          }
+        }
+      }
+    },
+    "Color" : {
+      "comment" : "Statistics overlay section of the video's color and HDR metadata; also the settings window, Video page: section of the brightness, contrast, saturation, and gamma sliders.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色彩"
+          }
+        }
+      }
+    },
+    "Command" : {
+      "comment" : "Shortcut editor: field for the command line, such as “cycle video.rotate”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指令"
+          }
+        }
+      }
+    },
+    "Commands: %@" : {
+      "comment" : "Shortcut editor: the command names it accepts, comma-separated, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用的指令：%@"
+          }
+        }
+      }
+    },
+    "Contrast" : {
+      "comment" : "Settings window slider (video.contrast).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "對比"
+          }
+        }
+      }
+    },
+    "Control Bar" : {
+      "comment" : "Settings window, Interface page: section about the control bar.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "控制列"
+          }
+        }
+      }
+    },
+    "Couldn’t start: %@" : {
+      "comment" : "Settings window, Modules page: below a module that failed to start; the reason, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法啟用：%@"
+          }
+        }
+      }
+    },
+    "Decoded surfaces" : {
+      "comment" : "Statistics overlay row: decoded frame buffers held, then their memory.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解碼 surface"
+          }
+        }
+      }
+    },
+    "Decoder" : {
+      "comment" : "Statistics overlay row: the decoder ID, such as videotoolbox, in the Video, Audio, and Subtitles sections.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解碼器"
+          }
+        }
+      }
+    },
+    "Decoder output" : {
+      "comment" : "Statistics overlay row: the pixel layout the decoder outputs, such as p010, and whether the decoder converts to it.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解碼輸出"
+          }
+        }
+      }
+    },
+    "Decrease Brightness" : {
+      "comment" : "Menu item that lowers video.brightness one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降低亮度"
+          }
+        }
+      }
+    },
+    "Decrease Contrast" : {
+      "comment" : "Menu item that lowers video.contrast one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降低對比"
+          }
+        }
+      }
+    },
+    "Decrease Gamma" : {
+      "comment" : "Menu item that lowers video.gamma one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降低 Gamma"
+          }
+        }
+      }
+    },
+    "Decrease Saturation" : {
+      "comment" : "Menu item that lowers video.saturation one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "降低彩度"
+          }
+        }
+      }
+    },
+    "Decrease Subtitle Delay" : {
+      "comment" : "Menu item that lowers sub.delay one step: subtitles show earlier.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕提早"
+          }
+        }
+      }
+    },
+    "Delay" : {
+      "comment" : "Adjustments panel: sub.delay, how much later subtitles show.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "延遲"
+          }
+        }
+      }
+    },
+    "Demuxer" : {
+      "comment" : "Statistics overlay row: the container reader ID, such as ffmpeg.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解封裝器"
+          }
+        }
+      }
+    },
+    "Display" : {
+      "comment" : "Statistics overlay section: drawing the video on screen.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示"
+          }
+        }
+      }
+    },
+    "Display Graph" : {
+      "comment" : "Pipeline section and statistics overlay: the nodes that draw each frame to the screen, by hook, with their passes.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display Graph"
+          }
+        }
+      }
+    },
+    "Dither" : {
+      "comment" : "Settings window, Video page: picker of the dither (render.dither).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dither"
+          }
+        }
+      }
+    },
+    "Document" : {
+      "comment" : "About window: hidden label of the tabs choosing the license text to show.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件"
+          }
+        }
+      }
+    },
+    "Drag the control bar by its background to move it; double-click the background to put it back." : {
+      "comment" : "Settings window, Interface page: note below the control bar position.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖曳控制列的空白處可移動它；雙擊空白處回到原位。"
+          }
+        }
+      }
+    },
+    "Drop .glsl or .metal files here to import them." : {
+      "comment" : "Footer of the User Shaders list, after how shaders run.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把 .glsl 或 .metal 檔案拖到這裡即可匯入。"
+          }
+        }
+      }
+    },
+    "Drop a video here, or choose File › Open… (⌘O)." : {
+      "comment" : "Shown before any file is open; File › Open… is the menu item.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將影片拖到這裡，或選擇「檔案」›「打開⋯」（⌘O）。"
+          }
+        }
+      }
+    },
+    "Dropped frames" : {
+      "comment" : "Statistics overlay row: frames dropped since the overlay appeared.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "丟棄幀"
+          }
+        }
+      }
+    },
+    "Duration" : {
+      "comment" : "VoiceOver label of the media length in the control bar.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長度"
+          }
+        }
+      }
+    },
+    "Dynamic range" : {
+      "comment" : "Statistics overlay row: SDR, or EDR when the output goes beyond SDR white.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動態範圍"
+          }
+        }
+      }
+    },
+    "Each node processes the decoded frames in list order, before they are shown." : {
+      "comment" : "Footer of the Preprocessing list.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "節點依清單順序處理解碼後的每一幀，之後才顯示。"
+          }
+        }
+      }
+    },
+    "Edit Shortcut" : {
+      "comment" : "Shortcut editor: title when changing a key binding.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯快捷鍵"
+          }
+        }
+      }
+    },
+    "Edits here and in other editors both go to this file; comments and order stay." : {
+      "comment" : "Settings window footer: this window writes settings.json directly and keeps the user's comments.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這裡與其他編輯器的修改都寫入這個檔案，註解與順序會保留。"
+          }
+        }
+      }
+    },
+    "Edit…" : {
+      "comment" : "Settings window, Shortcuts page: menu item that opens the editor for a key binding.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "編輯⋯"
+          }
+        }
+      }
+    },
+    "Elapsed Time" : {
+      "comment" : "VoiceOver label of the current position in the control bar.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已播放時間"
+          }
+        }
+      }
+    },
+    "Enable MCP Server" : {
+      "comment" : "Settings window toggle that starts the MCP server for AI agents (mcp.enabled).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "啟用 MCP 伺服器"
+          }
+        }
+      }
+    },
+    "Faster" : {
+      "comment" : "Menu item that raises the playback speed one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加速"
+          }
+        }
+      }
+    },
+    "Flow follows the system: Traditional Chinese, or English for other languages. Add Flow under Applications to change only its language." : {
+      "comment" : "Settings window, General page: note below the language; Applications is the list in Language & Region, use System Settings' own name for it.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 依系統語言顯示繁體中文，其他語言顯示英文。在「App」中加入 Flow 可只改 Flow 的語言。"
+          }
+        }
+      }
+    },
+    "Flow starts with these values. Changes from the controls or keys last until you quit." : {
+      "comment" : "Settings window footer of the playback, audio, and subtitle settings: they are starting values; adjustments in the player are not saved.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 啟動時使用這些值；以控制列或快捷鍵所做的調整維持到結束 Flow。"
+          }
+        }
+      }
+    },
+    "Forward %@ Seconds" : {
+      "comment" : "Menu item that seeks forward; the number of seconds.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快轉 %@ 秒"
+          }
+        }
+      }
+    },
+    "Frame Graph" : {
+      "comment" : "Statistics overlay section: one row per Frame Graph segment (its runtime, nodes, and time per frame), then the frames read ahead.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame Graph"
+          }
+        }
+      }
+    },
+    "Frame rate" : {
+      "comment" : "Statistics overlay row: frames per second of the video.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "幀率"
+          }
+        }
+      }
+    },
+    "GPU %@ ms per frame" : {
+      "comment" : "Under a running Display Graph node in the Pipeline section, or a user shader: the GPU milliseconds its passes take per frame, such as “1.2”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPU 每幀 %@ ms"
+          }
+        }
+      }
+    },
+    "GPU %@ ms per frame, with the built-in steps of its pass" : {
+      "comment" : "Pipeline section, under a Display Graph node that runs in a pass with built-in steps: the GPU milliseconds of that whole pass per frame, such as “1.2”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GPU 每幀 %@ ms（含同一 pass 的內建步驟）"
+          }
+        }
+      }
+    },
+    "GPU time per frame" : {
+      "comment" : "Statistics overlay row: mean GPU milliseconds to draw a frame.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每幀 GPU 時間"
+          }
+        }
+      }
+    },
+    "Gamma" : {
+      "comment" : "Settings window slider (video.gamma); also the adjustments panel's scaling light choice for the gamma-encoded signal.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gamma"
+          }
+        }
+      }
+    },
+    "General" : {
+      "comment" : "Settings window: sidebar page with the playback speed, language, and settings file.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一般"
+          }
+        }
+      }
+    },
+    "HDR Tone Mapping" : {
+      "comment" : "Settings window, Video page: picker of who maps HDR to the display (render.tonemap).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDR 色調映射"
+          }
+        }
+      }
+    },
+    "Hides banding where the display has fewer bits than the picture." : {
+      "comment" : "Settings window, Video page: below the dither picker.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示的位元數少於畫面時，避免漸層色帶。"
+          }
+        }
+      }
+    },
+    "Hooks: %@" : {
+      "comment" : "VoiceOver label of a user shader's hook tags: the hook names, such as “MAIN and LUMA”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hook：%@"
+          }
+        }
+      }
+    },
+    "Import %@…" : {
+      "comment" : "VoiceOver label of the Import… button of a node's file parameter: the parameter's title, such as “Script”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入%@…"
+          }
+        }
+      }
+    },
+    "Import Shaders…" : {
+      "comment" : "VoiceOver label of the Import… button under the User Shaders list: opens shader files to import.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入 shader…"
+          }
+        }
+      }
+    },
+    "Import…" : {
+      "comment" : "Button beside a node's file picker: opens a file to import.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入…"
+          }
+        }
+      }
+    },
+    "Increase Brightness" : {
+      "comment" : "Menu item that raises video.brightness one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提高亮度"
+          }
+        }
+      }
+    },
+    "Increase Contrast" : {
+      "comment" : "Menu item that raises video.contrast one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提高對比"
+          }
+        }
+      }
+    },
+    "Increase Gamma" : {
+      "comment" : "Menu item that raises video.gamma one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提高 Gamma"
+          }
+        }
+      }
+    },
+    "Increase Saturation" : {
+      "comment" : "Menu item that raises video.saturation one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提高彩度"
+          }
+        }
+      }
+    },
+    "Increase Subtitle Delay" : {
+      "comment" : "Menu item that raises sub.delay one step: subtitles show later.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕延後"
+          }
+        }
+      }
+    },
+    "Input" : {
+      "comment" : "Statistics overlay section: the file source and container reader.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入"
+          }
+        }
+      }
+    },
+    "Interface" : {
+      "comment" : "Settings window: sidebar page with what the player window shows and the control bar.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "介面"
+          }
+        }
+      }
+    },
+    "Keep Video Aspect Ratio" : {
+      "comment" : "Settings window toggle: lock the player window to the video's aspect ratio (window.keep-aspect).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "維持影片長寬比"
+          }
+        }
+      }
+    },
+    "Key" : {
+      "comment" : "Shortcut editor: field for the key, written as in input.conf, such as Meta+r.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按鍵"
+          }
+        }
+      }
+    },
+    "Key Bindings File" : {
+      "comment" : "Settings window, Shortcuts page: label of the input.conf path.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按鍵綁定檔"
+          }
+        }
+      }
+    },
+    "Language" : {
+      "comment" : "Settings window, General page: the language Flow shows; the language's name is below it.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "語言"
+          }
+        }
+      }
+    },
+    "Larger Subtitles" : {
+      "comment" : "Menu item that raises sub.scale one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大字幕"
+          }
+        }
+      }
+    },
+    "Late frames" : {
+      "comment" : "Statistics overlay row: frames shown late since the overlay appeared.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "延遲幀"
+          }
+        }
+      }
+    },
+    "Lets AI agents on this Mac control Flow." : {
+      "comment" : "Settings window: description below the MCP server toggle.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讓這台 Mac 上的 AI agent 控制 Flow。"
+          }
+        }
+      }
+    },
+    "License" : {
+      "comment" : "About window: tab with Flow's own license text.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "授權"
+          }
+        }
+      }
+    },
+    "Linear" : {
+      "comment" : "Adjustments panel scaling light choice: linear light.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "線性"
+          }
+        }
+      }
+    },
+    "Loading statistics…" : {
+      "comment" : "Statistics overlay: shown until the opening file has statistics.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在載入統計資料…"
+          }
+        }
+      }
+    },
+    "Mastering luminance" : {
+      "comment" : "Statistics overlay row: luminance range of the HDR mastering display.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "母帶亮度"
+          }
+        }
+      }
+    },
+    "Matrix" : {
+      "comment" : "Statistics overlay row: YUV matrix coefficients name, such as bt2020NCL.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "矩陣"
+          }
+        }
+      }
+    },
+    "Modules" : {
+      "comment" : "Settings window: sidebar page with the modules and their settings; also the menu with the modules’ menus.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模組"
+          }
+        }
+      }
+    },
+    "Modules removed or updated while Flow is open take effect after it restarts." : {
+      "comment" : "Settings window, Modules page: below “Restart Required”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 開啟時移除或更新的模組，在重新啟動後生效。"
+          }
+        }
+      }
+    },
+    "Move Down" : {
+      "comment" : "Action of a Preprocessing node: one place later in the list.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移"
+          }
+        }
+      }
+    },
+    "Move Subtitles Down" : {
+      "comment" : "Menu item that raises sub.pos one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕下移"
+          }
+        }
+      }
+    },
+    "Move Subtitles Up" : {
+      "comment" : "Menu item that lowers sub.pos one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕上移"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "comment" : "Action of a Preprocessing node: one place earlier in the list.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移"
+          }
+        }
+      }
+    },
+    "Mute" : {
+      "comment" : "Menu item and button that toggles mute.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "靜音"
+          }
+        }
+      }
+    },
+    "Next File" : {
+      "comment" : "Menu item that opens the next media file in the folder by name (playlist-next).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一個檔案"
+          }
+        }
+      }
+    },
+    "Next Frame" : {
+      "comment" : "Menu item that pauses and shows the next video frame (frame-step).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一幀"
+          }
+        }
+      }
+    },
+    "Next Subtitle Track" : {
+      "comment" : "Menu item that switches to the next subtitle track, or off after the last.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一個字幕軌"
+          }
+        }
+      }
+    },
+    "No Video" : {
+      "comment" : "Title shown before any file is open.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有影片"
+          }
+        }
+      }
+    },
+    "No nodes" : {
+      "comment" : "Shown in the Preprocessing list while it has no nodes.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有節點"
+          }
+        }
+      }
+    },
+    "No shaders" : {
+      "comment" : "Shown in the User Shaders list of the Processing settings page while no shader is imported.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有 shader"
+          }
+        }
+      }
+    },
+    "No video is playing." : {
+      "comment" : "Pipeline section of the Processing settings page while no video is open.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有播放中的影片。"
+          }
+        }
+      }
+    },
+    "Nodes are named by their ids. Updated every second while this page shows." : {
+      "comment" : "Footer of the Pipeline section of the Processing settings page.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "節點以其 ID 顯示。此頁面顯示時每秒更新。"
+          }
+        }
+      }
+    },
+    "None" : {
+      "comment" : "File picker of a node parameter: no file.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無"
+          }
+        }
+      }
+    },
+    "Normalize Loudness" : {
+      "comment" : "Settings window toggle: measure loudness while playing and bring it to a common level (audio.normalize).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "響度正規化"
+          }
+        }
+      }
+    },
+    "Not a key: write modifiers such as Meta+ before a key such as r or SPACE." : {
+      "comment" : "Shortcut editor: the key field does not hold a key; Meta+, r, and SPACE are input.conf syntax, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不是按鍵：修飾鍵（如 Meta+）寫在按鍵（如 r 或 SPACE）之前。"
+          }
+        }
+      }
+    },
+    "Not imported" : {
+      "comment" : "Under a checked user shader whose file is not imported, such as one deleted in the Finder.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未匯入"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "comment" : "Subtitle menu item that turns subtitles off; also the sharpening value when it is 0, and the dither choice (render.dither) that turns it off.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉"
+          }
+        }
+      }
+    },
+    "Only the built-in steps run on this video." : {
+      "comment" : "Pipeline section of the Processing settings page when no node processes the current video.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此影片只經過內建步驟。"
+          }
+        }
+      }
+    },
+    "Open Language & Region…" : {
+      "comment" : "Settings window, General page: button that opens Language & Region in System Settings; use System Settings' own name for it.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開「語言與地區」…"
+          }
+        }
+      }
+    },
+    "Ordered" : {
+      "comment" : "Settings window, Video page: dither choice (render.dither), the built-in ordered dither.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordered"
+          }
+        }
+      }
+    },
+    "Output" : {
+      "comment" : "Statistics overlay section of the drawable's size, format, and color, and row of the audio output ID; also the settings window, Video page: section of tone mapping and dither.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出"
+          }
+        }
+      }
+    },
+    "Outputs %@ fps" : {
+      "comment" : "Under a Preprocessing node that changes the frame rate: the frames per second it outputs, such as “59.94”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出 %@ fps"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "comment" : "Menu item and button that pauses playback.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫停"
+          }
+        }
+      }
+    },
+    "Pipeline" : {
+      "comment" : "Section of the Processing settings page: a read-only list of what processes the current video, in order.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流程"
+          }
+        }
+      }
+    },
+    "Pixel format" : {
+      "comment" : "Statistics overlay row: pixel format of the drawable, such as rgb10a2Unorm.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "像素格式"
+          }
+        }
+      }
+    },
+    "Play" : {
+      "comment" : "Menu item and button that starts playback.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放"
+          }
+        }
+      }
+    },
+    "Play or Pause" : {
+      "comment" : "Settings window, Shortcuts page: the key that plays and pauses.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放／暫停"
+          }
+        }
+      }
+    },
+    "Playback" : {
+      "comment" : "Menu bar menu with the playback commands.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放"
+          }
+        }
+      }
+    },
+    "Playback Controls" : {
+      "comment" : "VoiceOver label of the control bar.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放控制項目"
+          }
+        }
+      }
+    },
+    "Playback Position" : {
+      "comment" : "Label of the seek bar.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放位置"
+          }
+        }
+      }
+    },
+    "Playback Speed" : {
+      "comment" : "Label of the speed menu.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放速度"
+          }
+        }
+      }
+    },
+    "Player Window" : {
+      "comment" : "Settings window, Interface page: section of what the player window shows.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放視窗"
+          }
+        }
+      }
+    },
+    "Port" : {
+      "comment" : "Settings window: the MCP server's TCP port (mcp.port).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接埠"
+          }
+        }
+      }
+    },
+    "Position" : {
+      "comment" : "Adjustments panel and Subtitles settings page: sub.pos, the subtitle position, 100 is the bottom of the picture; also the control bar position in the Interface page.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置"
+          }
+        }
+      }
+    },
+    "Preprocessing" : {
+      "comment" : "Section of the Processing settings page: nodes that process each decoded frame before display.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預先處理"
+          }
+        }
+      }
+    },
+    "Presentation latency" : {
+      "comment" : "Statistics overlay row: time from handing a frame to the display until it shows.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "呈現延遲"
+          }
+        }
+      }
+    },
+    "Presenter" : {
+      "comment" : "Statistics overlay row: the presenter ID that shows frames on screen, such as metal-layer.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "呈現器"
+          }
+        }
+      }
+    },
+    "Previous File" : {
+      "comment" : "Menu item that opens the previous media file in the folder by name (playlist-prev).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一個檔案"
+          }
+        }
+      }
+    },
+    "Previous Frame" : {
+      "comment" : "Menu item that pauses and shows the previous video frame (frame-step -1).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一幀"
+          }
+        }
+      }
+    },
+    "Previous Subtitle Track" : {
+      "comment" : "Menu item that switches to the previous subtitle track, or off before the first.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一個字幕軌"
+          }
+        }
+      }
+    },
+    "Primaries" : {
+      "comment" : "Statistics overlay row: color primaries name, such as bt2020.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原色"
+          }
+        }
+      }
+    },
+    "Problems in the Settings Files" : {
+      "comment" : "Settings window section header listing errors in settings.json and input.conf.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定檔的問題"
+          }
+        }
+      }
+    },
+    "Processing" : {
+      "comment" : "Settings page of the video processing nodes.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "處理"
+          }
+        }
+      }
+    },
+    "Range" : {
+      "comment" : "Statistics overlay row: limited or full color range.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "範圍"
+          }
+        }
+      }
+    },
+    "Read ahead" : {
+      "comment" : "Statistics overlay row in the Frame Graph section: frames the Frame Graph processed ahead of the display.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "預讀"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "comment" : "Settings window, Shortcuts page: menu item that removes a key binding.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
+    "Remove %@?" : {
+      "comment" : "Title of the confirmation before removing an imported user shader: its file name, such as “FSRCNNX.glsl”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除「%@」嗎？"
+          }
+        }
+      }
+    },
+    "Remove Node" : {
+      "comment" : "Accessibility label of the − button under the Preprocessing list.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除節點"
+          }
+        }
+      }
+    },
+    "Remove Shader" : {
+      "comment" : "Accessibility label of the − button under the User Shaders list; asks before deleting the selected shader.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 shader"
+          }
+        }
+      }
+    },
+    "Removed or updated; restart Flow to finish." : {
+      "comment" : "Settings window, Modules page: below a module uninstalled or upgraded while Flow runs.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移除或更新；重新啟動 Flow 後生效。"
+          }
+        }
+      }
+    },
+    "Removed: %@" : {
+      "comment" : "Settings window, Shortcuts page: below a default key input.conf removes; its default command line, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已移除：%@"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "comment" : "Action of a user shader: asks before deleting the imported file.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除…"
+          }
+        }
+      }
+    },
+    "Render passes" : {
+      "comment" : "Statistics overlay row: GPU render passes per frame.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "渲染 pass 數"
+          }
+        }
+      }
+    },
+    "Renderer" : {
+      "comment" : "Statistics overlay row: the subtitle renderer ID, such as libass.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "渲染器"
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "comment" : "VoiceOver action on a slider that sets it back to its default, as double-clicking it does.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重設"
+          }
+        }
+      }
+    },
+    "Reset %@" : {
+      "comment" : "Adjustments panel and Video settings page: icon button beside a control that sets it back to its default. The argument is the control's title, such as Brightness.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重設%@"
+          }
+        }
+      }
+    },
+    "Reset Position" : {
+      "comment" : "Settings window, Interface page: button that puts the control bar back at the bottom center.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重設位置"
+          }
+        }
+      }
+    },
+    "Resolution" : {
+      "comment" : "Statistics overlay row: width × height in pixels of the video, or of the drawable in the Output section.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解析度"
+          }
+        }
+      }
+    },
+    "Restart" : {
+      "comment" : "Settings window, Modules page: button that quits Flow and opens it again.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新啟動"
+          }
+        }
+      }
+    },
+    "Restart Required" : {
+      "comment" : "Settings window, Modules page: title above the restart button, shown while a removed or updated module waits for a restart.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要重新啟動"
+          }
+        }
+      }
+    },
+    "Restore Default" : {
+      "comment" : "Settings window, Shortcuts page: menu item that brings back the default binding of a key.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回復預設"
+          }
+        }
+      }
+    },
+    "Rotation" : {
+      "comment" : "Adjustments panel and Video settings page: buttons of video.rotate, in degrees.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旋轉"
+          }
+        }
+      }
+    },
+    "Runtime" : {
+      "comment" : "Statistics overlay row: the display runtime ID that draws the video, such as metal4.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runtime"
+          }
+        }
+      }
+    },
+    "Saturation" : {
+      "comment" : "Settings window slider (video.saturation).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "彩度"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "comment" : "Shortcut editor: button that writes the key binding to input.conf.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存"
+          }
+        }
+      }
+    },
+    "Scaler" : {
+      "comment" : "Adjustments panel picker (render.scale): the filter that resizes the picture.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮放器"
+          }
+        }
+      }
+    },
+    "Scaling" : {
+      "comment" : "Adjustments panel section: the scaler, the light it works in, and sharpening.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮放"
+          }
+        }
+      }
+    },
+    "Scaling Light" : {
+      "comment" : "Adjustments panel picker (render.scale-light): whether the scaler works on linear light, sigmoid light, or the gamma-encoded signal.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮放光域"
+          }
+        }
+      }
+    },
+    "Sends Dolby and DTS audio undecoded to a receiver or TV that supports it, at normal speed." : {
+      "comment" : "Settings window, Audio page: below the passthrough toggle.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以正常速度播放時，把 Dolby 與 DTS 音訊不經解碼送到支援的擴大機或電視。"
+          }
+        }
+      }
+    },
+    "Settings File" : {
+      "comment" : "Settings window: label of the settings.json path.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定檔"
+          }
+        }
+      }
+    },
+    "Sharpen" : {
+      "comment" : "Adjustments panel slider (render.sharpen): sharpening strength after scaling.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "銳化"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "comment" : "Settings window: sidebar page with the key bindings of input.conf.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷鍵"
+          }
+        }
+      }
+    },
+    "Show License Files" : {
+      "comment" : "About window: button that shows the folder of license texts in Finder.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示授權檔案"
+          }
+        }
+      }
+    },
+    "Show Statistics" : {
+      "comment" : "Settings window toggle: show the statistics overlay (window.statistics).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示統計資料"
+          }
+        }
+      }
+    },
+    "Show Thumbnails on the Seek Bar" : {
+      "comment" : "Settings window toggle: show a video thumbnail while the pointer is over the seek bar (window.thumbnails).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在進度列上顯示縮圖"
+          }
+        }
+      }
+    },
+    "Show in Finder" : {
+      "comment" : "Settings window button that shows a folder in Finder: the one of settings.json, or of imported user shaders.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Finder 中顯示"
+          }
+        }
+      }
+    },
+    "Sigmoid" : {
+      "comment" : "Adjustments panel scaling light choice: linear light through a sigmoid curve.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sigmoid"
+          }
+        }
+      }
+    },
+    "Size" : {
+      "comment" : "Adjustments panel and Subtitles settings page: sub.scale, the subtitle font size factor.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大小"
+          }
+        }
+      }
+    },
+    "Skipped at %@: %@" : {
+      "comment" : "Under a user shader: a hook of this video where it does not run, such as “plane(rgb)”, then why, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "於 %1$@ 已略過：%2$@"
+          }
+        }
+      }
+    },
+    "Skipped frames" : {
+      "comment" : "Statistics overlay row: frames the display skipped since the overlay appeared.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "略過幀"
+          }
+        }
+      }
+    },
+    "Skipped: %@" : {
+      "comment" : "Under a Preprocessing node playback skips: the reason, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已略過：%@"
+          }
+        }
+      }
+    },
+    "Slower" : {
+      "comment" : "Menu item that lowers the playback speed one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "減速"
+          }
+        }
+      }
+    },
+    "Smaller Subtitles" : {
+      "comment" : "Menu item that lowers sub.scale one step.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮小字幕"
+          }
+        }
+      }
+    },
+    "Source" : {
+      "comment" : "Statistics overlay row: the media source ID, such as file.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "來源"
+          }
+        }
+      }
+    },
+    "Source Code of FFmpeg and FriBidi (LGPL)" : {
+      "comment" : "About window: link to the release page with the source code of the LGPL libraries Flow bundles.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FFmpeg 與 FriBidi 原始碼（LGPL）"
+          }
+        }
+      }
+    },
+    "Source format" : {
+      "comment" : "Statistics overlay row: chroma subsampling such as 4:2:0, then bit depth such as 10-bit.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "來源格式"
+          }
+        }
+      }
+    },
+    "Space" : {
+      "comment" : "Name of the space bar in tooltips, such as “Play (Space)”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空白鍵"
+          }
+        }
+      }
+    },
+    "Statistics" : {
+      "comment" : "VoiceOver label of the statistics overlay.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "統計資料"
+          }
+        }
+      }
+    },
+    "Stays on: no other module provides %@." : {
+      "comment" : "Settings window, Modules page: below a module turned off in settings that stays on; the component kinds only it provides, such as “display runtime”, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "維持啟用：沒有其他模組提供 %@。"
+          }
+        }
+      }
+    },
+    "Subtitle Track" : {
+      "comment" : "Label of the subtitle track choices in the subtitle menus.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕軌"
+          }
+        }
+      }
+    },
+    "Subtitles" : {
+      "comment" : "Subtitles: the menu bar menu, the statistics overlay section with the subtitle decoder and renderer, and the settings window page.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕"
+          }
+        }
+      }
+    },
+    "System" : {
+      "comment" : "Settings window, Video page: tone mapping choice (render.tonemap) that leaves HDR to the macOS compositor.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統"
+          }
+        }
+      }
+    },
+    "The arguments don’t fit “%@”." : {
+      "comment" : "Shortcut editor: the command’s arguments are wrong, such as seek without seconds; the command name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」的參數不正確。"
+          }
+        }
+      }
+    },
+    "The imported file is deleted." : {
+      "comment" : "Message of the confirmation before removing an imported user shader.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入的檔案會被刪除。"
+          }
+        }
+      }
+    },
+    "The track and delay are picked for each video, in the adjustments panel." : {
+      "comment" : "Settings window, Subtitles page: note below the subtitle size and position.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字幕軌與延遲在控制面板中為每部影片設定。"
+          }
+        }
+      }
+    },
+    "The window follows the video’s shape, also when rotated. Off, the video is centered with black bars." : {
+      "comment" : "Settings window: description below the Keep Video Aspect Ratio toggle.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "視窗隨影片的長寬比調整，旋轉時亦同。關閉時影片置中，周圍補黑邊。"
+          }
+        }
+      }
+    },
+    "Third-Party Notices" : {
+      "comment" : "About window: tab with the licenses of the libraries Flow bundles.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第三方聲明"
+          }
+        }
+      }
+    },
+    "Toggle Full Screen" : {
+      "comment" : "View menu item.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換全螢幕"
+          }
+        }
+      }
+    },
+    "Toggle Statistics" : {
+      "comment" : "View menu item that shows or hides the statistics overlay.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切換統計資料"
+          }
+        }
+      }
+    },
+    "Tone mapping" : {
+      "comment" : "Statistics overlay row: who maps HDR to the display: the compositor, or the player's curve or node (render.tonemap).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色調映射"
+          }
+        }
+      }
+    },
+    "Track %lld" : {
+      "comment" : "Subtitle menu item for a track the file gives no language or title; the track's number.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 軌"
+          }
+        }
+      }
+    },
+    "Transfer" : {
+      "comment" : "Statistics overlay row: transfer function name, such as smpte2084.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轉換函數"
+          }
+        }
+      }
+    },
+    "Unavailable: no module offers this node." : {
+      "comment" : "Under a Preprocessing node whose module is turned off or removed.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法使用：沒有模組提供此節點。"
+          }
+        }
+      }
+    },
+    "Underruns" : {
+      "comment" : "Statistics overlay row: times the audio output ran out of samples since the overlay appeared.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緩衝不足"
+          }
+        }
+      }
+    },
+    "User Shaders" : {
+      "comment" : "Section of the Processing settings page: imported user shaders (.glsl, .metal) that run on the shown picture.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用者 shader"
+          }
+        }
+      }
+    },
+    "Version %@" : {
+      "comment" : "About window: the app's version, such as “1.2.0”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "版本 %@"
+          }
+        }
+      }
+    },
+    "Video" : {
+      "comment" : "The video track (statistics overlay section), the Video menu, and the settings window page of picture settings.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "影像"
+          }
+        }
+      }
+    },
+    "Volume" : {
+      "comment" : "Label of the volume slider.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音量"
+          }
+        }
+      }
+    },
+    "Volume Down" : {
+      "comment" : "Menu item.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調低音量"
+          }
+        }
+      }
+    },
+    "Volume Up" : {
+      "comment" : "Menu item.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "調高音量"
+          }
+        }
+      }
+    },
+    "Warning" : {
+      "comment" : "VoiceOver name of the warning symbol before why a node is skipped or bypassed.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
+    "bypassed: %@" : {
+      "comment" : "Statistics overlay value of a Frame Graph segment the player bypassed; the argument is why, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已旁通：%@"
+          }
+        }
+      }
+    },
+    "compositor" : {
+      "comment" : "Statistics overlay value of Tone mapping: the system compositor maps HDR to the display.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統合成器"
+          }
+        }
+      }
+    },
+    "converted by the decoder" : {
+      "comment" : "Statistics overlay value after the decoder output layout: the decoder converts its own layout to it.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由解碼器轉換"
+          }
+        }
+      }
+    },
+    "native" : {
+      "comment" : "Statistics overlay value after the decoder output layout: the decoder outputs it without converting.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原生排列"
+          }
+        }
+      }
+    },
+    "pass %lld" : {
+      "comment" : "Statistics overlay, Display Graph section: the pass a node runs in, such as “pass 2”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 個 pass"
+          }
+        }
+      }
+    },
+    "pass %lld with built-in steps" : {
+      "comment" : "Statistics overlay, Display Graph section: the pass a node runs in along with built-in steps, whose GPU time follows, such as “pass 2 with built-in steps”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 個 pass（含內建步驟）"
+          }
+        }
+      }
+    },
+    "primaries only" : {
+      "comment" : "Statistics overlay: the HDR metadata has only mastering display primaries.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅有原色"
+          }
+        }
+      }
+    },
+    "skipped: %@" : {
+      "comment" : "Statistics overlay value of a node that does not run; the argument is why, in English.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已略過：%@"
+          }
+        }
+      }
+    },
+    "unknown chroma" : {
+      "comment" : "Statistics overlay: the source does not say its chroma subsampling.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知色度"
+          }
+        }
+      }
+    },
+    "“%@” isn’t a command." : {
+      "comment" : "Shortcut editor: the command line starts with a name that is no command; the name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有「%@」這個指令。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

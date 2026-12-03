@@ -1,0 +1,281 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "A script reads the clip video_in and calls set_output(). Importing a script of the same name replaces it." : {
+      "comment" : "VapourSynth settings: note below the script list; video_in and set_output() are Python names, not translated.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "腳本讀取 clip video_in 並呼叫 set_output()。匯入同名的腳本會取代原本的腳本。"
+          }
+        }
+      }
+    },
+    "Can’t Change the Scripts" : {
+      "comment" : "VapourSynth settings alert title when importing or removing a script fails; the message says why.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法變更腳本"
+          }
+        }
+      }
+    },
+    "Import…" : {
+      "comment" : "VapourSynth settings: button that opens .vpy scripts to copy into Flow.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "匯入…"
+          }
+        }
+      }
+    },
+    "Install it with Homebrew: %@" : {
+      "comment" : "VapourSynth settings: the Terminal command that installs VapourSynth, “brew install vapoursynth”.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以 Homebrew 安裝：%@"
+          }
+        }
+      }
+    },
+    "Library Path" : {
+      "comment" : "VapourSynth settings: label of the field holding the path to libvsscript.dylib.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "函式庫路徑"
+          }
+        }
+      }
+    },
+    "Looking for VapourSynth…" : {
+      "comment" : "VapourSynth settings: status while searching for the install.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在尋找 VapourSynth…"
+          }
+        }
+      }
+    },
+    "No scripts imported." : {
+      "comment" : "VapourSynth settings: the script list is empty.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未匯入腳本。"
+          }
+        }
+      }
+    },
+    "Nodes that use it fail until a script of that name is imported again." : {
+      "comment" : "VapourSynth settings: message of the confirmation before deleting an imported script.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用它的節點會失敗，直到再次匯入同名的腳本。"
+          }
+        }
+      }
+    },
+    "Other players use every socket SVP Manager looks for." : {
+      "comment" : "VapourSynth settings, SVP section: Flow could not open a socket because other players (mpv, IINA) use the paths; the paths follow.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager 會連線的 socket 都已被其他播放器使用。"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "comment" : "VapourSynth settings: button that deletes an imported script.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "comment" : "VapourSynth settings: tooltip and VoiceOver label of the button that deletes a script; the script's file name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
+    "Remove “%@”?" : {
+      "comment" : "VapourSynth settings: title of the confirmation before deleting an imported script; the script's file name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除「%@」嗎？"
+          }
+        }
+      }
+    },
+    "SVP" : {
+      "comment" : "Title of the node that runs SVP Manager's frame interpolation script.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        }
+      }
+    },
+    "Script" : {
+      "comment" : "Parameter of a VapourSynth Script node: which imported .vpy script it runs.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "腳本"
+          }
+        }
+      }
+    },
+    "Scripts" : {
+      "comment" : "VapourSynth settings: header of the imported script list.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "腳本"
+          }
+        }
+      }
+    },
+    "Search Homebrew" : {
+      "comment" : "Placeholder of the VapourSynth library path field: empty searches the Homebrew install.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜尋 Homebrew"
+          }
+        }
+      }
+    },
+    "Set “vapoursynth.path” in settings.json." : {
+      "comment" : "VapourSynth settings: shown when the path cannot be edited here; vapoursynth.path is the setting's key.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在 settings.json 設定「vapoursynth.path」。"
+          }
+        }
+      }
+    },
+    "The path to libvsscript.dylib; leave it empty to find the Homebrew install." : {
+      "comment" : "VapourSynth settings: note below the library path field; libvsscript.dylib is a file name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "libvsscript.dylib 的路徑；留空則尋找以 Homebrew 安裝的 VapourSynth。"
+          }
+        }
+      }
+    },
+    "VapourSynth R%@ with Python %@" : {
+      "comment" : "VapourSynth settings: status when found; the release number (such as 82), then the Python version (such as 3.15).",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth R%1$@，Python %2$@"
+          }
+        }
+      }
+    },
+    "VapourSynth Script" : {
+      "comment" : "Name of the Frame Graph node type that runs an imported VapourSynth script.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth 腳本"
+          }
+        }
+      }
+    },
+    "VapourSynth can’t be used." : {
+      "comment" : "VapourSynth settings: status when the install found cannot run; an English detail follows.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法使用 VapourSynth。"
+          }
+        }
+      }
+    },
+    "VapourSynth isn’t installed." : {
+      "comment" : "VapourSynth settings: status when no install is found.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安裝 VapourSynth。"
+          }
+        }
+      }
+    },
+    "VapourSynth runs with the Python whose site-packages holds the library." : {
+      "comment" : "VapourSynth settings: note below the library path field; site-packages is a folder name.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth 以函式庫所在 site-packages 的 Python 執行。"
+          }
+        }
+      }
+    },
+    "VapourSynth with Python %@" : {
+      "comment" : "VapourSynth settings: status when found without a known release; the Python version, such as 3.15.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth，Python %@"
+          }
+        }
+      }
+    },
+    "While SVP Manager runs, it interpolates frames of the video Flow plays, as it does in mpv. Choose its profiles in SVP Manager." : {
+      "comment" : "VapourSynth settings, SVP section footer.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager 執行時，會對 Flow 播放的影片補幀，如同在 mpv 中。設定檔在 SVP Manager 中選擇。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

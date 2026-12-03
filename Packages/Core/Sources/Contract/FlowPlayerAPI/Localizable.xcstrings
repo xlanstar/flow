@@ -1,0 +1,105 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "An internal error occurred." : {
+      "comment" : "Any other failure.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "發生內部錯誤。"
+          }
+        }
+      }
+    },
+    "Decoding the file failed." : {
+      "comment" : "Every decoder failed during playback.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解碼檔案失敗。"
+          }
+        }
+      }
+    },
+    "Flow is quitting." : {
+      "comment" : "The player is shutting down.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 正在結束。"
+          }
+        }
+      }
+    },
+    "No file is open." : {
+      "comment" : "A playback command needs an open file.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沒有打開的檔案。"
+          }
+        }
+      }
+    },
+    "Reading the file failed." : {
+      "comment" : "Reading the media failed during playback.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "讀取檔案失敗。"
+          }
+        }
+      }
+    },
+    "The file can’t be opened." : {
+      "comment" : "Shown when a file cannot be opened: missing, no permission, or an unsupported location.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法打開檔案。"
+          }
+        }
+      }
+    },
+    "The file format isn’t supported." : {
+      "comment" : "No container reader recognized the file.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支援此檔案格式。"
+          }
+        }
+      }
+    },
+    "The file has no video or audio that Flow can play." : {
+      "comment" : "Neither the video nor the audio track can be decoded.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案中沒有 Flow 能播放的影像或聲音。"
+          }
+        }
+      }
+    },
+    "The video can’t be displayed." : {
+      "comment" : "The video cannot be presented on screen.",
+      "localizations" : {
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法顯示影片。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

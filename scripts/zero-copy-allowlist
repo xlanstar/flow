@@ -1,0 +1,7 @@
+# Files under Modules/*/Sources allowed to touch pixels on the CPU (scripts/check-zero-copy.sh).
+# One repo-relative path per line, followed by `# reason`. Only required copies belong here (docs/benchmark.md#zero-copy).
+Modules/Libass/Sources/FlowLibass/OverlayCompositor.swift  # libass draws glyphs on the CPU; they are composited once per subtitle change into the overlay's IOSurface, which the GPU samples directly.
+Modules/FFmpeg/Sources/FlowFFmpeg/SurfacePool.swift  # libavcodec software decoders write each frame once, straight into the IOSurface the GPU samples; the buffer stays locked while libavcodec references it. No copy follows.
+Modules/Dav1d/Sources/FlowDav1d/PicturePool.swift  # dav1d writes each frame once, straight into the IOSurface the GPU samples; the buffer stays locked while dav1d references it. No copy follows.
+Modules/VapourSynth/Sources/FlowVapourSynth/PlaneCopy.swift  # VapourSynth allocates its own frames and cannot use outside memory; each end of a segment copies once (input into a VSFrame, output into the pool's IOSurface).
+Modules/UserShaders/Sources/FlowUserShaders/UserShaderTextures.swift  # a shader's constant //!TEXTURE data from its file is uploaded once per build, never frames.

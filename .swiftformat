@@ -1,0 +1,19 @@
+# SwiftFormat 設定；版本見 .tool-versions，由 prek 執行。
+
+--swift-version 6.2
+--language-mode 6
+--min-version 0.64.5
+--exclude **/.build,**/.swiftpm,**/DerivedData,**/Generated,Vendor
+
+--max-width 160
+--ifdef no-indent
+--ranges no-space
+--pattern-let inline
+--import-grouping testable-first,alpha
+--decimal-grouping 3,5
+--strip-unused-args closure-only
+--trailing-commas collections-only
+
+# 既有慣例：單行主體、extension 內逐一標 ACL、`//` 寫 Why、相關成員不空行、camelCase 測試名；多行條件的 `{` 留在行尾（SwiftLint opening_brace）。
+--disable wrapPropertyBodies,wrapFunctionBodies,wrapIfStatementBodies,wrapIfExpressionBodies,wrapLoopBodies
+--disable extensionAccessControl,docComments,blankLinesBetweenScopes,swiftTestingTestCaseNames,wrapMultilineStatementBraces

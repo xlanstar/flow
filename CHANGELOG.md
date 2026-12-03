@@ -1,0 +1,155 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- 模組作者的命令列工具 `flow-module`（`brew install xlanstar/tap/flow-module`）：建立 Swift 或 C 的模組 package，建置、打包並檢查 `.flowmodule`，以新的 Flow 載入試用（見 `docs/module-sdk.md`）
+- 模組的 Swift SDK `FlowModuleSDK`（以 SwiftPM 引用 `github.com/xlanstar/flow-module-sdk`）：以 Swift 實作 media source、demuxer 與影像、音訊、字幕解碼器；`FlowModuleSDKTesting` 不需 Flow 即可測試模組（見 `docs/module-sdk.md`）
+- 第三方模組（預覽）：以 `--module <目錄>` 啟動 Flow.app 時，載入經 C ABI（`flow_module.h`，ABI 0 可能變更）實作 media source、demuxer、影像、音訊或字幕解碼器的 `.flowmodule`；載入時使 Flow 崩潰的模組在下次啟動時加入 `modules.disabled`（見 `docs/cli.md`）
+- SVP 補幀：裝有 SVP 4 Mac 與 VapourSynth 時，SVP Manager 會像接管 mpv、IINA 一樣接管 Flow，播放時依 SVP 的設定檔補幀（如 24 → 60 fps），換片時自動換用新的腳本；設定檔與開關都在 SVP Manager 中操作。Flow 使用 SVP 預設輪詢的 `/tmp/mpvsocket` 或 `/tmp/iinasocket` 中沒被其他播放器佔用的一個，見設定視窗的「VapourSynth」頁面
+- VapourSynth 腳本可讀 mpv 的 `container_fps`（輸入的幀率），寫給 mpv 的腳本不必修改
+- Display Graph 各節點的 GPU 耗時：設定視窗「處理」頁面的使用者 shader 列與「流程」、統計 OSD 與 MCP `statistics` 列出每幀耗時（與內建步驟同一 pass 的節點標示為合計），只在檢視時逐幀量測；某個節點的 pass，或使用者 shader 各 pass 的合計，連續多幀比一幀顯示的時間還久時旁通它（使用者 shader 整個旁通），播放不中斷，並在其列、流程與 OSD 顯示原因，到清單或參數改變時再試
+- 設定視窗「處理」頁面的「使用者 shader」：以「匯入…」或拖放匯入 `.glsl`／`.metal`，勾選、拖曳排序與移除；每列以標籤顯示 `//!HOOK`，並列出編譯失敗、hook 未觸發等略過的原因；選取一列調整其 `//!PARAM`（同名參數由所有 shader 共用，沒有上下限的以數字欄位輸入），播放中或暫停時立即顯示在畫面上
+- 設定視窗的「處理」頁面（預先處理在安裝 VapourSynth 時出現）：以清單加入、移除、排序、旁通 Frame Graph 的節點並調整參數，每列顯示每幀耗時、改變幀率時的輸出幀率，以及略過或旁通的原因（如腳本錯誤、逾時）；「流程」唯讀列出目前影片的 Frame Graph 各段與 Display Graph 各 hook 的節點、所在 pass 或略過原因
+- 統計 OSD 與 MCP `statistics` 列出 Frame Graph 各段的輸出幀率與略過的節點、Display Graph 各節點的 hook 與所在 pass，以及 hook 未觸發等略過的使用者 shader 與原因
+- 使用者 shader：mpv 格式的 `.glsl` 與依 Flow Shader ABI 的 `.metal` 放進 `~/Library/Application Support/dev.lanstar.flow/Modules/dev.lanstar.flow.user-shaders/`，以 `settings.json` 的 `render.user-shaders` 依序啟用（兩種可混排），`render.user-shader-opts` 設定 `//!PARAM`，`//!TEXTURE` 常數紋理（如 RAVU 的權重表）亦可使用，FSRCNNX、RAVU、Anime4K、ArtCNN、KrigBilateral、SSimSuperRes 與 mpv 的輸出一致；播放中改清單或參數立即生效，編譯失敗的 shader 略過、播放不中斷（見 `docs/architecture/modules.md#usershaders`）
+- VapourSynth 腳本：在設定視窗「處理」頁面的預先處理加入「VapourSynth Script」節點並匯入 `.vpy` 腳本（「VapourSynth」頁面另可管理腳本），在顯示前處理影片，如去交錯、去除 3:2 pulldown、改變幀率；腳本出錯或逾時時略過該節點、播放不中斷。使用以 Homebrew 安裝的 VapourSynth（Cask 一併安裝，DMG 另執行 `brew install vapoursynth`），路徑可在頁面或 `vapoursynth.path` 指定
+- 視窗可為任意大小，影片置中並補黑邊：放到最大即填滿螢幕，旋轉畫面時視窗不變；設定視窗「介面」頁面的「維持影片長寬比」（`window.keep-aspect`）可恢復鎖定比例
+- 逐幀：`,`／`.` 暫停並顯示上一幀／下一幀（`frame-step -1`、`frame-step`，鍵位同 mpv）
+- ⌘K 順時針旋轉畫面 90°（`cycle video.rotate`）
+- ⌘←／⌘→ 開啟同資料夾中依檔名排序的上一個／下一個影音檔，並依播放紀錄續播（`playlist-prev`、`playlist-next`）
+- MCP `command` tool：執行與 `flow -c`、快捷鍵相同的一行指令（如 `cycle video.rotate`）
+- App 圖示
+- HDR10 與 HLG 影片在支援 EDR 的螢幕上以 HDR 亮度顯示，由系統 tone mapping
+- 雙擊影片進入、退出全螢幕
+- 控制面板的「縮放」區段：選擇縮放器、縮放光域與銳化強度
+- 控制面板可旋轉畫面：0°、90°、180°、270° 四個按鈕，設定視窗「影像」頁面的旋轉也改為同樣的按鈕
+- HDR tone mapping 可選（`render.tonemap`）：`auto`（預設，系統）、`system` 或 `bt2390`（由 Flow 依螢幕當前的 EDR headroom 以 BT.2390 對應）；統計 OSD 與 MCP `statistics` 顯示實際的 tone mapping
+- Dither（`render.dither`）：色彩調整、縮放器或 tone mapping 後寫入 8／10-bit 畫面時加 ordered dither，避免漸層色帶；`ordered` 亦套用於未處理的影片，`no` 關閉
+- 控制列可拖曳到其他位置，結束 Flow 後保留；雙擊空白處回到預設位置
+- MCP server：AI agent 可開檔、播放、暫停、seek（含相對 seek）、調整音量／速度／旋轉／全螢幕並讀取播放狀態（預設關閉，見 `docs/mcp.md`）
+- 命令列工具 `flow`：從終端機開檔（`--start`、`--pause`、`--fullscreen`），或以 `-c` 對執行中的 Flow 執行 Command（如 `flow -c seek -10`）；Homebrew Cask 一併連結到 `PATH`。另支援 `flow://open?url=…` 連結（見 `docs/cli.md`）
+- 統計 OSD（按 I）：選用的解碼器與顯示實作、來源色度與位元深度、解碼輸出排列、色彩與 HDR metadata、顯示格式、GPU 時間、丟棄／延遲幀與呈現延遲
+- 繁體中文介面：選單、控制列、錯誤訊息與統計 OSD 依系統語言顯示英文或繁體中文
+- MCP `statistics` tool：讀取顯示、丟棄、延遲幀、音訊 underrun、呈現延遲、顯示 pass 數與 GPU 時間，以及選用的實作與影片的來源、解碼輸出、顯示格式
+- 設定檔 `~/.config/flow/settings.json`（允許註解）：音量、靜音、速度、旋轉、統計 OSD 與 MCP server 的起始值，存檔後立即生效；有錯誤時以提示列出（見 `docs/settings.md`）
+- 自訂快捷鍵 `~/.config/flow/input.conf`（格式同 mpv，可取代、新增或以 `ignore` 移除預設鍵），存檔後選單與控制列的提示立即更新
+- 設定視窗（⌘,）：版面同系統設定，以左側側欄切換「一般」「介面」「影像」「音訊」「字幕」「快捷鍵」「MCP」「模組」頁面，可調整 `settings.json` 的所有鍵，直接寫入 `settings.json` 並保留手寫註解與順序，手改檔案後即時更新
+- 設定視窗的搜尋：在側欄上方輸入設定名稱、`settings.json` 的鍵或快捷鍵，側欄只列出含符合設定的頁面
+- 進度列縮圖預覽：指標停在進度列上時，上方顯示該位置的時間與最近關鍵幀的縮圖（HDR 影片轉為 SDR），由獨立的低優先權解碼器產生，不影響播放；可在設定視窗或以 `window.thumbnails` 關閉
+- 響度正規化（設定視窗或 `audio.normalize`，預設關閉）：播放時依 EBU R128 量測響度，把音量調到 −18 LUFS；放大時不削波
+- `sub.track`：選擇內嵌字幕軌（MCP 可讀寫）；開檔時依系統的偏好語言選擇字幕軌（語言未標明文字或地區時依標題區分，如「繁體中文」、`CHT`、`Português (Brasil)`），都不符合時選預設旗標的字幕軌
+- `playback.tracks`：MCP 可讀取影片、音訊與字幕軌的清單（編碼、語言、標題、預設旗標與是否選用）；編碼名稱同 `ffprobe -codecs`
+- `playback.schemes`：MCP 可讀取 `load` 能開啟的 URL scheme；MCP `load` 接受模組註冊的任何 scheme，不限本機檔案
+- 統計 OSD 與 MCP `statistics` 列出字幕的解碼器與 renderer
+- 字幕選單：`Subtitles` 選單可關閉字幕或選擇字幕軌（以語言與標題列出），J／⇧J 切換下一個／上一個字幕軌（同 mpv）
+- 顯示內嵌字幕（MP4／MOV 的 mov_text）：以 libass 繪製，HDR 影片中字幕維持 SDR 白的亮度，不刺眼
+- 色彩調整：亮度、對比、彩度、Gamma（−100–100），以 1–8 鍵（同 mpv）或 `Video` 選單調整，起始值可在設定視窗或 `settings.json` 設定，也可經 MCP 調整；語意同 mpv，HDR 影片以 SDR 參考白為基準，調整幅度與 SDR 一致
+- HEVC 4:2:2、4:4:4（8／10-bit）與單色影片以硬體解碼播放（M4 Max）
+- 字幕調整：延遲（Z／⇧Z，±0.1 秒）、大小（⇧F／⇧G）與位置（R／⇧R），同 mpv 的 `sub-delay`、`sub-scale`、`sub-pos`；列在 `Subtitles` 選單，可經 MCP 調整，大小與位置的起始值可寫在 `settings.json`
+- ProRes 422（Proxy、LT、HQ）、4444 與 4444 XQ 以硬體解碼播放；沒有 ProRes 硬體解碼器的晶片改用系統的軟體解碼器。4444 以 10-bit 顯示，alpha 不顯示
+- VP9（MP4，Profile 0、2，8／10-bit 4:2:0）以硬體解碼播放，含 alt-ref 幀與 HDR10（PQ）
+- 開啟 MKV、WebM（含 VP9、Opus）與 Ogg、FLAC、MP3、WAV 音訊檔；支援 Vorbis 音訊。MKV 的旋轉、像素長寬比與 HDR10 metadata 自動套用
+- 開啟 MPEG-TS（`.ts`、`.m2ts`、`.mts`）、AVI 與 FLV：H.264／HEVC 以硬體解碼，HDR10 metadata 自動套用；MPEG-TS 的時間從 0 起算
+- 顯示 MKV 內嵌的 ASS／SSA、SRT 與 WebVTT 字幕：ASS 的樣式與特效以 libass 完整呈現，使用 MKV 附帶的字型；seek 到一句字幕的中途時，該句立即顯示
+- 控制面板：控制列的調整按鈕在畫面右側開啟、再按一次或按 Esc 關閉，播放中以滑桿調整亮度、對比、彩度、Gamma 與字幕軌、字幕的延遲、大小、位置，並顯示目前的值；不同於預設值的控制項旁顯示重設鈕，雙擊滑桿也回到預設值
+- 軟體解碼（FFmpeg）：播放 VP8、MPEG-1／2、MPEG-4 Part 2、H.264 High 10／4:2:2／4:4:4（10-bit 以下）與 VP9 Profile 1、3（4:2:2、4:4:4），畫面直接解碼到 GPU 可讀的記憶體、不複製；硬體解碼器無法建立或解碼中失敗時，H.264、HEVC、VP9 改以軟體解碼繼續播放
+- AV1（8-bit 與 10-bit，含 HDR10 與 film grain）以 dav1d 軟體解碼播放，畫面直接解碼到 GPU 可讀的記憶體、不複製
+- 停用模組：在 `settings.json` 的 `modules.disabled` 列出模組 id（如 `dev.lanstar.flow.libass`），存檔後立即生效；唯一提供必要功能的模組照常啟用。MCP 可讀取 `modules.list`（各模組是否啟用與原因）並寫入 `modules.disabled`
+- 高品質縮放器：Lanczos、EWA Lanczos、Spline36、Catmull-Rom、Mitchell，以設定 `render.scale` 選擇（預設仍為 bilinear）；縮放光域以 `render.scale-light` 選擇，預設升頻在 sigmoid 光、降頻在線性光（同 mpv）
+- 設定視窗的「影像」頁面：旋轉、色彩調整，以及縮放器、縮放光域、銳化、HDR tone mapping 與 dither 的起始值；選項含模組提供的實作
+- 設定視窗的「快捷鍵」頁面：列出所有快捷鍵與 `input.conf` 的改動，可新增、編輯、移除或回復預設，直接寫入 `input.conf` 並保留手寫註解與順序
+- 設定視窗的「模組」頁面：以開關啟用、停用模組（寫入 `settings.json` 的 `modules.disabled`），並列出無法關閉、啟用失敗或需要重新啟動的原因；需要重新啟動時可直接按「重新啟動」
+- 縮放後的自適應銳化（CAS），以設定 `render.sharpen` 調整強度（預設關閉）
+- 「正在播放」與媒體鍵：控制中心與選單列顯示檔名、進度與播放狀態；媒體鍵、控制中心與耳機可播放、暫停、前後跳 10 秒與拖曳位置
+- 「關於 Flow」視窗：版本、授權與第三方聲明，以及 FFmpeg、FriBidi（LGPL）原始碼的下載位置
+- 續播：再次開啟看到一半的檔案時，從上次停止的位置繼續播放；播完或停在結尾附近的從頭播放。播放紀錄存在 `~/Library/Application Support/dev.lanstar.flow/`
+- 每個檔案記住播放時調整的速度、音量、靜音、旋轉、色彩與字幕大小、位置，再次開啟時套用（同 mpv 的 watch later）
+- 播放 AC-3、E-AC-3、DTS 與 TrueHD 音訊（多聲道降混為立體聲）
+
+### Improvement
+
+- 使用者 shader 中互不相依的 pass 改在 GPU 上並行，Anime4K 等多 pass shader 每幀的 GPU 時間少約 2～5%
+- 統計 OSD 更易讀：字級放大、背景加深，每個數值前標示名稱（如原色、轉換函數、矩陣、範圍），依影像、色彩、顯示、輸出、音訊、字幕、輸入分段對齊；視窗高度不足時分為 2–3 欄
+- 顯示字幕時的 CPU 用量降低：沒有動畫的字幕不再逐幀重新排版，只在換句時繪製
+- 播放中停用模組即改用其他模組，不必重新開檔：解碼器、音訊輸出、字幕 renderer 與顯示隨即換用，播放位置與暫停維持；重新啟用時改回
+- 10-bit SDR 影片全螢幕播放時由顯示硬體直接疊合（Metal HUD 顯示 Direct），不再每幀經 WindowServer 以 GPU 合成
+- Flow.app 縮小 2.1 MB（13.4 → 11.3 MB），DMG 改以 LZMA 壓縮，下載約少 25%
+- 主執行檔再小 0.36 MB（約 7%）：字幕排版函式庫拿掉用不到的功能，字幕畫面不變；介面與設定改為大小優先編譯
+- 主執行檔再小 0.39 MB（約 8%）：解碼與字幕模組不產生 C 型別的反射資訊、log 改經共用函式發出、契約型別拿掉用不到的 Hashable 與 Codable、不再編入只供 benchmark 用的 probe、各模組共用相同的泛型程式碼；播放的程式碼不變
+- 第一次開啟字幕、調整色彩或使用縮放器時，畫面不再停頓：所需的 GPU 程式改在背景準備，期間照常播放
+- 視窗上方的標題改為與控制列同款的膠囊，包住視窗按鈕與標題，取代漸層
+- 統計 OSD 開檔時先顯示「正在載入統計資料…」，有資料即顯示，不再先出現空白小框、等約 1 秒才展開；數字位數變化時面板寬度不再跳動
+- 逐幀往前改用已解碼的下一幀，不再每步從關鍵幀重新解碼，按住 `.` 時連續前進
+- 播放時的 GPU 驅動記憶體減少約 65 MB（225 → 160 MB）
+- 放大顯示（如 1080p 全螢幕於 4K）時的顯示 pass GPU 時間減少約 25%
+- 音訊輸出 CPU 用量降低：正常速度時直接輸出、不經變速與混音節點，裝置 IO 緩衝改為 1024 frames
+- 影片解碼保留的 surface 由 12 個降為 8 個，4K HEVC 播放時解碼服務記憶體約減少 150 MB
+- 停止、換片或接著開純音訊檔時立即釋放上一部影片保留的畫面：4K HEVC 10-bit 之後解碼服務的記憶體約少 190 MB
+- 播放時顯示執行緒的記憶體配置減少：GPU 時間改為每 16 幀量一次，不量的幀少 5 次配置；統計 OSD 開啟或經 MCP 讀取統計時仍逐幀量測
+- 使用縮放器等多 pass 畫面時，拖動視窗大小或調整色彩不再每次重新配置 GPU 記憶體（4K 影片加縮放器原本每次約 66 MB），顯示執行緒每幀也少 2 次記憶體配置
+- ProMotion 螢幕依影片幀率選擇更新率（如 24p 於 120Hz 用 24Hz），換螢幕時重新選擇
+- 播放時 CPU 用量降低：讀檔與解碼改為批次進行，HDR 硬解不再每幀建立色彩空間；4K HDR 60p 含解碼服務約 20% → 13%（M4 Max）
+- 單色影片改以 VideoToolbox 原生的單平面 luma 解碼，不再由解碼服務填入色度，其每幀指令數約減少 45%（M4 Max）
+- HDR 播放時系統合成（WindowServer）的 GPU 用量降低：4K HDR10 60p 約 15% → 5%（M4 Max）
+- 從 Finder 開啟影片到第一幀交給系統顯示約快 90 ms（約 350 → 260 ms，M4 Max）
+- 連按 ← → 時，seek 以進行中 seek 的目標累加（同 mpv），不受畫面位置更新影響
+- 無法播放或顯示時，錯誤詳情（MCP 與 log）列出每個解碼器與顯示實作不支援的原因（如 `12-bit is not supported`）
+- 多 pass 畫面（縮放器、節點）加字幕時，供字幕重繪保留的畫面在 8-bit 輸出改為 10-bit，GPU 記憶體與讀寫減半（4K 約 66 → 33 MB）
+
+### Fixed
+
+- 音訊比畫面先播完時，之後的畫面以略快或略慢（至多 0.5%）的速度播放到結束
+- MCP `statistics` 的 `framesRendered` 計入沒有 drawable 或 GPU 忙而未送去顯示的幀
+- 統計 OSD 與 MCP `statistics` 的丟棄幀少算：沒有 drawable 或 GPU 忙而未畫出，或顯示執行緒停頓後追趕時選中的幀，未畫出就被下一幀取代時不計入
+- 多聲道降混為立體聲時，響亮段落的樣本超過滿刻度、可能削波；改為解碼後先限制峰值
+- M2TS 的 Blu-ray LPCM 音軌與私有串流中的 AAC（如 `ffmpeg -c copy` 轉成的 `.m2ts`）只有畫面、沒有聲音；改為可播放
+- 暫停中連續往前逐幀超過已讀取的範圍時，系統負載高時偶爾多走一幀
+- 開始播放時，系統負載高時播放時間偶爾短暫倒退，那時暫停則停在稍早的位置
+- Frame Graph 的節點出錯而略過時若正好 seek，到達目標後畫面偶爾倒退一幀並重新處理一次
+- 有 Frame Graph 時影像解碼器換用且輸出排列不同，換用後多重新處理一次
+- 設定視窗改動設定（如重設滑桿）後，系統負載高時該值與播放器偶爾短暫跳回改動前的值
+- 逐幀往前後，系統負載高時播放時間有時停在前一幀的位置
+- 暫停中 seek 或逐幀後，系統負載高時播放時間有時停在 seek 的目標，而非畫面上的幀
+- 暫停中 seek 的同時改變速度，播放時間偶爾停在 seek 的目標，而非畫面上的幀
+- 視窗被遮住時暫停中 seek，系統負載高時播放時間有時同樣停在 seek 的目標，而非畫面上的幀
+- seek、續播或逐幀後開始播放時，聲音播出前播放時間短暫倒退；藍牙耳機約 0.2 秒
+- 播放沒有音訊（或音訊已播完）的影片時，在 seek 後畫面出現前改變速度，偶爾仍以原本的速度播放，直到下次暫停、seek 或改變速度
+- 統計 OSD 與 MCP `statistics` 的延遲幀把穩定的呈現延遲也算進去：GPU 負載重的 shader 使每幀都固定晚一個 refresh 時，畫面順暢、未丟幀，延遲幀卻與幀率同速增加；改為只計比平常的呈現延遲更晚的幀
+- 結束 Flow 時，影片畫面上短暫浮現「No Video」空白畫面
+- 控制列隱藏後，Window › Minimize（⌘M）與 File › Close（⌘W）停用，無法最小化或關閉視窗
+- MPEG-TS 中途時鐘重設（換節目、剪接、串接的檔案）或回繞時，播放時間與 seek 跟著跳動、時長錯誤；改為接續成連續的時間，影音保持同步
+- 縮放視窗或旋轉畫面時，影像在調整期間忽大忽小或變形
+- 暫停中連續 seek 數次後（長 GOP 影片只要兩、三次）畫面不再更新，要恢復播放才繼續
+- 拖曳進度列（關鍵幀 seek）時，字幕依畫面上的關鍵幀顯示，不再先顯示目標時間的字幕
+- `cycle video.rotate` 與 `render.*` 選項回報 invalid value；改為順時針轉 90°、依序循環各選項
+- `flow -c` 與 MCP 對同一個錯誤回報不同訊息；改為同一句英文
+- 1× 與其他速度互相切換時，介面停頓約 0.3–0.5 秒（藍牙耳機）、聲音中斷且畫面倒退；改為立即生效且聲音連續
+- 使用藍牙耳機時，開始播放或暫停後繼續會讓介面停頓約 0.15–0.3 秒
+- 開啟無法播放的檔案（如不是影音檔）時卸載正在播放的影片；改為保留並顯示錯誤
+- 播放中變更 `video.rotate` 時視窗不跟著調整比例
+- 開檔或播放失敗時顯示內部錯誤字串（如 `allCandidatesFailed(...)`），改為說明原因的訊息
+- 睡眠喚醒或切換 GPU 後，影片不再停住直到下一個關鍵幀，改從目前位置繼續
+- 開檔失敗後，播放位置與長度仍顯示被取代的媒體
+- 點擊播放／暫停按鈕時按鈕寬度改變，使時間文字位移、進度條長度跳動
+- 關閉或切換影片後，音訊解碼器與其緩衝不會釋放
+- 影片解碼失敗且沒有其他解碼器可用時，錯誤訊息未列出失敗原因
+- 讀取檔案失敗時當成播放結束，未顯示錯誤
+- 播放中音訊無法解碼時，改用其他音訊解碼器，都不行則只播放畫面（純音訊檔顯示錯誤），seek 後不再重試失敗的解碼器
+- Display P3 與其他非 BT.709／BT.2020 色域的 HDR（PQ／HLG）影片以 SDR 曲線顯示，亮度與色彩錯誤
+- Display P3 的 SDR 影片以 sRGB 曲線顯示，與其他影片的 BT.709 曲線不一致
+- 換到取樣率或聲道數不同的音訊裝置後，由系統在即時音訊執行緒轉換格式；改由解碼器重取樣到新裝置的格式
+- 播放中換用解碼器全部失敗時，錯誤詳情漏列載入時已失敗的解碼器
+- 統計 OSD 與 MCP `statistics` 的 media source 為該 scheme 的第一個實作，而不是實際開啟檔案的
+- 播放中切換字幕軌時，若新字幕軌的元件建立較慢，影音可能停住
+- 重排序很深的 H.264／HEVC（如未標明重排序深度的低解析度影片）在關鍵幀或結尾一次送出多幀時，超過佇列的幀被丟棄
+- 字幕的半透明邊緣蓋在超白（limited range 高於白色）的畫面上時偏亮；改為混合在實際顯示的值上
+- H.264／HEVC 影片的時間戳缺失或錯誤（如有 B 幀卻 PTS 等於 DTS）時畫面順序錯亂或卡住；改依碼流的顯示順序播放並修正時間戳（同 mpv）
+- 顯示實作不支援字幕合成時，之後的縮放、旋轉與色彩調整都不再生效
+- 讀檔緩慢時連續拖動進度列，最後的位置可能被略過，播放停住直到下一次 seek
+- 影音交錯不佳的檔案，在一軌的讀取緩衝滿時另一軌可能用完而停頓
+- 換到格式不同的音訊裝置時（或同時音訊解碼失敗），可能啟動兩個音訊解碼，之後沒有聲音，關閉影片時可能卡住
+- 字幕軌切換完成前改回原本的字幕軌或關閉字幕時，仍切到中途選的字幕軌
+- 暫停或 seek 時若音訊正好在校正時鐘，暫停後的播放位置可能繼續前進，或 seek 後回到原位置
+- 換用解碼器、解碼器重設（睡眠喚醒、換 GPU）與換到格式不同的音訊裝置時，對 MCP 與 log 回報一次 seek（`seek` Event、`playback.state` 暫時為 `seeking`），播完後發生則離開 `ended`

@@ -1,0 +1,299 @@
+// Smoke tests of the built site (DESIGN.md §10.6): every page renders without errors, and the Worker,
+// headers, and AI-facing files behave as specified.
+import { expect, type Page, test } from "@playwright/test";
+
+import { siteUrl } from "../src/lib/site";
+
+/** Paths of `sitemap.xml`, which lists every HTML page. */
+async function sitemapPaths(page: Page): Promise<string[]> {
+    const xml = await (await page.request.get("/sitemap.xml")).text();
+    return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc!.slice(siteUrl.length) || "/");
+}
+
+/** Console errors and uncaught exceptions of `page`. */
+function collectErrors(page: Page): string[] {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(String(error)));
+    return errors;
+}
+
+test("every page renders without errors", async ({ page }) => {
+    const errors = collectErrors(page);
+    const paths = await sitemapPaths(page);
+    expect(paths.length).toBeGreaterThan(3);
+    for (const path of paths) {
+        await test.step(path, async () => {
+            const response = await page.goto(path, { waitUntil: "networkidle" });
+            expect(response?.status()).toBe(200);
+            await expect(page.locator("h1").first()).toBeVisible();
+
+            // Diagrams render as SVG, not the source fallback.
+            for (const figure of await page.locator('[data-slot="mermaid"]').all()) {
+                await figure.scrollIntoViewIfNeeded();
+                await expect(figure.locator("svg").first()).toBeVisible({ timeout: 15_000 });
+            }
+            // Charts (§4.7) render their chart tab, with the table one tab away.
+            for (const figure of await page.locator('[data-slot="chart"]').all()) {
+                await expect(figure.getByRole("tab", { name: "圖表" })).toHaveAttribute("aria-selected", "true");
+                await expect(figure.locator("table")).toBeAttached();
+            }
+            // A failed mermaid render leaves its scratch container in <body>.
+            await expect(page.locator('body > [id^="dmermaid-"]')).toHaveCount(0);
+            expect(errors, `console errors on ${path}`).toEqual([]);
+        });
+    }
+});
+
+test("benchmark charts load their series", async ({ page }) => {
+    const errors = collectErrors(page);
+    const series = page.waitForResponse((response) => /\/benchmark\/[^/]+\/[^/]+\.json$/.test(response.url()));
+    await page.goto("/benchmark");
+    expect((await series).status()).toBe(200);
+    const firstCard = page.locator('section[aria-labelledby^="test-"] li').first();
+    await firstCard.scrollIntoViewIfNeeded();
+    await expect(firstCard.locator("svg path").first()).toBeAttached({ timeout: 15_000 });
+    expect(errors).toEqual([]);
+});
+
+test("Micro table expands a test to its charts", async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/benchmark?target=Micro");
+    const toggle = page.locator("table button[aria-expanded]").first();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("table li svg path").first()).toBeAttached({ timeout: 15_000 });
+    expect(errors).toEqual([]);
+});
+
+test("Playback summary links to a series card", async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/benchmark?target=Playback");
+    const summary = page.locator('section[aria-labelledby="regressions"]');
+    await expect(summary).toBeVisible({ timeout: 15_000 });
+    const link = summary.locator("a").first();
+    if ((await link.count()) > 0) {
+        const href = await link.getAttribute("href");
+        await link.click();
+        await expect(page.locator(href!)).toBeInViewport();
+    }
+    expect(errors).toEqual([]);
+});
+
+test("Size shows the composition and sortable tables", async ({ page }) => {
+    const errors = collectErrors(page);
+    await page.goto("/benchmark?target=Size");
+    await expect(page.locator("#size-composition")).toBeVisible({ timeout: 15_000 });
+    const sort = page.getByRole("button", { name: "相對前次" }).first();
+    await sort.click();
+    await expect(page.locator('th[aria-sort="descending"]').first()).toContainText("相對前次");
+    expect(errors).toEqual([]);
+});
+
+test("search finds Chinese and English terms", async ({ page }) => {
+    await page.goto("/docs");
+    await page.getByRole("button", { name: /搜尋文件/ }).click();
+    const input = page.getByRole("combobox", { name: "搜尋文件" });
+    for (const term of ["IOSurface", "解碼"]) {
+        await input.fill(term);
+        await expect(page.getByRole("option").first()).toBeVisible({ timeout: 15_000 });
+    }
+});
+
+test("the Hero's mark plays and pauses it", async ({ page }) => {
+    await page.goto("/");
+    const timecode = page.locator("[data-timecode=start]");
+    await expect(timecode).not.toHaveText("00:00:00:00");
+    await page.getByRole("button", { name: "暫停動畫" }).click();
+    await expect(page.getByRole("button", { name: "播放動畫" })).toBeVisible();
+    const paused = await timecode.textContent();
+    await page.waitForTimeout(300);
+    await expect(timecode).toHaveText(paused!);
+    // The choice survives a reload, which starts from the first frame.
+    await page.reload();
+    await expect(page.getByRole("button", { name: "播放動畫" })).toBeVisible();
+    await expect(timecode).toHaveText("00:00:00:00");
+});
+
+test("the Hero starts paused under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "播放動畫" })).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page.locator("[data-timecode=start]")).toHaveText("00:00:00:00");
+});
+
+test("home sections reveal once in view", async ({ page }) => {
+    await page.goto("/");
+    const sections = page.locator("[data-reveal]");
+    await expect(sections.first()).toHaveAttribute("data-reveal", "waiting");
+    // Off screen, every animation holds at its first frame.
+    await page.waitForTimeout(500);
+    const held = () =>
+        page.evaluate(() =>
+            [...document.querySelectorAll("[data-reveal=waiting] *")]
+                .flatMap((el) => el.getAnimations())
+                .map((a) => `${a.playState} ${a.currentTime}`),
+        );
+    const before = await held();
+    expect(before.length).toBeGreaterThan(0);
+    expect(before.every((a) => a === "paused 0")).toBe(true);
+    for (const section of await sections.all()) {
+        await section.scrollIntoViewIfNeeded();
+        await expect(section).toHaveAttribute("data-reveal", "entered");
+    }
+});
+
+test("home sections stay still under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.locator("#progress").scrollIntoViewIfNeeded();
+    const animated = await page.evaluate(
+        () =>
+            [...document.querySelectorAll("[data-reveal] *")].filter(
+                (el) => getComputedStyle(el).animationName !== "none",
+            ).length,
+    );
+    expect(animated).toBe(0);
+});
+
+test("the pipeline simulation runs only on screen and pauses", async ({ page }) => {
+    await page.goto("/");
+    const shown = page.locator('[data-stat="shown"]');
+    const initial = await shown.textContent();
+    await page.waitForTimeout(500);
+    await expect(shown).toHaveText(initial!);
+    await page.locator("#pipeline").scrollIntoViewIfNeeded();
+    await expect(shown).not.toHaveText(initial!);
+    await page.getByRole("button", { name: "暫停模擬" }).click();
+    const paused = await shown.textContent();
+    // Longer than a frame of the slowed-down 24p.
+    await page.waitForTimeout(600);
+    await expect(shown).toHaveText(paused!);
+});
+
+test("pipeline surfaces move in straight lines", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#pipeline").scrollIntoViewIfNeeded();
+    // Each surface's position and opacity, every frame for four seconds.
+    const tracks = await page.evaluate(
+        () =>
+            new Promise<number[][][]>((resolve) => {
+                const surfaces = [...document.querySelectorAll<SVGGElement>("[data-surface]")];
+                const samples: number[][][] = surfaces.map(() => []);
+                const start = performance.now();
+                const sample = () => {
+                    surfaces.forEach((surface, i) => {
+                        const [, x, y] = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(surface.style.transform)!;
+                        samples[i]!.push([Number(x), Number(y), Number(surface.style.opacity)]);
+                    });
+                    if (performance.now() - start < 4000) requestAnimationFrame(sample);
+                    else resolve(samples);
+                };
+                requestAnimationFrame(sample);
+            }),
+    );
+    // A visible surface moves in straight legs: it finishes one before the next, and one leaving the screen fades
+    // instead of flying back.
+    let moves = 0;
+    for (const track of tracks) {
+        // A corner between legs turns once or twice, between two samples, and the next corner may turn back; an arc
+        // keeps turning the same way. Signed: a streak of turns one way.
+        let turning = 0;
+        for (let i = 2; i < track.length; i++) {
+            const [a, b, c] = [track[i - 2]!, track[i - 1]!, track[i]!];
+            const [dx1, dy1, dx2, dy2] = [b[0]! - a[0]!, b[1]! - a[1]!, c[0]! - b[0]!, c[1]! - b[1]!];
+            const [l1, l2] = [Math.hypot(dx1, dy1), Math.hypot(dx2, dy2)];
+            if (b[2]! < 0.05 || l1 < 2 || l2 < 2) {
+                turning = 0;
+                continue;
+            }
+            moves++;
+            const way = Math.sign(dx1 * dy2 - dy1 * dx2);
+            const turned = (dx1 * dx2 + dy1 * dy2) / (l1 * l2) < 0.9998;
+            turning = !turned ? 0 : Math.sign(turning) === way ? turning + way : way;
+            expect(Math.abs(turning)).toBeLessThan(3);
+        }
+    }
+    expect(moves).toBeGreaterThan(20);
+});
+
+test("the pipeline simulation starts paused under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await page.locator("#pipeline").scrollIntoViewIfNeeded();
+    await expect(page.getByRole("button", { name: "播放模擬" })).toBeVisible();
+    const shown = page.locator('[data-stat="shown"]');
+    const initial = await shown.textContent();
+    await page.waitForTimeout(600);
+    await expect(shown).toHaveText(initial!);
+});
+
+test("404 page", async ({ page }) => {
+    const response = await page.goto("/no-such-page");
+    expect(response?.status()).toBe(404);
+    await expect(page.locator("h1").first()).toBeVisible();
+});
+
+test.describe("HTTP", () => {
+    // Response checks only; one theme is enough.
+    test.skip(({ colorScheme }) => colorScheme === "dark");
+
+    test("Markdown and text files have their content types", async ({ request, page }) => {
+        const docs = (await sitemapPaths(page)).filter((path) => path.startsWith("/docs"));
+        const markdown = docs.map((path) => (path === "/docs" ? "/docs/index.md" : `${path}.md`));
+        for (const path of [...markdown, "/benchmark.md"]) {
+            const response = await request.get(path);
+            expect(response.status(), path).toBe(200);
+            expect(response.headers()["content-type"], path).toBe("text/markdown; charset=utf-8");
+            expect(await response.text(), path).toMatch(/^# .+\n\nURL: https:\/\//);
+        }
+        for (const path of ["/llms.txt", "/llms-full.txt", "/robots.txt"]) {
+            const response = await request.get(path);
+            expect(response.headers()["content-type"], path).toBe("text/plain; charset=utf-8");
+        }
+        expect((await request.get("/sitemap.xml")).headers()["content-type"]).toMatch(/^application\/xml/);
+        expect(JSON.parse(await (await request.get("/api/search.json")).text())).toBeTruthy();
+    });
+
+    test("Accept: text/markdown returns the Markdown version", async ({ request }) => {
+        const markdown = await request.get("/docs/architecture", { headers: { Accept: "text/markdown" } });
+        expect(markdown.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
+        expect(markdown.headers()["vary"]).toContain("Accept");
+        expect(await markdown.text()).toBe(await (await request.get("/docs/architecture.md")).text());
+
+        const html = await request.get("/docs/architecture", {
+            headers: { Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" },
+        });
+        expect(html.headers()["content-type"]).toContain("text/html");
+        expect(html.headers()["vary"]).toContain("Accept");
+        expect(html.headers()["link"]).toBe('</docs/architecture.md>; rel="alternate"; type="text/markdown"');
+    });
+
+    test("the old compete page redirects to the docs", async ({ request }) => {
+        for (const [from, to] of [
+            ["/benchmark/compete", "/docs/compete"],
+            ["/benchmark/compete.md", "/docs/compete.md"],
+        ]) {
+            const response = await request.get(from!, { maxRedirects: 0 });
+            expect(response.status(), from).toBe(301);
+            expect(response.headers()["location"], from).toBe(to);
+        }
+    });
+
+    test("caching and security headers", async ({ request, page }) => {
+        await page.goto("/");
+        const script = await page.locator('script[type="module"][src^="/assets/"]').first().getAttribute("src");
+        const asset = await request.get(script!);
+        expect(asset.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+
+        for (const path of ["/", "/docs/architecture", "/docs/architecture.md"]) {
+            const headers = (await request.get(path)).headers();
+            expect(headers["cache-control"], path).not.toContain("immutable");
+            expect(headers["x-content-type-options"], path).toBe("nosniff");
+            expect(headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
+        }
+    });
+});

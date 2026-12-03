@@ -1,0 +1,49 @@
+import FlowModuleAPI
+public import FlowPlayerAPI
+import Synchronization
+
+/// Engine counters behind `PlayerStatistics.playback`; relaxed atomics, safe from any thread.
+@_spi(Benchmark) public final class PlaybackStatistics: Sendable {
+    let framesRendered = Atomic<UInt64>(0)
+    let framesDropped = Atomic<UInt64>(0)
+    let framesOverflowed = Atomic<UInt64>(0)
+    let framesPresented = Atomic<UInt64>(0)
+    let framesLate = Atomic<UInt64>(0)
+    let audioUnderruns = Atomic<UInt64>(0)
+    let audioOverflowFrames = Atomic<UInt64>(0)
+    /// Read, never written: frame selection owns the estimate.
+    private let latency: PresentationLatencyEstimator?
+
+    public init() {
+        latency = nil
+    }
+
+    init(presentationLatency: PresentationLatencyEstimator) {
+        latency = presentationLatency
+    }
+
+    public func snapshot() -> PlayerStatistics.Playback {
+        PlayerStatistics.Playback(
+            framesRendered: framesRendered.load(ordering: .relaxed),
+            framesDropped: framesDropped.load(ordering: .relaxed),
+            framesOverflowed: framesOverflowed.load(ordering: .relaxed),
+            framesPresented: framesPresented.load(ordering: .relaxed),
+            framesLate: framesLate.load(ordering: .relaxed),
+            audioUnderruns: audioUnderruns.load(ordering: .relaxed),
+            audioOverflowFrames: audioOverflowFrames.load(ordering: .relaxed),
+            presentationLatency: latency?.value ?? 0
+        )
+    }
+}
+
+extension PlayerStatistics.Output {
+    init(_ plan: DisplayPlan, toneMapper: String?) {
+        self.init(
+            size: plan.output.size,
+            pixelFormat: plan.output.pixelFormat.rawValue,
+            color: plan.output.color,
+            sourceColor: plan.source.color,
+            toneMapper: toneMapper
+        )
+    }
+}

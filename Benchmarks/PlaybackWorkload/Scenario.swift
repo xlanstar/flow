@@ -1,0 +1,265 @@
+import Benchmark
+import FlowDiagnostics
+import FlowMedia
+import FlowPlayerAPI
+
+/// One Playback benchmark (docs/benchmark.md#情境與語料): one usage state of the shipped player, offscreen. Each
+/// iteration is one run in its own process (`Iteration`): fresh player, warmup, operations, measured window.
+public struct Scenario: Sendable {
+    /// Player control between warmup and the measured window, or after it.
+    enum Operation: Sendable {
+        case play
+        case pause
+        /// Seeks to the given time before the end, exactly.
+        case seekFromEnd(Duration)
+        /// Waits for the end of file (`PlayerEvent.endFile`).
+        case waitUntilEnded
+        /// Lets the player go idle, e.g. past the GPU idle that releases driver memory.
+        case settle(Duration)
+        /// Fails the run unless frames are presented again within the duration, e.g. after `play`.
+        case expectFrames(within: Duration)
+    }
+
+    /// What the measured window holds.
+    enum Measure: Sendable {
+        /// The state after `operations`, for the duration.
+        case steady(Duration)
+        /// Player creation, load, and the first frame (PERF-02 engine part); `warmup` and `operations` are unused.
+        case open
+        /// Exact seeks by each offset in turn, like the arrow keys, playing `interval` after each.
+        case seeks([Duration], interval: Duration)
+        /// Sets `modules.disabled` to each value in turn at playback positions `start`, `start + interval`, …, and plays
+        /// to the position `interval` after the last.
+        case reselections([[String]], start: Duration, interval: Duration)
+    }
+
+    public var name: String
+    /// A `Corpus/corpus.json` id.
+    var corpus: String
+    /// `FlowModules.all` modules by id.
+    var modules = Scenario.minimal
+    /// Property values set before loading, e.g. a color adjustment.
+    var properties: [String: PropertyValue] = [:]
+    /// `InvertNode`s at `main`, registered after the modules (docs/benchmark.md#情境與語料).
+    var invertNodes = 0
+    /// `render.frame-nodes` holds one node of a Frame Graph runtime whose segment forwards its input frames
+    /// (`MockFrameRuntime`), registered after the modules (docs/benchmark.md#情境與語料).
+    var passthroughSegment = false
+    /// The offscreen display's size.
+    var outputSize = PixelSize(width: 1920, height: 1080)
+    /// The offscreen display's EDR headroom; 1 = SDR.
+    var headroom = 1.0
+    var warmup: Duration
+    var measure: Measure
+    public var runs = 5
+    /// Run after warmup, before the measured window.
+    var operations: [Operation] = []
+    /// Run after the measured window; not measured.
+    var operationsAfter: [Operation] = []
+    /// Must equal the baseline exactly (docs/benchmark.md#指標).
+    var deterministic: [BenchmarkMetric] = []
+    /// Allowed median regression against the baseline, percent; overrides `PlaybackMetrics.gated`.
+    var relativeRegression: [BenchmarkMetric: Double] = [:]
+    /// `PlaybackMetrics.gated` metrics not compared with the baseline, e.g. CPU near 0 where any change is a large
+    /// percentage; `Thresholds/` budgets still apply.
+    var ungated: [BenchmarkMetric] = []
+    /// Why the scenario cannot run yet.
+    public var skipReason: String?
+}
+
+extension Scenario {
+    /// Every module of the Minimal player (docs/benchmark.md#抽象化稅).
+    static let minimal = ["file", "ffmpeg", "videotoolbox", "avaudio", "metal"].map { "dev.lanstar.flow." + $0 }
+    /// Data-plane threads (docs/architecture/engine.md#執行緒模型), reported on their own; the rest sum into
+    /// `threads.other`. Audio render is Core Audio's IO thread.
+    static let engineThreads = [
+        "Flow.Demux", "Flow.VideoDecode", "Flow.AudioDecode", "Flow.Subtitle", "Flow.Render", "com.apple.audio.IOThread.client",
+    ]
+    /// Other processes sampled by name: hardware decode runs in `VTDecoderXPCService` (docs/benchmark.md#cpu).
+    static let externalProcesses = ["VTDecoderXPCService"]
+
+    /// Common content: a film encode, 3:2 cadence on the 60 Hz offscreen display.
+    static let film = "gen-1080p24-h264"
+    /// Heaviest content: PERF-01.
+    static let hdr = "gen-2160p60-hevc10-hdr10"
+    /// `film` with a default subtitle track, a cue every 2 s.
+    static let filmSubtitles = "gen-1080p24-h264-subtitles"
+    /// `film` in Matroska with the same cues as an ASS track.
+    static let filmMatroskaASS = "gen-1080p24-h264-mkv-ass"
+    /// `film` in MPEG-TS.
+    static let filmTS = "gen-1080p24-h264-ts"
+    /// `film` with AC-3 5.1 instead of AAC stereo.
+    static let filmAC3 = "gen-1080p24-h264-ac3"
+    /// Intra-only 4:2:2 10-bit, which VideoToolbox converts from its 16-bit layout.
+    static let proRes = "gen-1080p24-prores"
+    /// `film`'s content as AV1.
+    static let av1 = "gen-1080p24-av1"
+    /// `av1` with film grain synthesis.
+    static let av1Grain = "gen-1080p24-av1-grain"
+
+    typealias Metric = PlaybackMetrics
+
+    /// Zero-copy counters and pass-count consistency while playing (docs/benchmark.md#結構指標).
+    static let playingDeterministic: [BenchmarkMetric] =
+        [FlowMetrics.Counter.cpuPixelAccess, .gpuCopy, .surfaceAlloc, .poolMiss].map(Metric.counter)
+            + [Metric.passCount, Metric.passCountMismatch, Metric.surfaceMismatches]
+    /// Nothing renders, submits, allocates, or runs on engine threads while paused or ended (PERF-04).
+    static let idleDeterministic: [BenchmarkMetric] =
+        FlowMetrics.Counter.allCases.map(Metric.counter)
+            + [Metric.vsyncs, Metric.engineThreadsCPUMicroseconds, Metric.engineThreadsMallocs]
+    static let idleCPU = [Metric.cpuPercentX100, Metric.totalCPUPercentX100]
+
+    /// One scenario per usage state, for measured metrics only; structural invariants belong in
+    /// `FlowCompositionTests.StructureTests` (docs/benchmark.md#結構指標).
+    public static let all: [Scenario] = [
+        // PERF-02 engine part on the heaviest clip: module activation to the first frame, in process (no app launch).
+        Scenario(name: "open-2160p60-hevc-hdr10", corpus: hdr, warmup: .zero, measure: .open, runs: 10),
+        // Minimal: only the modules playback needs; measures the abstraction tax (docs/benchmark.md#抽象化稅).
+        playing("play-1080p24-h264", film, relativeRegression: [Metric.instructionsPerFrame: 2]),
+        // Subtitles drawn by libass and blended in the one pass (SUB-02): same pass count as Minimal. Overlays are drawn on
+        // the CPU and their surfaces come and go with cue sizes, so only the video's zero-copy is gated.
+        playing(
+            "play-1080p24-h264-movtext", filmSubtitles,
+            modules: minimal + ["dev.lanstar.flow.libass"],
+            deterministic: [Metric.counter(.gpuCopy), Metric.passCount, Metric.passCountMismatch, Metric.surfaceMismatches]
+        ),
+        // Matroska demuxing and an ASS track (PLAY-04, SUB-02) against the MP4 and mov_text above.
+        playing(
+            "play-1080p24-h264-mkv-ass", filmMatroskaASS,
+            modules: minimal + ["dev.lanstar.flow.libass"],
+            deterministic: [Metric.counter(.gpuCopy), Metric.passCount, Metric.passCountMismatch, Metric.surfaceMismatches]
+        ),
+        // MPEG-TS (PLAY-04): Annex B rewritten to length prefixes on the Demux thread, ADTS AAC, against Minimal.
+        playing("play-1080p24-h264-ts", filmTS),
+        // AC-3 5.1 (PLAY-16's PCM fallback): libavcodec decodes it and libswresample downmixes to stereo, against AAC.
+        playing("play-1080p24-h264-ac3", filmAC3),
+        // A display node at `main` (VID-03): the picture to `MAIN`, the node in a pass of its own, then `scale` to the
+        // target; three passes against Minimal's one.
+        playing("play-1080p24-h264-invert-node", film, invertNodes: 1),
+        // A Frame Graph segment that forwards its input (VID-08): the decoder writes the root queue and the Frame Graph's
+        // task pulls the segment into the frame queue; the Frame Graph's own cost against Minimal.
+        playing("play-1080p24-h264-frame-node", film, passthroughSegment: true),
+        // A FlowEffects scaler (VID-04, PIPE-06): `film` upscaled to a 4K display by `render.scale=auto`, Lanczos in
+        // sigmoid light. Two passes: the picture into sigmoid light, then the scaler as the fetch of the pass back to the
+        // target.
+        playing(
+            "play-1080p24-h264-lanczos-4k", film,
+            modules: minimal + ["dev.lanstar.flow.effects"],
+            properties: ["render.scale": .string("auto")],
+            outputSize: PixelSize(width: 3840, height: 2160)
+        ),
+        // `film` without VideoToolbox: libavcodec decodes in software (PLAY-04), writing each frame on the CPU.
+        playing(
+            "play-1080p24-h264-sw", film,
+            modules: minimal.filter { $0 != "dev.lanstar.flow.videotoolbox" },
+            deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
+        ),
+        // AV1 (PLAY-04): dav1d decodes in software on its own threads, writing each frame on the CPU; against
+        // play-1080p24-h264-sw. The keyframe stays a reference for its whole 10 s GOP, so its buffer comes back to the
+        // display once per GOP after the texture cache dropped it as stale: one pool miss (three plane textures) in the
+        // window, exactly.
+        playing(
+            "play-1080p24-av1-sw", av1,
+            modules: minimal + ["dev.lanstar.flow.dav1d"],
+            deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
+        ),
+        // The same with film grain, which dav1d applies on the CPU into another buffer per frame.
+        playing(
+            "play-1080p24-av1-sw-grain", av1Grain,
+            modules: minimal + ["dev.lanstar.flow.dav1d"],
+            deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
+        ),
+        // PERF-01.
+        playing("play-2160p60-hevc-hdr10", hdr),
+        // The graph's tone mapping (render.tonemap): BT.2390 to an EDR display's headroom into rgba16Float extended
+        // linear Display P3, fused into the one pass; the compositor does no tone mapping.
+        playing("play-2160p60-hevc-hdr10-bt2390", hdr, properties: ["render.tonemap": .string("bt2390")], headroom: 4),
+        // ProRes: no reordering, every frame a keyframe, about 4× the H.264 clip's bitrate.
+        playing("play-1080p24-prores", proRes),
+        // PERF-04 on the heaviest clip: paused for 10 s after the GPU went idle.
+        idling(
+            "paused-2160p60-hevc-hdr10", hdr,
+            operations: [.pause, .settle(.milliseconds(1500))],
+            operationsAfter: [.play, .expectFrames(within: .seconds(1))]
+        ),
+        // At the end the last frame stays (docs/architecture/engine.md#時鐘與-av-同步) and every engine thread sleeps
+        // (docs/benchmark.md#暫停首幀pacing).
+        idling(
+            "ended-1080p24-h264", film,
+            warmup: .seconds(1),
+            duration: .seconds(5),
+            operations: [.seekFromEnd(.seconds(1)), .waitUntilEnded, .settle(.milliseconds(1500))]
+        ),
+        // Arrow keys back and forth; targets cross keyframes up to 10 s apart. Seeks may refill the decoder pool, so
+        // `surfaceAlloc` and `poolMiss` are not gated.
+        Scenario(
+            name: "seek-1080p24-h264",
+            corpus: film,
+            warmup: .seconds(3),
+            measure: .seeks(Array(repeating: [.seconds(5), .seconds(-5)], count: 5).flatMap(\.self), interval: .seconds(1)),
+            deterministic: [FlowMetrics.Counter.cpuPixelAccess, .gpuCopy].map(Metric.counter)
+                + [Metric.passCountMismatch, Metric.surfaceMismatches]
+        ),
+        // Module reselection while playing (docs/architecture/modules.md#啟用與停用): VideoToolbox off and on, so the
+        // video decoder switches to libavcodec and back, each decoding from the previous keyframe to the position. Switches
+        // at 5.5–12.5 s, up to 0.25 s later as `playback.position` is published every 0.25 s, stay over 1 s from the
+        // keyframes at 4.2 and 14.1 s, so each decodes a fixed span. Software decode writes on the CPU and the pools
+        // refill, so only `gpuCopy` of the counters is gated.
+        Scenario(
+            name: "reselect-1080p24-h264",
+            corpus: film,
+            warmup: .seconds(5),
+            measure: .reselections(
+                Array(repeating: [["dev.lanstar.flow.videotoolbox"], []], count: 3).flatMap(\.self),
+                start: .milliseconds(5500),
+                interval: .milliseconds(1400)
+            ),
+            deterministic: [Metric.counter(.gpuCopy), Metric.passCountMismatch, Metric.surfaceMismatches]
+        ),
+    ]
+
+    /// Steady playback.
+    static func playing(
+        _ name: String, _ corpus: String,
+        modules: [String] = minimal,
+        properties: [String: PropertyValue] = [:],
+        invertNodes: Int = 0,
+        passthroughSegment: Bool = false,
+        outputSize: PixelSize = PixelSize(width: 1920, height: 1080),
+        headroom: Double = 1,
+        deterministic: [BenchmarkMetric] = playingDeterministic,
+        relativeRegression: [BenchmarkMetric: Double] = [:]
+    ) -> Scenario {
+        Scenario(
+            name: name,
+            corpus: corpus,
+            modules: modules,
+            properties: properties,
+            invertNodes: invertNodes,
+            passthroughSegment: passthroughSegment,
+            outputSize: outputSize,
+            headroom: headroom,
+            warmup: .seconds(3),
+            measure: .steady(.seconds(10)),
+            deterministic: deterministic,
+            relativeRegression: relativeRegression
+        )
+    }
+
+    /// A state where nothing should run (PERF-04), reached by `operations`.
+    static func idling(
+        _ name: String, _ corpus: String, warmup: Duration = .seconds(3), duration: Duration = .seconds(10),
+        operations: [Operation], operationsAfter: [Operation] = []
+    ) -> Scenario {
+        Scenario(
+            name: name,
+            corpus: corpus,
+            warmup: warmup,
+            measure: .steady(duration),
+            operations: operations,
+            operationsAfter: operationsAfter,
+            deterministic: idleDeterministic,
+            ungated: idleCPU
+        )
+    }
+}

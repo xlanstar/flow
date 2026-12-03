@@ -1,0 +1,39 @@
+import FlowComposition
+import FlowPlayerAPI
+import FlowSettingsAPI
+import FlowUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The player with file opening: drop, Open panel, and error alert.
+struct PlayerScreen: View {
+    @Bindable var app: AppModel
+    @Bindable var model: PlayerModel
+
+    var body: some View {
+        PlayerView(model: model, moduleViews: app.player?.moduleViews) {
+            VideoSurface(app: app)
+                .accessibilityElement()
+                .accessibilityLabel("Video")
+                .accessibilityValue(model.title)
+        }
+        .frame(minWidth: PlayerDesign.minimumContentSize.width, minHeight: PlayerDesign.minimumContentSize.height)
+        .navigationTitle(model.title)
+        .onChange(of: model.headerVisible, initial: true) { app.window.setButtonsVisible(model.headerVisible) }
+        .dropDestination(for: URL.self, action: drop)
+        .fileImporter(isPresented: $app.isImporterPresented, allowedContentTypes: [.audiovisualContent], onCompletion: app.importerFinished)
+        .alert("Can’t Play the File", isPresented: $model.isShowingError, presenting: model.errorMessage) { _ in
+        } message: { message in
+            Text(message)
+        }
+        .onChange(of: app.settings?.issues ?? [], initial: true) { app.settingsIssuesChanged($1) }
+        .alert("Problems in Settings", isPresented: $app.isShowingSettingsAlert, presenting: app.settingsAlert) { _ in
+        } message: { issues in
+            Text(issues.map { String(localized: $0.message) }.joined(separator: "\n"))
+        }
+    }
+
+    private func drop(_ urls: [URL], _: CGPoint) -> Bool {
+        app.open(urls)
+    }
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "gen-1080p24-h264",
+      "generated": "bench-1080p24-h264.mp4",
+      "format": "1080p H.264 High 8-bit SDR BT.709 23.976p, 8 Mbps, GOP up to 10 s, 30 s + AAC 48 kHz stereo",
+      "license": "generated"
+    },
+    {
+      "id": "gen-2160p60-hevc10-hdr10",
+      "generated": "bench-2160p60-hevc10-hdr10.mp4",
+      "format": "4K HEVC Main10 HDR10 (BT.2020 PQ) 60p, 25 Mbps, 20 s + AAC 48 kHz stereo",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-h264-subtitles",
+      "generated": "bench-1080p24-h264-subtitles.mp4",
+      "format": "gen-1080p24-h264 + default mov_text track, a 1.5 s cue every 2 s",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-h264-mkv-ass",
+      "generated": "bench-1080p24-h264-ass.mkv",
+      "format": "gen-1080p24-h264 remuxed to Matroska + default ASS track, a 1.5 s cue every 2 s",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-h264-ts",
+      "generated": "bench-1080p24-h264.ts",
+      "format": "gen-1080p24-h264 remuxed to MPEG-TS (Annex B, AAC in ADTS)",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-h264-ac3",
+      "generated": "bench-1080p24-h264-ac3.mp4",
+      "format": "gen-1080p24-h264 video + AC-3 5.1 48 kHz 448 kbps",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-prores",
+      "generated": "bench-1080p24-prores.mov",
+      "format": "1080p ProRes 422 Proxy (4:2:2 10-bit) SDR BT.709 23.976p, 15 s + AAC 48 kHz stereo",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-av1",
+      "generated": "bench-1080p24-av1.mp4",
+      "format": "gen-1080p24-h264's content as AV1 Main 8-bit SDR BT.709 23.976p, 4 Mbps, GOP up to 10 s, 30 s + AAC 48 kHz stereo",
+      "license": "generated"
+    },
+    {
+      "id": "gen-1080p24-av1-grain",
+      "generated": "bench-1080p24-av1-grain.mp4",
+      "format": "gen-1080p24-av1 with film grain synthesis",
+      "license": "generated"
+    },
+    {
+      "id": "bbb-1080p30-h264",
+      "url": "https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip",
+      "sha256": "e320fef389ec749117d0c1583945039266a40f25483881c2ff0d33207e62b362",
+      "extract": "bbb_sunflower_1080p_30fps_normal.mp4",
+      "format": "1080p H.264 High 8-bit SDR (color untagged) 30p, 3 Mbps, 10 min 35 s + MP3 48 kHz stereo + AC-3 5.1 48 kHz",
+      "license": "CC-BY-3.0",
+      "attribution": "(c) copyright 2008, Blender Foundation / www.bigbuckbunny.org"
+    }
+  ]
+}

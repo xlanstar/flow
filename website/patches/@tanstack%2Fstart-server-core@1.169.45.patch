@@ -1,0 +1,14 @@
+diff --git a/dist/esm/internal-request-response.js b/dist/esm/internal-request-response.js
+index 5aa9265e492a64e9c4daa3f5bf0b36d486123682..56218b7981d943e685c5a6820d2050567f9cea7a 100644
+--- a/dist/esm/internal-request-response.js
++++ b/dist/esm/internal-request-response.js
+@@ -296,7 +296,8 @@ function getHttpErrorStatus(status) {
+ function resolveErrorStatus(error, event) {
+ 	const metadataStatus = getErrorStatus(error);
+ 	const errorStatus = getHttpErrorStatus(metadataStatus);
+-	if (errorStatus === void 0) console.error(error);
++	// A client disconnect is not a server error.
++	if (errorStatus === void 0 && !event?.request.signal.aborted) console.error(error);
+ 	const state = event?.responseState;
+ 	const helperStatus = getHttpErrorStatus(state?.status);
+ 	const status = helperStatus ?? errorStatus ?? 500;

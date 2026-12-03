@@ -1,0 +1,284 @@
+public import FlowMedia
+public import FlowPlayerAPI
+
+/// A module's image processing step (docs/architecture/rendering.md#runtime-介面).
+public protocol RenderNode: AnyObject, Sendable {
+    /// What it is and where it runs; constant.
+    var descriptor: NodeDescriptor { get }
+    /// The runtime that runs it.
+    var runtime: RuntimeID { get }
+    /// Quality level to run at, 0 the highest, below `descriptor.qualityLevels`; levels keep the `NodeSpec`, so the
+    /// runtime calls it between two frames without recompiling.
+    func setQuality(_ level: Int)
+}
+
+/// A Display Graph node that runs GPU work its runtime encodes synchronously, without blocking; its runtime casts it to
+/// its own node protocol. Runs alone in its pass, unless a sampler (`NodeDescriptor.isSampler`).
+public protocol ShaderNode: RenderNode {
+    /// Control plane, whenever the graph compiles. The output for `input`: `FlowGraph` plans textures from it. Throw to
+    /// leave the node out of this plan.
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec
+}
+
+/// A Frame Graph node that may run asynchronously, on the CPU or an external runtime; placed only `.frame`. The segment
+/// its `FrameRuntime` makes decides its output and the frames it needs.
+public protocol FilterNode: RenderNode {}
+
+/// A plane of the decoded picture, by the kind of samples it holds (mpv `LUMA`, `CHROMA`, `ALPHA`, `RGB`, `XYZ`).
+public enum VideoPlane: String, Sendable, Hashable, Comparable, CaseIterable {
+    case luma
+    /// Cb and Cr in one texture, merged when the frame stores them in two planes.
+    case chroma
+    case alpha
+    case rgb
+    case xyz
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.order < rhs.order
+    }
+
+    private var order: Int {
+        switch self {
+        case .luma: 0
+        case .chroma: 1
+        case .alpha: 2
+        case .rgb: 3
+        case .xyz: 4
+        }
+    }
+}
+
+/// Positions in the Display Graph, in order (docs/architecture/rendering.md#hook-points); mpv's order and names.
+public enum Hook: Sendable, Hashable, Comparable, CustomStringConvertible {
+    /// One decoded plane (docs/architecture/rendering.md#hook-points).
+    case plane(VideoPlane)
+    /// One plane at luma size, after chroma upsampling: only `.chroma` and `.alpha`.
+    case planeScaled(VideoPlane)
+    case native
+    case main
+    case linear
+    case sigmoid
+    /// mpv `PREKERNEL`: right before the scaler, in its light.
+    case preKernel
+    case scale
+    /// mpv `POSTKERNEL`: right after the scaler, at the output size and still in its light.
+    case postKernel
+    case scaled
+    case tonemap
+    case output
+    case overlay
+    case dither
+
+    /// At most one node runs here, in place of the runtime's fallback.
+    public var isExclusive: Bool {
+        self == .scale || self == .tonemap || self == .dither
+    }
+
+    /// Every hook in order, each plane hook for every plane.
+    public static let allCases: [Self] = VideoPlane.allCases.map(Self.plane) + VideoPlane.allCases.map(Self.planeScaled) + [
+        .native, .main, .linear, .sigmoid, .preKernel, .scale, .postKernel, .scaled, .tonemap, .output, .overlay, .dither,
+    ]
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        (lhs.order, lhs.plane ?? .luma) < (rhs.order, rhs.plane ?? .luma)
+    }
+
+    /// Its name in logs and statistics: `plane(luma)`, `plane-scaled(chroma)`, `main`.
+    public var description: String {
+        switch self {
+        case .plane(let plane): "plane(\(plane.rawValue))"
+        case .planeScaled(let plane): "plane-scaled(\(plane.rawValue))"
+        case .native: "native"
+        case .main: "main"
+        case .linear: "linear"
+        case .sigmoid: "sigmoid"
+        case .preKernel: "pre-kernel"
+        case .scale: "scale"
+        case .postKernel: "post-kernel"
+        case .scaled: "scaled"
+        case .tonemap: "tonemap"
+        case .output: "output"
+        case .overlay: "overlay"
+        case .dither: "dither"
+        }
+    }
+
+    /// The plane of `plane` and `planeScaled`.
+    public var plane: VideoPlane? {
+        switch self {
+        case .plane(let plane), .planeScaled(let plane): plane
+        default: nil
+        }
+    }
+
+    private var order: Int {
+        switch self {
+        case .plane: 0
+        case .planeScaled: 1
+        case .native: 2
+        case .main: 3
+        case .linear: 4
+        case .sigmoid: 5
+        case .preKernel: 6
+        case .scale: 7
+        case .postKernel: 8
+        case .scaled: 9
+        case .tonemap: 10
+        case .output: 11
+        case .overlay: 12
+        case .dither: 13
+        }
+    }
+}
+
+/// Where a node runs.
+public enum NodePlacement: Sendable, Equatable {
+    /// In the Frame Graph, in the user's order; its runtime is a `FrameRuntime`.
+    case frame
+    /// In the Display Graph, at the hook.
+    case display(Hook)
+}
+
+/// The color space a node works in.
+public enum NodeColorSpace: Sendable, Hashable {
+    /// Y'CbCr code values, normalized.
+    case yCbCr
+    /// R'G'B' in a transfer function: the source's before `tonemap`, the output's from `output` on.
+    case nonlinearRGB
+    /// Display-linear RGB, 1 = SDR white.
+    case linearRGB
+}
+
+public struct NodeDescriptor: Sendable, Equatable {
+    /// Unique among a module's nodes, e.g. `"sharpen"`; names the node in logs and plans.
+    public var id: String
+    public var placement: NodePlacement
+    /// Each output pixel depends only on the same input pixel, at the same size (docs/architecture/rendering.md#pass-切分).
+    public var isPointwise: Bool
+    /// Runs as the fetch of a pass of the runtime's steps, sampling its input where the pass asks, instead of alone in a
+    /// pass: the steps after it join that pass (docs/architecture/rendering.md#pass-切分). At `scale`, the `scale` step's
+    /// filter.
+    public var isSampler: Bool
+    /// Reads its input; `false` for a node that reads only `bindings` (mpv's pass that binds neither `HOOKED` nor its
+    /// hook), whose input then counts as no read, so its texture may be freed before the node runs
+    /// (docs/architecture/rendering.md#紋理表). A sampler reads it whatever this says.
+    public var readsInput: Bool
+    /// The color space it needs; `nil` takes whatever its hook has. A hook in another space leaves the node out.
+    public var colorSpace: NodeColorSpace?
+    /// Number of quality levels (`RenderNode.setQuality`).
+    public var qualityLevels: Int
+    /// Names of the properties `configure` reads from `NodeContext.properties`, e.g. a strength the module registers;
+    /// the graph recompiles when one changes.
+    public var properties: [String]
+    /// Textures it reads besides its input (mpv `BIND`): a hook's, by `DisplayTextureName`, or one an earlier node saved
+    /// (`savedTexture`); the plan leaves the node out when one is not available
+    /// (docs/architecture/rendering.md#紋理表). Not for a sampler.
+    public var bindings: [DisplayTextureName]
+    /// Writes its output under this name for later nodes to bind (mpv `SAVE`), leaving the picture at its hook as it
+    /// was; `nil` replaces it. Not for a sampler.
+    public var savedTexture: DisplayTextureName?
+    /// Its position in the user's list (`render.user-shaders`), 0 first: at a hook, nodes without one run first, in
+    /// preference order, then these in this order (docs/architecture/rendering.md#hook-points).
+    public var userOrder: Int?
+    /// The name of the user shader (`render.user-shaders`) it was made from, so statistics name the shader whatever the
+    /// list's order is by the time they are read; `nil` for a module's node.
+    public var userShader: String?
+
+    public init(
+        id: String,
+        placement: NodePlacement,
+        isPointwise: Bool = false,
+        isSampler: Bool = false,
+        readsInput: Bool = true,
+        colorSpace: NodeColorSpace? = nil,
+        qualityLevels: Int = 1,
+        properties: [String] = [],
+        bindings: [DisplayTextureName] = [],
+        savedTexture: DisplayTextureName? = nil,
+        userOrder: Int? = nil,
+        userShader: String? = nil
+    ) {
+        self.id = id
+        self.placement = placement
+        self.isPointwise = isPointwise
+        self.isSampler = isSampler
+        self.readsInput = readsInput
+        self.colorSpace = colorSpace
+        self.qualityLevels = qualityLevels
+        self.properties = properties
+        self.bindings = bindings
+        self.savedTexture = savedTexture
+        self.userOrder = userOrder
+        self.userShader = userShader
+    }
+}
+
+/// A picture between Display Graph steps.
+public struct TextureSpec: Sendable, Equatable {
+    public var size: PixelSize
+    public var pixelFormat: DisplayPixelFormat
+
+    public init(size: PixelSize, pixelFormat: DisplayPixelFormat) {
+        self.size = size
+        self.pixelFormat = pixelFormat
+    }
+}
+
+/// Where a picture's samples sit relative to the source's (mpv `NAME_off`); the scaler compensates
+/// (docs/architecture/rendering.md#runtime-介面).
+public struct TextureTransform: Sendable, Equatable {
+    /// Texture coordinate `t` shows the source at `t + offset`, both normalized to the picture; mpv's is in texels.
+    public var offset: SIMD2<Double>
+
+    public init(offset: SIMD2<Double> = .zero) {
+        self.offset = offset
+    }
+
+    public static let identity = Self()
+}
+
+/// A node's input or output (docs/architecture/rendering.md#runtime-介面).
+public struct NodeSpec: Sendable, Equatable {
+    public var texture: TextureSpec
+    public var transform: TextureTransform
+
+    public init(texture: TextureSpec, transform: TextureTransform = .identity) {
+        self.texture = texture
+        self.transform = transform
+    }
+}
+
+/// What `ShaderNode.configure` knows besides its input.
+public struct NodeContext: Sendable, Equatable {
+    /// Where the node runs.
+    public var hook: Hook
+    /// The video's size in the output, in the stored picture's orientation: what a `scale` node resamples to; rotation
+    /// and placement follow it.
+    public var scaledSize: PixelSize
+    /// Values of `NodeDescriptor.properties` when the graph compiles; a property not registered is missing.
+    public var properties: [String: PropertyValue]
+    /// At `tonemap`: the brightest light of the picture in cd/m² (docs/architecture/rendering.md#內建步驟), which the node
+    /// maps to the target peak; `nil` at other hooks.
+    public var sourcePeak: Double?
+    /// At `tonemap`: the target peak in cd/m²; `nil` for the display's current headroom times SDR white, given each frame
+    /// by the runtime (e.g. `Metal4NodePass.headroom`).
+    public var targetPeak: Double?
+    /// The textures of `NodeDescriptor.bindings`, by name.
+    public var bindings: [DisplayTextureName: NodeSpec]
+
+    public init(
+        hook: Hook,
+        scaledSize: PixelSize,
+        properties: [String: PropertyValue] = [:],
+        sourcePeak: Double? = nil,
+        targetPeak: Double? = nil,
+        bindings: [DisplayTextureName: NodeSpec] = [:]
+    ) {
+        self.hook = hook
+        self.scaledSize = scaledSize
+        self.properties = properties
+        self.sourcePeak = sourcePeak
+        self.targetPeak = targetPeak
+        self.bindings = bindings
+    }
+}

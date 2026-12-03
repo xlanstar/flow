@@ -1,0 +1,322 @@
+# 模組
+
+> 模組模型、Module API，以及各模組的實作。總覽見 [`architecture.md`](../architecture.md)。
+
+## 模組模型
+
+內建的實作（解碼器、runtime、輸出）皆為第一方模組：原始碼位於 `Modules/`，靜態連結進 App，由 composition root 組裝；App 以外的模組見[外部模組](#外部模組)。
+
+```swift
+// Packages/Composition/Sources/FlowComposition/FlowModules.swift：唯一知道用了哪些實作的地方
+import FlowAVAudio
+import FlowFFmpeg
+import FlowFile
+import FlowLibass
+import FlowMetal
+public import FlowModuleHost
+import FlowVideoToolbox
+
+@_spi(Benchmark) public enum FlowModules {
+    public static let all: [ModuleEntry] = [
+        ModuleEntry(FileModule.self),
+        ModuleEntry(FFmpegModule.self),       // 替換：改這行與對應 import（另加一行 package 依賴）
+        ModuleEntry(VideoToolboxModule.self),
+        ModuleEntry(AVAudioModule.self),
+        ModuleEntry(MetalModule.self),
+        ModuleEntry(LibassModule.self),
+    ]
+
+    static func external() -> [ExternalModule]  // 外部模組的來源（見「外部模組」）
+}
+```
+
+- **FlowPlayer**：`FlowComposition` 以 `FlowPlayer` 組裝 `ComponentStore`、`PlayerController`、`ModuleHost`、`PlayerSession` 與 `SettingsFile`，皆不對外公開。App 只用 `init(vocabulary:settingsDirectory:safeMode:)`（套用設定檔後啟用 `FlowModules.all` 與外部模組，見[啟用與停用](#啟用與停用)、[安全模式](#外部模組)，並以 `frontend` 擁有者登記前端的 `FrontendVocabulary`）、`api`（`PlayerAPI`）、`settings`（`UserSettings`，見[設定](player-api.md#設定)）、`makeVideoView()`、`attach(_:)`（進行中開始的 load 會等它完成；失敗拋 `PlayerError`）、`shutdown()`，公開 API 不含 Kernel 型別；指定模組、`EngineConfiguration` 與必要元件（`required`）的 init（不讀設定檔）及 `FlowModules` 只以 `@_spi(Benchmark)` 開放；影片 view 由 `PresenterFactory.makeSurface()` 提供，App 與 composition root 都不需知道 presenter 型別。Benchmarks 經同一個 `FlowPlayer` 組裝，量到的就是發行的。
+- **`ModuleEntry`**：`ModuleEntry(Type.self)` 以型別的 `id`、`name` 與 `init()` 建立；需要執行期資料的模組用 `ModuleEntry(id:name:make:)`，由 closure 建立。`make` 不拋錯，失敗由 `activate` 拋出，存於 `Status.failure`。
+- **替換**：同一介面的實作可互換，改模組名稱與 import 即可；依賴某 runtime 的模組需隨該 runtime 一起替換。
+- **儲存**：`ComponentStore` 以單一儲存記錄各種元件與其擁有者，依註冊時的協定區分，`components(_:)` 依偏好順序取出；撤銷、`missing(_:excluding:)` 都依同一份儲存。runtime 依 `RuntimeID` 唯一，重複註冊拋 `RegistrationError.duplicate`，`runtime(_:)` 依 id 查詢。每次變更（註冊、撤銷、偏好順序）後通知 `observe(_:)` 的觀察者，如 `PlayerSession` 依 media source 更新 `playback.schemes`。
+- **偏好順序**：`ModuleHost` 依清單順序把各模組的 `RegistrationOwner` 加到 `ComponentStore.owners` 最後（[外部模組](#外部模組)依其位置），同級實作依 owner 的位置、再依註冊先後排序（見[解碼策略](engine.md#解碼策略)）。`ComponentStore` 以 `add(_:at:)`（`.first`、`.last`、`.before`、`.after`）、`setOrder(_:)` 與 `remove(_:)` 調整位置；`RegistrationOwner` 只以 `id` 比對。
+- **必要性**：依元件種類判斷，不分模組。`ComponentKind.required`（media source、demuxer、video decoder、presenter、display runtime）缺一不可；audio decoder、audio output、字幕 decoder 與 renderer、image renderer 缺少時只少對應的軌或功能（見[播放規則](../codecs.md#播放規則)），例如沒有音訊輸出時影片照常播放。`ModuleHost.activateAll()` 不拋錯，啟用失敗的模組只記 log 並維持停用，原因存於 `Status.failure`；`FlowPlayer` 隨後以 `ComponentStore.missing(_:)` 檢查，缺少必要元件時拋 `ModuleHostError.missingComponents` 並附各模組的失敗原因。`ModuleHost.setEnabled(false, module:)` 先以 `missing(_:excluding:)` 試算，會讓必要元件無人提供時拋 `.wouldLeaveMissing` 且不停用。
+- **in-process**：模組不使用 ExtensionKit／XPC；完整 SwiftUI、直接呼叫框架 API、熱路徑零開銷。執行使用者腳本的模組（VapourSynth 的 Python、`.vpy` 與 plugin）同樣與 Flow 同進程，崩潰無法隔離（ADR 28）。
+- **Library validation**：App 內的程式碼（含 FFmpeg、FriBidi framework）以同一身分簽章；App 以 `com.apple.security.cs.disable-library-validation`（`Apps/FlowMac/FlowMac.entitlements`）停用 library validation，可在行程內載入使用者以 Homebrew 安裝、非 Flow 簽章的 dylib，仍啟用 Hardened Runtime（不接受 `DYLD_*` 環境變數）。
+
+> 不提供 Script（JavaScript）：帶來額外 runtime 與維護負擔。
+
+### 啟用與停用
+
+`FlowPlayer` 不開放 `ModuleHost`，前端經 `PlayerAPI` 的 Property 操作（見 [`properties.md`](../properties.md#模組)）：
+
+- **識別**：`FlowModule.id` 為穩定字串（`dev.lanstar.flow.<名稱>`，此前綴保留給第一方），`name` 為顯示名稱；改型別名稱不影響設定。
+- **Property**：`FlowComposition` 以自己的 `VocabularyRegistrar`（擁有者 `modules`）登記唯讀 `modules.list`（`PlayerModule`）與可保存的 `modules.disabled`（模組 id 陣列），核心不讀它們；MCP 的 `status` 與 `set` 由目錄產生，不另寫。
+- **啟動**：`FlowPlayer.init` 先登記這兩個 Property，以 `SettingsFile.start()` 同步套用 `settings.json`，再以 `modules.disabled` 建立 `ModuleHost` 並加入[外部模組](#外部模組)；`activateAll()` 不建立停用的模組，先啟用內建、再啟用外部模組。仍缺必要元件時同樣先內建、再外部模組，依序試啟用停用的模組，只保留補上缺少種類者；因此載入時崩潰而停用的外部模組，在內建模組補得上時不再載入。設定檔的問題在模組啟用後才記 log，模組的設定因此不被記為不明的鍵。
+- **套用**：`FlowPlayer` 觀察 `modules.disabled`，以 `ModuleHost.setDisabled(_:)` 依差異先啟用、再停用，結果與順序無關（如一次對調同一種類的兩個提供者）；`.wouldLeaveMissing` 時模組維持啟用、只記 log，`ModuleHost.Status` 仍記為停用，原因由 `onlyProviderOf`（以 `missing(_:excluding:)` 試算，每次讀取時重算）呈現。每次啟用或加入模組後（含 `activateAll()`、`add(_:at:)`），這類模組在其他模組補上該種類時隨即停用；同一種類有多個時保留偏好順序在前者。每次之後發布 `modules.list`，並以 `SettingsFile.revalidate()` 依新的 Property 目錄重新檢查上次解析的設定檔，不重新讀取或套用：可保存的 Property 登記時即以設定檔的值起始（見[分層](player-api.md#commandproperty-系統)）。
+- **設定視窗**：「模組」頁面依 `modules.list` 列出開關，經 `UserSettings` 寫入 `settings.json` 的 `modules.disabled`；`onlyProviderOf` 不為空且未停用的模組開關停用並顯示原因，`needsRestart` 的模組開關停用；有這類模組時頁面上方顯示「重新啟動」按鈕，App 結束後由背景的 shell 等原程序結束再開啟 Flow，不會同時有兩個 Flow 爭用引擎的裝置與 MCP port。
+- **播放中**：`PlayerSession` 觀察 `ComponentStore`，每次變更（註冊、撤銷、偏好順序）後在已載入媒體的 `PipelineCommandQueue` 排入一次改選，與換用、格式變更、字幕切換依序執行，輪到前的變更一併處理；載入中的變更在載入完成後處理。改選使各元件成為此時載入會選的實作：依同樣的排序，略過對該媒體失敗過的；factory 以 id、runtime 以實例對照。停用使用中的模組時改用其他模組；重新啟用或調整順序使偏好的模組補上時改回，結果與重新載入相同。沒有變的種類不重建。各種類的換用：
+    - media source 與 demuxer：沒有原地換用的方式。可能選出其他實作時（media source 依偏好順序嘗試，只看使用中的及其前者；demuxer 先依 probe 分數排序，看全部），在背景重新開啟；選出的與使用中的相同時沿用，否則從播放位置（seek 中為其目標；`ended` 時同 `play` 從頭）重新載入：保留 `sub.track`、`playback.paused` 與媒體的 Property，狀態同載入經 `loading`，並發出 `fileLoaded`。無法重新開啟時，使用中的仍註冊則沿用，否則播放失敗；重新開啟期間又有變更時捨棄結果，由下一次改選處理。
+    - presenter 與 display runtime：同載入時的 `DisplayOutput.prepare`，以保留的 surface 重新建立 presenter，或以同一 presenter 重新配對（見 [Runtime 介面](rendering.md#runtime-介面)）；先解除原本的繫結，影片繫結到新的配對並從播放位置重新解碼（暫停時亦顯示該位置的幀）。新的 runtime 不接受影像解碼器的輸出排列、或需要的幀數較多時，一併改選影像解碼器。
+    - 影像與音訊解碼器：沿用 fallback 的換用（見[解碼策略](engine.md#解碼策略)），原本的不記為失敗。
+    - 音訊輸出：沿用格式變更的換用，建立新的輸出、PCM ring 與解碼器（見[音訊圖](audio.md#音訊圖)）；只有解碼器不同時只換解碼器。
+    - 字幕解碼器與 renderer：沿用字幕軌切換，以此時註冊的 factory 重新播放同一軌（見[軌道選擇](subtitles.md#軌道選擇)）；重新配對的 runtime 沒有 `overlay` 步驟時同沒有 renderer（見 [Runtime 介面](rendering.md#runtime-介面)）。
+    - image renderer：縮圖釋放自己的 pipeline，進行中的請求以原元件做完，下一個請求以此時的元件重新開啟（見[縮圖](engine.md#縮圖)）。
+    - 缺少的種類：依[必要性](#模組模型)，必要種類無法停用；選用種類沒有可用的實作時，停用對應的軌或功能（同[播放規則](../codecs.md#播放規則)）：音訊停止、影片照常播放，字幕關閉並寫入 `sub.track`；重新啟用後到下次載入（字幕為切換字幕軌）才恢復。
+
+### 外部模組
+
+App 以外的模組（如執行期載入的第三方模組）由其來源描述為 `ExternalModule`（`FlowModuleAPI`：id、名稱、建立 `FlowModule` 的 closure、偏好位置 `Placement`），外部模組的實作因此不依賴 Kernel；`FlowComposition` 包成 `ModuleEntry`（`isFirstParty` 為 `false`），各來源的模組由 `FlowModules.external()` 交出。
+
+- **加入**：`FlowPlayer` 啟動時在 `activateAll()` 之前以 `ModuleHost.add(_:at:activate:)` 依序加入、不啟用，由 `activateAll()` 在內建模組之後啟用（外部模組因此搶不到內建 runtime 的 id），內建模組補不上時，停用的外部模組也能補上缺少的必要種類；執行中安裝的以 `add(_:at:)` 加入並啟用，不必重新啟動；位置同 `ComponentStore.Position`，`modules.list` 依偏好順序。依 `modules.disabled` 啟用，`setDisabled(_:)` 記下的停用也適用於之後才加入的模組。重複的 id（`.duplicateModule`）與外部模組使用 `dev.lanstar.flow.` 前綴（`.reservedID`）被拒絕，啟動時只記 log 並略過。
+- **不移除**：dlopen 的 Swift image 無法安全卸載，同一模組的新舊版本也不能同時載入；解除安裝與升級以 `ModuleHost.retire(_:)` 停用 slot 且不再啟用（必要元件的唯一提供者如停用般保留到其他模組補上；第一方模組拋 `.firstParty`），`PlayerModule.needsRestart` 標示重新啟動後生效。slot 停用後呼叫一次 `ExternalModule.retire`，讓來源釋放載入時建立的資源；結束 Flow 時不呼叫。
+- **安全模式**：啟動時按住 ⇧ 或以 `--safe-mode` 啟動，`FlowPlayer.init(safeMode:)` 不加入任何外部模組，也不改 `modules.disabled`；供外部模組使啟動崩潰時復原。
+
+第三方模組以 C ABI 在行程內載入，不限語言：
+
+- **分工**：`flow_module.h`（`Packages/ModuleSDK` 的 C target `FlowModuleABI`）為 ABI，同一 package 的 `FlowModuleSDK` 為作者端的 Swift SDK（見 [SDK](#sdk)）；`FlowModuleFormat`（`Packages/ModuleTools`）讀取並驗證 manifest 與 `.flowmodule`；`FlowExternal`（`Modules/External`）列出並載入 `.flowmodule`，把 vtable 包成 `FlowModuleAPI` 的協定並交出 `ExternalModule`，另含復原。`FlowModuleAPI` 重構時需跟著改的只有 adapter。
+- **來源**：`FlowModules.external()` 列出 `Installed Modules/`（見[保存位置](../settings.md#保存位置)）各 `<id>/receipt.json` 的 `active` 版本（bundle 為 `<id>/<version>/`，依 `added` 排序），再加上啟動參數 `--module <目錄>` 的 bundle（可重複，只在該次執行，取代同 id 的已安裝模組）；id、名稱與 `placement` 取自 manifest，不載入程式碼。安全模式不列出。
+- **入口**：每個 major 一個符號 `flow_module_v<major>(const FlowHost *, FlowModule *, FlowError *)`，Flow 取自己支援的最新者。`FLOW_MODULE_ABI_MAJOR` 與 Flow 的版本脫鉤，只有破壞性變更才遞增，manifest 的 `abi` 即它；0 為預覽，可任意變更。
+- **能力**：major 凍結後新增的能力以 capability 字串表示（`<領域>.<元件>[.<功能>]`，header 以 `FLOW_CAP_*` 提供；`x-` 前綴者不受穩定承諾）。Flow 在 `FlowHost`、模組在 `FlowModule.uses` 列出，只有兩者皆有的元件可註冊，其餘回 `FLOW_ERROR_INCOMPATIBLE`；manifest 的 `requires` 有 Flow 缺少的 capability 時不載入。
+- **結構**：每個結構以 `uint32_t size` 開頭，只在結尾追加欄位；vtable 為 `size`、`ctx`、函式指標與 `destroy`，未提供的函式為 `NULL`。只用固定寬度的型別、`FlowStr`、`FlowTime`、CF 物件與外部標準的數值（FourCC、H.273、FFmpeg 的 codec 名稱），header 可以純 C11 與 C++ 編譯。Flow 只讀模組所寫結構 `size` 以內的欄位，其餘視為 0。
+- **所有權與執行緒**：參數只在呼叫期間有效；CF 物件依 CF 規則；Swift error 與 C++ exception 不越過邊界。每個函式沿用 `FlowModuleAPI` 對應方法的執行緒與阻塞規則。
+- **載入**：`ExternalModule.make` 只建立 `NativeModule`，`activate` 時才以 `RTLD_LOCAL` `dlopen` binary 並呼叫入口，停用的模組不載入（啟動時試它補上缺少的必要種類除外）；失敗皆拋出。image 與入口的結果保留到行程結束，入口每個行程只呼叫一次，之後每次啟用只呼叫 `FlowModule.activate`。`ExternalModule.retire` 之後該 binary 在此行程不再啟用（`.retired`；升級的新版本在另一個路徑，照常載入），啟用中的先 `deactivate`，Flow 放開該模組的 factory、它們建立的物件與 `FlowRef` 後，在任一執行緒呼叫 `FlowModule.destroy` 一次；模組交給 Flow 的 CF 物件（如 pixel buffer）可能在其後才釋放。`activate` 的耗時記入模組的 log。
+- **復原**：`dlopen` 與 `activate` 之前把 id 與行程 id 寫入 `Installed Modules/.loading`（fsync），完成或失敗後刪除。下次啟動（安全模式除外）時仍在、且寫入的行程已結束（不是同時開著的另一個 Flow 正在載入），即把該 id 寫入 `settings.json` 的 `modules.disabled`（寫不進時只停用該次）並記 log。
+- **元件**：`FlowComponentRegistry` 把 media source、demuxer、影像、音訊與字幕 decoder 的 vtable 包成 `FlowModuleAPI` 的 factory，交給該次啟用的 `ComponentRegistry`；停用後回 `FLOW_ERROR_REVOKED`。factory 在 Flow 與它建立的物件都放開後才 `destroy`，註冊失敗時由模組保留。
+- **資料平面**：`FlowRef` 即 Flow 計數的物件：`ref_make` 包住模組的 buffer，`Packet.owner` 原樣傳給 decoder。幀與 PCM 直接轉交 sink，除了 `ref_make` 與字幕事件的複製之外不配置（`DataPlaneAllocationTests`）；不是 IOSurface-backed 輸出格式的幀丟棄並記 log。
+- **Host**：`log` 寫入 `FlowLog`，category 為模組 id；`storage_directory` 為 `ModuleContext.storage`；錯誤訊息由 Flow 配置，Flow 傳入的 `FlowError` 由 Flow 釋放，模組傳給 Flow 的以 `error_clear` 釋放。
+
+#### SDK
+
+`Packages/ModuleSDK` 不依賴 Flow 的其他 package，`Package.swift` 不用 `unsafeFlags`；作者以 SwiftPM 引用，SDK 靜態連結進自己的 binary。作者的使用說明見 [`module-sdk.md`](../module-sdk.md)。
+
+- **`FlowModuleSDK`**：依 `flow_module.h` 設計的 Swift 協定，命名與概念對應 `FlowModuleAPI`（`FlowModule`、`ComponentRegistry`、`MediaSourceFactory`、`DemuxerFactory`、`VideoDecoderFactory`、`AudioDecoderFactory`、`SubtitleDecoderFactory` 與其建立的物件），值型別（`VideoFormat`、`Track`、`Packet`、`VideoFrame` 等）自行定義，不隨 `FlowModuleAPI` 重構。涵蓋 `flow_module.h` 的全部 capability；SDK 的 `ModuleHost`（與 Kernel 的 `ModuleHost` 無關）為 `FlowHost`（capability、log、`makeReference` 建立的 `HostReference`、`storageDirectory()`），`ModuleError` 帶 `FLOW_ERROR_*` 與訊息，模組拋出的其他 error 以 `FLOW_ERROR_FAILED` 與其描述交給 Flow。
+- **入口**：模組以 `@_cdecl("flow_module_v0")` 匯出入口，呼叫 `FlowModuleSDK.entry(_:host:module:error:)`，不用 macro（作者不必建置 swift-syntax）；入口在主執行緒以 `init(host:)` 建立模組，`FlowModule.destroy` 釋放它，模組的 `deinit` 隨之執行。
+- **橋接**：元件以 factory 的 associated type 指定建立的物件，SDK 以泛型子類別包成 vtable，資料平面不經 existential；`Packet.owner` 為 Flow 計數的 `HostReference`，decoder 要在 `decode` 之後使用 bytes 時自行 `retain`。
+- **Swift 類別**：SDK 不用 `@objc` 與 `NSCoding`，Swift 型別不跨 image。Swift 類別仍登記於 ObjC runtime，多個靜態連結 SDK 的模組同時載入時 runtime 印出類別重複的警告；SDK 不以名稱查類別，故不互相影響。
+- **`FlowModuleSDKTesting`**：假 host `TestHost`，呼叫模組的入口、啟用與停用，並依 Flow 的規則（主執行緒、只在啟用期間、雙方皆列的 capability）經 C ABI 驅動模組註冊的元件，記錄 log、幀、PCM 與字幕事件，以 `liveReferences`、`isDestroyed` 檢查釋放；作者不需 Flow 即可測試。
+- **`flow-module`**（`Packages/ModuleTools` 的 `FlowModuleCLI`）：作者的命令列工具，`--help` 列出用法；結束碼 `0` 成功、`64` 引數錯誤、`1` 其他失敗。
+    - `init`：建立 SwiftPM package：`flowmodule.json`、dynamic library product 與依賴 `flow-module-sdk` 的 `VERSION`（prek 檢查一致）。預設為 Swift（`FlowModuleSDK`，附 `FlowModuleSDKTesting` 的測試），`--c` 為 C（`FlowModuleABI` 的 `flow_module.h`）。
+    - `build`：以 `swift build -c release --arch arm64` 建置唯一的 dynamic library product（或 `--product`），與 package 根目錄的 `flowmodule.json` 打包為 `.build/flow-module/<id>-<version>.flowmodule`，bundle 留在 `.build/flow-module/<id>/`。
+    - `pack`：不用 SwiftPM 者以 `--binary`、`--manifest` 打包。`build` 與 `pack` 另可加 `--resources`、`--framework` 與 `--output`（不取代資料夾）；打包時以 `codesign -s -` 重簽各 dylib，並同 `verify` 檢查結果，不通過即失敗。`.flowmodule` 為 `ditto -c -k` 壓縮的 bundle（zip 的根即 `Contents/`），不含 resource fork 與延伸屬性。
+    - `verify`：`.flowmodule` 須每個 byte 皆屬於中央目錄列出的項目（無註解），並拒絕絕對路徑、`..`、重複與位於 symlink 項目之下的項目（名稱同 APFS 不分大小寫與 Unicode 正規化比較），再以 `ditto -x -k` 解到暫存資料夾；以 `ModuleBundle.validate` 依 `HostSupport.flow`（同版本 Flow 的 ABI 與 capability，`FlowExternalTests` 確認與 loader 一致）檢查 manifest、symlink、Mach-O、入口、依賴與簽章。也接受解開的 bundle。
+    - `run`：以 `open -n -W` 啟動新的 Flow 並傳 `--module`（見[啟動參數](../cli.md#flowapp-的啟動參數)），等到 Flow 結束；未指定模組時先 `build`，`.flowmodule` 解到暫存資料夾。`--app` 指定 Flow.app。
+    - `checksum`：印出 SHA-256。
+- **版本與同步**：`Packages/ModuleSDK/VERSION` 為 SemVer，major 等於 `FLOW_MODULE_ABI_MAJOR`（prek 以 `scripts/check-sdk-version.sh` 檢查），minor 隨新增的 capability，patch 為修正。`main` 上 `Packages/ModuleSDK` 變更時，`module-sdk.yml` 以 `git subtree split` 推到 [`xlanstar/flow-module-sdk`](https://github.com/xlanstar/flow-module-sdk)，`VERSION` 尚無 tag 時打該 tag（不加 `v`，已發布的 tag 不移動）；作者以 SwiftPM 引用該 repo，該 repo 不收 PR。`Packages/ModuleSDK` 附與 repo 相同的 `LICENSE`（Apache-2.0）與 `NOTICE`（prek 檢查一致）。
+- **發行**：`flow-module` 與 Flow 同版本發行：`scripts/build.sh` 建置（arm64、Release），`scripts/sign.sh` 以 Developer ID 簽章並 notarize `flow-module-<version>.zip`，`release.yml` 上傳到 GitHub Release，tap job 由 `packaging/homebrew/flow-module.rb` 寫入 formula（`depends_on arch: :arm64`；安裝見 [`installation.md`](../installation.md#flow-module)）。
+- **測試**：`Modules/External/TestModules` 有純 C（`SyntheticModule.c`）與以 SDK 寫的（`SDKModule.swift`，測試時以 `swiftc` 建置並靜態連結 SDK）測試模組，`FlowExternalTests` 經 `NativeModule` 載入兩者，驗證協商、註冊與各元件的 adapter；header 另以 `-std=c11 -pedantic -Werror` 與 C++ 編譯（`FlowModuleABITests`），SDK 本身以 `FlowModuleSDKTesting` 測試（`FlowModuleSDKTests`）。`FlowModuleCLITests` 以此 checkout 的 SDK 建置、打包並驗證兩種範本，並跑 Swift 範本的測試。
+
+## Module API
+
+定義於 `FlowModuleAPI`；模組另可依賴 `FlowMedia`（媒體值型別）與 `FlowDiagnostics`（Logger、signpost、計數器）。
+
+```swift
+public protocol FlowModule: AnyObject, SendableMetatype {
+    /// 穩定識別碼，如 dev.lanstar.flow.ffmpeg；modules.disabled 保存它
+    static var id: String { get }
+    /// 顯示名稱，如 FFmpeg
+    static var name: String { get }
+    init()
+    /// 只在這裡註冊；停用時由 FlowModuleHost 撤銷所有註冊
+    @MainActor func activate(_ context: ModuleContext) throws
+    @MainActor func deactivate()
+}
+
+@MainActor
+public struct ModuleContext {                   // 皆已標記此模組
+    let components: any ComponentRegistry       // 元件
+    let vocabulary: any VocabularyRegistry      // Property、Command、預設按鍵綁定（見 player-api.md）
+    let player: any PlayerAPI                   // Command／Property／Event（見 player-api.md）
+    /// host 可不提供的 registry（含 FlowModuleAPI 看不到的）；沒提供時拋 RegistrationError.unavailable
+    func registry<Registry>(_ type: Registry.Type) throws(RegistrationError) -> Registry
+}
+
+@MainActor
+public protocol ComponentRegistry {             // 每種元件一個 register(_:) overload
+    func register(_ factory: any MediaSourceFactory) throws(RegistrationError)
+    // DemuxerFactory、VideoDecoderFactory、AudioDecoderFactory、SubtitleDecoderFactory、SubtitleRendererFactory、
+    // AudioOutputFactory、PresenterFactory、NodeRuntime（DisplayRuntime 等）、RenderNode（見 rendering.md 的 Runtime 介面）
+    func unregister(_ node: any RenderNode) throws(RegistrationError)  // 依識別移除自己註冊的節點
+}
+
+extension ModuleContext {                       // 經 registry(_:) 取得，get throws(RegistrationError)
+    var ui: any UIRegistry                      // 設定頁面、設定面板、選單、OSD 的 view（FlowModuleUI，見「Module UI」）
+    var storage: any ModuleStorage              // 模組專屬的檔案（見「Storage」）
+}
+```
+
+```swift
+try context.components.register(VTVideoDecoderFactory())
+```
+
+- **能力可任意組合**：一個模組可同時註冊多種實作並呼叫 API（如 `FlowMetal` 註冊 runtime 與 presenter）。
+- **元件**：`components` 依參數型別分派到該種元件，`NodeRuntime` 的 `id` 重複時拋 `.duplicate`。同時遵循兩種元件協定的型別須以 `as any …` 指定註冊哪一種。節點可隨時註冊與 `unregister`（如依使用者清單換掉一組節點），播放中的媒體以新的節點重新編譯（見 [Hook Points](rendering.md#hook-points)）。
+- **命名**：`XRegistry` 為模組註冊用的協定（`ComponentRegistry`、`VocabularyRegistry`、`UIRegistry`），`XRegistrar` 為綁定擁有者、可撤銷的實作（`ComponentRegistrar`、`VocabularyRegistrar`、`UIRegistrar`），`XStore` 為所有擁有者的儲存（`ComponentStore`、`ModuleViewStore`），以 `makeRegistrar(owner:)` 建立 registrar、`removeAll(ownedBy:)` 撤銷。
+- **Vocabulary**：實作在 `FlowController`，`ModuleHost` 不依賴它，故由 composition root 以 `ModuleHost` 的 `vocabulary`（`VocabularyProvider`）在每次啟用時建立，並以 `ComponentRegistrar.onRevoke` 與模組一起撤銷；`FlowPlayer` 以此提供 `VocabularyRegistrar`。
+- **Registry**：`registry(_:)` 用於 host 可不提供的：定義在 `FlowModuleAPI` 依賴以外的 registry（如 UI 框架），由定義它的 target 以 `registry(_:)` 加存取子，`FlowModuleAPI` 不需依賴該 target；以及 `storage`。這些由 composition root 以 `ModuleHost` 的 `registries`（`RegistryProvider`）同樣在每次啟用時建立，registry 並與模組一起撤銷（storage 不需撤銷）。註冊拋 `RegistrationError`，`activate` 照常拋出即可。
+- **Storage**：`ModuleStorage.directory()` 回傳模組自己的資料夾，存匯入的腳本、shader 等檔案；設定值用可保存的 Property（寫在 `settings.json`），不放這裡。`FlowModuleHost` 的 `ModuleDirectoryStorage` 以模組 id 為資料夾名稱，第一次呼叫時才建立，啟用模組不碰磁碟；不是單一路徑段的 id 拋錯。APFS 預設不分大小寫，只差大小寫的 id 共用資料夾。`FlowPlayer` 放在 `~/Library/Application Support/dev.lanstar.flow/Modules/`（見[保存位置](../settings.md#保存位置)）；Benchmarks 的 `FlowPlayer` 不提供，`storage` 拋 `.unavailable`。
+- **測試**：`FlowTestSupport` 的 `RecordingComponentRegistrar` 記錄元件，其 `vocabulary`（`RecordingVocabularyRegistrar`）記錄 Property、Command 與按鍵綁定，`storage`（`TemporaryModuleStorage`）為暫存資料夾；模組以 `registrar.context` 啟用，不需 Kernel。
+- **版本**：與 App 一起建置，`FlowModuleAPI` 不需維持 ABI 穩定，可隨需求重構。
+- **停用**：撤銷所有註冊即生效：`ComponentStore.removeAll(ownedBy:)` 移除元件、依反向順序執行該擁有者的 `onRevoke`，並使之前發出的 `ComponentRegistrar` 失效，模組留下的 context 之後註冊拋 `.revoked`；播放中的媒體隨即改選其他實作（見[啟用與停用](#啟用與停用)的播放中）。撤銷只移除註冊、保留 owner 的位置，重新啟用後恢復原本的偏好順序。
+
+### Module UI
+
+`FlowModuleUI`（`Packages/ModuleUI`）為模組與前端共用的 UI 契約；它匯入 SwiftUI，故不在 Core（見[匯入](packages.md#匯入)）。`FlowModuleAPI` 不匯入 SwiftUI，`FlowModuleUI` 以 `registry(_:)` 加 `ui` 存取子。
+
+- **註冊**：`UIRegistry` 依 `UIPlacement`（`tab`、`settingsPanel`、`menu`、`osd`）註冊 `@MainActor` 建立 view 的 closure（型別抹除為 `AnyView`），名稱在模組內唯一；前端顯示時才呼叫。只能提供 `NSView` 的模組（如經 C ABI）以 `register(_:name:title:nsView:)` 註冊，由 `NSViewRepresentable` 包成 view，前端不分來源。
+- **設定**：模組的 view 以環境值 `saveSetting`（`SaveSettingAction`）把可保存的 Property 寫入 `settings.json`，同內建頁面經 `UserSettings`（模組看不到 `FlowSettingsAPI`），寫入失敗由前端提示；`PlayerAPI.set` 只改執行期的值，不寫入檔案。`FlowUI` 在設定視窗的頁面提供，其他地方為 `nil`，view 改為唯讀顯示。同樣在設定視窗的頁面，環境值 `nodeFilesChanged`（`NodeFilesChangedAction`）經 `ModuleViewCatalog.nodeFilesChanged()` 更新 `render.node-types`，供模組自己的 view 改變節點類型列出的檔案後呼叫（如移除腳本）；經 importer 匯入時不需要。
+- **檔案匯入**：`NodeType` 的 `.file` 參數只收已匯入檔案的名稱，`NodeType.files(for:)` 列出它們，`render.node-types` 的 `PlayerNodeType.files` 依參數名稱帶出。匯入以 `UIRegistry.register(_: NodeFileImporter)` 為每個類型與參數註冊（重複拋 `.duplicate`）：closure 把使用者選的檔案複製到模組的 `storage` 並回傳名稱；只有前端（設定視窗的開檔與拖放）呼叫，MCP、CLI 與 `flow://` 無從匯入路徑。前端經 `ModuleViewCatalog.fileImporters` 取得，`ModuleViewStore` 包裝的 importer 匯入後即以 `PlayerSession.publishNodeTypes()` 更新 `render.node-types`。
+- **檔案清單**：模組自己匯入、由字串陣列 Property 依序列名的檔案（如使用者 shader 與 `render.user-shaders`），以 `UIRegistry.register(_: ModuleFileList)` 為每個 Property 註冊（重複拋 `.duplicate`）：列出匯入的檔案（名稱、標籤如 `//!HOOK`、參數如 `//!PARAM` 的 `NodeParameter`）、匯入、移除，與 Property 列出卻未使用的原因（如編譯失敗），並可提供檔案所在的資料夾供前端在 Finder 中顯示。同 `NodeFileImporter` 只有前端呼叫；前端經 `ModuleViewCatalog.fileList(property:)` 取得，自己寫入 Property（見[設定視窗](../settings.md#設定視窗)）。
+- **撤銷**：`FlowPlayer` 以 `ModuleHost` 的 `RegistryProvider` 為每次啟用建立 `UIRegistrar`，經 `ComponentRegistrar.onRevoke` 與模組一起撤銷，移除它的 view、importer 與檔案清單。
+- **前端**：`FlowPlayer.moduleViews`（`ModuleViewCatalog`，可觀察，只含 `FlowModuleUI` 型別）依模組的偏好順序、再依註冊先後列出 view，重新啟用的模組回到原位；撤銷的 view 自清單消失，顯示中的隨之關閉。`FlowUI` 依 placement 顯示，各自依清單順序；沒有模組註冊時不建立任何 view：
+    - `settingsPanel`：設定視窗「模組」頁面的區段，每個一個。
+    - `tab`：設定視窗側欄的頁面，接在內建頁面之後。主視窗只有影片，不設頁面；需要較大空間的模組設定（如腳本編輯）也屬設定。
+    - `menu`：選單列的「模組」選單中，每個一個子選單，內容即選單項目；沒有時不顯示該選單。
+    - `osd`：開啟媒體時疊在影片上（控制列之下），各自填滿影片區域；不接收點按，拖曳與雙擊照常作用於影片。
+- **App**：不匯入 `FlowModuleUI`，只把清單交給 `FlowUI`（`SettingsView`、`PlayerCommands`、`PlayerView`）。
+
+## 模組一覽
+
+| 模組 | 註冊 | 說明 |
+| --- | --- | --- |
+| `FlowFile` | `FileSourceFactory`（`file`） | 本機檔案 `MediaSource` |
+| `FlowFFmpeg` | `FFmpegDemuxerFactory`、`FFmpegVideoDecoderFactory`（`.software`）、`FFmpegAudioDecoderFactory`、`FFmpegSubtitleDecoderFactory` | 見 [FFmpeg](#ffmpeg) |
+| `FlowVideoToolbox` | `VTVideoDecoderFactory`（`.hardware`） | 硬解（格式見 [`codecs.md`](../codecs.md#影像)；VP9 經 supplemental decoder，見 [VP9](engine.md#解碼策略)），IOSurface-backed 輸出，`FrameReorder` 依 POC 重排並修正 PTS；啟用時背景預熱；縮圖的 session 不標 realtime |
+| `FlowDav1d` | `Dav1dVideoDecoderFactory`（`.software`） | 見 [Dav1d](#dav1d) |
+| `FlowAVAudio` | `AVAudioEngineOutputFactory` | 見 [`audio.md`](audio.md) |
+| `FlowMetal` | `Metal4DisplayRuntime`、`MetalLayerPresenterFactory` | 見 [Metal 4](#metal) |
+| `FlowLibass` | `LibassRendererFactory`（`libass`） | 見 [Libass](#libass) |
+| `FlowEffects` | `ScalerNode`（`scale` 節點）、`SharpenNode`（`scaled` 節點）、`render.sharpen` | 見 [Effects](#effects) |
+| `FlowGLSL` | 無 | GLSL 編譯為 MSL 的函式庫（`FlowUserShaders` 使用），見 [GLSL](#glsl) |
+| `FlowUserShaders` | 使用者 shader 的節點、`render.user-shaders`、`render.user-shader-opts` | 見 [UserShaders](#usershaders) |
+| `FlowVapourSynth` | `VSRuntime`（`vapoursynth`）、節點類型 `vapoursynth.script` 與 `vapoursynth.svp`（裝有 SVP 時）、`vapoursynth.path`、設定頁面 | 見 [VapourSynth](#vapoursynth)、[SVP](#svp) |
+
+### FFmpeg
+
+- `FFmpegDemuxerFactory`：自訂 AVIO 經 `MediaSource` 讀取，packet 零拷貝；`probe` 只讀檔頭 4 KiB，同 libavformat 對部分資料的規則，分數 ≤ 25（`AVPROBE_SCORE_RETRY`）視為不支援；aac demuxer 只供 MPEG-TS 探測私有串流，不開 `.aac` 檔（沒有 `avformat_find_stream_info` 就沒有時長）。開檔不呼叫 `avformat_find_stream_info`，只在檔頭不足時預讀 packet（見下）。`cancel()` 經 `AVIOInterruptCB` 與 AVIO 的讀取中斷（見[中斷](engine.md#中斷)）。`readAhead` 先讀到符合條件的 packet 並暫存，`readPacket` 依序先回傳，seek 時清空。edit list 與 `AV_PKT_DATA_SKIP_SAMPLES` 對應到 `Packet.isDiscardable`、`Packet.trim`。格式見 [`codecs.md`](../codecs.md#檔案格式)。
+- **預讀**：檔頭不足時以 `readAhead` 讀 packet 補齊軌道，最多 256 個（含其他軌），仍不足的軌照原樣回報：
+  - 容器以 packet 宣告串流（`AVFMTCTX_NOHEADER`：MPEG-TS、FLV）時讀到宣告完畢，開檔後才出現的串流不讀。
+  - VP9、AV1、缺少 sequence header 的 MPEG-2、沒有設定記錄的 H.264／HEVC 讀到所需的 packet（見下）。
+  - 沒有取樣率或聲道數的音訊（MPEG-TS 的 ADTS AAC）解碼第一個 packet 取得，同 `avformat_find_stream_info`；取解碼後的值，故隱式 HE-AAC 為 SBR 的取樣率。
+  - MPEG-TS 沒有描述子的私有串流（type 0x06，FFmpeg 的 M2TS muxer 如此寫 AAC）讀到第一個 packet：libavformat 以內容探測 codec，完成後才回傳其 packet；探測為音訊者改列音訊軌，探測不出者仍為非影音軌，開檔多讀到上限。
+- **設定記錄**：H.264／HEVC 的 `extradata` 只收 avcC／hvcC（configurationVersion 1）：MP4 的 box、Matroska 的 CodecPrivate 與 FLV 第一個 packet 皆是。Annex B 的 `extradata`（AVI、VfW 模式 Matroska）或沒有 `extradata`（MPEG-TS）時，取參數集（SPS、PPS，HEVC 另有 VPS 與帶 HDR10 metadata 的 prefix SEI）交由 CoreMedia 合成記錄，與 MP4 的寫法相同；MPEG-TS 取自第一個帶參數集的 packet。合成不了時留空，VideoToolbox 回 `.none`。
+- **Annex B**：這些軌的 packet 在 Demux 執行緒由 start code 改為 4-byte 長度前綴，只動壓縮資料：
+  - start code 皆為 3 或 4 bytes、buffer 可寫入（refcount 為 1）時原地改寫：4-byte start code 直接改成長度，3-byte 者少的 1 byte 由 buffer 結尾的 zero padding 補上，後面的 unit 往後移，`Packet.padding` 相應減少。不配置記憶體。
+  - 其餘情形（unit 之間有多餘的 0、第一個 start code 前有資料、3-byte start code 多到超過 padding）複製到新 buffer，每個 packet 配置一次；libavformat 的 parser 切出的 access unit 很少如此。
+  - 不另包 `CMBlockBuffer` 分段：解碼器只見連續的 `Packet.bytes`（見 [Zero-copy](engine.md#zero-copy)）。
+- **MPEG-TS**（含 M2TS）：時間戳來自從任意值開始的時鐘（廣播的 PCR），中途可能重設（換節目、剪接、串接的檔案）或在 33 bits 回繞，沒有 index。libavformat 的時間戳搜尋假設全檔同一個時鐘，故 `ClockTimeline` 把檔案切成時鐘連續的段，`ClockReader` 依檔案位置搜尋：
+  - **段**：媒體時間從預讀 packet 中最早的 PTS 起算（同 libavformat 的 `start_time`）。影音軌的 DTS（沒有時用 PTS）與該軌上一個 packet 相差超過 1 s 即為跳動：落在下一段的範圍時進入該段；在本段範圍內、且其他軌已讀到該時間時為空缺（如漏收），維持原段；否則開新段，接在本段影音的最晚結束之後，回繞則加 2^33、精確接續。同一段的軌共用一個偏移，影音同步不變；串流交錯而晚到的舊段 packet 仍屬舊段。字幕等稀疏的軌跟隨最新的段。每個 packet 只做比較與加法，開新段時才配置。
+  - **開檔**：讀檔頭 256 KiB、檔尾 4 MiB 與其間平均分布的 15 個位置（取第一條影像軌的時間，沒有時取音訊軌）；相鄰兩點時間倒退，或每 byte 的時間偏離中位數 2 倍以上時二分，縮到 256 KiB 內即整段讀取以找出段的起點，最多讀 64 個位置，用完時其後不再取樣、直接讀檔尾。多節目時只有取樣軌所屬節目的影音軌決定段，其他節目的軌跟隨。時長為最後一段的結束；之後從頭重讀，預讀的 packet 丟棄。
+  - **seek**：依媒體時間找到段，在該段的檔案範圍內依時間內插、二分到 256 KiB 內（同 libavformat 的搜尋），落點不一定在目標之前、也不一定是關鍵幀：讀到目標之後的第一個關鍵幀為止，從其前最後一個關鍵幀送出；沒有時每次往前 1、2、4… s 重 seek，到檔頭為止。
+  - 開檔時漏掉的跳動（小於取樣間隔一半的倒退、或每 byte 時間在 2 倍內的順向跳動）在播放讀到時才開新段，之後的 seek 依新段，時長不變。
+- **Matroska**（含 WebM）：顯示幾何取自 DisplayWidth／DisplayHeight（像素長寬比）與 projection 的 roll（旋轉），HDR metadata 取自 Colour 元素（MasteringMetadata、MaxCLL／MaxFALL），皆經 libavformat 的 stream 欄位與 side data，與 MP4 同一條路；時間戳為毫秒。
+- **字幕 preroll**：matroska demuxer seek 後從落點關鍵幀所在的 cluster 讀起，更早開始、仍在顯示的字幕 block 不再送出（mov 則重送涵蓋落點的 sample）。故啟用字幕軌時比照 mpv，`FFmpegDemuxer` 改從落點前至少 1 s 的關鍵幀讀起（依 index 取整到更早的關鍵幀）：落點 cluster 之前只送出在落點仍顯示的字幕 block，之後同直接 seek（影音從落點時間後的第一個關鍵幀開始），影音 packet 與不啟用字幕時相同。開始得更早的字幕 block 仍不重送。
+- **VP9**：mov demuxer 只取 `vpcC` 的色彩欄位，Matroska 的 CodecPrivate 沒有 `vpcC`，故由 `FFmpegDemuxer` 合成 `vpcC`（見[核心協定](engine.md#核心協定)的設定記錄）：
+  - 開檔時預讀到每條 VP9 軌的第一個關鍵幀為止；沒有則 `extradata` 留空，VideoToolbox 回 `.none`。
+  - 解析該幀的 uncompressed header（superframe 取第一個子幀），取得 profile、bit depth、色度格式（RGB 為 `nil`，profile 1／3 可為 4:4:0，`vpcC` 無法表達 4:4:0 時留空）、matrix、range 與尺寸；level 依 VP9 level 表由尺寸與幀率估算。
+  - 色彩以容器為準，容器未指定的 matrix、range 才取 header；primaries、transfer 只有容器提供。
+- **AV1**：mov、matroska（含 WebM）、flv demuxer 的 `extradata` 即 av1C（不開 av1 parser，Demux 執行緒不逐 packet 解析），`AV1Header` 解析：
+  - 開檔時先取 av1C 的前 4 bytes（profile、level、位元深度、色度取樣）與其 configOBUs，再同 VP9 預讀到第一個關鍵幀，取其 sequence header（色彩、最大畫面尺寸）與 HDR metadata OBU（MDCV、CLL）；關鍵幀沒有 sequence header 時沿用 av1C 的。
+  - 色彩與 HDR metadata 以容器為準（colr、Matroska Colour、mdcv／clli），容器未指定的欄位與 range 才取碼流；sRGB 與 identity matrix 為 RGB，色度格式為 `nil`。
+  - FFmpeg 的 mpegts demuxer 不認 AV1，MPEG-TS 的 AV1 不支援。
+- **色度格式**（見[核心協定](engine.md#核心協定)）：H.264／HEVC 取自 avcC 的 SPS 與 hvcC 的 `chroma_format_idc`，VP9 取自關鍵幀的 header，AV1 取自 sequence header；VP8、MPEG-1 與 studio 以外的 MPEG-4 Part 2 依規格只有 8-bit 4:2:0；MPEG-2 取自 sequence extension 的 `chroma_format`，`extradata` 沒有時同 VP9 預讀到第一個關鍵幀；MPEG-TS 的尺寸取自 sequence header，容器未指定的色彩取自 sequence display extension。libavformat 有 pixel format 時改用其描述：RGB、調色盤、Bayer、XYZ、硬體格式為 `nil`，扣除 alpha 只剩一個分量為單色，其餘依 `log2_chroma_w`／`log2_chroma_h`。
+- **重排序深度**（見[核心協定](engine.md#核心協定)）：H.264／HEVC 取自 avcC／hvcC 的 SPS，含由參數集合成的記錄；其他編碼為 `nil`。
+- **MPEG-4 Part 2**：mov demuxer 清除畫面尺寸、留給 `avformat_find_stream_info`，故取自 `extradata` 的 video object layer header（rectangular）。
+- **聲道排列**（見[核心協定](engine.md#核心協定)）：取自 `ch_layout`，native order 為 `.positions`，custom order 能無損轉為 native 時亦然，其餘為 `.unknown`；MP4 的 AAC 開檔時只有聲道數，位置由解碼器讀 AudioSpecificConfig 得知。`block_align` 對應 `blockAlign`。
+- `FFmpegAudioDecoderFactory`：libavcodec 解碼，libswresample 重取樣到輸出格式；只讀 `Packet` 的契約欄位，任何 demuxer 的 packet 都照樣修剪。`AudioFormat.channelLayout` 與 `blockAlign` 交給 libavcodec，碼流不帶聲道位置的編碼（如 PCM）依它降混；`.unknown` 時套用 FFmpeg 依聲道數的預設排列。格式見 [`codecs.md`](../codecs.md#音訊)。
+- **Passthrough 封裝**：`FFmpegAudioDecoderFactory.passthroughFormat(for:)` 回報 AC-3、E-AC-3、DTS、TrueHD 的 IEC 61937 burst 格式（AC-3、DTS 為來源取樣率雙聲道，E-AC-3 為四倍取樣率，TrueHD 為 192 kHz 八聲道；DTS 只送核心，故取樣率須為核心的取樣率）。`make` 收到該格式時以 libavformat 的 spdif muxer 封裝、不解碼，經自訂 AVIO 寫出，每個 16-bit word 寫成一個樣本；略過可捨棄的 packet，flush 時重建 muxer，丟掉未湊滿的 E-AC-3、TrueHD burst（見 [Passthrough](audio.md#passthrough)）。
+- `FFmpegVideoDecoderFactory`：libavcodec 軟解（`AV_CODEC_CAP_DR1` 者），直接解碼到 IOSurface buffer，見[解碼策略](engine.md#解碼策略)；格式見 [`codecs.md`](../codecs.md#影像)。
+- 解碼器共用 `CodecContext`（找解碼器、extradata、`pkt_timebase` 與開啟）與 `ScratchPacket`（重用的 `AVPacket`，不複製地指向 `Packet`，見 [Zero-copy](engine.md#zero-copy)）。
+- `FFmpegSubtitleDecoderFactory`：libavcodec 的文字字幕解碼器（`AV_CODEC_PROP_TEXT_SUB`）輸出 Matroska 格式的 ASS 事件行，原樣放進 `ASSEvent.line`，`subtitle_header` 為 `assHeader`：ASS 為 Matroska CodecPrivate 的 script header，tx3g 由 `SubtitleFormat.extradata` 的預設樣式轉成，SRT、WebVTT 為 libavcodec 的預設 header。空的 sample（cue 間的空白）不產生事件。格式見 [`codecs.md`](../codecs.md#字幕)。
+- **字幕軌與附件**：字幕串流列為 `Track.Format.subtitle`；附件串流（如字型）以 `Demuxer.attachments` 回報，檔名與 MIME type 取自串流的 metadata。
+- package 依賴只有 FFmpeg 的 XCFramework 與契約（`FlowModuleAPI`、`FlowMedia`、`FlowDiagnostics`）；C 型別不越過模組邊界。
+- 新增其他解碼器＝新增模組實作 `VideoDecoderFactory` 或 `AudioDecoderFactory`，選擇與 fallback 由 `FlowEngine` 處理；影片解碼器從配對 runtime 的 `acceptedPixelFormats`（`accepting`）選輸出排列，沒有可用的排列時回 `.none`（見[解碼策略](engine.md#解碼策略)）。
+
+### Metal
+
+- **命名**：不依賴 Metal 4 API（`MTL4*`）的型別以 `Metal` 為前綴（`MetalModule`、`MetalError`、`MetalPresenter`、`MetalLayerPresenter`、`MetalVideoView`、`MetalDisplayStatistics`），依賴者以 `Metal4` 為前綴（`Metal4Context`、`Metal4DisplayRuntime`、`Metal4DisplayConnection`、`Metal4DisplayPipeline`、`Metal4ImageRenderer`、`Metal4ShaderNode`、`Metal4SamplerNode`）；runtime id 為 `metal4`，presenter id 為 `metal.layer`。
+- **Runtime**：`Metal4DisplayRuntime` 實作 `DisplayRuntime`，接受本模組的 presenter，`acceptedPixelFormats` 為所有 `VideoPixelFormat`（見 [DisplayRuntime](rendering.md#displayruntime)）；另實作 `ImageRuntime`，以 `Metal4ImageRenderer` 畫[縮圖](engine.md#縮圖)；兩者都經 `DisplayEncoder` 編碼。
+- **Presenter**：`MetalLayerPresenter`（`MetalVideoView` 由 `makeSurface()` 提供）；`OffscreenPresenter` 以 `@_spi(Benchmark)` 開放，僅供 Benchmarks 自行註冊（見 [`benchmark.md`](../benchmark.md#基礎設施)）。
+- **Shader ABI**：`Shaders/Include/Flow/`（`ShaderABI.h`：紋理／buffer 索引、function constant、`DisplayUniforms`、`OverlayUniforms` 與使用者 shader 每幀的 `FlowFrameInfo`，Metal 與 Swift 共用同一份，Swift 經 C target `FlowShaderABI` 匯入；`FlowShader.h`：含 `ShaderABI.h` 與 sampler 函式的 `flow_sample` 宣告；`Color.h`：轉換函式），供內建 shader 與依賴 `FlowMetal` 的模組使用：`MetalLibraryPlugin` 建置期把 package 自身的 `Shaders/` 編譯為 metallib，include path 含依賴 package 的 `Shaders/Include`；sampler 函式以 `FLOW_SAMPLER(name)` 在編譯期檢查簽名。執行期編譯的 MSL 不能 `#include`，plugin 另把這些標頭以文字放進 `FlowMetal` 的 bundle，`Metal4ShaderABI.header()` 回傳展開 include 後的全文。破壞性變更遞增 `FLOW_SHADER_ABI_MAJOR`（`Metal4ShaderABI.major`）。
+- **`FlowFrameInfo`**：來源尺寸（mpv `input_size`）、影片在輸出中的尺寸（`target_size`）、`tex_offset`（不裁切，為 0）、pipeline 畫過的幀數（`frame`）、每幀一個 [0, 1) 的亂數（`random`）與來源的轉移函數（`FLOW_TRANSFER_*`），48 bytes，與 GLSL std140 的配置相同；`DisplayEncoder` 每幀算出，節點以 `Metal4NodePass.storeFrameInfo(at:)` 寫進自己的 uniforms。
+- **節點**：模組的節點實作 `Metal4ShaderNode`，sampler 實作 `Metal4SamplerNode`（`runtime` 皆預設為 `Metal4DisplayRuntime.runtimeID`，見 [DisplayRuntime](rendering.md#displayruntime)），自帶 shader 的模組以 plugin product `MetalLibraryPlugin` 把自身的 `Shaders/` 編譯為 `<target>.metallib`。
+
+### Effects
+
+依賴 `FlowMetal` 的 Display Graph 節點（縮放器、銳化），以 Metal 實作（不用 MetalFX）；演算法依公開文獻，不移植 mpv、libplacebo 的程式碼。啟用時只建立節點，pipeline state 在 plan 第一次用到時於背景編譯（見[編譯](rendering.md#編譯)），節點的 `prepare` 可在任何執行緒（Render 除外）同時呼叫，shader library 只在鎖內載入一次。
+
+兩者皆為 sampler（`Metal4SamplerNode`，見 [DisplayRuntime](rendering.md#displayruntime)）：`Shaders/` 只有 `[[visible]]` 函式（`effects_scale`、`effects_sharpen`），由 `flow_display` 連入，不另成 pass。
+
+- **縮放器**：`ScalerNode`，掛在 `scale`，以 `render.scale` 選用（見 [Hook Points](rendering.md#hook-points)），偏好順序即下表（`auto` 取第一個）；在 hook 的光域縮放。濾波器以 function constant 特化，半徑與 cubic 參數每幀寫入 uniforms；EWA 的權重表在建立節點時配置，uniforms 帶其位址。每個輸出像素為支撐範圍內輸入 texel 的加權和，以權重和正規化；降頻時濾波器隨比例放寬（antialiasing），每軸最多 32 taps。
+
+| id | 濾波器 | 半徑 |
+| --- | --- | --- |
+| `lanczos` | Lanczos 3 lobe，可分離 | 3 |
+| `ewa-lanczos` | jinc 加 jinc 窗，徑向（EWA），權重查表 | 3.2383 |
+| `spline36` | Spline36 | 3 |
+| `catmull-rom` | cubic，B = 0、C = 0.5 | 2 |
+| `mitchell` | cubic，B = C = 1/3 | 2 |
+
+- **銳化**：`SharpenNode`，掛在 `scaled`，演算法同 AMD FidelityFX CAS（MIT）：十字 5 taps 的反銳化遮罩，負瓣依 3×3 鄰域的對比縮小，邊緣不振鈴、平坦處不放大雜訊；超過 SDR 白的光視為白。強度為 Property `render.sharpen`（0–100，對應 CAS 的 sharpness 0–1，由本模組登記、可保存），以 `NodeDescriptor.properties` 讀取：0 時 `configure` 拋錯、不加步驟，plan 與無銳化相同；其他值改變時 plan 不變，節點在 `encode` 套用新值。
+
+### Libass
+
+- `LibassRendererFactory`：以 libass 把 ASS 事件畫成 overlay 影像，見[渲染](subtitles.md#渲染)。
+- package 依賴只有契約（`FlowModuleAPI`、`FlowMedia`、`FlowDiagnostics`）與 `scripts/build-libass.sh` 產生的 XCFramework：libass、FreeType、HarfBuzz 合為一個靜態函式庫，FriBidi（LGPL）為動態 framework，隨 App 放在 `Contents/Frameworks/`（見 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)）。FreeType 與 HarfBuzz 以 `-Os` 建置，並拿掉 libass 用不到的功能（彩色字形、繪製、字形名稱、HarfBuzz 的 FreeType font funcs 等，清單在腳本）；系統每個字型家族的多語系排版與光柵化結果與完整功能逐位元相同。
+
+### Dav1d
+
+- `Dav1dVideoDecoderFactory`（id `dav1d`）：以 dav1d 軟解 AV1，直接解碼到 IOSurface buffer，見[解碼策略](engine.md#解碼策略)；格式見 [`codecs.md`](../codecs.md#影像)。
+- package 依賴只有契約（`FlowModuleAPI`、`FlowMedia`、`FlowDiagnostics`）與 `scripts/build-dav1d.sh` 產生的 XCFramework：dav1d（BSD-2-Clause）為靜態函式庫，8／10-bit（`-Dbitdepths=8,16`）、NEON assembly，以 `-Os` 建置（比 `-O2` 小 82 KB，解碼時間相同）。
+
+### GLSL
+
+- `GLSLCompiler.compile`：把 Vulkan GLSL（mpv 使用者 shader 前置內建定義後的形式）的 fragment 或 compute shader 編譯為 MSL 4.0 與綁定資訊 `MSLShader`：glslang 編譯為 SPIR-V，SPIRV-Cross 轉為 MSL，`main` 改名為呼叫端給的 entry point。無 `#version` 時視為 `#version 450`；`defines` 前置為 `#define`；`#include` 一律拒絕，不讀檔案。
+- 綁定：不在 block 中的 uniform 合為 uniform block `FlowUniforms`，資源可不寫 `layout(binding)`。MSL 的 texture、sampler、buffer 索引由 SPIRV-Cross 各自從 0 編號（不依宣告順序），entry point 用不到的資源不綁定、不列出；storage image 的 access 依 `readonly`、`writeonly`，未標示時依 shader 是否讀寫；block 成員的位移與矩陣的欄距依 GLSL 的 layout（SPIRV-Cross 以補位、`packed_` 與加寬的矩陣型別讓 MSL 相同，如 std140 的 `mat2` 為 `float2x4`）；texel buffer 為 MSL 的 `texture_buffer`，沒有 sampler。名稱為 GLSL 的名稱：SPIRV-Cross 會改名與 MSL 關鍵字相同的識別字（`bias` 成為 `bias0`）。
+- 錯誤為 `GLSLError`，附 glslang 的 log 或 SPIRV-Cross 的訊息。每次呼叫都完整編譯，可在任意執行緒呼叫，結果由呼叫端快取；`GLSLCompiler.translatorVersion` 為兩者的版本，供快取的鍵。
+- package 依賴只有 `scripts/build-glslang.sh` 產生的 XCFramework：glslang（只含 GLSL 輸入，不含 SPIRV-Tools）與 SPIRV-Cross（只含 GLSL、MSL backend 與 C API）為靜態函式庫，以 `-Os` 建置、符號全部隱藏（Homebrew 的 VapourSynth plugin 可能把另一份 glslang 載入同一行程）；兩者以 dead strip 連結進執行檔約 3.3 MB。
+
+### UserShaders
+
+`FlowUserShaders` 讓使用者以 mpv／libplacebo 的 `//!` 指示詞寫 shader：`.glsl` 經 `FlowGLSL` 轉為 MSL，`.metal` 依 Flow Shader ABI 直接以 MSL 撰寫；兩者共用解析、hook 語意與節點 `UserShaderNode`（`Metal4ShaderNode`），可在 `render.user-shaders` 混排。依賴 `FlowMetal`（runtime 模組）與 `FlowGLSL`（語言前端，見[依賴方向](packages.md#依賴方向)），以 `FlowModuleUI` 提供檔案清單。
+
+- **匯入**：檔案放在模組的 `ModuleContext.storage`（`~/Library/Application Support/dev.lanstar.flow/Modules/dev.lanstar.flow.user-shaders/`，見[保存位置](../settings.md#保存位置)），以檔名為名稱，同名時取代。匯入、列出（含 `//!HOOK` 與 `//!PARAM`）、移除與建置失敗的原因經 `render.user-shaders` 的 `ModuleFileList`（見 [Module UI](#module-ui)）只交給「處理」頁面（見[設定視窗](../settings.md#設定視窗)），不是 Property 或 Command，MCP、CLI、`flow://` 無法匯入任意路徑。匯入時先解析，失敗即拒絕並說明原因。
+- **Property**：`render.user-shaders`（字串陣列，可保存）依序列出要執行的 shader 名稱，含 `/` 或以 `.` 開頭的名稱與重複者無效；`render.user-shader-opts`（物件 `{參數: 值}`，可保存）同 mpv `glsl-shader-opts`，同名參數套用到所有 shader，值為數字或 `ENUM` 的名稱。名稱與參數見 [`properties.md`](../properties.md#渲染)。
+- **節點化**：每個 pass 在每個 `//!HOOK` 上各成為一個節點，獨占一個 pass（同 mpv，見 [Hook Points](rendering.md#hook-points)），id 為 `<名稱>#<pass>@<HOOK>`。mpv 名稱對應 hook：`LUMA`、`CHROMA`、`ALPHA`、`RGB`、`XYZ` 為 `plane`，`CHROMA_SCALED`、`ALPHA_SCALED` 為 `plane-scaled`，`NATIVE`、`MAIN`（`MAINPRESUB` 同 `MAIN`）、`LINEAR`、`SIGMOID`、`PREKERNEL`、`POSTKERNEL`、`SCALED`、`OUTPUT` 為同名的 hook；其他名稱不產生節點並記 log。`//!BIND` 的 `HOOKED` 與所掛 hook 的名稱為輸入，兩者都不綁定的 pass 不讀輸入（`NodeDescriptor.readsInput` 為 false，不計讀取量、輸入的紋理可提早釋放），其餘依[紋理表](rendering.md#紋理表)綁定，`//!SAVE` 所掛 hook 的名稱即取代畫面。`NodeDescriptor.userOrder` 為 shader 在清單中的位置，同一 hook 先執行模組節點、再依此順序執行。
+- **建置**：清單或 `CONSTANT`／`DEFINE` 參數改變時，在背景（`@concurrent`）解析、轉譯並編譯所有 pass（Metal 編譯同 [DisplayRuntime](rendering.md#displayruntime) 的編譯執行緒），完成後以 `unregister` 換掉舊的節點，期間畫面照舊；一次只有一個建置，被取代的在下一個 shader 前停止；完成時以它實際編譯的參數比對，期間改變的 `CONSTANT`／`DEFINE` 再建置一次；某個 pass 失敗時略過整個 shader，原因記在 log，並由 `ModuleFileList.problems` 列在「處理」頁面該 shader 的列下。`.metal` 須以 `//!FLOW <major>` 宣告 `FLOW_SHADER_ABI_MAJOR` 或前一版；`//!BUFFER`、`//!STORAGE` 的 `//!TEXTURE` 與 `.metal` 的 `//!TEXTURE` 不支援，含這些指令的 shader 略過。
+- **`.glsl`**：宣告 mpv 前置定義對應的 `flow_*` 識別字（每個綁定的 `sampler2D`、`NAME_pos`、`NAME_map`、尺寸、倍率等），接 `UserShaderGLSL.preamble`、`#line` 與本體，再產生呼叫 `hook()` 的 `main`，以 compute shader 交給 `FlowGLSL`；綁定位置取自反射。
+- **`//!TEXTURE`**：常數紋理（1D／2D／3D）在建置時建立一次，同一 shader 的 pass 共用，以 `NAME` 或 `NAME_tex(pos)` 取樣，`//!FILTER`、`//!BORDER` 為其 sampler；資料同 libplacebo：`16f` 以 32-bit float 寫在檔案、存為半精度，3 個分量時補上為 1 的 alpha。紋理放在節點的 residency set。
+- **`.metal`**：前置 `Metal4ShaderABI.header()` 與 GLSL 型別名（`vec4`、`textureLod`、`textureGather` 等），本體與同一份前置定義放進產生的 struct，`hook()` 與輔助函式成為其成員，因此以同樣的名稱讀取 `HOOKED_tex`、`frame` 與參數；kernel 填好 struct 後呼叫 `hook()`。綁定固定：uniforms 在 buffer 0，第 i 個綁定在 texture i，輸出在其後。`//!COMPUTE` pass 另可讀 `thread_position_in_grid`、`thread_position_in_threadgroup`、`threadgroup_position_in_grid` 並寫 `out_image`；放進 struct 故不能宣告 threadgroup 記憶體與 program scope 的常數。
+- **Kernel**：沒有 `//!COMPUTE` 的 pass 一個 thread 寫一個輸出像素（16×16 的 threadgroup）；`//!COMPUTE bw bh [tw th]` 依 block 數 dispatch threadgroup。取樣為 linear、clamp to edge，LOD 0。
+- **Uniforms**：每幀寫進 `Metal4NodePass` 的 256 bytes：`FlowFrameInfo`，每個綁定的座標位移（兩個一組的 `vec4`）與倍率（四個一組的 `vec4`），再接一般與 `DYNAMIC` 的 `//!PARAM`（各 4 bytes，float 或 32-bit 整數）；GLSL 的 std140 與 MSL 對齊相同。放不下時略過該 shader。`NAME_pos` 為輸出像素中心加上位移：同 libplacebo 以整張畫面對應，位移為 0；`//!OFFSET ALIGN` 時輸出對齊來源，位移為綁定紋理 offset 的負值（正規化）；`NAME_rot` 同 libplacebo 為單位矩陣。`linearize`／`delinearize` 依 `FlowFrameInfo` 的來源轉移函數（同 `flow::linearize`），每個 hook 皆同，縮放光域中亦然（同 libplacebo）；SDR 為零黑位的 2.4 次方，libplacebo 的 BT.1886 另含對比 1000:1 的黑位。
+- **求值**：`configure` 以輸入、`NodeContext.bindings` 與 `render.user-shader-opts`（節點讀的 Property）求 `//!WHEN`、`//!WIDTH`、`//!HEIGHT`：`HOOKED` 與所掛 hook 為輸入，`OUTPUT` 為 `NodeContext.scaledSize`，`//!TEXTURE` 為其尺寸，其他名稱取自 `NodeContext.bindings`：pass 未 `//!BIND` 的也加進 `NodeDescriptor.bindings` 以取得尺寸（同 libplacebo 可讀任何紋理），`NATIVE_CROPPED` 即 `NATIVE`（Flow 不裁切），不存在時略過；`//!WHEN` 為 0 時略過。`FlowGraph` 只在尺寸或節點讀的 Property 改變時重新編譯；一般與 `DYNAMIC` 參數改值時 plan 不變，節點在 `encode` 寫入新值（值存在節點上：`render.user-shader-opts` 對每個 plan 相同，正在繪製的 pipeline 不需重建即讀到）；`CONSTANT`／`DEFINE` 編進原始碼，改值時建置新的節點。輸出為 `rgba16Float`；offset 為輸入的減去 `//!OFFSET`（畫面移動的輸出像素，以輸出尺寸正規化），`ALIGN` 與 `//!SAVE` 存成其他名稱者為 0（對齊來源），同 libplacebo。
+- **與 mpv 比對**：`Packages/Composition/Tests/FlowCompositionTests/ShaderGoldens/` 的手寫 shader 涵蓋各 hook、`//!BIND`／`//!SAVE`（含不讀輸入的 pass）、`//!WIDTH`／`//!HEIGHT`、`//!OFFSET`、`//!WHEN`、`//!PARAM`、`//!COMPUTE` 的 shared memory 與 `//!TEXTURE`；`UserShaderGoldenTests` 以出貨的 player 在 offscreen 畫出 `clip.mp4`（4:2:0 無損 H.264）的第一幀，與 mpv gpu-next 的截圖比對 R'G'B' 的 PSNR（至少 40 dB，8-bit 捨入約 50 dB；`cases.json` 可指定 `render.scale` 與 `render.scale-light`（`gamma` 或 `sigmoid`：gpu-next 只經 sigmoid 以線性光放大），縮放光域中呼叫 `linearize` 的 case 因上述黑位差異為 34 dB）。改 shader 或 `cases.json` 後以 `scripts/make-shader-goldens.py` 重新產生（需 mpv、ffmpeg）；`--popular DIR` 下載 FSRCNNX、RAVU、Anime4K、ArtCNN、KrigBilateral、SSimSuperRes 並在 DIR 產生 golden（不提交），`FLOW_POPULAR_SHADERS=DIR` 時一併比對。
+- **快取**：`~/Library/Caches/dev.lanstar.flow/UserShaders/`：GLSL 轉出的 MSL 與綁定（`<雜湊>.json`，鍵另含 glslang 與 SPIRV-Cross 的版本 `GLSLCompiler.translatorVersion`；uniform 配置與 dispatch 取自 pass，不快取），與每個 shader 的 `MTL4Archive`（以 `MTL4PipelineDataSetSerializer` 收集，該 shader 的 pass 都編譯完成後寫入，下次以 `MTL4Archive.makeComputePipelineState` 取得；系統或驅動更新後不再相符時重新編譯並寫回），鍵為原始碼的 SHA-256 加上快取與 Shader ABI 的版本；記憶體只保留最近一次建置的 pipeline state，重新排序不重編。快取可隨時刪除，故放 Caches 而非模組的 storage。
+- **未觸發**：清單中的 hook 不存在時（如縮放光域為 gamma 時的 `LINEAR`、Y'CbCr 來源的 `RGB`），`FlowGraph` 略過該節點並記下原因（log 與 `PlayerStatistics.nodes`），統計 OSD 的 Display Graph 區段與「處理」頁面的流程以警告標示，播放照常。
+- **逾時**：各 pass 合計持續比一幀顯示得久時，核心 bypass 該 shader 的所有節點（`NodeDescriptor.userShader` 為檔名，統計依它對應到列），到清單或參數改變時再試（見[編譯](rendering.md#編譯)）。
+### VapourSynth
+
+以使用者用 Homebrew 安裝的 VapourSynth 執行匯入的 `.vpy` 腳本，作為 Frame Graph 的節點。
+
+- **安裝**：不隨 App 附帶：Cask 以 `depends_on formula: "vapoursynth"` 一併安裝（含 Python、zimg），DMG 的使用者自行 `brew install vapoursynth`（見 [`installation.md`](../installation.md)）。不在 App 內安裝，也不放進 App bundle（會破壞簽章、更新時被替換）。
+- **尋找**：`VapourSynthLocator` 找 `libvsscript.dylib`：可保存的 Property `vapoursynth.path` 不為空時只看該路徑（`~` 展開），否則依序找 Homebrew 的 `opt/vapoursynth/libexec/lib/python3.N/site-packages/vapoursynth/`（formula 自己的 venv）與 `lib/python3.N/site-packages/vapoursynth/`（`pip install`），N 大者優先。VS 為 Python 套件，使用該 `site-packages` 所屬的 `bin/python3.N`；版本取自旁邊的 `vapoursynth-<版本>.dist-info`，不必載入。`~/.config/vapoursynth/vapoursynth.toml`（或 `$XDG_CONFIG_HOME/vapoursynth/`）沒有記錄該函式庫與 Python 時，以該 Python 執行 `-m vapoursynth config` 寫入：VSScript 自己執行時用的是 App 的 `PATH`，沒有 Homebrew。
+- **啟用**：只登記 `vapoursynth.path` 與設定頁面，不碰磁碟也不載入函式庫（PERF-02）。尋找在背景的序列 queue 執行（可能執行 Python，故不佔 cooperative pool，兩次 `vapoursynth config` 也不同時寫入），找到 VS 與 Python 才註冊 `VSRuntime` 與節點類型；找不到時模組仍啟用、不註冊，設定頁面列出原因。`vapoursynth.path` 改變時重新尋找；已註冊的不撤銷，之後找不到時，該類型的段在建立時以原因失敗。
+- **載入**：第一個段才以 `dlopen` 載入 VSScript 並啟動 Python（M4 Max warm 約 35 ms、footprint +12 MB），不執行腳本就不付。Python 無法卸載，行程只載入一個 VapourSynth，換用其他路徑須重新啟動 Flow，設定頁面列出原因。不設環境變數：VSScript 以 `vapoursynth.toml` 記的 Python 為 program name，Python 由它找 venv 與 `site-packages`；從終端機啟動時繼承的 `PYTHONHOME`／`PYTHONPATH` 仍生效。
+- **同進程**：VS、Python、plugin 與 `.vpy` 都在 Flow 行程內執行，不用 helper 與 IPC（ADR 28）；Homebrew 的 dylib 不是 Flow 的 Team ID 簽章，靠 App 停用 library validation 載入（見[模組模型](#模組模型)）。plugin 或 Python 崩潰會使 Flow 結束。使用 JIT 的 plugin 另需 `com.apple.security.cs.allow-jit`，未加。
+- **全域狀態**（R82、Homebrew 實測）：啟動 Python 只依環境變數設定 `LC_CTYPE`（`setlocale(LC_CTYPE, "")`）：從 Finder 或 `open` 啟動時沒有 `LANG`，維持 `C`；從終端機啟動時隨 `LANG` 等（如 `en_US.UTF-8`）。`LC_NUMERIC` 等其他類別與環境變數不變；Flow、FFmpeg、libass 都不依賴 `LC_CTYPE`（Swift 解析數字與 locale 無關，FFmpeg 的 `av_strtod` 讀 `LC_NUMERIC`，libass 收 UTF-8 事件、不以 iconv 轉碼，字型經 Core Text）。不裝 signal handler（`Py_InitializeEx(0)`）；載入 VSScript 前忽略 SIGPIPE（同 mpv）：plugin 寫入沒有 `SO_NOSIGPIPE` 的 socket，如 SVP 的 svpflow2 在 SVP Manager 斷線後仍回報統計，否則 Flow 會結束。載入 Python、`libvapoursynth`、`libzimg`，皆連結系統的 libc++，沒有 libomp。VS 的執行緒每核一個（M4 Max 16 個），QoS 為 default，低於 Flow 的解碼執行緒；frame cache 上限由預設的記憶體四分之一改為 1 GiB。
+- **節點類型**：`vapoursynth.script`（「VapourSynth Script」）只有參數 `script`（`.file(extensions: ["vpy"])`，已匯入腳本的名稱）。腳本另可讀 mpv 的 `container_fps`（輸入的幀率，VFR 為 0），寫給 mpv 的腳本不必修改。`make` 讀入原始碼，產生一個 `.frame` 的 `VapourSynthFilterNode`，到清單改變前沿用；未選或已移除的腳本拋錯。
+- **腳本**：匯入的 `.vpy` 以原檔名複製到模組的 `ModuleContext.storage`，同名時取代（已建立的節點沿用讀入的原始碼）。名稱清單保留在記憶體，供節點類型列出而不讀磁碟：找到 VS 時在背景讀一次，設定頁面顯示、匯入與移除時更新，有變動時以 `nodeFilesChanged` 更新 `render.node-types`。「處理」頁面經模組註冊的 `NodeFileImporter`（`vapoursynth.script` 的 `script`）匯入（見 [Module UI](#module-ui)）。
+- **Runtime**：`VSRuntime` 只實作 `FrameRuntime`。連續的 `VapourSynthFilterNode` 組成一個 VS 圖，依序在同一個 VSScript 環境求值，每個腳本的 `video_in` 為前一個的輸出 0；第一個的 `video_in` 為自訂來源 filter，注入上游 `FrameSource`。每個 generation 一個 VS 圖：`reset` 時捨棄，下一次 `next()` 在背景重新求值（重建 core 約 2 ms；`makeSegment` 求值、尚未取幀的圖留給第一個 generation，載入只求值一次）；求值在行程共用的一個序列 queue 執行、無法中止，`next()` 被取消（逾時 bypass、seek）時立即返回：執行中的求值完成後釋放該圖，尚在排隊的略過，連續 seek 不會累積求值。重建後輸出規格不同即為錯誤。
+- **幀編號**：VS 為隨機存取模型，由段內轉換：`n` 為本 generation 起算的輸入序號，來源 filter 回報 2^24 幀。`getFrame(n)` 在 VS 的執行緒上等段的 `next()` 向上游拉到第 n 幀；段的 `next()` 以 `getFrameAsync` 預先要求 4 幀，在 callback 中喚醒。輸入窗保留最近的輸入幀，更早的請求為錯誤；每幀一份記憶體（4K 10-bit 約 25 MB），故窗由預先要求的 4 幀起，隨請求增大到至多 16 幀、不縮小：拉入的輸入超出已要求的輸出 k 幀（時間濾鏡讀之後的幀）時至少 4 + 2k 幀，同一幀再被要求時至少涵蓋它到最新一幀再加 4 幀。重定時的段輸入與輸出的序號不對應，一律 16 幀。較早的幀第一次被再次要求時已移出窗的腳本（如以 `BlankClip` 補起點、延遲 4 幀以上的 `video_in`）因此 bypass。預先要求、時間濾鏡與抽幀使輸入領先輸出，故 `SegmentRequirements.heldInputFrames` 為上限 16（輸入已複製進 `VSFrame`，解碼器的 surface 上限隨之提高、實際持有不變）。依片長配置的 filter（VDecimate）因回報的幀數可能用掉大量記憶體。
+- **時間**：輸出 clip 的 fps 與輸入相同時沿用第 n 個輸入幀的時間；不同時為重定時的段，`spec.frameRate` 為該 fps，時間自 generation 的第一幀起依 fps 推算，輸入結束後只輸出時間在結束之前的幀。fps 為 0（VFR）時 `makeSegment` 拋錯。
+- **排列**：輸入接受三平面與雙平面的 8／10-bit Y'CbCr（4:2:0、4:2:2、4:4:4），逐列複製進 `VSFrame`（雙平面拆開 CbCr）；輸出限三平面 Y'CbCr（`yuv420p`、`yuv420p10` 等），其他格式在腳本末端以 `resize` 轉換（RGB 為 4:4:4，8-bit 整數以外為 10-bit），再複製進段自己的 IOSurface pool。VS 不能匯入外部記憶體，每個邊界複製 2 次，計入該段耗時，連續的 VS 節點應排在一起。
+- **成本**（M4 Max、release，`VapourSynthMeasurementTests`）：只輸出 `video_in` 的腳本每幀約 1 ms（1080p 8-bit）、1–5 ms（4K 10-bit，依 VS 預先處理的進度），即兩次複製。Seek 重建 VS 圖約 2 ms，故不沿用：keyframe seek 與沒有節點時相同（約 17 ms）；exact seek 時關鍵幀到落點的幀都經過腳本，沿用也省不下，1080p 加 `BoxBlur` 使中位數由約 100 ms 增為 310 ms。記憶體：輸入窗與預先要求的輸出各為一份 VS 的幀；只輸出 `video_in` 時播放中 4K 10-bit 約 +270 MB（窗固定 16 幀時 +560 MB）、1080p 約 +45 MB，時間濾鏡 `AverageFrames`（前後各 2 幀）4K 約 +940 MB（16 幀時 +1100 MB），多為 VS 的 frame cache；停止後部分留在行程內，再次播放不再增加。
+- **錯誤**：Python 例外（附 traceback）、沒有 `set_output()`、不支援的輸入或輸出、fps 為 0（VFR）皆為 `VapourSynthError`；VS 的訊息轉到 Flow 的 log。求值失敗或載入、重建時的求值超過 `frameGraphFirstFrameTimeout` 時略過該項目，取幀失敗或逾時時 bypass 該段（見 [Frame Graph](rendering.md#frame-graph)），原因（含 traceback）列於 `PlayerStatistics.nodes`、統計 OSD 與「處理」頁面的該列，到清單改變或換片前不再重試。進行中的 `getFrame` 無法中止，bypass 的段的 VS 圖在請求返回後才釋放。
+- **設定頁面**：顯示找到的版本、Python 與函式庫，或原因與 `brew install vapoursynth`；`vapoursynth.path` 欄位按 Return 或離開時經 `saveSetting` 寫入 `settings.json`（見 [Module UI](#module-ui)）；腳本清單可匯入（開檔）與移除（先確認）；裝有 SVP 時另顯示 [SVP](#svp) 的 socket。
+
+#### SVP
+
+SVP Manager 以 mpv 的 JSON IPC 控制播放器的補幀：讀影片的屬性，選好設定檔後以 `vf add @svp:vapoursynth=<腳本>:4:25` 加入它產生的 VapourSynth 腳本。Flow 提供同樣的 socket，SVP 把 Flow 當成 mpv（log 為 `mpv [Flow.app, native]`），設定檔、倍率與開關都在 SVP Manager 中操作，Flow 沒有對應的設定。
+
+- **啟用**：找到 VS 時一併在背景檢查 `~/Library/Application Support/SVP4/`，存在且行程是 App 才註冊節點類型 `vapoursynth.svp` 並開 socket；測試與 benchmark 不開，否則會搶走 SVP，且它們在 SVP 交握中結束會使 SVP Manager 崩潰（SVP 4.7.2 實測）。SVP 晚於 Flow 安裝時，重新啟動 Flow 後生效。
+- **Socket**：SVP Manager 只輪詢設定 `main.setup.mpv` 的路徑（預設 `/tmp/mpvsocket`、`/tmp/iinasocket`），不掃描目錄，故 Flow 依序使用其中第一個沒有程式在聽的路徑（IINA、mpv 用著的不動，崩潰留下的檔案取代），都被佔用時不開，設定頁面列出原因。檔案為 0600，只接受同一使用者的連線（`getpeereid`）；結束時只刪除自己建立的檔案。讀寫在一個背景 queue，client 以 fd 識別；請求依序交給 main actor 經 `PlayerAPI` 處理，每個請求至多讀一次統計。
+- **協定**：只實作 SVP 用到的部分（錄自 SVP 4.7.2 與 mpv 0.42 之間的流量，並對照其執行檔）。`get_property`：`path`、`mpv-version`（回報 `mpv v0.41.0`，SVP 需 0.38 以上）、`input-ipc-server`、`working-directory`、`vf`、`video-params`（SVP 讀的 `w`、`h`、`par`、`pixelformat` 與色彩）、`video-codec`、`container-fps`、`estimated-vf-fps`（Frame Graph 最後一段的輸出幀率，SVP 每秒讀一次）、`estimated-frame-number`、`video-frame-info`（一律逐行）、`duration`、`pause`、`user-data`、`display-names`（主視窗所在螢幕，`名稱 (序號)` 同 mpv）；`observe_property`（`path`、`display-names` 改變時送出）、`set_property pause`、`request_log_messages`（不送 log）；事件只送 SVP 處理的 `seek`、`playback-restart`。換片時 SVP 斷線後重連、讀 `vf`、移除舊濾鏡再加入新的；閒置時也保持連線。
+- **濾鏡**：`vf add` 只接受一個 `vapoursynth` 濾鏡，腳本須直接在 SVP 的 `scripts/` 中；成為 `render.frame-nodes` 最後一項 `{"type": "vapoursynth.svp", "script": "<檔名>"}`。同 mpv 的 `vf`，以 `PlayerAPI.set` 寫入，屬執行期調整、不寫入 `settings.json`（「處理」頁面的清單不顯示，流程與統計照常列出）；`settings.json` 改變而換掉清單時再補回，`vf remove`／`clr` 時移除。最後一個連線斷開 5 秒內沒有重連（SVP 已結束）也移除，以免它的腳本套用到之後的影片。
+- **節點類型**：`vapoursynth.svp`（「SVP」）的 `isAddable` 為 `false`，「處理」頁面的加入選單不列出：socket 會把清單中該類型的項目都換成 SVP 選的那一個（未選時移除）。參數 `script` 為檔名，`make` 從 SVP 的 `scripts/` 讀入；只接受本次啟動中 SVP 加入過的檔名，`settings.json`、MCP 與 CLI 寫入的項目不能指定 SVP 沒選的腳本。腳本由 SVP 依影片產生（`container_fps`、8／10-bit），與 `vapoursynth.script` 同在 `VSRuntime` 執行，SVP 的 plugin（`libsvpflow1/2.dylib`，含 arm64）由腳本自 `/Applications/SVP 4 Mac.app` 載入。
+- **錯誤**：`vf add` 的檔案不在 `scripts/` 或不存在時回 `error running command`；段被略過或 bypass 的原因同其他節點，列於「處理」頁面與統計 OSD。
+- **成本**：只在裝有 SVP 時建立 socket 與一個背景 queue，不輪詢；client 通常只有 SVP 一個，以陣列而非字典保存（少一組泛型特化），模組因 SVP 增加約 76 KB（release、arm64）。

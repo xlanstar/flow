@@ -1,0 +1,49 @@
+import Foundation
+
+/// A failure to report and exit 1 with.
+struct ToolError: Error, Equatable, CustomStringConvertible {
+    let description: String
+
+    init(_ description: String) {
+        self.description = description
+    }
+}
+
+/// The command line tools `flow-module` runs.
+enum Tool {
+    /// Runs `executable` and returns its standard output; throws with its standard error if it fails. `showsOutput`
+    /// passes both to standard error instead, for long tasks such as `swift build`, so that standard output stays the
+    /// result (the archive's path).
+    @discardableResult
+    static func run(_ executable: String, _ arguments: [String], showsOutput: Bool = false) throws(ToolError) -> String {
+        let name = URL(filePath: executable).lastPathComponent
+        let process = Process()
+        // Through env so `swift` is the one in PATH, as when the author runs it; system tools are given by path.
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        process.arguments = [executable] + arguments
+        let output = Pipe()
+        // A file, not a pipe: a tool blocked writing to a full pipe that is not being read would never exit.
+        let errorFile = FileManager.default.temporaryDirectory.appending(path: "flow-module-\(UUID().uuidString).log")
+        defer { try? FileManager.default.removeItem(at: errorFile) }
+        do {
+            if showsOutput {
+                process.standardOutput = FileHandle.standardError
+            } else {
+                FileManager.default.createFile(atPath: errorFile.path, contents: nil)
+                process.standardOutput = output
+                process.standardError = try FileHandle(forWritingTo: errorFile)
+            }
+            try process.run()
+        } catch {
+            throw ToolError("cannot run \(name): \(error.localizedDescription)")
+        }
+        let result = showsOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let message = (try? String(contentsOf: errorFile, encoding: .utf8)) ?? ""
+            let detail = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw ToolError("\(name) failed (\(process.terminationStatus))\(detail.isEmpty ? "" : ": \(detail)")")
+        }
+        return String(decoding: result, as: UTF8.self)
+    }
+}

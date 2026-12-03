@@ -1,0 +1,146 @@
+import FlowModuleFormat
+import Foundation
+import Testing
+
+struct ModuleManifestTests {
+    let required: [String: Any] = ["id": "com.example.av1", "name": "AV1", "version": "1.2.3", "abi": 0]
+
+    private func manifest(_ object: [String: Any]) throws(ModuleFormatError) -> ModuleManifest {
+        // swiftlint:disable:next force_try - The test's objects are always valid JSON.
+        try ModuleManifest(json: try! JSONSerialization.data(withJSONObject: object))
+    }
+
+    private func manifest(adding key: String, _ value: Any) throws(ModuleFormatError) -> ModuleManifest {
+        var object = required
+        object[key] = value
+        return try manifest(object)
+    }
+
+    @Test func readsEveryKey() throws {
+        let read = try ModuleManifest(json: Data("""
+        {"id": "com.example.av1", "name": "AV1", "version": "1.2.3-beta.1+build.5", "abi": 0,
+         "requires": ["video.decoder"], "provides": {"codecs": ["av1"], "schemes": ["smb"], "runtimes": ["example"]},
+         "placement": {"before": "dev.lanstar.flow.dav1d"}, "license": "MIT", "repository": "https://github.com/example/av1",
+         "future": {"key": 1}}
+        """.utf8))
+        #expect(read.id == "com.example.av1")
+        #expect(read.name == "AV1")
+        #expect(read.version.description == "1.2.3-beta.1+build.5")
+        #expect(read.abi == 0)
+        #expect(read.requires == ["video.decoder"])
+        #expect(read.provides == ModuleManifest.Provides(codecs: ["av1"], schemes: ["smb"], runtimes: ["example"]))
+        #expect(read.placement == .before("dev.lanstar.flow.dav1d"))
+        #expect(read.license == "MIT")
+        #expect(read.repository == URL(string: "https://github.com/example/av1"))
+    }
+
+    @Test func optionalKeysDefault() throws {
+        let read = try manifest(required)
+        #expect(read.requires.isEmpty)
+        #expect(read.provides == ModuleManifest.Provides())
+        #expect(read.placement == .last)
+        #expect(read.license == nil)
+        #expect(read.repository == nil)
+    }
+
+    @Test(arguments: ["id", "name", "version", "abi"])
+    func requiresKey(_ key: String) {
+        var object = required
+        object[key] = nil
+        #expect(throws: ModuleFormatError.missingField(key)) { try manifest(object) }
+    }
+
+    @Test(arguments: [
+        ("first", ModuleManifest.Placement.first),
+        ("last", .last),
+    ])
+    func placementByName(_ name: String, _ placement: ModuleManifest.Placement) throws {
+        #expect(try manifest(adding: "placement", name).placement == placement)
+    }
+
+    @Test func placementAfter() throws {
+        #expect(try manifest(adding: "placement", ["after": "com.example.other"]).placement == .after("com.example.other"))
+    }
+
+    @Test(arguments: [
+        ("name", ""),
+        ("version", "1.0"),
+        ("version", "v1.0.0"),
+        ("version", "01.0.0"),
+        ("abi", true),
+        ("abi", -1),
+        ("abi", "0"),
+        ("abi", 0.5),
+        ("requires", [""]),
+        ("requires", "video.decoder"),
+        ("provides", ["codecs"]),
+        ("placement", "middle"),
+        ("placement", ["before": ""]),
+        ("placement", ["before": "a.b", "after": "c.d"]),
+        ("license", 1),
+        ("repository", "http://github.com/example/av1"),
+        ("repository", "github.com/example/av1"),
+    ] as [(String, any Sendable)])
+    func rejectsInvalidValue(_ key: String, _ value: any Sendable) {
+        #expect(throws: ModuleFormatError.invalidField(key)) { try manifest(adding: key, value) }
+    }
+
+    @Test func rejectsNestedInvalidValue() {
+        #expect(throws: ModuleFormatError.invalidField("codecs")) { try manifest(adding: "provides", ["codecs": [1]]) }
+    }
+
+    @Test(arguments: ["", "[]", "{", "\"text\""])
+    func rejectsNonObject(_ json: String) {
+        #expect {
+            try ModuleManifest(json: Data(json.utf8))
+        } throws: { error in
+            if case ModuleFormatError.unreadableManifest = error { true } else { false }
+        }
+    }
+
+    @Test(arguments: ["com.example.av1", "io.github.user.my-module", "Com.Example.X2"])
+    func acceptsID(_ id: String) throws {
+        try ModuleManifest.checkID(id)
+    }
+
+    @Test(arguments: [
+        "example", "", ".", "..", "com..example", ".com.example", "com.example.", "com/example.x", "../com.example",
+        "com.example x", "com.exämple", String(repeating: "a.", count: 128) + "a",
+    ])
+    func rejectsID(_ id: String) {
+        #expect(throws: ModuleFormatError.invalidID(id)) { try ModuleManifest.checkID(id) }
+    }
+
+    @Test(arguments: ["dev.lanstar.flow.ffmpeg", "Dev.Lanstar.Flow.X"])
+    func rejectsFirstPartyID(_ id: String) {
+        #expect(throws: ModuleFormatError.reservedID(id)) { try ModuleManifest.checkID(id) }
+    }
+}
+
+struct SemanticVersionTests {
+    @Test(arguments: [
+        "0.0.0", "1.2.3", "10.20.30", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-0.3.7", "1.0.0-x-y.7.z.92", "1.0.0+20130313144700",
+        "1.0.0-beta+exp.sha.5114f85",
+    ])
+    func parses(_ text: String) throws {
+        let version = try #require(SemanticVersion(text))
+        #expect(version.description == text)
+    }
+
+    @Test func splitsParts() throws {
+        let version = try #require(SemanticVersion("1.22.333-rc.1+b.2"))
+        #expect(version.major == 1)
+        #expect(version.minor == 22)
+        #expect(version.patch == 333)
+        #expect(version.prerelease == "rc.1")
+        #expect(version.build == "b.2")
+    }
+
+    @Test(arguments: [
+        "", "1", "1.2", "1.2.3.4", "01.2.3", "1.02.3", "1.2.03", "v1.2.3", "1.2.3-", "1.2.3-01", "1.2.3+", "1.2.3-a..b",
+        " 1.2.3", "1.2.3 ", "١.٢.٣", "99999999999999999999.0.0",
+    ])
+    func rejects(_ text: String) {
+        #expect(SemanticVersion(text) == nil)
+    }
+}

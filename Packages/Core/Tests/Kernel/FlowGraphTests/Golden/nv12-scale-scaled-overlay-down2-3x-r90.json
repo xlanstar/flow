@@ -1,0 +1,198 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 36777600,
+    "bytesWrittenPerFrame": 41040000,
+    "passCount": 5,
+    "textureBytesPeak": 18921600
+  },
+  "geometry": {
+    "destination": {
+      "height": 720,
+      "width": 405,
+      "x": 437,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1920,
+      "width": 1080
+    },
+    "mirrored": false,
+    "rotation": 90
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "standard",
+      "primaries": "bt709",
+      "toneMapping": "none",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "bgra8Unorm",
+    "size": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "fetch": {
+          "source": {
+            "chromaUpsample": {
+              "location": "left",
+              "subsampling": "yuv420"
+            },
+            "yuvToRGB": {
+              "bitDepth": 8,
+              "matrix": "bt709",
+              "range": "limited"
+            }
+          }
+        },
+        "linearize": {
+          "transfer": "bt709"
+        },
+        "output": "texture.LINEAR",
+        "scale": false
+      }
+    },
+    {
+      "node": {
+        "input": "LINEAR",
+        "node": {
+          "id": "scaler",
+          "index": 0,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.SCALED"
+      }
+    },
+    {
+      "fused": {
+        "fetch": {
+          "texture": "SCALED"
+        },
+        "output": "texture.SCALED2",
+        "scale": true
+      }
+    },
+    {
+      "node": {
+        "input": "SCALED2",
+        "node": {
+          "id": "sharpen",
+          "index": 1,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.SCALED3"
+      }
+    },
+    {
+      "fused": {
+        "delinearize": {
+          "transfer": "bt709"
+        },
+        "dither": {
+          "bitDepth": 8
+        },
+        "fetch": {
+          "texture": "SCALED3"
+        },
+        "output": "target",
+        "overlay": {
+          "curve": "srgb",
+          "hdrWhite": 203,
+          "primaries": "bt709"
+        },
+        "scale": false
+      }
+    }
+  ],
+  "redrawCost": {
+    "bytesReadPerFrame": 3686400,
+    "bytesWrittenPerFrame": 3686400,
+    "passCount": 1,
+    "textureBytesPeak": 0
+  },
+  "redrawPasses": [
+    {
+      "fused": {
+        "dither": {
+          "bitDepth": 8
+        },
+        "fetch": {
+          "texture": "OUTPUT"
+        },
+        "output": "target",
+        "overlay": {
+          "curve": "srgb",
+          "hdrWhite": 203,
+          "primaries": "bt709"
+        },
+        "scale": false
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "left",
+      "matrix": "bt709",
+      "primaries": "bt709",
+      "range": "limited",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "nv12",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [
+    {
+      "name": "LINEAR",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "SCALED",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 405,
+        "width": 720
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "SCALED2",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 720,
+        "width": 1280
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "SCALED3",
+      "pixelFormat": "rgba16Float",
+      "size": {
+        "height": 720,
+        "width": 1280
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    }
+  ],
+  "writesOutput": true
+}

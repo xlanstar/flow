@@ -1,0 +1,50 @@
+# macOS
+.DS_Store
+
+# Xcode（Flow.xcodeproj 由 scripts/generate-project.sh 產生）
+Flow.xcodeproj/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+
+# SwiftPM
+.build/
+.swiftpm/
+
+# package-benchmark baseline：只在本機供 gate，入庫紀錄為 Benchmarks/History/
+Benchmarks/.benchmarkBaselines/
+
+# package-benchmark plugin 在工作目錄留下的編譯產物
+Benchmarks/__BenchmarkBoilerplate.*
+Benchmarks/resource_bundle_*
+
+# 生成影片（scripts/make-fixtures.sh）與下載的語料
+Benchmarks/Corpus/Generated/
+Benchmarks/Corpus/.cache/
+
+# Vendor：XCFramework 與授權全文由 scripts/ 產生
+Vendor/*.xcframework
+Vendor/Licenses/
+Vendor/.work/
+
+# 編輯器
+.cache/
+compile_commands.json
+buildServer.json
+
+# Python
+__pycache__/
+*.pyc
+
+# 暫存檔
+tmp/
+
+# website
+website/node_modules/
+website/dist/
+website/.source/
+website/.wrangler/
+website/src/routeTree.gen.ts
+website/test-results/
+website/playwright-report/

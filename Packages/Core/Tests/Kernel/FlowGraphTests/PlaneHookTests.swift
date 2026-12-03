@@ -1,0 +1,162 @@
+@testable import FlowGraph
+import FlowMedia
+import FlowModuleAPI
+import Testing
+
+/// Nodes at `plane`, `plane-scaled`, and `native`, and the merges they need (docs/architecture/rendering.md#hook-points).
+struct PlaneHookTests {
+    static let source = DisplayNodeTests.source
+    static let chroma = PixelSize(width: 960, height: 540)
+
+    static func input(_ format: VideoPixelFormat = .nv12) -> DisplayGraphInput {
+        var input = DisplayNodeTests.input()
+        input.source.pixelFormat = format
+        return input
+    }
+
+    static func compile(_ nodes: [StubNode], input: DisplayGraphInput = input()) throws -> DisplayGraph.Compiled {
+        let compiled = try DisplayNodeTests.compile(nodes, input: input)
+        let violations = PlanInvariants.violations(of: compiled.plan, nodes: compiled.nodes)
+        #expect(violations.isEmpty, "\(violations)")
+        return compiled
+    }
+
+    static let upsample = DisplayStep.ChromaUpsample(subsampling: .yuv420, location: .left)
+
+    /// The source steps of the pass that converts the planes, and the textures it reads in their place.
+    static func sourceSteps(_ plan: DisplayPlan) -> (steps: FusedPass.SourceSteps, planes: FusedPass.SourcePlanes?)? {
+        for case .fused(let pass) in plan.passes {
+            switch pass.fetch {
+            case .source(let steps): return (steps, nil)
+            case .sourceTextures(let steps, let planes): return (steps, planes)
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    @Test("A luma node reads the decoded plane; chroma is upsampled to its output, and scale resamples the rest")
+    func lumaNodeDoubles() throws {
+        let compiled = try Self.compile([StubNode.resizing("doubler", at: .plane(.luma), factor: 2)])
+        let plan = compiled.plan
+        let doubled = PixelSize(width: 3840, height: 2160)
+        #expect(plan.passes.count == 2)
+        #expect(plan.passes[0] == .node(NodePass(node: .init(index: 0, id: "doubler"), input: .plane(0), output: .texture(.luma))))
+        #expect(plan.textures.map(\.name) == [.luma])
+        #expect(plan.textures.map(\.size) == [doubled])
+        let (steps, planes) = try #require(Self.sourceSteps(plan))
+        #expect(planes == .separate(luma: .luma, chroma: nil))
+        #expect(steps.chromaUpsample == Self.upsample)
+        #expect(DisplayNodeTests.operations(plan)[1] == ["chroma", "rgb", "scale", "dither"])
+        // The decoded luma, the doubled one, and the decoded chroma.
+        let lumaBytes = Self.source.area
+        #expect(compiled.cost.bytesReadPerFrame == lumaBytes + doubled.area * 8 + Self.chroma.area * 2)
+    }
+
+    @Test("A chroma node reads the decoded chroma plane; one at luma size needs no upsampling")
+    func chromaNode() throws {
+        let kept = try Self.compile([StubNode("chroma", at: .plane(.chroma))]).plan
+        #expect(kept.passes[0] == .node(NodePass(node: .init(index: 0, id: "chroma"), input: .plane(1), output: .texture(.chroma))))
+        #expect(Self.sourceSteps(kept)?.planes == .separate(luma: .plane(0), chroma: .chroma))
+        #expect(Self.sourceSteps(kept)?.steps.chromaUpsample == Self.upsample)
+        // Chroma sits at the source's chroma location, as libplacebo places it: left is a quarter chroma texel off.
+        #expect(kept.texture(.chroma)?.transform == TextureTransform(offset: SIMD2(-0.25 / 960, 0)))
+
+        // As KrigBilateral: chroma at the size of the luma it binds.
+        let krig = StubNode("krig", at: .plane(.chroma), bindings: [.luma]) { input, context in
+            let luma = try #require(context.bindings[.luma])
+            return NodeSpec(texture: TextureSpec(size: luma.texture.size, pixelFormat: input.texture.pixelFormat))
+        }
+        let plan = try Self.compile([StubNode.resizing("doubler", at: .plane(.luma), factor: 2), krig]).plan
+        guard case .node(let pass) = plan.passes[1] else {
+            Issue.record("\(plan.passes[1])")
+            return
+        }
+        #expect(pass.input == .plane(1))
+        #expect(pass.bindings == [.luma])
+        #expect(plan.texture(.chroma)?.size == PixelSize(width: 3840, height: 2160))
+        #expect(Self.sourceSteps(plan)?.planes == .separate(luma: .luma, chroma: .chroma))
+        #expect(Self.sourceSteps(plan)?.steps.chromaUpsample == nil)
+    }
+
+    @Test("Cb and Cr in two planes merge into one texture, only for a chroma node or binding", arguments: [
+        VideoPixelFormat.yuv420p, .yuv444p10,
+    ])
+    func triPlanarChromaMerges(format: VideoPixelFormat) throws {
+        let plan = try Self.compile([StubNode("chroma", at: .plane(.chroma))], input: Self.input(format)).plan
+        let subsampling = try #require(format.chromaSubsampling)
+        let merge = PlaneMerge(planes: .separate(luma: .plane(0), chroma: nil), chromaUpsample: nil, output: .chroma)
+        #expect(plan.passes[0] == .fused(FusedPass(fetch: .planes(merge), output: .texture(.chroma))))
+        #expect(plan.texture(.chroma)?.size == subsampling.chromaSize(for: Self.source))
+        let location = DisplayStep.ChromaUpsample(subsampling: subsampling, location: .left)
+        #expect(plan.texture(.chroma)?.transform == location.transform(chromaSize: subsampling.chromaSize(for: Self.source)))
+        let chroma2 = DisplayTextureName("CHROMA2")
+        #expect(plan.passes[1] == .node(NodePass(node: .init(index: 0, id: "chroma"), input: .chroma, output: .texture(chroma2))))
+        #expect(Self.sourceSteps(plan)?.planes == .separate(luma: .plane(0), chroma: chroma2))
+
+        let minimal = try DisplayGraph.compile(Self.input(format)).plan
+        #expect(try Self.compile([StubNode("luma", at: .plane(.luma)) { input, _ in input }], input: Self.input(format)).plan.passes.count == 2)
+        #expect(try Self.compile([], input: Self.input(format)).plan == minimal)
+    }
+
+    @Test("A plane-scaled node reads chroma upsampled to luma size, which the conversion then reads as it is")
+    func planeScaledChroma() throws {
+        let plan = try Self.compile([StubNode("chroma", at: .planeScaled(.chroma))]).plan
+        let merge = PlaneMerge(planes: .separate(luma: .plane(0), chroma: nil), chromaUpsample: Self.upsample, output: .chroma)
+        #expect(plan.passes[0] == .fused(FusedPass(fetch: .planes(merge), output: .texture(.chromaScaled))))
+        #expect(plan.texture(.chromaScaled)?.size == Self.source)
+        let scaled2 = DisplayTextureName("CHROMA_SCALED2")
+        #expect(plan.passes[1] == .node(NodePass(node: .init(index: 0, id: "chroma"), input: .chromaScaled, output: .texture(scaled2))))
+        #expect(Self.sourceSteps(plan)?.planes == .separate(luma: .plane(0), chroma: scaled2))
+        #expect(Self.sourceSteps(plan)?.steps.chromaUpsample == nil)
+
+        // 4:4:4 in two planes: the decoded chroma is already one texture at luma size.
+        let nv24 = try Self.compile([StubNode("chroma", at: .planeScaled(.chroma))], input: Self.input(.nv24)).plan
+        #expect(nv24.passes[0] == .node(NodePass(node: .init(index: 0, id: "chroma"), input: .plane(1), output: .texture(.chromaScaled))))
+    }
+
+    @Test("A native node reads the planes merged at luma size; the conversion reads its output")
+    func nativeNode() throws {
+        let compiled = try Self.compile([StubNode("deband", at: .native, colorSpace: .yCbCr)])
+        let plan = compiled.plan
+        let merge = PlaneMerge(planes: .separate(luma: .plane(0), chroma: nil), chromaUpsample: Self.upsample, output: .native)
+        #expect(plan.passes[0] == .fused(FusedPass(fetch: .planes(merge), output: .texture(.native))))
+        let native2 = DisplayTextureName("NATIVE2")
+        #expect(plan.passes[1] == .node(NodePass(node: .init(index: 0, id: "deband"), input: .native, output: .texture(native2))))
+        let (steps, planes) = try #require(Self.sourceSteps(plan))
+        #expect(planes == .native(native2))
+        #expect(steps.chromaUpsample == nil)
+        #expect(compiled.skipped.isEmpty)
+    }
+
+    @Test("Merges are made only for nodes that can bind them; samplers run from main on")
+    func mergesOnlyForBindableNodes() throws {
+        // render.scale is bilinear, so no scale node takes the hook.
+        var input = Self.input()
+        input.options.scaler = .bilinear
+        let scaler = StubNode("scaler", at: .scale, bindings: [.native]) { input, context in
+            NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat))
+        }
+        let compiled = try Self.compile([scaler, StubNode("sampler", at: .plane(.luma), isSampler: true)], input: input)
+        #expect(try compiled.plan == DisplayGraph.compile(input).plan)
+        #expect(compiled.skipped.map(\.reason) == ["a sampler runs from main on", "render.scale is not scaler"])
+    }
+
+    @Test("Planes the frame has not leave their nodes out with a reason")
+    func missingPlanes() throws {
+        let gray = try Self.compile([StubNode("chroma", at: .plane(.chroma)), StubNode("scaled", at: .planeScaled(.chroma))], input: Self.input(.gray))
+        #expect(try gray.plan == DisplayGraph.compile(Self.input(.gray)).plan)
+        #expect(gray.skipped.map(\.reason) == ["gray has no chroma plane", "gray has no chroma plane"])
+
+        let compiled = try Self.compile([
+            StubNode("alpha", at: .plane(.alpha)),
+            StubNode("rgb", at: .plane(.rgb)),
+            StubNode("luma", at: .planeScaled(.luma)),
+            StubNode("rgb-light", at: .plane(.luma), colorSpace: .nonlinearRGB),
+        ])
+        #expect(try compiled.plan == DisplayGraph.compile(Self.input()).plan)
+        #expect(compiled.skipped.map(\.reason) == [
+            "needs nonlinearRGB at plane(luma)", "nv12 has no alpha plane", "nv12 has no rgb plane", "luma is at luma size",
+        ])
+    }
+}

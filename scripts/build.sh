@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Builds the Release Flow.app and flow-module, ad hoc signed; scripts/sign.sh signs them for distribution
+# (.agents/skills/release/).
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: scripts/build.sh
+
+Regenerates Flow.xcodeproj and archives FlowMac (Release, ad hoc signed, no Hardened Runtime), then builds the module
+authors' tool flow-module (Release, arm64) into build/release/:
+  Flow.xcarchive  archive with dSYMs
+  Flow.app        the archived app; Instruments can attach to it, scripts/sign.sh signs it for distribution
+  flow-module     the tool, released with the same version as Flow.app; scripts/sign.sh signs it
+Fails when the app's license texts differ from their sources (scripts/check-licenses.sh).
+Requires the XCFrameworks and license texts from scripts/build-ffmpeg.sh, scripts/build-libass.sh,
+scripts/build-dav1d.sh, and scripts/build-glslang.sh.
+USAGE
+}
+
+die() {
+    echo "build: $*" >&2
+    exit 1
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 64 ;;
+esac
+
+cd "$(dirname "$0")/.."
+for lib in libavutil libswresample libavcodec libavformat; do
+    [[ -d Vendor/$lib.xcframework ]] || die "Vendor/$lib.xcframework not found (scripts/build-ffmpeg.sh)"
+done
+for lib in libass fribidi; do
+    [[ -d Vendor/$lib.xcframework ]] || die "Vendor/$lib.xcframework not found (scripts/build-libass.sh)"
+done
+[[ -d Vendor/dav1d.xcframework ]] || die "Vendor/dav1d.xcframework not found (scripts/build-dav1d.sh)"
+# project.yml lists every package, so the project resolves FlowGLSL's binary targets too.
+for lib in glslang SPIRV-Cross; do
+    [[ -d Vendor/$lib.xcframework ]] || die "Vendor/$lib.xcframework not found (scripts/build-glslang.sh)"
+done
+# Always regenerate: a stale project would archive an outdated version or file list.
+scripts/generate-project.sh
+
+out="build/release"
+rm -rf "$out"
+mkdir -p "$out"
+
+# ARCHS=arm64 keeps package targets from also building x86_64; the app is arm64 only. KEEP_PRIVATE_EXTERNS: see
+# docs/architecture/packages.md#最佳化等級.
+xcodebuild archive -quiet -project Flow.xcodeproj -scheme FlowMac -configuration Release \
+    -destination 'generic/platform=macOS' -skipPackagePluginValidation -archivePath "$out/Flow.xcarchive" \
+    ARCHS=arm64 KEEP_PRIVATE_EXTERNS=YES
+ditto "$out/Flow.xcarchive/Products/Applications/Flow.app" "$out/Flow.app"
+scripts/check-licenses.sh "$out/Flow.app"
+codesign --verify --deep --strict "$out/Flow.app"
+
+# arm64 like the app and the modules flow-module builds (docs/architecture/modules.md#sdk).
+swift build -c release --arch arm64 --package-path Packages/ModuleTools --product flow-module
+ditto "$(swift build -c release --arch arm64 --package-path Packages/ModuleTools --show-bin-path)/flow-module" \
+    "$out/flow-module"
+codesign --verify --strict "$out/flow-module"
+
+echo "build: $out/Flow.app, $out/Flow.xcarchive, $out/flow-module" >&2

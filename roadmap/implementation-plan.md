@@ -1,0 +1,138 @@
+# Flow 實作計畫
+
+> 依目前 `main`。接手前先讀 [`AGENTS.md`](../AGENTS.md)、[`docs/architecture.md`](../docs/architecture.md)、[`docs/requirements.md`](../docs/requirements.md)。
+
+## 策略
+
+- 架構與設計正確為原則，不能違反；效能優化先不做。
+- 發現不正確的架構或設計時，先調整到正確再擴展功能：盤點結果排在「下一步」對應的功能之前，每項附測試；資料面的抽象用泛型與 `InlineArray`，不用 existential。
+- 先寫最基本的核心跟框架，做出輕量的 Minimal 播放器。
+- 接著逐步擴展核心，逐步抽象化，同時保持高效與省資源。
+- 每一步都以 Benchmark 防止效能變差，不主動優化；成本分兩類（見[抽象化稅](../docs/benchmark.md#抽象化稅)）：
+    - **抽象化稅**（gate）：功能不變的抽象化或重構。Minimal 情境的 pass 數、拷貝數、熱路徑配置次數不變，每幀指令數 ≤ +2%，binary size ≤ +50 KB，啟動時載入、AppKit 未載入的 dylib 數不變。
+    - **功能成本**（記錄並 review，不受 50 KB 限制）：新功能本身需要的程式碼與函式庫。功能的 commit 記錄增量與已做的縮減，review 接受後重記 size baseline；可再縮減的選項列於[功能成本](#功能成本)。不使用該功能的既有情境仍須守住抽象化稅。發行前檢視與上一版的 `totalBytes` 差。
+- FlowAudioToolbox 比較後面再做。
+
+---
+
+## 下一步（建議順序）
+
+1. **暫緩**（Minimal 收尾時延後）
+    - PERF-02：`scripts/bench.sh launch` 通過預算後勾選；冷啟動的定義待決（見[效能與量測](#效能與量測)）。
+    - PERF-06：`bench.yml` 在 CI 通過後勾選；`xcode-27` runner 需能下載 XcodeGen，且有 jq、`gh`，PR 留言要等 `main` 跑過一次才有 base。
+    - PLAT-05：首次發行（`scripts/release.sh`）。之前先發布 `flow-module-sdk`（見 release Skill 的 `references/ci.md`），`flow-module init` 的範本依賴它的 `VERSION` tag：
+        - 本機 repo 尚無 remote，`xlanstar/flow` 為空，`module-sdk.yml` 須等 Flow 推上 `main` 才會執行；首次同步可改在本機以 `git subtree split` 推送並打 `0.1.0`，不必先公開 Flow。
+        - 以 owner 帳號 `xLanStar` 操作（`gh` 預設的 `LanstarFN` 無 `xlanstar/flow` 的權限）；建立空的公開 repo `xlanstar/flow-module-sdk`（Apache-2.0，description 註明為 mirror、不收 PR，關閉 Issues、Wiki、Projects）。
+        - CI 的寫入憑證待決：deploy key（`gh` 可自動化、只限該 repo、不過期，須將 `module-sdk.yml` 改為 SSH 並更新 `references/ci.md` 與 [SDK](../docs/architecture/modules.md#sdk)）或 fine-grained token `MODULE_SDK_TOKEN`（維持現狀，須在網頁手動建立、會過期）。設為 `xlanstar/flow` 的 secret。
+        - 首次同步前確認 Flow 的歷史不再改寫：mirror 由本機 commit 拆出，改寫後 `module-sdk.yml` 無法 fast-forward；已發布的 tag 不移動。
+        - 以 `flow-module init` 的範本向 GitHub 解析 SDK 驗證。
+2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
+    - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩 VideoToolbox 的 AV1 硬解（優化，見[解碼策略](architecture.md#解碼策略)）與以下有需求時再加的項目。
+        - RGB 排列（見[幀排列](architecture.md#內建步驟)）：軟解只寫入接受的排列，上線前 RGB 編碼的 H.264／HEVC／VP9 無法播放；目前沒有樣本。
+        - alpha、12／16-bit 與低位對齊的單色排列：有需要的編碼（HEVC with alpha、ProRes 4444、12-bit、軟解 HEVC 10-bit 單色）上線時再加。
+        - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。
+        - LATM AAC（MPEG-TS type 0x11，部分 DVB、ISDB-Tb 廣播）：loas demuxer 未開時 mpegts 直接標為 `aac_latm`，其解碼器未啟用，列為不支援的音訊；有樣本時再開。
+        - ADTS `.aac` 檔：已建置的 aac demuxer 可開（seek 由 libavformat 從已索引處往後讀，落在涵蓋目標的幀），但不呼叫 `avformat_find_stream_info` 就沒有時長、進度列停用，須在開檔時依預讀 packet 的位元率估算（同 libavformat 的 `estimate_timings_from_bit_rate`）；`FolderPlaylist` 已列出 `.aac` 檔，開啟時失敗。
+    - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)）。剩 `FlowCoreAudio` 的 HAL 獨佔輸出（見 [Passthrough](architecture.md#passthrough)），須在接 HDMI 擴大機或電視的實機實作與驗證；完成後勾選 PLAY-16、記入 `CHANGELOG.md`。
+    - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。
+        1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
+        2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
+        3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；首次發行前須建立 `flow-module-sdk` 並同步（見 PLAT-05）。
+        4. **安裝與 UI**（MOD-03、MOD-06）：
+            - `FlowSettingsAPI` 的 `ModuleInstaller`；Store 的 staging、驗證、quarantine、receipt、升級與 `retire`、解除安裝、GitHub release；`PlayerModule` 的 `version`、`source`。
+            - 「模組」頁面：安裝（開檔、拖放、GitHub URL）、確認對話框、`placement` 標示、解除安裝、在 Finder 中顯示資料；`Info.plist` 的 UTType 與 `CFBundleDocumentTypes`。
+            - 載入中崩潰而停用（`.loading`）與 MetricKit 的崩潰提示、連續崩潰時提示安全模式；`docs/settings.md` 的保存位置與 `docs/properties.md` 的 `modules.list`。
+        5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
+        6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
+        7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
+        8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
+    - PLAY-05 網路來源（讀取的中斷見[中斷](../docs/architecture/engine.md#中斷)）。
+    - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
+        - `Metal4FrameRuntime` 實作 `FrameRuntime`，以第二個 runtime 驗證介面（見[主要風險](architecture.md#主要風險)）。
+        - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、格式協商與預算的換用條件、播放中幀率改變、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
+        - 依刷新率的輸出幀率與 `display-resample`（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
+        - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、RGB 與浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。
+        - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
+        - Deinterlace／IVTC 節點前：`VideoFormat`／`VideoFrame` 帶 field order 與交錯資訊、確認 VideoToolbox 能解 `h264-1080i-tff.mp4` 等 MBAFF 樣本、補 soft pulldown、MPEG-2 480i 與 MPEG-TS 1080i 樣本。
+    - AI-01～03、VID-07：Frame Graph 已就緒，可開始；Governor（AI-03）依各段與 Display 節點的計時決定品質層級。
+3. **合成成本優化**（不用 AVPlayer、`AVSampleBufferDisplayLayer`，原因與數據見 [Presenter](architecture.md#presenter)；量測見[合成](../docs/benchmark.md#合成)）：`MetalLayerPresenter` 的畫面每幀由 `WindowServer` 以 GPU 合成（M4 Max、1280×720 pt：1080p24 約 1.75%、4K HDR10 60p 約 4.5%），QuickTime Player 則由顯示硬體直接疊合、幾乎為 0。逐項以探針 A/B，`WindowServer` GPU、GPU 能耗與 DRAM 頻寬下降，且 pass 數、pacing 與畫質不退步才採用；不擋「逐步擴展」。
+    - **探針**：`Compositing` 已有 `--engine`、`--fullscreen`；另加 `CAMetalLayer` 的 drawable 格式、寫入方式與尺寸變體，並以 IOReport 免 root 讀 GPU 能耗（`Energy Model`）與 GPU 的 DRAM 頻寬（`PMP`／`DCS BW` 的 `AGX`；顯示、解碼等硬體的頻寬需 root）。
+    - **全螢幕**：控制列、OSD 出現時是否仍直接疊合（全螢幕的結果見[合成](../docs/benchmark.md#合成)）。
+    - **無損壓縮 drawable**：最後一個 pass 改以 render pass 寫 `framebufferOnly` drawable，保留無損壓縮（compute 寫入使其失去，見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)），量 `WindowServer` 的讀取與 GPU；須與 ADR 17（只用 compute，見[架構決策](../docs/architecture.md#架構決策)）的 GPU context 記憶體一併權衡。
+    - **`CALayer.contents` 放 Y'CbCr IOSurface**：以探針確認能否直接疊合（含 HDR）；可行時評估由 Display Graph 寫入它，取代 drawable。
+    - **縮小合成範圍**：layer 只涵蓋影片區域，黑邊交給背景，減少 pass 寫入與合成的像素；視窗大於來源解析度時，比較以來源解析度輸出、由合成端縮放。
+    - **視窗結構**：FlowMac 的 SwiftUI 視窗（`AppKitWindowHostingView`）、標題列與疊加層對合成的額外成本；直接疊合研究中它使影片無法直接疊合。
+    - **Graph tone mapping 的 drawable**：headroom > 1 時為 `rgba16Float` 的 extended linear Display P3（每像素 8 bytes，drawable 4～5 個，16 吋 MacBook Pro 全螢幕約 309 MB）。改為 `rgb10a2Unorm` + PQ、`toneMapMode` 為 `never`（compositor 照原值顯示，見[輸出色彩](../docs/architecture/rendering.md#輸出色彩)），drawable 記憶體、寫入與 `WindowServer` 讀取減半。須與[亮度基準](architecture.md#內建步驟)的實機校準一起做，並量 `WindowServer` GPU，確認不走 10-bit 的慢路徑。
+
+---
+
+## 已知問題
+
+### 正確性
+
+- **Graph tone mapping 全螢幕掉幀**：`render.tonemap=bt2390` 在 120 Hz 內建螢幕全螢幕播 `bench-2160p60-hevc10-hdr10.mp4` 穩定掉 1/3 幀（約 40 fps），GPU 時間 278 µs、late 0，程式中看不出原因；視窗模式不掉（可能在外接 60 Hz 螢幕上）。重現：開 `mcp.enabled` 並開該檔，經 MCP `set` `render.tonemap` 為 `"bt2390"`、`window.fullscreen` 為 `true`，等 4 s 後相隔 10 s 讀兩次 `statistics`，比較 `framesRendered`、`framesDropped`、`framesPresented`、`display.framesSubmitted`、`display.framesSkipped` 的每秒差值與 `display.maxInFlight`、`presentationLatency`；對照組為內建螢幕的視窗模式與全螢幕的 `render.tonemap=system`。假設：display link 每秒只回呼約 40 次（`framesRendered` 約 40/s、`display.framesSkipped` 不增）；沒有 drawable 或 slot，約 20 次 `render` 回傳 `deferred`（`display.framesSkipped` 約 20/s）；`WindowServer` 合成全螢幕的 `rgba16Float` layer 超過一個 refresh，丟棄或合併 drawable（`display.framesSubmitted` 約 60/s、`framesPresented` 約 40/s）。與[合成成本優化](#下一步建議順序)的 Graph tone mapping drawable 一起查。
+- **多聲道降混的方式**：libswresample 輸出 Float32 時不正規化降混矩陣，超過滿刻度的部分由核心限制峰值（見[音訊圖](../docs/architecture/audio.md#音訊圖)）。各編碼一致的降混方式仍待訂定（PLAY-14）：可設 `rematrix_maxval` 為 1（響度低 7.7 dB），或由解碼器降混（AC-3 每個 packet 配置 13 → 4、指令 −31%，但響度低 7.4 dB 且係數依碼流，解碼器須隨輸出聲道數重開）。超過 1.0 的樣本在輸出裝置是否確實削波未實測（部分 HAL 路徑先以浮點套用軟體音量再轉為整數）。
+- **MPEG-TS 開檔漏掉的時鐘跳動**：開檔取樣漏掉的跳動（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)）不計入 `Track.duration`，讀到之前 seek 到其後的段，落點差該跳動的量；二分的位置用完後不再取樣（大檔案約只能找出 4 個跳動）。取樣上限與多節目皆無樣本，未以真實廣播錄影驗證；可改為契約允許開檔後更新時長，或背景完整掃描。
+- **倍速切換的音畫過渡**：音畫差約 `|Δ速率| ×（輸出延遲 + 到下一次 IO callback 的等待 + time-stretch 的過渡）`。低於 `hardResyncThreshold`（50 ms）時時鐘以至多 0.5% 的速率修正，差距持續數秒；超過時一次跳過整個誤差（藍牙達數百 ms、多幀），加速時畫面停住、減速時跳幀。由程式推得、未實測；改法見[時鐘與 A/V 同步](architecture.md#時鐘與-av-同步)的倍速的時鐘過渡。
+- **起播後首段音訊前暫停，時鐘停得略早**：起播後到第一段音訊播出前，時鐘最多早一個輸出延遲（藍牙約 200 ms）；回報的位置已不早於起點，但這時暫停，時鐘停在起點前。改法見[時鐘與 A/V 同步](architecture.md#時鐘與-av-同步)的倍速的時鐘過渡。
+- **平行測試下仍會 flaky 的測試**：全部 package 同時跑 `scripts/test.sh` 時偶發、單獨跑通過，各見一次：`SubtitleTests.libassDrawsTheCues`，及一次重負載下 `PlayerSessionTests` 五個 audio fallback 測試同時失敗（其中兩個以 1 s clip 等 `.playing` 的已改為 3 s，未確認即為原因；其等待失敗時已附 state、位置、audio decoder 與 events）。先找根因、不放寬斷言（已查的 flaky 測試中多個實為產品的 race 或 bug）。
+- **Metal shader validation 延後擷取待回報 Apple**：`MTL_SHADER_VALIDATION=1` 時 `MTL4PipelineDataSetSerializer` 在同步編譯返回後 7～11 ms 才收到 pipeline，Metal 無 API 可等待，故 `serializeAsArchiveAndFlush` 可能寫不出 archive（`cachesBySource` 跑整個 UserShaders 測試 150 次有 13 次；不開 validation 100 次 0 次；單獨跑 150 次 0 次），`cachesBySource` 以 `withKnownIssue` 標記。validation 下 `makeArchive` 本就載入不了寫出的 archive，故不影響產品。已排除兩個假設：同時編譯相同原始碼（8 個並行擷取 × 20 輪皆有 archive）、擷取用的 compiler 提早釋放（`withExtendedLifetime` 仍 100 次 19 次缺）。以 Feedback Assistant 回報，附量測與重現步驟。
+- **Metal shader validation 的 heap 問題待回報 Apple**：`MTL_SHADER_VALIDATION=1` 時重用的 `MTL4CommandBuffer` 保留已釋放 heap 的未 retain 參照，再次 commit 即存取已釋放的物件；Flow 以 pass memory 改變時換新的 command buffer 避開（見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)）。以 Feedback Assistant 回報，附約 40 行的重現程式（不在 repo 內，須重寫）。第三方節點的 residency set 若含 heap 會遇到相同問題（換 pipeline 而 pass memory 沿用時）；可先以 residency set 含 heap 的測試節點確認，再於 slot 的 `DisplayResources` 改變時也換新 command buffer。
+- **Metal 非同步編譯的崩潰待回報 Apple**：經 LaunchServices 啟動時，`MTL4Compiler` 的 `completionHandler:` API 讀到已返回堆疊上的 hash key，在 `MTLHashKey::getHashTools` 崩潰；Flow 改用同步 API 避開（見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime) 的編譯執行緒）。以 Feedback Assistant 回報，附崩潰堆疊與 lldb 的觀察（該位址在已返回的 worker 堆疊，由 AGX 非同步建立 pipeline 的 dispatch 區塊建立）；最小的 `.app` 未能重現，觸發條件未明。第三方模組用該 API 會遇到相同問題。
+- **VapourSynth 的求值無法中止**：載入時的求值在 `frameGraphFirstFrameTimeout`（10 s）內延後首幀；`makeSegment` 永不返回時，該呼叫持有的資源不釋放。libvsscript 的 `evaluateBuffer` 全程持有行程共用的 mutex，其他求值的 `setVariable` 與 `retire` 的 `freeScript` 都等它（VapourSynth 82 實測），故不返回的求值也擋住之後所有媒體的載入、Seek 重建與釋放，每段各用一個 queue 無效。根本解法為改回 XPC helper（見[主要風險](architecture.md#主要風險)）；未量的相容性與成本見 [VapourSynth](architecture.md#vapoursynth)。
+
+### 效能與量測
+
+- **PERF-02 未達預算**：`Benchmarks/History/Launch/m4-max.jsonl` 的紀錄（`ab65595`，2026-11-18，各 10 次；預算皆為 p90 300 ms）`firstFrame` warm p50 314、p90 329 ms，cold p50 1081、p90 1098 ms。分段（p50 相減，warm／cold）：dyld 到 `Activate` 89／268 ms；`Activate` 到 `Load` 開始 151／735 ms，該紀錄沒有 signpost、原因未明（模組啟用、SwiftUI 建立視窗、`application(_:open:)`、播放紀錄查詢、等 attach）；`Load` 41／47 ms；`Load` 結束到第一個 `Present` 約 33 ms（舊紀錄的約 220 ms 已消失）。`AudioStart` 已不在 main actor、`Present` 不等音訊，FriBidi 與 MediaPlayer 的 dylib 已含在此紀錄，兩者不再待量。冷啟動的預算待決：[需求](../docs/requirements.md#perf-效能)為「冷啟動到首幀 < 300ms」，`launch` 的 `cold` 為 `purge` 後。冷啟動指 App 未執行（`warm`）還是 `purge` 後，或兩者分設預算，決定後一併改需求與 `Thresholds/Launch.cold`。`launch` 已另報 `activateEndMicroseconds`、`openFileMicroseconds`、`windowMicroseconds`、`historyMicroseconds`（`History` 的長度）與 `firstRenderMicroseconds`，尚未在螢幕上跑過，螢幕解鎖時先跑一次拆解這段；候選依預期收益排序，螢幕解鎖時以 `FLOW_BENCH_APP` 交替跑 `scripts/bench.sh launch` 做 A/B：
+    1. **起播時 display link 用全範圍**：第一次 vsync 前就套用內容幀率（120 Hz 螢幕上 60p 為 60 Hz），33 ms 約為兩個 60 Hz refresh。改為 restart 完成前用螢幕全範圍、偏好最高，`playbackRestart` 後還原；預期 −15～25 ms，Seek 也受惠。
+    2. **預取播放紀錄**：`AppModel.open` 在載入前等 `history.start(for:)`（建立 SwiftData container 與查詢）。改為 `AppModel.init` 呼叫 `PlaybackHistory.prepare` 開始建立 store，與建立視窗重疊；預期 warm 約 −8 ms、cold 更多。先載入、再補續播位置會在首幀後 seek，不採用。
+    3. **Effects 縮放器的 pipeline 準備**：`render.scale=auto` 選到 `FlowEffects` 的縮放器時，`KernelVariant.prewarmed` 不涵蓋，`DisplayBinding.start` 等它準備。改為得知來源格式時即開始準備，或預熱預設的 sampler 變體。
+    4. **bind 前調整視窗**：首個 plan 以預設視窗大小編譯，發布 `video.display-size` 後視窗縮放，再編譯一次並改 `drawableSize`。改為 bind 前發布。
+    5. **控制列在第一次 `Present` 後建立**：目前在 `playbackRestart` 建立（main 約 40 ms），已早於 `Present`；main 的取樣顯示它擋住 `Present` 時再改。
+    6. **HEVC warm-up**：VideoToolbox 的 warm-up 只建 H.264 session，量測片為 HEVC Main10，偶有 session 建立慢 40～80 ms 拉高 p90；`Make` 的 video decoder 區間分布證實時再加。
+- **`ended-1080p24-h264` 偶有高 CPU**：偶有整段 p50 約 10%（重跑為 0.06%），未記錄是哪個指標；有預算的只有 `totalCPUPercentX100`（本行程加 `VTDecoderXPCService`）。假設依可能性：其他 client 的 `VTDecoderXPCService` 只因同名而計入（worker 啟動後出現的 instance 都算，如閒置時的媒體分析）；Flow 自己的 instance 在 drain 後做背景工作；Flow 行程的非引擎執行緒。引擎執行緒的 CPU 以 0 gate，可排除。第一個假設的機制由程式碼確認：worker 一啟動就記下既有的 instance 並排除，之後其他 client 新起的 instance 照樣計入 `totalCPUPercentX100`。螢幕鎖定時連跑 20 次（100 個 worker）未重現：每個 worker 恰一個 instance、在 worker 啟動後 19～35 ms 建立（模組啟用時的 warm-up），`totalCPUPercentX100` 最高 0.11%；同時有 Brave 的 instance 全程存在，已被排除。改以啟動時間落在 worker 啟動到量測結束之間判斷，與現行規則等價，分不出其他 client。下次出現時看 `environment.vtDecoderInstances` 與 `environment.vtDecoder*StartMilliseconds`：多於一個 instance 或啟動時間不在 warm-up 附近，即為其他 client；再以私有 API `responsibility_get_pid_responsible_for_pid` 只計入與 worker 同一 responsible 行程的 instance（實測其他 instance 對到 Brave；命令列工具的 instance 對到啟動它的終端機 App，而非工具本身）。`reselect-1080p24-h264` 停用 VideoToolbox 期間 Flow 的 instance 不結束（各次改選同一 pid）；依 responsible 行程判斷也涵蓋 instance 結束後重啟。
+- **視窗被遮住時仍全速解碼**：遮住時 Flow 不用 GPU、只依時鐘丟幀，`VTDecoderXPCService` 照常解碼（4K60 HDR 約 82M 指令／秒）。`kVTDecodeFrame_DoNotOutputFrame` 仍要解碼參考幀、只省輸出與轉換，且使幀佇列變空，無助益。與 `VideoDecoder.skip`（見[核心協定](architecture.md#核心協定)）一起做：顯示停住時略過非參考幀，重新可見不需 Seek。以 `powermetrics` 或電池放電量到 media engine 差距達數百 mW 時再處理。
+- **`ended` 時解碼 session 仍保留**：EOF 後 binding 保留（最後一幀留在畫面、可再 seek），4K HEVC 10-bit 的 session 使 `VTDecoderXPCService` 多約 144 MB。只釋放 VT session 省不多：`SurfaceTextureCache` 仍持有 pool 的 IOSurface（unload 時才清空），扣掉畫面上的一幀最多約 120 MB。設計：停在 `ended` 一段時間後由核心停下影像解碼、丟棄 decoder，快取只留目前一幀；`seek`／`play` 時經 `replaceDecoder` 重建，不改契約。以 unload 與 `ended` 的 footprint 相比會高估：unload 另清快取，服務行程也可能結束。屬效能優化，暫緩。
+- **縮放器的 GPU 成本**：ShaderBench（M4 Max，median，含前置 pass）1080p→4K 的 Lanczos 458 µs、EWA Lanczos 1000 µs，4K→1080p 的 Lanczos 574 µs、EWA Lanczos 1506 µs；同尺寸的 `display.nv12` 為 43、23 µs。舊數字（1.70／1.36／2.9 ms）與「EWA 較快」已不成立。拋棄式實驗以 `ab.py` 交替比較，量測時另有程式佔用 GPU 約 30%，取多輪最低：
+    - **依 tap 數特化無效**：kernel 只留單一 tap 數（放大的 `interpolate<3>`、`radial<7>`，4K→1080p 的 `convolve<7>`、`radial<13>`），Lanczos 與 EWA 都在 ±2% 內，輸出差 ≤ 1 code；各縮放器 pipeline 的 `maxTotalThreadsPerThreadgroup` 都是 1024，threadgroup 不因 fallback 變小。
+    - **硬體 bilinear 合併有效**：放大改為 36 個 point read 慢 43%（與 fetch 數 36／25 成正比），4K→1080p 改為 144 個慢 114%；只把落在 texel 中心的 16 個改為 point read 也慢 9～13%。改為 point read 的輸出差 1～6 code（PSNR 63～69 dB），來自 bilinear 合併的 fetch：只改 texel 中心者輸出不變。
+    - **瓶頸**：GPU counter 無法由 `xctrace` 取得（只錄到 RT Unit Active），改以拆解估計。卷積換成單次 fetch（只剩前置 pass 與最後的 pass）時放大 128 µs、縮小 300 µs；保留權重、拿掉 fetch 時放大 −45%、縮小 −19%；保留 fetch、權重改為常數時不變。放大受 fetch 數限制，權重運算（約 130 µs）藏在 fetch 之下；縮小約一半是 4K 的前置 pass，其餘的權重運算與 fetch 各約 200～300 µs 且重疊。
+    - **數據支持可分離的 pass，不支持特化**：水平 pass 在前、垂直留在最後的 sampler。放大每個輸出像素的 fetch 由 25 降為約 7.5，預估 458 → 300～350 µs；4K→1080p 由 36 降為約 18，但權重運算變為 1.5 倍而成為瓶頸、前置 pass 不變，不另以查表計算權重時預估不會變快。代價：多一個 pass（縮放器的 Golden plan 由 2 個 pass 變 3 個）、4K 輸出時 3840×1080 或 1920×2160 的 `rgba16Float` 中間 texture 約 33 MB（寫、讀各一次，heap 峰值 +33 MB）；核心須支援縮放器自帶的水平 pass。EWA 不可分離，不受益。屬效能優化，暫緩；實作時以 `ab.py` 確認輸出差 ≤ 1 code。
+- **只重繪 overlay 的 GPU 時間高於整幀**：4K 輸出、3 個 pass 加字幕時，App 內只執行 `redrawPasses` 的幀 GPU 時間 p50 231 µs，高於整幀的 158 µs。原因在 GPU 時脈或快取狀態（未分離），不在 redraw 本身，不需修改。ShaderBench（M4 Max，median）：連續送出時 `redraw.sharpen+overlay.2160p` 139 µs、`redraw.scale.lanczos+sharpen+overlay.1080p-up-2160p` 138 µs，整幀為 459、808 µs；以 `--gap-ms` 8／42／250 稀疏送出時所有案例都慢 2～3.7 倍，redraw 為 290～410 µs、整幀為 990～1130、2945～2965 µs，最便宜的 4K 單 pass `display.overlay-pq.2160p` 也從 122 升到 320～390 µs。同一時脈下 redraw 一律較便宜；暫停或只有字幕變化時 redraw 是唯一的 GPU 工作，GPU 停在低時脈（或快取已冷），比播放中的整幀慢。可選：螢幕解鎖時以 `sudo powermetrics --samplers gpu_power -i 100` 比較靜態與動態 ASS 字幕時的 GPU 頻率確認。
+
+### 待實機驗證
+
+- **Passthrough 沒有內建輸出**：`FlowCoreAudio` 的 HAL 獨佔輸出未經實機可能使裝置停在獨佔或非 PCM 格式，故 `audio.passthrough` 只對支援直通的外部輸出模組作用，設定視窗不列出（見「下一步」的 PLAY-16）。`FlowAVAudio` 只在取樣率或聲道數改變時回報格式變更，換到同格式的 HDMI 裝置要到下次載入或切換 `audio.passthrough`、`playback.rate` 才改為直通。
+- **Graph tone mapping 未在實機校準**：compositor 與 Graph 兩條路徑的亮度未以 ScreenCaptureKit HDR 擷取校準（見[內建步驟](architecture.md#內建步驟)的亮度基準），只以 offscreen 輸出對參考值驗證；非 EDR 外接螢幕與亮度調整時 `contentsHeadroom` 的跟隨亦未目視確認。
+- **發行流程未驗證**：`disable-library-validation` entitlement 只跑過 `scripts/sign.sh --no-notarize`；下次 release 確認 DMG 與 `flow-module-<version>.zip` 的 notarization、tap job 產生的 `flow-module` formula，以及首次 `module-sdk.yml` 同步。
+
+### 功能成本
+
+依[抽象化稅](../docs/benchmark.md#抽象化稅)記錄並 review，不受 50 KB 限制。全域已做的縮減（資料平面以外 `-Osize`、橋接 C 的模組 `-disable-reflection-metadata`）見[最佳化等級](../docs/architecture/packages.md#最佳化等級)。`executable.dylibCount` 為原始值，gate 只比 `executable.extraDylibCount`（見 [Binary size](../docs/benchmark.md#binary-size)）；標「AppKit 已載入」者以 `DYLD_PRINT_LIBRARIES` 對照最小的 AppKit 程式（macOS 27.2），不增加啟動工作。
+
+| 功能 | 增量 | 已做的縮減 | 可再縮減 |
+| --- | --- | --- | --- |
+| 設定（CFG-01～04、UI-05；分頁化 UI-07、UI-12） | `totalBytes` +151 KB、分頁化 +143 KB；多為 FlowUI 與 FlowController | 拿掉 `Set`、多數 `Dictionary` 特化與泛型 `Data` 寫入（−16 KB） | 設定視窗的列由 `PropertyDescriptor` 產生；「影像」分頁與控制面板共用縮放區段；快捷鍵改為列內編輯 |
+| 字幕（SUB-01／02） | `totalBytes` +73 KB（FlowEngine +53 KB） | 拿掉未用的 `Hashable`（−10 KB）；元件選擇改為 `ComponentSelector` 的單一迴圈（FlowEngine −17 KB；`totalBytes` −33 KB 含其他元件） | — |
+| libass（`FlowLibass`） | `totalBytes` +1.82 MB；`executable.dylibCount` 48 → 52（FriBidi；libc++、libhvf、libiconv 為 AppKit 已載入） | HarfBuzz、FreeType 以 `-Os` 並拿掉用不到的功能，symbol 1.58 → 0.91 MB | 其餘 `HB_LEAN` 項目（改變可變字型、直書或錨點的排版）；`HB_MINI`（只有 `morx` 的字型排錯） |
+| 容器（PLAY-04：matroska、ogg、wav、mp3、flac） | FFmpeg +168 KB | — | 不開 ogg 與 Vorbis |
+| 軟解（PLAY-04） | `libavcodec.framework` +3.1 MB；FlowFFmpeg symbol 91.6 → 129 KB | — | 拿掉 VideoToolbox 已涵蓋的 HEVC（只剩硬解失敗時的 fallback 與無 RExt 硬解的晶片）或 H.264（只為 High 10／4:2:2／4:4:4） |
+| Annex B 容器（PLAY-04：mpegts、avi、flv） | `libavformat.framework` +186 KB；FlowFFmpeg symbol +39 KB | — | — |
+| 縮圖（PLAY-06） | `totalBytes` +108 KB | 快取改用陣列、元件選擇改為迴圈、含 existential 的 struct 改為 class（−17 KB） | 拿掉設定視窗的開關（約 4 KB） |
+| 環繞音訊解碼（PLAY-16 fallback） | `libavcodec.framework` +354 KB（DTS 約 300 KB） | — | AC-3、E-AC-3 改由 `FlowAudioToolbox` 交給系統（見[技術選型](architecture.md#技術選型)） |
+| AV1（`FlowDav1d`） | `totalBytes` +712 KB | `-Os` 與 `trim_dsp`（−82 KB） | 只開 8-bit（約減半，10-bit AV1 無法播放）；AV1 硬解上線後仍為 fallback |
+| Now Playing、「關於」、播放紀錄（PLAT-02、PLAT-04、LIB-01） | `totalBytes` +177 KB；`executable.dylibCount` 52 → 55（MediaPlayer；SwiftData、`libswiftObservation` 為 AppKit 已載入） | 覆寫的 `Codable` 改為 property list（−20 KB） | — |
+| Frame Graph 與使用者 shader | `totalBytes` 約 +4.2 MB（SPIRV-Cross 1.59 MB、glslang 1.50 MB）；`executable.dylibCount` 55 → 56（libc++，AppKit 已載入） | CryptoKit 改用 CommonCrypto | 不用 GLSL 前端時延遲載入（改為 dynamic framework）；SPIRV-Cross 只留 MSL 後端 |
+| 第三方模組（MOD-01） | symbol：FlowExternal 125 KB、FlowModuleFormat 59 KB，`totalBytes` 增量未單獨量測；`Security.framework`（AppKit 已載入） | `FlowExternal` 以 `-disable-reflection-metadata`（symbol −10 KB）；`FlowModuleFormat` 以 `-Osize` 只少 2.6 KB、主執行檔不變且違反 link 順序，未採用 | 控制平面另成 `-Osize` 的 target（見[分層](architecture.md#分層)） |
+
+---
+
+## 核心介面與設計待辦
+
+- 未實作的介面：`VideoFrame.dynamicHDR`、`VideoDecoder.skip`（[核心協定](architecture.md#核心協定)）；Minimal 刻意省略，對應功能前補回。
+- `AudioFormat` 另缺 `bits_per_coded_sample` 與 bit rate（ADPCM IMA WAV、WMA 等的解碼需要）；PLAY-04 啟用這些編碼時補上。
+- `PlayerStatistics` 提供各啟動階段時間戳（行程內讀不到 signpost）。
+- 不依時鐘的播放模式（presenter 驅動的虛擬 `HostClock`），供 throughput benchmark。
+- **拖動預覽**：拖動 seek 時 bypass 昂貴的 Frame Graph 段（VID-08 時）。
+- **能力恢復時保留字幕軌**：見[字幕](architecture.md#字幕)的軌道意圖；第三方模組的 Display 階段或模組改選需要時做。
+- **單檔覆寫**：`sub.delay`、`sub.track` 不可保存，故無法單檔記住（mpv 會），須在 `PropertyDescriptor` 區分「可寫在設定檔」與「可單檔覆寫」；MCP 的 `load` 可加 `start` 參數以續播；關閉續播的設定（mpv `resume-playback=no`）、清除紀錄的介面與紀錄上限隨 LIB-02 媒體庫設計。

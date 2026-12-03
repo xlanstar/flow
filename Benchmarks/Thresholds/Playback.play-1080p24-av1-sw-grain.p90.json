@@ -1,0 +1,14 @@
+{
+  "counters.gpuCopy": 0,
+  "counters.poolMiss": 1,
+  "counters.surfaceAlloc": 3,
+  "engineThreadsMallocsPerFrame": 70,
+  "framesDropped": 0,
+  "framesLate": 0,
+  "framesOverflowed": 0,
+  "passCount": 1,
+  "passCountMismatch": 0,
+  "presentJitterMicrosecondsP95": 1000,
+  "surfaceMismatches": 0,
+  "totalCPUPercentX100": 5000
+}

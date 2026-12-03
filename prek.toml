@@ -1,0 +1,60 @@
+# `prek install` sets up both; swift-test runs only on pre-push.
+default_install_hook_types = ["pre-commit", "pre-push"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "swiftformat"
+name = "swiftformat"
+language = "system"
+entry = "swiftformat --quiet"
+types = ["swift"]
+
+[[repos.hooks]]
+id = "swiftlint"
+name = "swiftlint"
+language = "system"
+entry = "swiftlint lint --strict --quiet --force-exclude"
+types = ["swift"]
+
+[[repos.hooks]]
+id = "check-settings"
+name = "shared swift settings"
+language = "system"
+entry = "scripts/check-settings.sh"
+files = '(^|/)(Package\.swift|project\.yml)$|^scripts/check-settings\.sh$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "check-zero-copy"
+name = "zero-copy"
+language = "system"
+entry = "scripts/check-zero-copy.sh"
+files = '^(Modules/[^/]+/Sources/|scripts/(check-zero-copy\.sh|zero-copy-allowlist)$)'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "check-deps"
+name = "package boundaries"
+language = "system"
+entry = "scripts/check-deps.sh"
+files = '(^|/)(Package\.swift|project\.yml)$|^Apps/[^/]+/Sources/|^Packages/(UI|MCP|CLI)/Sources/|^docs/architecture/packages\.md$|^scripts/check-deps\.sh$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "check-sdk-version"
+name = "module SDK version"
+language = "system"
+entry = "scripts/check-sdk-version.sh"
+files = '^(LICENSE|NOTICE)$|^Packages/ModuleSDK/(VERSION|LICENSE|NOTICE|Sources/FlowModuleABI/include/flow_module\.h)$|^Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate\.swift$|^scripts/check-sdk-version\.sh$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "swift-test"
+name = "swift test"
+language = "system"
+entry = "scripts/test.sh"
+files = '^(Packages|Modules)/|^scripts/test\.sh$'
+pass_filenames = false
+stages = ["pre-push"]
