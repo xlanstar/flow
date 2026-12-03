@@ -178,7 +178,7 @@ import Synchronization
             if result == .deferred {
                 // Otherwise a paused frame would never be drawn; vsync stays on until it is.
                 redraw.store(true, ordering: .relaxed)
-                // Not on screen yet: replaced before a later vsync draws it, it counts as dropped, as after `catchUp`.
+                // Not on screen yet: replaced before a later vsync draws it, it counts as dropped.
                 if changed { frames.didDefer(generation: generation) }
             } else {
                 // Only frames sent to the presenter: a rejected one never reaches the screen.
@@ -214,7 +214,8 @@ import Synchronization
     // MARK: Stalled vsync
 
     /// Vsync stalled: consume due frames without drawing, so decoding, seeks, and EOF follow the clock rather than the
-    /// display. Also drops frames of older generations, which would otherwise hold the decoder at `highWater`.
+    /// display; they count in `framesHidden`, not `framesDropped`. Also drops frames of older generations, which would
+    /// otherwise hold the decoder at `highWater`.
     /// The next vsync draws the current frame. Render thread, from the fallback timer.
     public func catchUp() {
         let now = vsyncs.hostClock.now()

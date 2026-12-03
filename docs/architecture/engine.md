@@ -319,7 +319,7 @@ public struct VideoFrame: @unchecked Sendable {
 2. `FrameScheduler` 以 `FrameSelector` 選 `pts ≤ t` 的最新幀，被略過的幀計為丟幀；邊界加遲滯（refresh interval 的 1/4）避免 cadence 抖動。新世代的首幀即使時鐘已越過（Render 執行緒落後）也先顯示一個 vsync，下一個 vsync 再追上。時鐘停住且有往前逐幀等待時，`FrameStepper` 改取佇列的下一幀（見[逐幀](#逐幀)）。
 3. 幀、plan 或 overlay 有變時交由 `DisplayPipeline` 繪製；`Presenter` 回報實際顯示時間，用來校正呈現延遲並統計延遲幀：比呈現延遲再晚超過半個 refresh 才算；固定的延遲（如 GPU 負載重的 plan 每幀都晚一個 refresh）已由第 1 步補償，不算。
 4. `VideoProgress` 發布選到的幀（`shownFrame`，[逐幀](#逐幀)的起點）、已顯示、已排空與落後程度：佇列已空時，目前的幀顯示超過名目幀長的時間，以原子變數交給 Video decode 執行緒（`PlaybackAtomics.videoLag(in:)`）。
-5. vsync 停住（如視窗被遮住）時，Render 執行緒以備援 timer 依時鐘消耗到期的幀，避免解碼卡在高水位。
+5. vsync 停住（如視窗被遮住）時，Render 執行緒以備援 timer 依時鐘消耗到期的幀，避免解碼卡在高水位；這些幀未繪製，計為隱藏幀而非丟幀。
 
 **起播、Seek、暫停、倍速**
 

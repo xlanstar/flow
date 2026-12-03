@@ -2,16 +2,16 @@ import FlowModuleAPI
 import Synchronization
 
 /// Which frame each vsync shows: with the `audio` and `host` drivers, `FrameSelector`'s newest frame due at the display
-/// time. Counts the frames skipped as dropped, including one that `catchUp` chose or whose render was deferred and that
-/// is replaced before it is drawn.
+/// time. Counts the frames skipped as dropped, including one whose render was deferred and that is replaced before it
+/// is drawn; those `catchUp` takes and never draws count as hidden instead.
 /// Render thread only.
 final class FrameScheduler {
     let queue: FrameQueue
     @exclusivity(unchecked) private var selector = FrameSelector()
     private let statistics: PlaybackStatistics
-    /// Generation of `current` while `catchUp` chose it or its render was deferred, and nothing drew it yet; `nil`
-    /// otherwise.
-    @exclusivity(unchecked) private var undrawnGeneration: UInt32?
+    /// `current` while `catchUp` chose it or its render was deferred, and nothing drew it yet; `nil` otherwise.
+    /// `isHidden`: `catchUp` chose it.
+    @exclusivity(unchecked) private var undrawn: (generation: UInt32, isHidden: Bool)?
 
     init(queue: FrameQueue, statistics: PlaybackStatistics) {
         self.queue = queue
@@ -28,23 +28,13 @@ final class FrameScheduler {
     /// - Parameter margin: Hysteresis half-width (nanoseconds), e.g. a quarter refresh interval.
     @inline(__always)
     func advance(generation: Generation, time: DisplayTimebase.Time, margin: Int64) -> Bool {
-        let changed = selector.select(from: queue, generation: generation, time: time.media, running: time.isRunning, margin: margin)
-        var dropped = selector.dropped
-        if changed, let undrawn = undrawnGeneration {
-            // Not when a seek discarded it, as `FrameQueue.dropStale` does not count the frames it discards.
-            if undrawn == generation.rawValue { dropped &+= 1 }
-            undrawnGeneration = nil
-        }
-        if dropped > 0 {
-            statistics.framesDropped.wrappingAdd(UInt64(dropped), ordering: .relaxed)
-        }
-        return changed
+        select(generation: generation, time: time, margin: margin, catchingUp: false)
     }
 
     /// Vsync stalled: takes the frame due at `time` without drawing it; returns whether `current` changed.
     func catchUp(generation: Generation, time: DisplayTimebase.Time) -> Bool {
-        guard advance(generation: generation, time: time, margin: 0) else { return false }
-        undrawnGeneration = generation.rawValue
+        guard select(generation: generation, time: time, margin: 0, catchingUp: true) else { return false }
+        undrawn = (generation.rawValue, true)
         return true
     }
 
@@ -57,20 +47,44 @@ final class FrameScheduler {
     /// chose.
     func step(generation: Generation, catchingUp: Bool) {
         guard selector.step(from: queue, generation: generation) else { return }
-        if undrawnGeneration == generation.rawValue {
-            statistics.framesDropped.wrappingAdd(1, ordering: .relaxed)
-        }
-        undrawnGeneration = catchingUp ? generation.rawValue : nil
+        countUndrawn(generation: generation)
+        undrawn = catchingUp ? (generation.rawValue, true) : nil
     }
 
     /// `current` was drawn.
     @inline(__always)
     func didDraw() {
-        undrawnGeneration = nil
+        undrawn = nil
     }
 
     /// The render of `current`, chosen at this vsync, was deferred.
     func didDefer(generation: Generation) {
-        undrawnGeneration = generation.rawValue
+        undrawn = (generation.rawValue, false)
+    }
+
+    @inline(__always)
+    private func select(generation: Generation, time: DisplayTimebase.Time, margin: Int64, catchingUp: Bool) -> Bool {
+        let changed = selector.select(from: queue, generation: generation, time: time.media, running: time.isRunning, margin: margin)
+        if selector.dropped > 0 { count(selector.dropped, hidden: catchingUp) }
+        if changed { countUndrawn(generation: generation) }
+        return changed
+    }
+
+    /// `current` was replaced: counts it if nothing drew it.
+    @inline(__always)
+    private func countUndrawn(generation: Generation) {
+        guard let frame = undrawn else { return }
+        undrawn = nil
+        // Not when a seek discarded it, as `FrameQueue.dropStale` does not count the frames it discards.
+        if frame.generation == generation.rawValue { count(1, hidden: frame.isHidden) }
+    }
+
+    @inline(__always)
+    private func count(_ frames: Int, hidden: Bool) {
+        if hidden {
+            statistics.framesHidden.wrappingAdd(UInt64(frames), ordering: .relaxed)
+        } else {
+            statistics.framesDropped.wrappingAdd(UInt64(frames), ordering: .relaxed)
+        }
     }
 }

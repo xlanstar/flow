@@ -9,8 +9,12 @@ public struct PlayerStatistics: Sendable {
     public struct Playback: Sendable, Equatable {
         /// Frames `DisplayPipeline.render` committed to the presenter.
         public var framesRendered: UInt64
-        /// Frames skipped by frame selection because a later one was due, or chosen and replaced before they were drawn.
+        /// Frames skipped by frame selection because a later one was due, or chosen and replaced before they were drawn;
+        /// those in `framesHidden` excluded.
         public var framesDropped: UInt64
+        /// Frames consumed without drawing while vsync stopped, e.g. the window occluded
+        /// (docs/architecture/rendering.md#閒置與停頓).
+        public var framesHidden: UInt64
         /// Frames discarded because the frame queue was full.
         public var framesOverflowed: UInt64
         /// Frames the presenter reported on screen.
@@ -28,6 +32,7 @@ public struct PlayerStatistics: Sendable {
         public init(
             framesRendered: UInt64 = 0,
             framesDropped: UInt64 = 0,
+            framesHidden: UInt64 = 0,
             framesOverflowed: UInt64 = 0,
             framesPresented: UInt64 = 0,
             framesLate: UInt64 = 0,
@@ -37,6 +42,7 @@ public struct PlayerStatistics: Sendable {
         ) {
             self.framesRendered = framesRendered
             self.framesDropped = framesDropped
+            self.framesHidden = framesHidden
             self.framesOverflowed = framesOverflowed
             self.framesPresented = framesPresented
             self.framesLate = framesLate

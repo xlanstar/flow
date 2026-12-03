@@ -118,6 +118,33 @@ struct RenderLoopTests {
         #expect(stats.framesRendered == 1 && stats.framesDropped == 1)
     }
 
+    @Test func aVSyncThatSkipsDueFramesCountsThemDropped() {
+        defer { loop.detach() }
+        loop.activate()
+        vsync()
+
+        // Frames 0...6 are due at 200 ms; 1...5 were never chosen.
+        host.advance(milliseconds: 200)
+        vsync()
+        #expect(pipeline.lastPTS.load(ordering: .relaxed) == MediaTime(value: 6, timescale: 30).nanoseconds)
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesDropped == 5 && stats.framesHidden == 0)
+    }
+
+    /// Counted by what chose it: a frame chosen at a vsync, whose render was deferred, is dropped.
+    @Test func aCatchUpThatReplacesADeferredFrameCountsItDropped() {
+        defer { loop.detach() }
+        pipeline.deferrals.store(1, ordering: .relaxed)
+        loop.activate()
+        vsync()
+
+        // Frame 1 (33 ms) is due at 50 ms; frame 0 never reached a drawable.
+        host.advance(milliseconds: 50)
+        loop.catchUp()
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesDropped == 1 && stats.framesHidden == 0)
+    }
+
     @Test func aDeferredRedrawOfADrawnFrameDoesNotCountItDropped() {
         defer { loop.detach() }
         loop.activate()
@@ -165,7 +192,8 @@ struct RenderLoopTests {
         host.advance(milliseconds: 200)
         loop.catchUp()
         #expect(queue.peek()?.pts == MediaTime(value: 7, timescale: 30))
-        #expect(shared.statistics.snapshot().framesDropped == 5)
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesHidden == 5 && stats.framesDropped == 0, "Nothing visible was dropped")
         #expect(loop.fallbackDeadline == host.now().advanced(by: loop.stallInterval))
         #expect(pipeline.renders.load(ordering: .relaxed) == 1, "Catch-up does not draw")
 
@@ -175,38 +203,40 @@ struct RenderLoopTests {
         #expect(pipeline.lastPTS.load(ordering: .relaxed) == MediaTime(value: 6, timescale: 30).nanoseconds)
     }
 
-    @Test func aVSyncThatReplacesTheCatchUpFrameCountsItDropped() {
+    @Test func aVSyncThatReplacesTheCatchUpFrameCountsItHidden() {
         defer { loop.detach() }
         loop.activate()
         vsync()
         host.advance(milliseconds: 200)
         loop.catchUp()
-        #expect(shared.statistics.snapshot().framesDropped == 5)
+        #expect(shared.statistics.snapshot().framesHidden == 5)
 
         // Frame 7 (233 ms) is due at 250 ms; frame 6, which catch-up chose, was never drawn.
         host.advance(milliseconds: 50)
         vsync()
         #expect(pipeline.renders.load(ordering: .relaxed) == 2)
         #expect(pipeline.lastPTS.load(ordering: .relaxed) == MediaTime(value: 7, timescale: 30).nanoseconds)
-        #expect(shared.statistics.snapshot().framesDropped == 6)
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesHidden == 6 && stats.framesDropped == 0)
     }
 
     /// A seek discards the frame catch-up chose, uncounted like the other frames it discards (`FrameQueue.dropStale`).
     @Test(arguments: [false, true])
-    func aSeekDoesNotCountTheCatchUpFrameDropped(nextIsCatchUp: Bool) {
+    func aSeekDoesNotCountTheCatchUpFrameHidden(nextIsCatchUp: Bool) {
         defer { loop.detach() }
         loop.activate()
         vsync()
         host.advance(milliseconds: 200)
         loop.catchUp()
-        #expect(shared.statistics.snapshot().framesDropped == 5)
+        #expect(shared.statistics.snapshot().framesHidden == 5)
 
         _ = shared.beginGeneration(seekingTo: MediaTime(value: 20, timescale: 30).nanoseconds, landing: .exact)
         sync.hold(at: MediaTime(value: 20, timescale: 30).nanoseconds)
         push(20...21, generation: 2)
         if nextIsCatchUp { loop.catchUp() } else { vsync() }
         #expect(shared.shownFrame.pts(in: 2) == MediaTime(value: 20, timescale: 30).nanoseconds)
-        #expect(shared.statistics.snapshot().framesDropped == 5)
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesHidden == 5 && stats.framesDropped == 0)
     }
 
     /// docs/architecture/engine.md#逐幀: the frame chosen, with its generation, for a frame step to start from.
@@ -401,12 +431,13 @@ struct RenderLoopStepTests {
         #expect(sync.clock.anchor().media == time(2))
         #expect(loop.fallbackDeadline == nil, "Done")
         #expect(drawn == time(0), "Catch-up does not draw")
-        #expect(shared.statistics.snapshot().framesDropped == 1, "Frame 1 was chosen and never drawn")
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesHidden == 1 && stats.framesDropped == 0, "Frame 1 was chosen and never drawn")
         vsync()
         #expect(drawn == time(2))
     }
 
-    @Test func aVSyncStepThatReplacesTheCatchUpStepCountsItDropped() {
+    @Test func aVSyncStepThatReplacesTheCatchUpStepCountsItHidden() {
         defer { loop.detach() }
         requestStep()
         requestStep()
@@ -414,7 +445,8 @@ struct RenderLoopStepTests {
         #expect(drawn == time(0))
         vsync()
         #expect(drawn == time(2))
-        #expect(shared.statistics.snapshot().framesDropped == 1, "Frame 1 was chosen and never drawn")
+        let stats = shared.statistics.snapshot()
+        #expect(stats.framesHidden == 1 && stats.framesDropped == 0, "Frame 1 was chosen and never drawn")
     }
 
     @Test func playingVSyncIgnoresSteps() {

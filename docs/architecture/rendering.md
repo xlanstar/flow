@@ -36,7 +36,7 @@ flowchart LR
 | 元件 | 工作 |
 | --- | --- |
 | `DisplayTimebase` | 每個 vsync 讀一次時鐘，算出顯示時的媒體時間；時鐘停住時交給 `SyncController` 起播（見[時鐘與 A/V 同步](engine.md#時鐘與-av-同步)） |
-| `FrameScheduler` | 以 `FrameSelector` 選到期的幀，計丟幀；vsync 停住時由 `catchUp` 消耗到期的幀；`catchUp` 選的幀或 `render` 回傳 `deferred` 的幀，未繪製即被同一 generation 的幀取代時也計為丟幀（seek 捨棄的不計） |
+| `FrameScheduler` | 以 `FrameSelector` 選到期的幀，計丟幀；vsync 停住時由 `catchUp` 消耗到期的幀，計隱藏幀；`render` 回傳 `deferred` 的幀未繪製即被同一 generation 的幀取代時也計為丟幀，`catchUp` 選的幀則計為隱藏幀（seek 捨棄的皆不計） |
 | `FrameStepper` | 時鐘停住時處理往前逐幀：取佇列的下一幀、經 `SyncController` 把時鐘停在它，佇列空時等待解碼器（見[逐幀](engine.md#逐幀)）；vsync 與 `catchUp` 共用，`catchUp` 取的幀同樣不繪製 |
 | `OverlayLayers` | 每個 overlay 層（字幕）一個固定欄位的值型別，依顯示時間選取（見[字幕](subtitles.md#overlay-佇列)） |
 | `VideoProgress` | 發布選到的幀（`shownFrame`，往回逐幀的起點，`catchUp` 選到與往前逐幀時也發布）、已顯示（`displayed`）、已排空（`videoDrained`）與落後程度（`videoLag`） |
@@ -665,7 +665,7 @@ flowchart LR
 
 - `VSyncControl` 啟停 vsync 與備援 timer。`render` 回傳 `deferred` 時留下 redraw，暫停中也在下個 vsync 重畫。每個 vsync 結尾，沒有待處理的 redraw、重試中的時鐘寫入與等待中的往前逐幀（見[逐幀](engine.md#逐幀)），且畫面已無事可做（當前 generation 已上屏、或影片已全部入列且 `FrameQueue` 為空、或尚無 pipeline 但已選出當前 generation 的幀）時：暫停中即 `stopVSync`；播放中只有 video drained（影片已全部入列、佇列已空、最後一幀已顯示滿 duration）才停，即 EOF。
 - 暫停中 Subtitle 執行緒寫入已到期的 overlay 時，經 `RunLoopWakeup` 重新啟動 vsync 畫單幀（見[字幕](subtitles.md#overlay-佇列)）。
-- vsync 停住（例如視窗被遮住）時，`VSyncControl` 的備援 timer 呼叫 `RenderLoop.catchUp` 依時鐘消耗到期的幀，避免 decoder 卡在 `highWater`；暫停且已選出當前 generation 的幀、沒有等待中的往前逐幀，或 video drained 時停用 timer。
+- vsync 停住（例如視窗被遮住）時，`VSyncControl` 的備援 timer 呼叫 `RenderLoop.catchUp` 依時鐘消耗到期的幀，避免 decoder 卡在 `highWater`；這些幀未繪製，計為隱藏幀（`framesHidden`），不計入丟幀（`framesDropped`）；暫停且已選出當前 generation 的幀、沒有等待中的往前逐幀，或 video drained 時停用 timer。
 
 ## 縮放
 

@@ -130,7 +130,7 @@ struct MCPHandlerTests {
         let display = DisplayCounters(framesSubmitted: 9, lastPassCount: 1, totalGPUTime: 1_500_000)
         stub.controller.provideStatistics {
             PlayerStatistics(
-                playback: PlayerStatistics.Playback(framesDropped: 2, presentationLatency: 8_000_000),
+                playback: PlayerStatistics.Playback(framesDropped: 2, framesHidden: 3, presentationLatency: 8_000_000),
                 display: display,
                 planPassCount: 1,
                 planRedrawPassCount: 1
@@ -141,7 +141,7 @@ struct MCPHandlerTests {
         let statistics = try JSONValue(decoding: Data(text.utf8))
         #expect(statistics["planPassCount"] == 1)
         #expect(statistics["planRedrawPassCount"] == 1)
-        #expect(statistics["playback"]?["framesDropped"] == 2)
+        #expect(statistics["playback"]?["framesDropped"] == 2 && statistics["playback"]?["framesHidden"] == 3)
         #expect(statistics["playback"]?["presentationLatency"] == 8_000_000)
         #expect(statistics["display"]?["framesSubmitted"] == 9)
         #expect(statistics["display"]?["totalGPUTime"] == 1_500_000)

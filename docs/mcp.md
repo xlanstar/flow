@@ -95,11 +95,11 @@ Claude Desktop 等只支援 stdio 的 client，經 [`mcp-remote`](https://www.np
 `statistics` 回傳 Flow 啟動以來的累計值（跨檔案；欄位同 [`PlayerStatistics`](architecture/player-api.md#統計)；`frameSegments` 例外，見下），兩次呼叫相減即區間值，另附目前媒體選用的實作與影片格式：
 
 ```json
-{"components":{"audioDecoder":"ffmpeg-audio","audioOutput":"avaudio","demuxer":"ffmpeg","displayRuntime":"metal4","mediaSource":"file","presenter":"metal.layer","subtitleDecoder":null,"subtitleRenderer":null,"videoDecoder":"videotoolbox"},"display":{"decodedSurfaceBytes":25067520,"decodedSurfaces":8,"framesRedrawn":0,"framesSkipped":0,"framesSubmitted":2160,"gpuErrors":0,"gpuFrames":2160,"lastGPUTime":412000,"lastPassCount":1,"maxDecodedSurfaces":8,"maxInFlight":2,"passesEncoded":2160,"surfaceMismatches":0,"totalGPUTime":884736000},"planPassCount":1,"planRedrawPassCount":0,"playback":{"audioOverflowFrames":0,"audioUnderruns":0,"framesDropped":0,"framesLate":1,"framesOverflowed":0,"framesPresented":2159,"framesRendered":2160,"presentationLatency":16842000},"video":{…}}
+{"components":{"audioDecoder":"ffmpeg-audio","audioOutput":"avaudio","demuxer":"ffmpeg","displayRuntime":"metal4","mediaSource":"file","presenter":"metal.layer","subtitleDecoder":null,"subtitleRenderer":null,"videoDecoder":"videotoolbox"},"display":{"decodedSurfaceBytes":25067520,"decodedSurfaces":8,"framesRedrawn":0,"framesSkipped":0,"framesSubmitted":2160,"gpuErrors":0,"gpuFrames":2160,"lastGPUTime":412000,"lastPassCount":1,"maxDecodedSurfaces":8,"maxInFlight":2,"passesEncoded":2160,"surfaceMismatches":0,"totalGPUTime":884736000},"planPassCount":1,"planRedrawPassCount":0,"playback":{"audioOverflowFrames":0,"audioUnderruns":0,"framesDropped":0,"framesHidden":0,"framesLate":1,"framesOverflowed":0,"framesPresented":2159,"framesRendered":2160,"presentationLatency":16842000},"video":{…}}
 ```
 
 - 時間（`lastGPUTime`、`totalGPUTime`、`presentationLatency`）為奈秒；每幀平均 GPU 時間為 `totalGPUTime / gpuFrames`。
-- `playback`：顯示（`framesRendered` 送去顯示、`framesPresented` 實際上屏）、丟棄（`framesDropped` 選幀時略過或未繪製即被取代、`framesOverflowed` 佇列滿）、延遲（`framesLate`，定義見[選幀](architecture/engine.md#時鐘與-av-同步)）幀，音訊 underrun 與呈現延遲。
+- `playback`：顯示（`framesRendered` 送去顯示、`framesPresented` 實際上屏）、丟棄（`framesDropped` 選幀時略過或未繪製即被取代、`framesOverflowed` 佇列滿）、隱藏（`framesHidden` vsync 停住時，如視窗被遮住，消耗而未繪製，不計入 `framesDropped`）、延遲（`framesLate`，定義見[選幀](architecture/engine.md#時鐘與-av-同步)）幀，音訊 underrun 與呈現延遲。
 - `display`：顯示 runtime 的提交、略過、pass 數、GPU 時間與解碼 surface；影片畫面建立前為 `null`。
 - `planPassCount` 為目前顯示的 pass 數，須等於 `display.lastPassCount`；`planRedrawPassCount` 為同一幀只有字幕改變時重做的 pass 數（多 pass 且有字幕時），這種幀計入 `display.framesRedrawn`。
 - `components`：選用的實作 ID（`mediaSource`、`demuxer`、`videoDecoder`、`audioDecoder`、`audioOutput`、`presenter`、`displayRuntime`、`subtitleDecoder`、`subtitleRenderer`）；未使用時（如字幕關閉）為 `null`。

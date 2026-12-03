@@ -144,6 +144,7 @@ final class PlayerTools {
             "playback": [
                 "framesRendered": Self.number(playback.framesRendered),
                 "framesDropped": Self.number(playback.framesDropped),
+                "framesHidden": Self.number(playback.framesHidden),
                 "framesOverflowed": Self.number(playback.framesOverflowed),
                 "framesPresented": Self.number(playback.framesPresented),
                 "framesLate": Self.number(playback.framesLate),

@@ -36,10 +36,12 @@ struct StatisticsReportTests {
     )
 
     static func statistics(
-        dropped: UInt64 = 0, late: UInt64 = 0, gpuFrames: UInt64 = 0, totalGPUTime: UInt64 = 0, lastGPUTime: UInt64 = 0
+        dropped: UInt64 = 0, hidden: UInt64 = 0, late: UInt64 = 0, gpuFrames: UInt64 = 0, totalGPUTime: UInt64 = 0, lastGPUTime: UInt64 = 0
     ) -> PlayerStatistics {
         PlayerStatistics(
-            playback: PlayerStatistics.Playback(framesDropped: dropped, framesLate: late, audioUnderruns: 1, presentationLatency: 16_700_000),
+            playback: PlayerStatistics.Playback(
+                framesDropped: dropped, framesHidden: hidden, framesLate: late, audioUnderruns: 1, presentationLatency: 16_700_000
+            ),
             display: DisplayCounters(
                 lastGPUTime: lastGPUTime, totalGPUTime: totalGPUTime, gpuFrames: gpuFrames, decodedSurfaces: 8,
                 decodedSurfaceBytes: 25 * 1024 * 1024
@@ -62,7 +64,8 @@ struct StatisticsReportTests {
     @Test func listsFormatsAndCountsSinceTheBaseline() {
         let baseline = Self.statistics(dropped: 5, late: 2, gpuFrames: 100, totalGPUTime: 40_000_000)
         let previous = Self.statistics(dropped: 6, late: 2, gpuFrames: 100, totalGPUTime: 40_000_000)
-        let current = Self.statistics(dropped: 8, late: 3, gpuFrames: 160, totalGPUTime: 70_000_000)
+        // Frames consumed while the window was hidden are not dropped.
+        let current = Self.statistics(dropped: 8, hidden: 60, late: 3, gpuFrames: 160, totalGPUTime: 70_000_000)
         let report = StatisticsReport(current, baseline: baseline, previous: previous, locale: Self.locale)
         #expect(Self.titles(report) == ["Video", "Color", "Display", "Output", "Audio", "Subtitles", "Input"])
         #expect(Self.rows(report, "Video") == [

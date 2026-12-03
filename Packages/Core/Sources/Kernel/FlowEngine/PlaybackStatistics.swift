@@ -6,6 +6,7 @@ import Synchronization
 @_spi(Benchmark) public final class PlaybackStatistics: Sendable {
     let framesRendered = Atomic<UInt64>(0)
     let framesDropped = Atomic<UInt64>(0)
+    let framesHidden = Atomic<UInt64>(0)
     let framesOverflowed = Atomic<UInt64>(0)
     let framesPresented = Atomic<UInt64>(0)
     let framesLate = Atomic<UInt64>(0)
@@ -26,6 +27,7 @@ import Synchronization
         PlayerStatistics.Playback(
             framesRendered: framesRendered.load(ordering: .relaxed),
             framesDropped: framesDropped.load(ordering: .relaxed),
+            framesHidden: framesHidden.load(ordering: .relaxed),
             framesOverflowed: framesOverflowed.load(ordering: .relaxed),
             framesPresented: framesPresented.load(ordering: .relaxed),
             framesLate: framesLate.load(ordering: .relaxed),
