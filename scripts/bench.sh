@@ -7,7 +7,7 @@ usage() {
 Usage: scripts/bench.sh [command] [args...]
 
 Gate:
-  (none)               size, then micro even if size fails, as CI runs them; exits with the worse result
+  (none)               size, then micro even if size fails; exits with the worse result
   size                 FlowMac Release archive: sizes, dylib count, licenses; against the baseline only
   micro [filter]       Hot-path micro benchmarks; against Thresholds/ and the baseline
   playback [filter]    Playback scenarios; against Thresholds/ (budgets) and the baseline; a regression fails only

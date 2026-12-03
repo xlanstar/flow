@@ -25,7 +25,7 @@
 
 ## 類別
 
-依 `scripts/bench.sh` 子指令分類；用法見 `scripts/bench.sh --help`。CI（`.github/workflows/bench.yml`）對 `main` 與每個 PR 跑 `size`、`micro`（同時編譯 FlowMac 與 `Benchmarks`），沒有 baseline：`micro` 只比 `Thresholds/`，`size` 沒有 `Thresholds/`、只報告並檢查授權；PR 以 `compare --against` 對照 base commit 在同型 runner 的結果，變化留言在 PR，不列 wall-clock 時間；`playback` 與 baseline 在 gate 機器以 `scripts/bench.sh` 手動執行。
+依 `scripts/bench.sh` 子指令分類；用法見 `scripts/bench.sh --help`。
 
 - **`size`**：發行產物的大小與主執行檔直接連結、AppKit 不會載入的 dylib 數。確定性 gate，只對 baseline。
 - **`micro`**：熱路徑元件與 Graph 編譯。配置次數為確定性，指令數對 baseline，耗時只顯示。每個樣本至少 10 µs、盡量接近 100 µs（量測本身每個樣本約加 0.5 µs），配置次數須逐次呼叫比對者、每次呼叫須從閒置狀態開始者（如 `UnsafeContinuation.resume` 須等 thread pool 閒置）例外。

@@ -14,8 +14,6 @@
 
 PR 的網站檢查與預覽：`check.yml` 的 `website` job 建置後跑 `bun test` 與 Playwright 冒煙測試；`website-preview.yml` 對同 repo 的 PR 上傳未部署的 Worker 版本，網址 `pr-<number>-…workers.dev` 寫在 job summary，用同一組 Cloudflare secrets。
 
-PR 的 benchmark：`bench.yml` 跑 size、micro；`main` 的結果以 commit 快取，PR 對照 base commit 並更新同一則留言（`<!-- flow-bench -->`）。
-
 手動部署網站：Actions › Website › Run workflow，「Use workflow from」選 branch 或 tag。從 `main` 部署會一併發布尚未發行的文件與 `Benchmarks/History/`；版本為 `0.0.0` 時下載按鈕停用。
 
 CI 失敗時的本機重現見 [`signing.md`](signing.md) §2。

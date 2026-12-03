@@ -19,7 +19,6 @@
 
 1. **暫緩**（Minimal 收尾時延後）
     - PERF-02：`scripts/bench.sh launch` 通過預算後勾選；冷啟動的定義待決（見[效能與量測](#效能與量測)）。
-    - PERF-06：`bench.yml` 在 CI 通過後勾選。`xcode-27` 為 GitHub 託管的 runner，XcodeGen、Vendor 建置與 `size` 已在 `main` 通過；`micro` 因 runner 的行程被降到排程優先權 20 而未完成（`Benchmarks/Support/Environment.swift` 的環境檢查），須決定 CI 如何處理此檢查與其對 gate 的意義。PR 留言要等 `main` 跑過一次才有 base。
     - 發行 CI：`references/ci.md` §2 的 secrets 已全部設定，`release.yml` 尚未在 CI 跑過。v0.1.0 在本機以 `scripts/build.sh`、`scripts/sign.sh` 建置並 notarize，依 `release.yml` 的步驟手動建立 GitHub Release、更新 tap 並以 `wrangler` 部署網站；下次發行確認 CI 全程通過。
     - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 未記錄；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）

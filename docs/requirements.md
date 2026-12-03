@@ -134,5 +134,5 @@
 - [ ] PERF-03 8K HEVC／AV1 流暢播放（硬體支援時）
 - [x] PERF-04 暫停時不渲染、不耗電
 - [x] PERF-05 Benchmark 基礎設施：`FlowMetrics`、package-benchmark、size 報告
-- [ ] PERF-06 CI 斷言 `DisplayPlan` pass 數與 zero-copy
+- [x] PERF-06 CI 斷言 `DisplayPlan` pass 數與 zero-copy
 - [x] PERF-07 Minimal 情境 baseline 與抽象化稅預算
