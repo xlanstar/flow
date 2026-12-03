@@ -38,6 +38,8 @@ jobs:
 
       - name: Set up tools
         run: |
+          # The image's default Xcode may differ; Xcode 27.1's compiler crashes on this code.
+          sudo xcode-select -s "/Applications/Xcode_$(<.xcode-version).app"
           xcodebuild -version
           # The Metal Toolchain is a separate Xcode component that the image may lack.
           xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
