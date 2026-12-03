@@ -19,25 +19,17 @@ final class TestModule {
     let root: URL
     let bundle: ModuleBundle
 
-    /// SyntheticModule.c with `defines` (`TEST_*`), or `source` instead, and AllocationCounter.c, built with clang;
-    /// checked as an installed module is, if `validated`.
+    /// SyntheticModule.c with `defines` (`TEST_*`), or `source` instead, and AllocationCounter.c, built with clang once
+    /// per process for each and written into each fixture; checked as an installed module is, if `validated`.
     convenience init(
         defines: [String] = [],
         source: String? = nil,
         manifest: [String: any Sendable] = TestModule.manifest,
         validated: Bool = true
     ) async throws {
-        try await self.init(manifest: manifest, validated: validated) { root, output in
-            var input = Self.sources.appending(path: "SyntheticModule.c")
-            if let source {
-                input = root.appending(path: "Module.c")
-                try source.write(to: input, atomically: true, encoding: .utf8)
-            }
-            try await Self.run("clang", [
-                "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                "-install_name", "@rpath/Module.dylib", "-I", Self.include.path, "-framework", "CoreVideo", "-framework", "CoreFoundation",
-            ] + defines.map { "-D\($0)" } + ["-o", output.path, input.path, Self.sources.appending(path: "AllocationCounter.c").path])
-            try await Self.run("codesign", ["--force", "--sign", "-", output.path])
+        let binary = try await Self.cBinary(CModule(defines: defines, source: source))
+        try await self.init(manifest: manifest, validated: validated) { _, output in
+            try binary.write(to: output)
         }
     }
 
@@ -59,6 +51,44 @@ final class TestModule {
     }
 
     private static let sdkBinary = Task { try await buildSDKModule() }
+
+    /// What a C fixture is built from.
+    private struct CModule: Hashable {
+        var defines: [String]
+        var source: String?
+    }
+
+    /// Each C module's build, shared by its fixtures: dozens of tests running clang at once take minutes on few cores.
+    private static let cBinaries = Mutex<[CModule: Task<Data, any Error>]>([:])
+
+    private static func cBinary(_ module: CModule) async throws -> Data {
+        let build = cBinaries.withLock { builds in
+            if let build = builds[module] { return build }
+            let build = Task { try await buildCModule(module) }
+            builds[module] = build
+            return build
+        }
+        return try await build.value
+    }
+
+    /// The signed binary of `module`, its build directory removed.
+    private static func buildCModule(_ module: CModule) async throws -> Data {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-c-module", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var input = sources.appending(path: "SyntheticModule.c")
+        if let source = module.source {
+            input = directory.appending(path: "Module.c")
+            try source.write(to: input, atomically: true, encoding: .utf8)
+        }
+        let output = directory.appending(path: "Module.dylib")
+        try await run("clang", [
+            "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-Wall", "-Wextra", "-Werror",
+            "-install_name", "@rpath/Module.dylib", "-I", include.path, "-framework", "CoreVideo", "-framework", "CoreFoundation",
+        ] + module.defines.map { "-D\($0)" } + ["-o", output.path, input.path, sources.appending(path: "AllocationCounter.c").path])
+        try await run("codesign", ["--force", "--sign", "-", output.path])
+        return try Data(contentsOf: output)
+    }
 
     /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then SDKModule.swift against it; the
     /// signed binary, its build directory removed.
