@@ -12,7 +12,7 @@
 6. 最高版本才更新 tap（§3）；獨立的 `tap` job，失敗時可單獨重跑
 7. 最高版本才部署網站：`website` job 以 tag 呼叫 `.github/workflows/website.yml`；backport 不會以舊版文件覆蓋網站
 
-PR 的網站檢查與預覽：`check.yml` 的 `website` job 建置後跑 `bun test` 與 Playwright 冒煙測試；`website-preview.yml` 對同 repo 的 PR 上傳未部署的 Worker 版本，網址 `pr-<number>-…workers.dev` 寫在 job summary，用同一組 Cloudflare secrets。
+`check.yml` 在 PR 與推送到 `main` 時跑 prek、`scripts/test.sh`，`website` job 建置後跑 `bun test` 與 Playwright 冒煙測試。PR 的網站預覽：`website-preview.yml` 對同 repo 的 PR 上傳未部署的 Worker 版本，網址 `pr-<number>-…workers.dev` 寫在 job summary，用同一組 Cloudflare secrets。
 
 手動部署網站：Actions › Website › Run workflow，「Use workflow from」選 branch 或 tag。從 `main` 部署會一併發布尚未發行的文件與 `Benchmarks/History/`；版本為 `0.0.0` 時下載按鈕停用。
 

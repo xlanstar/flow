@@ -1,15 +1,19 @@
-# Runs the prek hooks (prek.toml) and Swift tests on every pull request; website/ has its own job.
+# Runs the prek hooks (prek.toml) and Swift tests on every pull request and push to main; website/ has its own job.
 name: Check
 
 on:
   pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer PR push supersedes the older run; every main commit keeps its result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   prek:
