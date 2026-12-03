@@ -19,13 +19,9 @@
 
 1. **暫緩**（Minimal 收尾時延後）
     - PERF-02：`scripts/bench.sh launch` 通過預算後勾選；冷啟動的定義待決（見[效能與量測](#效能與量測)）。
-    - PERF-06：`bench.yml` 在 CI 通過後勾選；`xcode-27` runner 需能下載 XcodeGen，且有 jq、`gh`，PR 留言要等 `main` 跑過一次才有 base。
-    - PLAT-05：首次發行（`scripts/release.sh`）。之前先發布 `flow-module-sdk`（見 release Skill 的 `references/ci.md`），`flow-module init` 的範本依賴它的 `VERSION` tag：
-        - 本機 repo 尚無 remote，`xlanstar/flow` 為空，`module-sdk.yml` 須等 Flow 推上 `main` 才會執行；首次同步可改在本機以 `git subtree split` 推送並打 `0.1.0`，不必先公開 Flow。
-        - 以 owner 帳號 `xLanStar` 操作（`gh` 預設的 `LanstarFN` 無 `xlanstar/flow` 的權限）；建立空的公開 repo `xlanstar/flow-module-sdk`（Apache-2.0，description 註明為 mirror、不收 PR，關閉 Issues、Wiki、Projects）。
-        - CI 的寫入憑證待決：deploy key（`gh` 可自動化、只限該 repo、不過期，須將 `module-sdk.yml` 改為 SSH 並更新 `references/ci.md` 與 [SDK](../docs/architecture/modules.md#sdk)）或 fine-grained token `MODULE_SDK_TOKEN`（維持現狀，須在網頁手動建立、會過期）。設為 `xlanstar/flow` 的 secret。
-        - 首次同步前確認 Flow 的歷史不再改寫：mirror 由本機 commit 拆出，改寫後 `module-sdk.yml` 無法 fast-forward；已發布的 tag 不移動。
-        - 以 `flow-module init` 的範本向 GitHub 解析 SDK 驗證。
+    - PERF-06：`bench.yml` 在 CI 通過後勾選。`xcode-27` 為 GitHub 託管的 runner，XcodeGen、Vendor 建置與 `size` 已在 `main` 通過；`micro` 因 runner 的行程被降到排程優先權 20 而未完成（`Benchmarks/Support/Environment.swift` 的環境檢查），須決定 CI 如何處理此檢查與其對 gate 的意義。PR 留言要等 `main` 跑過一次才有 base。
+    - 發行 CI：`xlanstar/flow` 尚未設定 `DEVELOPER_ID_P12`、`DEVELOPER_ID_P12_PASSWORD`、`NOTARY_KEY`、`NOTARY_KEY_ID`、`NOTARY_ISSUER_ID`、`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`（見 release Skill 的 `references/ci.md` §2），須由帳號擁有者匯出或建立。v0.1.0 在本機以 `scripts/build.sh`、`scripts/sign.sh` 建置並 notarize，依 `release.yml` 的步驟手動建立 GitHub Release、更新 tap 並以 `wrangler` 部署網站；推送 tag 時停用了 Release workflow。設定前的發行依同樣方式手動進行。
+    - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 未記錄；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩 VideoToolbox 的 AV1 硬解（優化，見[解碼策略](architecture.md#解碼策略)）與以下有需求時再加的項目。
         - RGB 排列（見[幀排列](architecture.md#內建步驟)）：軟解只寫入接受的排列，上線前 RGB 編碼的 H.264／HEVC／VP9 無法播放；目前沒有樣本。
@@ -37,7 +33,7 @@
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
         2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
-        3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；首次發行前須建立 `flow-module-sdk` 並同步（見 PLAT-05）。
+        3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
         4. **安裝與 UI**（MOD-03、MOD-06）：
             - `FlowSettingsAPI` 的 `ModuleInstaller`；Store 的 staging、驗證、quarantine、receipt、升級與 `retire`、解除安裝、GitHub release；`PlayerModule` 的 `version`、`source`。
             - 「模組」頁面：安裝（開檔、拖放、GitHub URL）、確認對話框、`placement` 標示、解除安裝、在 Finder 中顯示資料；`Info.plist` 的 UTType 與 `CFBundleDocumentTypes`。
@@ -83,7 +79,7 @@
 
 ### 效能與量測
 
-- **PERF-02 未達預算**：`Benchmarks/History/Launch/m4-max.jsonl` 的紀錄（`ab65595`，2026-11-18，各 10 次；預算皆為 p90 300 ms）`firstFrame` warm p50 314、p90 329 ms，cold p50 1081、p90 1098 ms。分段（p50 相減，warm／cold）：dyld 到 `Activate` 89／268 ms；`Activate` 到 `Load` 開始 151／735 ms，該紀錄沒有 signpost、原因未明（模組啟用、SwiftUI 建立視窗、`application(_:open:)`、播放紀錄查詢、等 attach）；`Load` 41／47 ms；`Load` 結束到第一個 `Present` 約 33 ms（舊紀錄的約 220 ms 已消失）。`AudioStart` 已不在 main actor、`Present` 不等音訊，FriBidi 與 MediaPlayer 的 dylib 已含在此紀錄，兩者不再待量。冷啟動的預算待決：[需求](../docs/requirements.md#perf-效能)為「冷啟動到首幀 < 300ms」，`launch` 的 `cold` 為 `purge` 後。冷啟動指 App 未執行（`warm`）還是 `purge` 後，或兩者分設預算，決定後一併改需求與 `Thresholds/Launch.cold`。`launch` 已另報 `activateEndMicroseconds`、`openFileMicroseconds`、`windowMicroseconds`、`historyMicroseconds`（`History` 的長度）與 `firstRenderMicroseconds`，尚未在螢幕上跑過，螢幕解鎖時先跑一次拆解這段；候選依預期收益排序，螢幕解鎖時以 `FLOW_BENCH_APP` 交替跑 `scripts/bench.sh launch` 做 A/B：
+- **PERF-02 未達預算**：`Benchmarks/History/Launch/m4-max.jsonl` 的紀錄（`ab65595`，2026-11-18，各 10 次；預算皆為 p90 300 ms）`firstFrame` warm p50 314、p90 329 ms，cold p50 1081、p90 1098 ms。分段（p50 相減，warm／cold）：dyld 到 `Activate` 89／268 ms；`Activate` 到 `Load` 開始 151／735 ms，該紀錄沒有 signpost、原因未明（模組啟用、SwiftUI 建立視窗、`application(_:open:)`、播放紀錄查詢、等 attach）；`Load` 41／47 ms；`Load` 結束到第一個 `Present` 約 33 ms（舊紀錄的約 220 ms 已消失）。`AudioStart` 已不在 main actor、`Present` 不等音訊，FriBidi 與 MediaPlayer 的 dylib 已含在此紀錄，兩者不再待量。冷啟動的預算待決：[需求](../docs/requirements.md#perf-效能)為「冷啟動到首幀 < 300ms」，`launch` 的 `cold` 為 `purge` 後。冷啟動指 App 未執行（`warm`）還是 `purge` 後，或兩者分設預算，決定後一併改需求與 `Thresholds/Launch.cold`。`launch` 已另報 `activateEndMicroseconds`、`openFileMicroseconds`、`windowMicroseconds`、`historyMicroseconds`（`History` 的長度）與 `firstRenderMicroseconds`，v0.1.0（`ddc1d8f`，`warm`，10 次）p50 依序為 `activateEnd` 88、`window` 204、`openFile` 210、`load` 228、`firstRender` 249、`firstFrame` 381 ms（p90 390，高於上述紀錄的 329，原因未查）；候選依預期收益排序，螢幕解鎖時以 `FLOW_BENCH_APP` 交替跑 `scripts/bench.sh launch` 做 A/B：
     1. **起播時 display link 用全範圍**：第一次 vsync 前就套用內容幀率（120 Hz 螢幕上 60p 為 60 Hz），33 ms 約為兩個 60 Hz refresh。改為 restart 完成前用螢幕全範圍、偏好最高，`playbackRestart` 後還原；預期 −15～25 ms，Seek 也受惠。
     2. **預取播放紀錄**：`AppModel.open` 在載入前等 `history.start(for:)`（建立 SwiftData container 與查詢）。改為 `AppModel.init` 呼叫 `PlaybackHistory.prepare` 開始建立 store，與建立視窗重疊；預期 warm 約 −8 ms、cold 更多。先載入、再補續播位置會在首幀後 seek，不採用。
     3. **Effects 縮放器的 pipeline 準備**：`render.scale=auto` 選到 `FlowEffects` 的縮放器時，`KernelVariant.prewarmed` 不涵蓋，`DisplayBinding.start` 等它準備。改為得知來源格式時即開始準備，或預熱預設的 sampler 變體。
@@ -104,7 +100,7 @@
 
 - **Passthrough 沒有內建輸出**：`FlowCoreAudio` 的 HAL 獨佔輸出未經實機可能使裝置停在獨佔或非 PCM 格式，故 `audio.passthrough` 只對支援直通的外部輸出模組作用，設定視窗不列出（見「下一步」的 PLAY-16）。`FlowAVAudio` 只在取樣率或聲道數改變時回報格式變更，換到同格式的 HDMI 裝置要到下次載入或切換 `audio.passthrough`、`playback.rate` 才改為直通。
 - **Graph tone mapping 未在實機校準**：compositor 與 Graph 兩條路徑的亮度未以 ScreenCaptureKit HDR 擷取校準（見[內建步驟](architecture.md#內建步驟)的亮度基準），只以 offscreen 輸出對參考值驗證；非 EDR 外接螢幕與亮度調整時 `contentsHeadroom` 的跟隨亦未目視確認。
-- **發行流程未驗證**：`disable-library-validation` entitlement 只跑過 `scripts/sign.sh --no-notarize`；下次 release 確認 DMG 與 `flow-module-<version>.zip` 的 notarization、tap job 產生的 `flow-module` formula，以及首次 `module-sdk.yml` 同步。
+- **發行 CI 未驗證**：v0.1.0 的 DMG 與 `flow-module-0.1.0.zip` 已 notarize，Cask 與 formula 以 Homebrew 安裝通過，`module-sdk.yml` 以 deploy key 同步成功；`release.yml` 的憑證匯入、建置、發布與以 deploy key 寫入 tap 的 `tap` job、`website` job 尚未在 CI 跑過（見「下一步」的發行 CI）。
 
 ### 功能成本
 

@@ -89,7 +89,7 @@
 - [x] PLAT-02 Now Playing、媒體鍵
 - [ ] PLAT-03 App Intents／捷徑
 - [x] PLAT-04 「關於」視窗顯示授權與第三方聲明
-- [ ] PLAT-05 發行：GitHub Release（DMG，Developer ID 簽章與 notarization，附 LGPL 元件對應原始碼）與 Homebrew Cask
+- [x] PLAT-05 發行：GitHub Release（DMG，Developer ID 簽章與 notarization，附 LGPL 元件對應原始碼）與 Homebrew Cask
 - [x] PLAT-06 MCP server：AI agent 透過 Command／Property 控制播放器、讀取狀態與統計
 - [x] PLAT-07 鍵盤快捷鍵
 - [ ] PLAT-08 播放中防止螢幕與系統休眠 — 待規劃
