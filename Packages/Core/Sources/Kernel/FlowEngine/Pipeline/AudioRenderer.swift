@@ -44,25 +44,59 @@ import Synchronization
         passthrough = pcm.format.passthrough != nil
     }
 
-    // swiftlint:disable:next cyclomatic_complexity - Pre-existing debt; split before adding branches.
     public func render(into buffer: UnsafeMutablePointer<Float>, frameCount: Int, timestamp: AudioTimestamp) -> Bool {
         let channels = pcm.format.channelCount
         // Before the state it decides from, so a pause or seek after it makes the clock write fail.
         let version = clock.currentVersion
-        let current = shared.currentGeneration
-        if current != generation {
-            generation = current
-            started = false
-            underrun = false
-        }
+        followGeneration()
         followResumePoint()
         let wasStarted = started
         let armed = shared.isPlaying
 
+        let pulled = pullSamples(into: buffer, frameCount: frameCount, armed: armed)
+        if pulled.filled < frameCount {
+            (buffer + pulled.filled * channels).update(repeating: 0, count: (frameCount - pulled.filled) * channels)
+        }
+        let audible = applyOutputGain(to: buffer, filled: pulled.filled, frameCount: frameCount, wasStarted: wasStarted)
+
+        if pulled.reachedEnd {
+            shared.audioDrained.set(generation)
+        }
+        if started, armed {
+            updateClock(
+                filled: pulled.filled, frameCount: frameCount, firstMedia: pulled.firstMedia, reachedEnd: pulled.reachedEnd,
+                timestamp: timestamp, since: version
+            )
+        }
+        expectedSampleTime = timestamp.sampleTime + Int64(frameCount)
+        return audible
+    }
+
+    /// What one render pulled from the PCM ring.
+    private struct Pull {
         var filled = 0
+        /// Media time of the first frame pulled.
         var firstMedia: Int64 = 0
         var reachedEnd = false
-        while filled < frameCount {
+    }
+
+    /// A new generation starts audio again.
+    @inline(__always)
+    private func followGeneration() {
+        let current = shared.currentGeneration
+        guard current != generation else { return }
+        generation = current
+        started = false
+        underrun = false
+    }
+
+    /// Reads up to `frameCount` frames of the current generation into `buffer`: skips older runs, trims to the start, and
+    /// stops at a gap, the end, or while not armed.
+    @inline(__always)
+    private func pullSamples(into buffer: UnsafeMutablePointer<Float>, frameCount: Int, armed: Bool) -> Pull {
+        let channels = pcm.format.channelCount
+        var pulled = Pull()
+        while pulled.filled < frameCount {
             guard let segment = pcm.segment() else { break }
             if segment.generation != generation {
                 // Older runs are skipped; a stale end mark means the new generation has not arrived yet.
@@ -71,43 +105,56 @@ import Synchronization
                 continue
             }
             if segment.isEnd {
-                reachedEnd = true
+                pulled.reachedEnd = true
                 break
             }
             guard segment.frames > 0, armed else { break }
             if !started {
-                guard shared.videoAllowsStart(generation), let start = shared.startTime(of: generation) else { break }
-                // Trim samples before the start so audio and the first video frame begin together.
-                let early = Int(pcm.format.frames(forNanoseconds: start - segment.media))
-                if early > 0 {
-                    pcm.skip(frames: min(early, segment.frames))
-                    continue
+                switch start(at: segment) {
+                case .waiting: return pulled
+                case .trimmed: continue
+                case .started: break
                 }
-                started = true
-                shared.audioStarted.set(generation)
             }
-            let count = min(segment.frames, frameCount - filled)
-            if filled == 0 { firstMedia = segment.media }
-            pcm.read(into: buffer + filled * channels, frames: count)
-            filled += count
+            let count = min(segment.frames, frameCount - pulled.filled)
+            if pulled.filled == 0 { pulled.firstMedia = segment.media }
+            pcm.read(into: buffer + pulled.filled * channels, frames: count)
+            pulled.filled += count
         }
-        if filled < frameCount {
-            (buffer + filled * channels).update(repeating: 0, count: (frameCount - filled) * channels)
-        }
-        let audible = if passthrough {
-            muteBursts(buffer, frames: filled, channels: channels)
-        } else {
-            applyGain(shared.volume * loudnessLevel(frames: frameCount, wasStarted: wasStarted), to: buffer, frames: filled, channels: channels)
-        }
+        return pulled
+    }
 
-        if reachedEnd {
-            shared.audioDrained.set(generation)
+    private enum StartStep {
+        /// Video does not allow the start yet.
+        case waiting
+        /// Frames before the start were skipped.
+        case trimmed
+        case started
+    }
+
+    /// Starts the generation's audio at `segment` once video allows it.
+    @inline(__always)
+    private func start(at segment: PCMBuffer.Segment) -> StartStep {
+        guard shared.videoAllowsStart(generation), let start = shared.startTime(of: generation) else { return .waiting }
+        // Trim samples before the start so audio and the first video frame begin together.
+        let early = Int(pcm.format.frames(forNanoseconds: start - segment.media))
+        if early > 0 {
+            pcm.skip(frames: min(early, segment.frames))
+            return .trimmed
         }
-        if started, armed {
-            updateClock(filled: filled, frameCount: frameCount, firstMedia: firstMedia, reachedEnd: reachedEnd, timestamp: timestamp, since: version)
+        started = true
+        shared.audioStarted.set(generation)
+        return .started
+    }
+
+    /// Volume and loudness on PCM, muting only on passthrough bursts. Returns `false` if the frames are silent.
+    @inline(__always)
+    private func applyOutputGain(to buffer: UnsafeMutablePointer<Float>, filled: Int, frameCount: Int, wasStarted: Bool) -> Bool {
+        let channels = pcm.format.channelCount
+        if passthrough {
+            return muteBursts(buffer, frames: filled, channels: channels)
         }
-        expectedSampleTime = timestamp.sampleTime + Int64(frameCount)
-        return audible
+        return applyGain(shared.volume * loudnessLevel(frames: frameCount, wasStarted: wasStarted), to: buffer, frames: filled, channels: channels)
     }
 
     /// A forward frame step moved the clock while paused (docs/architecture/engine.md#逐幀): audio starts again there,
