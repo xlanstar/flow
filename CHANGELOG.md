@@ -4,6 +4,14 @@
 
 ### Added
 
+### Improvement
+
+### Fixed
+
+## [0.1.0] - 2026-12-03
+
+### Added
+
 - 模組作者的命令列工具 `flow-module`（`brew install xlanstar/tap/flow-module`）：建立 Swift 或 C 的模組 package，建置、打包並檢查 `.flowmodule`，以新的 Flow 載入試用（見 `docs/module-sdk.md`）
 - 模組的 Swift SDK `FlowModuleSDK`（以 SwiftPM 引用 `github.com/xlanstar/flow-module-sdk`）：以 Swift 實作 media source、demuxer 與影像、音訊、字幕解碼器；`FlowModuleSDKTesting` 不需 Flow 即可測試模組（見 `docs/module-sdk.md`）
 - 第三方模組（預覽）：以 `--module <目錄>` 啟動 Flow.app 時，載入經 C ABI（`flow_module.h`，ABI 0 可能變更）實作 media source、demuxer、影像、音訊或字幕解碼器的 `.flowmodule`；載入時使 Flow 崩潰的模組在下次啟動時加入 `modules.disabled`（見 `docs/cli.md`）

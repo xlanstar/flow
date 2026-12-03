@@ -181,7 +181,7 @@ targets:
         PRODUCT_NAME: Flow
         PRODUCT_BUNDLE_IDENTIFIER: dev.lanstar.flow
         # Last release on this branch; set only by scripts/release.sh.
-        MARKETING_VERSION: 0.0.0
+        MARKETING_VERSION: 0.1.0
         # Build number follows SemVer order, so a backport (1.2.1) stays below a later minor (1.3.0).
         CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)
         INFOPLIST_FILE: Apps/FlowMac/Info.plist
