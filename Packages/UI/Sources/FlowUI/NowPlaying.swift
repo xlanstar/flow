@@ -39,6 +39,11 @@ public final class NowPlaying {
                 guard let self, player.value(of: .playbackState) != .playing else { return }
                 update()
             },
+            // Pausing during a seek changes no state until it lands.
+            player.observe(.playbackPaused) { [weak self] _ in
+                guard let self, player.value(of: .playbackState) == .seeking else { return }
+                update()
+            },
             player.onEvent { [weak self] event in
                 switch event {
                 case .seek, .playbackRestart: self?.update()
@@ -50,6 +55,9 @@ public final class NowPlaying {
     }
 
     private func update() {
+        // A seek that resumes playback stays playing and updates once it lands, with its position. Shown paused
+        // meanwhile, MediaRemoteUIService and WindowServer work for seconds and frames after the seek come late.
+        if player.value(of: .playbackState) == .seeking, !player.value(of: .playbackPaused) { return }
         let info = NowPlayingInfo(player)
         guard info != shown else { return }
         shown = info

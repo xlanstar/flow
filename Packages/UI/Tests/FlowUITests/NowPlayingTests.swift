@@ -57,6 +57,64 @@ struct NowPlayingTests {
         _ = nowPlaying
     }
 
+    /// A seek while playing never shows paused (frames after it came late while the system reacted): one update when it
+    /// lands, with the target, not the old position advanced by the rate.
+    @Test func playingSeekStaysPlaying() async throws {
+        let engine = StubEngine()
+        let center = RecordingNowPlayingCenter()
+        let nowPlaying = NowPlaying(player: engine.player, center: center)
+        try await engine.player.execute(.load, LoadRequest(URL(filePath: "/tmp/clip.mp4")))
+        engine.player.publish(.playbackState, .playing)
+        engine.player.publish(.playbackPosition, MediaTime(seconds: 5))
+        let count = center.shown.count
+
+        seek(engine, to: 42)
+        #expect(center.shown.count == count, "Nothing is published until the seek lands")
+        land(engine)
+        #expect(center.shown.count == count + 1)
+        let landed = try #require(center.latest)
+        #expect(landed.state == .playing && landed.rate == 1 && landed.elapsed == 42)
+
+        // Pausing during a seek shows paused at once.
+        seek(engine, to: 60)
+        try engine.player.set(.playbackPaused, to: true)
+        let paused = try #require(center.latest)
+        #expect(paused.state == .paused && paused.rate == 0 && paused.elapsed == 60)
+        _ = nowPlaying
+    }
+
+    @Test func pausedSeekStaysPaused() async throws {
+        let engine = StubEngine()
+        let center = RecordingNowPlayingCenter()
+        let nowPlaying = NowPlaying(player: engine.player, center: center)
+        try await engine.player.execute(.load, LoadRequest(URL(filePath: "/tmp/clip.mp4"), paused: true))
+        engine.player.publish(.playbackState, .paused)
+        let count = center.shown.count
+
+        seek(engine, to: 42)
+        land(engine)
+        #expect(center.shown.count == count + 1)
+        #expect(center.shown.dropFirst(count).allSatisfy { $0?.state == .paused && $0?.rate == 0 })
+        #expect(center.latest?.elapsed == 42)
+        _ = nowPlaying
+    }
+
+    /// Begins a seek like `PlayerSession`: the state, then the position, then the event.
+    private func seek(_ engine: StubEngine, to seconds: Double) {
+        engine.player.publish(.playbackState, .seeking)
+        engine.player.publish(.playbackPosition, MediaTime(seconds: seconds))
+        engine.player.emit(.seek(MediaTime(seconds: seconds)))
+    }
+
+    /// Lands a seek like `PlayerSession`: the state, the event, then the position, which has advanced since if playing.
+    private func land(_ engine: StubEngine) {
+        let paused = engine.player.value(of: .playbackPaused)
+        let position = engine.player.value(of: .playbackPosition)
+        engine.player.publish(.playbackState, paused ? .paused : .playing)
+        engine.player.emit(.playbackRestart)
+        if !paused { engine.player.publish(.playbackPosition, position + MediaTime(seconds: 0.1)) }
+    }
+
     @Test(arguments: [
         (RemoteCommand.togglePlayPause, ["load", "pause"]),
         (RemoteCommand.pause, ["load", "pause"]),
