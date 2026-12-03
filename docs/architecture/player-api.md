@@ -127,9 +127,9 @@ public protocol PlayerAPI: AnyObject {
 
 ### 本地化
 
-使用者看到的文字以 String Catalog（`Localizable.xcstrings`）本地化；開發語言為英文，另有繁體中文（`zh-Hant`）。
+使用者看到的文字以 String Catalog（`Localizable.xcstrings`）本地化；開發語言為英文，另有繁體中文（`zh-Hant`）、簡體中文（`zh-Hans`）、日文（`ja`）、韓文（`ko`）、德文（`de`）、法文（`fr`）與西班牙文（`es`）。
 
 - **位置**：catalog 放在使用該文字的 target：`FlowPlayerAPI`（`PlayerError` 訊息）、`FlowSettingsAPI`（`SettingsIssue`、`SettingsError` 訊息）、`FlowUI`（選單、控制列、統計 OSD 的標籤、設定視窗）、`FlowMac`（檔案選單、錯誤與設定問題的提示）。package 設 `defaultLocalization: "en"`，程式以 `#bundle` 指定所在的 bundle；`FlowUI` 的非 SwiftUI 文字經 `LocalizedStringResource.flowUI`。
 - **語言**：系統的偏好語言中第一個 App 支援的語言，沒有則為英文；`-AppleLanguages '(zh-Hant)'` 可指定。package 的 bundle 跟隨 App bundle 的語言，App bundle 須含該語言（`FlowMac` 的 catalog），系統提供的選單項目也隨之本地化。
-- **key**：英文原文即 key；給譯者的說明寫在 catalog 的 `comment`。新增語言時，每個 catalog 都要補齊翻譯，`FlowUITests` 檢查 `FlowUI` 的每個字串都有繁體中文。
+- **key**：英文原文即 key；給譯者的說明寫在 catalog 的 `comment`。新增語言時，每個 catalog 都要補齊翻譯，`FlowUITests` 檢查 `FlowUI` 的每個字串都有各語言的翻譯。
 - **不翻譯**：Property 與 Command 名稱、按鍵綁定的指令（非內建的綁定在選單中顯示指令本身）、log、`PlayerError.detail`、元件 ID 與格式名稱（統計 OSD 的 `videotoolbox`、`p010`、`bt2020` 等）；MCP 的輸出一律為英文（`PlayerError.Code.message` 指定英文讀取）。

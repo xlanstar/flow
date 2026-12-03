@@ -17,7 +17,7 @@ struct LanguageSettingsSection: View {
             }
         } footer: {
             Text(
-                "Flow follows the system: Traditional Chinese, or English for other languages. Add Flow under Applications to change only its language.",
+                "Flow follows the system’s preferred languages, or English if none is supported. Add Flow under Applications to change only its language.",
                 bundle: #bundle
             )
             .foregroundStyle(.secondary)

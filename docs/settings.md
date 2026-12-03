@@ -95,10 +95,10 @@ m        ignore                   # 移除預設的 M
 
 ## 語言
 
-介面依系統的偏好語言顯示英文或繁體中文，其他語言顯示英文。只改 Flow 的語言：在「系統設定 › 一般 › 語言與地區」的「App」加入 Flow（設定視窗「一般」頁面的按鈕直接打開該處），或：
+介面依系統的偏好語言顯示英文、繁體中文、簡體中文、日文、韓文、德文、法文或西班牙文，其他語言顯示英文。只改 Flow 的語言：在「系統設定 › 一般 › 語言與地區」的「App」加入 Flow（設定視窗「一般」頁面的按鈕直接打開該處），或：
 
 ```sh
-defaults write dev.lanstar.flow AppleLanguages '(zh-Hant)'   # 繁體中文
+defaults write dev.lanstar.flow AppleLanguages '(zh-Hant)'   # 繁體中文；其他語言為 zh-Hans、ja、ko、de、fr、es、en
 defaults delete dev.lanstar.flow AppleLanguages              # 跟隨系統
 ```
 
