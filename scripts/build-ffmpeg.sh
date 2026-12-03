@@ -32,10 +32,12 @@ readonly ARCH=arm64
 # Dependency order.
 readonly LIBS=(libavutil libswresample libavcodec libavformat)
 # Headers for disabled features or other platforms; they would break `import` or fail to link.
-readonly DROP_HEADERS=(
+DROP_HEADERS=(
     libavutil/hwcontext_{amf,cuda,d3d11va,d3d12va,drm,dxva2,mediacodec,oh,opencl,qsv,vaapi,vdpau,videotoolbox,vulkan}.h
     libavcodec/{d3d11va,dxva2,jni,mediacodec,qsv,vdpau,videotoolbox}.h
 )
+# Separately: bash 3.2 (the runner's bash) rejects brace expansion in a readonly array assignment.
+readonly DROP_HEADERS
 
 # shellcheck source=scripts/lib/vendor.sh
 source "$(dirname "$0")/lib/vendor.sh"
