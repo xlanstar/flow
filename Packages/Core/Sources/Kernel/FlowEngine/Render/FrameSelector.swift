@@ -29,16 +29,16 @@ public import FlowModuleAPI
         }
         queue.dropStale(current: generation)
 
-        var changed = false
         let raw = generation.rawValue
         if current?.generation != raw {
-            // Show the first frame of a new generation at once (start, seek), even before the clock runs.
+            // Show the first frame of a new generation at once (start, seek), even before the clock runs, and for this
+            // vsync even if the clock already ran past it (the Render thread was late): the next vsync catches up.
             guard let first = queue.peek(), first.generation == raw else { return false }
             current = queue.pop()
             currentPTS = first.pts.nanoseconds
-            changed = true
+            return true
         }
-        guard running else { return changed }
+        guard running else { return false }
 
         var advanced = 0
         while let next = queue.peek(), next.generation == raw {
@@ -59,7 +59,7 @@ public import FlowModuleAPI
             advanced += 1
         }
         dropped = max(advanced - 1, 0)
-        return changed || advanced > 0
+        return advanced > 0
     }
 
     /// PTS (nanoseconds) of the frame a forward frame step in `generation` shows (docs/architecture/engine.md#逐幀): the

@@ -102,6 +102,22 @@ struct FrameSelectorTests {
         #expect(!again)
     }
 
+    /// docs/architecture/engine.md#時鐘與-av-同步: a new generation's first frame is shown even when the clock already ran
+    /// past it at the first vsync (the Render thread was late); the next vsync catches up.
+    @Test func lateFirstVSyncShowsTheFirstFrame() {
+        var selector = FrameSelector()
+        let queue = queue((0..<10).map { frame($0) })
+        let first = selector.select(from: queue, generation: 1, time: 100_000_000, running: true, margin: 1_000_000)
+        #expect(first)
+        #expect(selector.current?.pts == .zero)
+        #expect(selector.dropped == 0)
+        // t = 0.1 s → frame 3; frames 1 and 2 skipped.
+        let next = selector.select(from: queue, generation: 1, time: 100_000_000, running: true, margin: 1_000_000)
+        #expect(next)
+        #expect(selector.current?.pts == MediaTime(value: 3, timescale: 30))
+        #expect(selector.dropped == 2)
+    }
+
     @Test func picksNewestDueFrameAndCountsDrops() {
         var selector = FrameSelector()
         let queue = queue((0..<10).map { frame($0) })
