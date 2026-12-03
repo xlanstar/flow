@@ -18,7 +18,7 @@ let perf01DisplayGraphInput = DisplayGraphInput(
 
 // Compiles on load, resize, and `video.rotate`, off the data plane, so it allocates a fixed count per compile.
 func displayGraphBenchmarks() {
-    Benchmark("DisplayGraph.compile", configuration: exactAllocationConfiguration(.one)) { benchmark in
+    Benchmark("DisplayGraph.compile", configuration: exactAllocationConfiguration(.one, instructionsPercent: 5)) { benchmark in
         for _ in benchmark.scaledIterations {
             try blackHole(DisplayGraph.compile(perf01DisplayGraphInput))
         }

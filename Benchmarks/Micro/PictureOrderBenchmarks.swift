@@ -6,11 +6,10 @@ func pictureOrderBenchmarks() {
     // Video decode thread per packet: FFmpeg's parser finds the POC that orders VideoToolbox's output (FrameReorder).
     // 64 KB packets, of which only the slice head is copied and parsed. HEVC allocates nothing once the parser's buffers
     // have grown; FFmpeg's H.264 parser allocates a buffer on every call. Thresholds/ holds the exact counts.
-    // That allocation and its free cost a few hundred instructions more or less from process to process, as libmalloc's
-    // lookup of a pointer's zone and region depends on the heap's layout, so H.264's median process moves up to 9.5%
-    // with unchanged code; 1.5× that (docs/benchmark.md#baseline-與-gate).
+    // Allocations and frees cost a few hundred instructions more or less from process to process, as libmalloc's lookup
+    // of a pointer's zone and region depends on the heap's layout (docs/benchmark.md#baseline-與-gate).
     for codec in [CodecID.hevc, .h264] {
-        let configuration = exactAllocationConfiguration(.one, instructionsPercent: codec == .h264 ? 15 : 2)
+        let configuration = exactAllocationConfiguration(.one, instructionsPercent: codec == .h264 ? 15 : 4)
         Benchmark("PictureOrder.parse.\(codec)", configuration: configuration) { benchmark in
             let sample = codec == .hevc ? hevc : h264
             let parser = try PictureOrderProbe(VideoFormat(

@@ -18,7 +18,7 @@
 ## 下一步（建議順序）
 
 1. **暫緩**（Minimal 收尾時延後）
-    - PERF-02：`scripts/bench.sh launch` 通過預算後勾選；冷啟動的定義待決（見[效能與量測](#效能與量測)）。
+    - PERF-02：`scripts/bench.sh launch` 的 `warm` 通過預算後勾選（見[效能與量測](#效能與量測)）。
     - 發行 CI：`references/ci.md` §2 的 secrets 已全部設定，`release.yml` 尚未在 CI 跑過。v0.1.0 在本機以 `scripts/build.sh`、`scripts/sign.sh` 建置並 notarize，依 `release.yml` 的步驟手動建立 GitHub Release、更新 tap 並以 `wrangler` 部署網站；下次發行確認 CI 全程通過。
     - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 未記錄；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
@@ -78,7 +78,7 @@
 
 ### 效能與量測
 
-- **PERF-02 未達預算**：`Benchmarks/History/Launch/m4-max.jsonl` 的紀錄（`ab65595`，2026-11-18，各 10 次；預算皆為 p90 300 ms）`firstFrame` warm p50 314、p90 329 ms，cold p50 1081、p90 1098 ms。分段（p50 相減，warm／cold）：dyld 到 `Activate` 89／268 ms；`Activate` 到 `Load` 開始 151／735 ms，該紀錄沒有 signpost、原因未明（模組啟用、SwiftUI 建立視窗、`application(_:open:)`、播放紀錄查詢、等 attach）；`Load` 41／47 ms；`Load` 結束到第一個 `Present` 約 33 ms（舊紀錄的約 220 ms 已消失）。`AudioStart` 已不在 main actor、`Present` 不等音訊，FriBidi 與 MediaPlayer 的 dylib 已含在此紀錄，兩者不再待量。冷啟動的預算待決：[需求](../docs/requirements.md#perf-效能)為「冷啟動到首幀 < 300ms」，`launch` 的 `cold` 為 `purge` 後。冷啟動指 App 未執行（`warm`）還是 `purge` 後，或兩者分設預算，決定後一併改需求與 `Thresholds/Launch.cold`。`launch` 已另報 `activateEndMicroseconds`、`openFileMicroseconds`、`windowMicroseconds`、`historyMicroseconds`（`History` 的長度）與 `firstRenderMicroseconds`，v0.1.0（`ddc1d8f`，`warm`，10 次）p50 依序為 `activateEnd` 88、`window` 204、`openFile` 210、`load` 228、`firstRender` 249、`firstFrame` 381 ms（p90 390，高於上述紀錄的 329，原因未查）；候選依預期收益排序，螢幕解鎖時以 `FLOW_BENCH_APP` 交替跑 `scripts/bench.sh launch` 做 A/B：
+- **PERF-02 未達預算**：`Benchmarks/History/Launch/m4-max.jsonl` 的紀錄（`ab65595`，2026-11-18，各 10 次；`warm` 預算 p90 300 ms、`cold` 1200 ms）`firstFrame` warm p50 314、p90 329 ms，cold p50 1081、p90 1098 ms。分段（p50 相減，warm／cold）：dyld 到 `Activate` 89／268 ms；`Activate` 到 `Load` 開始 151／735 ms，該紀錄沒有 signpost、原因未明（模組啟用、SwiftUI 建立視窗、`application(_:open:)`、播放紀錄查詢、等 attach）；`Load` 41／47 ms；`Load` 結束到第一個 `Present` 約 33 ms（舊紀錄的約 220 ms 已消失）。`AudioStart` 已不在 main actor、`Present` 不等音訊，FriBidi 與 MediaPlayer 的 dylib 已含在此紀錄，兩者不再待量。`launch` 已另報 `activateEndMicroseconds`、`openFileMicroseconds`、`windowMicroseconds`、`historyMicroseconds`（`History` 的長度）與 `firstRenderMicroseconds`，v0.1.0（`ddc1d8f`，`warm`，10 次）p50 依序為 `activateEnd` 88、`window` 204、`openFile` 210、`load` 228、`firstRender` 249、`firstFrame` 381 ms（p90 390，高於上述紀錄的 329，原因未查）；候選依預期收益排序，螢幕解鎖時以 `FLOW_BENCH_APP` 交替跑 `scripts/bench.sh launch` 做 A/B：
     1. **起播時 display link 用全範圍**：第一次 vsync 前就套用內容幀率（120 Hz 螢幕上 60p 為 60 Hz），33 ms 約為兩個 60 Hz refresh。改為 restart 完成前用螢幕全範圍、偏好最高，`playbackRestart` 後還原；預期 −15～25 ms，Seek 也受惠。
     2. **預取播放紀錄**：`AppModel.open` 在載入前等 `history.start(for:)`（建立 SwiftData container 與查詢）。改為 `AppModel.init` 呼叫 `PlaybackHistory.prepare` 開始建立 store，與建立視窗重疊；預期 warm 約 −8 ms、cold 更多。先載入、再補續播位置會在首幀後 seek，不採用。
     3. **Effects 縮放器的 pipeline 準備**：`render.scale=auto` 選到 `FlowEffects` 的縮放器時，`KernelVariant.prewarmed` 不涵蓋，`DisplayBinding.start` 等它準備。改為得知來源格式時即開始準備，或預熱預設的 sampler 變體。

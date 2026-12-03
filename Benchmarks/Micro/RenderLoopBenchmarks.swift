@@ -57,7 +57,8 @@ private func renderLoopBenchmark(
     starved: Bool = false,
     frameGraph: Bool = false
 ) {
-    Benchmark(name, configuration: hotPathConfiguration(.kilo, instructionsPercent: frameGraph ? nil : 1)) { benchmark in
+    let configuration = hotPathConfiguration(.kilo, instructionsPercent: frameGraph ? nil : 1, besideTask: frameGraph)
+    Benchmark(name, configuration: configuration) { benchmark in
         let vsyncs = benchmark.scaledIterations.count + 1
         let fixture = RenderLoopFixture(
             vsyncs: starved ? 0 : vsyncs, rate: rate, seconds: seconds, interval: interval, overlayPeriod: overlayPeriod,

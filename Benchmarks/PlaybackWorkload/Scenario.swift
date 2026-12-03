@@ -198,7 +198,8 @@ extension Scenario {
             warmup: .seconds(3),
             measure: .seeks(Array(repeating: [.seconds(5), .seconds(-5)], count: 5).flatMap(\.self), interval: .seconds(1)),
             deterministic: [FlowMetrics.Counter.cpuPixelAccess, .gpuCopy].map(Metric.counter)
-                + [Metric.passCountMismatch, Metric.surfaceMismatches]
+                + [Metric.passCountMismatch, Metric.surfaceMismatches],
+            relativeRegression: [Metric.totalInstructionsPerFrame: 6]
         ),
         // Module reselection while playing (docs/architecture/modules.md#啟用與停用): VideoToolbox off and on, so the
         // video decoder switches to libavcodec and back, each decoding from the previous keyframe to the position. Switches

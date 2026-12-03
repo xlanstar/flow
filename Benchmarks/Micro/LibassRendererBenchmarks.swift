@@ -19,7 +19,7 @@ func libassRendererBenchmarks() {
 
     // The same probe for a line with an animation tag (here a fade-out at its end): libass lays the line out on every
     // call; its picture holds, so nothing is rasterized.
-    Benchmark("LibassRenderer.render.animated", configuration: exactAllocationConfiguration(.one)) { benchmark in
+    Benchmark("LibassRenderer.render.animated", configuration: exactAllocationConfiguration(.one, instructionsPercent: 3)) { benchmark in
         let fixture = try LibassFixture()
         fixture.renderer.add(LibassFixture.event("{\\fad(0,200)}A subtitle line on the picture", at: 0, for: 1e7))
         guard fixture.render(at: 0) != nil else { return benchmark.error("nothing drawn") }

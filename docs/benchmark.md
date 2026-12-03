@@ -84,7 +84,7 @@
 - **暫停**（PERF-04）：暫停與 EOF 後不提交、不 vsync，引擎執行緒不耗 CPU、不配置，以確定性指標驗證。
 - **首幀**（PERF-02）：
     - 引擎部分：worker 行程內的第一次開檔。行程內讀不到 signpost，故以 player 事件時間拆解，區間與 signpost 對應。
-    - 整個 App：`launch` 以 `NSWorkspace` 開檔啟動 Flow.app，從行程建立量到第一個 `Present`（實際上屏），以 `log stream` 讀 signpost 拆解各階段：模組啟用、收到檔案、影片 view 進入視窗、查詢播放紀錄、`Load`、第一次 `Render`；舊版沒有的階段不報告，故 `FLOW_BENCH_APP` 可指向舊版。`cold` 每次啟動前 `sudo purge` 清除檔案快取（dyld shared cache 仍常駐）；兩者都先暖機一次，讓空的 home 先建立播放紀錄（見 [Baseline 與 Gate](#baseline-與-gate) 的環境）。須螢幕解鎖且視窗可見。可用 `FLOW_BENCH_APP_ARGUMENTS` 做 A/B（見[競品比較](#競品比較)）。
+    - 整個 App：`launch` 以 `NSWorkspace` 開檔啟動 Flow.app，從行程建立量到第一個 `Present`（實際上屏），以 `log stream` 讀 signpost 拆解各階段：模組啟用、收到檔案、影片 view 進入視窗、查詢播放紀錄、`Load`、第一次 `Render`；舊版沒有的階段不報告，故 `FLOW_BENCH_APP` 可指向舊版。`warm` 為 App 未執行、檔案快取仍在，即 PERF-02 的 300 ms；`cold` 每次啟動前 `sudo purge` 清除檔案快取（dyld shared cache 仍常駐），時間多在 dyld 與讀檔，預算只防退化；兩者都先暖機一次，讓空的 home 先建立播放紀錄（見 [Baseline 與 Gate](#baseline-與-gate) 的環境）。須螢幕解鎖且視窗可見。可用 `FLOW_BENCH_APP_ARGUMENTS` 做 A/B（見[競品比較](#競品比較)）。
     - 記錄：在 gate 機器以 `scripts/bench.sh launch --record` 追加到 `History/Launch/`，獨立 commit；網站的冷啟動首幀取自此處。超過預算仍記錄，環境無效時不記錄。
 - **Seek**：方向鍵式的 exact seek，從指令到目標幀顯示。
 - **模組改選**：播放中交替停用、啟用 VideoToolbox，影像解碼器在 libavcodec 與 VideoToolbox 間換用（見[啟用與停用](architecture/modules.md#啟用與停用)），量從設定 `modules.disabled` 到新世代首幀顯示，與其間同一幀停留最久的時間。換用時時鐘停住，故依播放位置改選；位置離關鍵幀 1 s 以上，每次從前一關鍵幀解碼的長度固定。
@@ -101,7 +101,7 @@
     - 1080p H.264 8-bit SDR 23.976p（常見內容：3:2 cadence、GOP 最長 10 s）：Minimal 情境、EOF、seek、模組改選
     - 4K HEVC 10-bit HDR10 60p（最重內容）：PERF-01、PERF-02、PERF-04
 - **格式情境**：解碼路徑不同的編碼或容器另立情境，與 Minimal 情境對照成本；如 `play-1080p24-prores`（1080p ProRes 422 Proxy，每幀皆為關鍵幀、VideoToolbox 由 16-bit 原生排列轉為 `p210`）、`play-1080p24-h264-sw`（Minimal 的內容不載入 `FlowVideoToolbox`，由 libavcodec 軟解；每幀在 CPU 寫入一次，不 gate `cpuPixelAccess`）、`play-1080p24-h264-ts`（同一片 remux 成 MPEG-TS，Demux 執行緒把 Annex B 改為長度前綴）、`play-1080p24-h264-ac3`（同一片的音訊換成 AC-3 5.1，解碼後降混為立體聲）、`play-1080p24-av1-sw`（同樣的內容編為 AV1、載入 `FlowDav1d`，由 dav1d 軟解；同 `play-1080p24-h264-sw` 不 gate `cpuPixelAccess`）、`play-1080p24-av1-sw-grain`（同上加 film grain，dav1d 在 CPU 套用）。
-- **模組情境**：選用功能以 Minimal 的內容加上該功能的輸入另立情境，與 Minimal 情境對照成本；如 `play-1080p24-h264-movtext`（1080p 片 remux 加 mov_text 字幕軌，每 2 s 一句，經 `FlowLibass` 繪製）、`play-1080p24-h264-mkv-ass`（同一片 remux 成 Matroska、同樣的字幕為 ASS 軌，對照 Matroska demux 與 ASS 解碼）、`play-1080p24-h264-invert-node`（`main` 掛一個 `InvertNode`，3 個 pass：來源到 `MAIN`、節點、`scale` 到 target，對照多 pass 與暫存紋理）、`play-1080p24-h264-frame-node`（`render.frame-nodes` 一個節點，其 runtime 為轉送輸入的 `MockFrameRuntime`：解碼器寫入根佇列、Frame Graph 的 task pull 段寫入 `FrameQueue`，對照 Frame Graph 本身的成本；Frame Graph 的 task 在 cooperative pool 的執行緒執行，其 CPU 計入 `threads.other` 與整個行程的指令數，配置不計入 `engineThreadsMallocsPerFrame`）、`play-1080p24-h264-lanczos-4k`（加載 `FlowEffects`，`render.scale` 為 `auto`，以 Lanczos 在 sigmoid 光升到 4K 輸出，2 個 pass）、`play-2160p60-hevc-hdr10-bt2390`（`play-2160p60-hevc-hdr10` 改由 Graph tone mapping，`render.tonemap` 為 `bt2390`、headroom 4，輸出 `rgba16Float` extended linear，仍為 1 個 pass）。overlay 在 CPU 繪製、其 surface 隨字幕尺寸增減，只 gate 影像的 zero-copy 與 pass 數。
+- **模組情境**：選用功能以 Minimal 的內容加上該功能的輸入另立情境，與 Minimal 情境對照成本；如 `play-1080p24-h264-movtext`（1080p 片 remux 加 mov_text 字幕軌，每 2 s 一句，經 `FlowLibass` 繪製）、`play-1080p24-h264-mkv-ass`（同一片 remux 成 Matroska、同樣的字幕為 ASS 軌，對照 Matroska demux 與 ASS 解碼）、`play-1080p24-h264-invert-node`（`main` 掛一個 `InvertNode`，3 個 pass：來源到 `MAIN`、節點、`scale` 到 target，對照多 pass 與暫存紋理）、`play-1080p24-h264-frame-node`（`render.frame-nodes` 一個節點，其 runtime 為轉送輸入的 `MockFrameRuntime`：解碼器寫入根佇列、Frame Graph 的 task pull 段寫入 `FrameQueue`，對照 Frame Graph 本身的成本；Frame Graph 的 task 在 cooperative pool 的執行緒執行，其 CPU 計入 `threads.other` 與整個行程的指令數，配置不計入 `engineThreadsMallocsPerFrame`）、`play-1080p24-h264-lanczos-4k`（加載 `FlowEffects`，`render.scale` 為 `auto`，以 Lanczos 在 sigmoid 光升到 4K 輸出，2 個 pass）、`play-2160p60-hevc-hdr10-bt2390`（`play-2160p60-hevc-hdr10` 改由 Graph tone mapping，`render.tonemap` 為 `bt2390`、headroom 4，輸出 `rgba16Float` extended linear，仍為 1 個 pass；compositor 無法 tone map 時 `auto` 即走此路徑，故同受 PERF-01 的預算）。overlay 在 CPU 繪製、其 surface 隨字幕尺寸增減，只 gate 影像的 zero-copy 與 pass 數。
 
 ## 基礎設施
 
@@ -133,9 +133,12 @@
     - 預設音訊輸出須為內建（`playback`、`launch`、`compete`）：藍牙、AirPlay、USB、aggregate 等裝置改變音訊啟動時間與 IO 週期，如藍牙耳機的 `AudioStart` 約 270 ms。
 - **判定**：
     - 確定性指標：對 `Thresholds/` 與 baseline 都須相等。
-    - 預算：`Thresholds/` 的 p90 為絕對上限，手寫，不用 `thresholds update`。
-    - 量測型指標：多次取樣比中位數，超過門檻且重跑仍超過才失敗。
-    - Micro：指令數在行程間的差異遠大於同一行程的樣本間，故每個 benchmark 跑 5 個行程、與其他 benchmark 輪流，以指令數 p50 居中的行程比對 baseline；`Thresholds/` 須每個行程都符合。門檻依居中行程的雜訊分級：熱路徑 1%，每次呼叫都經配置或系統框架者 2%；配置佔比大、居中行程在程式未變時仍差超過 2% 者，門檻至少為其實測差距的 1.5 倍，如 `PictureOrder.parse.h264` 15%（差到 9.5%：libmalloc 依位址查 zone 與 region，指令數隨行程的 heap 佈局而變；5 個行程中 `posix_memalign` 加 `free` 為 1666～2053 個指令，只查 `malloc_size` 為 705～982）。
+    - 預算：`Thresholds/` 的 p90 為絕對上限，手寫，不用 `thresholds update`。需求的數字（如 PERF-01、PERF-02）照寫；其餘至少為 `History/` 中最差 p90 的 1.2 倍（配置次數）或 1.5 倍（CPU%、wakeup、延遲），進位到整齊的值。
+    - 量測型指標：多次取樣比中位數，超過門檻且重跑仍超過才失敗；Playback 的門檻至少為 `History/` 紀錄間中位數最大變化的 1.5 倍；seek 只比首幀 p90，p50 在紀錄間變化過大。
+    - Micro：指令數在行程間的差異遠大於同一行程的樣本間，故每個 benchmark 跑 5 個行程、與其他 benchmark 輪流，以指令數 p50 居中的行程比對 baseline；`Thresholds/` 須每個行程都符合。
+        - 指令數門檻至少為雜訊的 3 倍、取整數百分比，熱路徑至少 1%，每次呼叫都經配置或系統框架者至少 2%。雜訊為程式未變時重跑 `micro` 的各行程中，任取兩組 5 個行程、其居中值之差的 p99.9。
+        - 配置佔比大者雜訊大：libmalloc 依位址查 zone 與 region，指令數隨行程的 heap 佈局而變，如 `PictureOrder.parse.*` 各行程差到 9%（`posix_memalign` 加 `free` 為 1666～2053 個指令，只查 `malloc_size` 為 705～982）。
+        - 配置次數：熱路徑每個百分位都比 baseline；依設計配置者與旁有 Swift task 者只比到 p90，因 Metal 與 task 在少數樣本多配置一兩次，p99 以上依行程而異。
     - 雜訊底線併入各 metric 的百分比：package-benchmark 的 relative 與 absolute 任一超過即失敗，無法取 max。
     - 不 gate 的 metric 須明列空門檻：package-benchmark 對未列者套預設門檻。
 - **更新 baseline**：`scripts/bench.sh baseline`，`History/` 獨立 commit，須經 review。只記錄、不 gate；工作目錄須乾淨（Markdown 除外），`--allow-dirty` 才記錄未提交的變更。同一個乾淨 commit 與工具鏈上、通過 gate 的完整 `last-run` 直接沿用，不重新量測；`--fresh` 全部重新量測。記錄完成前本機 baseline 不參與 gate。

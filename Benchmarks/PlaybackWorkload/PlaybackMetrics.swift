@@ -146,14 +146,14 @@ public enum PlaybackMetrics {
     static let gated: [BenchmarkMetric: Double] = [
         instructionsPerFrame: 5,
         totalInstructionsPerFrame: 5,
-        // Run medians move ~5% with allocator and VideoToolbox pool timing.
+        // Allocator and VideoToolbox pool timing.
         nonGraphicsFootprintBytes: 10,
         // One more 4K P010 surface is +20% at 5 surfaces.
         decodedSurfaceBytes: 10,
         startupFirstFrame: 10,
-        // Run medians move ~7% between runs.
-        seekFirstFrameP50: 15,
-        // The rest come from the system and FFmpeg, so only guard against growth; `seek` medians move ~11%.
+        // Its run median moves ~4% between History/ records; the p50's moves up to 21%, so only the p90 is gated.
+        seekFirstFrameP90: 10,
+        // The rest come from the system and FFmpeg, so only guard against growth.
         engineThreadsMallocsPerFrame: 15,
     ]
 

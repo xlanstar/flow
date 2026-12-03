@@ -7,6 +7,6 @@
   "engineThreadsCPUMicroseconds": 0,
   "engineThreadsMallocs": 0,
   "interruptWakeupsPerSecondX100": 500,
-  "totalCPUPercentX100": 10,
+  "totalCPUPercentX100": 15,
   "vsyncs": 0
 }

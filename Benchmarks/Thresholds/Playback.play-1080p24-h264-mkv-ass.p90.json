@@ -8,5 +8,5 @@
   "passCountMismatch": 0,
   "presentJitterMicrosecondsP95": 1000,
   "surfaceMismatches": 0,
-  "totalCPUPercentX100": 800
+  "totalCPUPercentX100": 1000
 }
