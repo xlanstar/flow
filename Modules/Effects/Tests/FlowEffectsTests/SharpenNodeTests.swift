@@ -5,7 +5,7 @@ import FlowPlayerAPI
 import Testing
 
 /// CAS-style sharpening against edges with known shape (docs/architecture/modules.md#effects).
-@Suite("Sharpen node")
+@Suite("Sharpen node", .requiresMetal4)
 struct SharpenNodeTests {
     let runner: NodeRunner
 

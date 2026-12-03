@@ -15,7 +15,7 @@ struct GLSLCompilerTests {
         #expect(!version.contains(" 0.0.0"))
     }
 
-    @Test func fragmentHookBindsItsTextureAndLooseUniforms() throws {
+    @Test(.requiresMetal4) func fragmentHookBindsItsTextureAndLooseUniforms() throws {
         let shader = try GLSLCompiler.compile(
             shaderSource("sharpen.frag"),
             stage: .fragment,
@@ -42,7 +42,7 @@ struct GLSLCompilerTests {
         try expectMetal(MetalCompiler().fragmentBindings(shader), toMatch: shader)
     }
 
-    @Test func computePassBindsTexturesStorageImageAndStd140Block() throws {
+    @Test(.requiresMetal4) func computePassBindsTexturesStorageImageAndStd140Block() throws {
         let shader = try GLSLCompiler.compile(shaderSource("convolution.comp"), stage: .compute, entryPoint: "convolve")
 
         let size = try #require(shader.threadsPerThreadgroup)
@@ -73,7 +73,7 @@ struct GLSLCompilerTests {
     }
 
     /// A 3D LUT as `//!TEXTURE` declares one, sampled through a separate sampler.
-    @Test func separateSamplerBindsApartFromItsTexture() throws {
+    @Test(.requiresMetal4) func separateSamplerBindsApartFromItsTexture() throws {
         let source = """
         layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
         uniform texture3D lut;
@@ -95,7 +95,7 @@ struct GLSLCompilerTests {
         try expectMetal(MetalCompiler().computePipeline(shader).reflection?.bindings ?? [], toMatch: shader)
     }
 
-    @Test func texelBufferHasNoSampler() throws {
+    @Test(.requiresMetal4) func texelBufferHasNoSampler() throws {
         let source = """
         layout(local_size_x = 64) in;
         uniform samplerBuffer weights;
@@ -116,7 +116,7 @@ struct GLSLCompilerTests {
 
     /// The GPU reads each uniform where the reflection says it is, including a `float` packed after a `vec3` and the
     /// columns of a std140 `mat2`.
-    @Test func uniformsWrittenAtReflectedOffsetsReachTheShader() throws {
+    @Test(.requiresMetal4) func uniformsWrittenAtReflectedOffsetsReachTheShader() throws {
         let shader = try GLSLCompiler.compile(shaderSource("uniforms.comp"), stage: .compute, entryPoint: "copy_uniforms")
         #expect(shader.buffers.map(\.kind) == [.storage, .uniform, .pushConstant])
         let metal = try MetalCompiler()

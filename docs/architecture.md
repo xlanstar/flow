@@ -151,6 +151,7 @@ flowchart LR
 - **模組測試**：只依賴自身與 `FlowTestSupport`，不依賴其他模組與 Kernel（註冊以 `RecordingComponentRegistrar` 驗證）；需要真實封包時以系統框架讀 fixture（如 VideoToolbox 測試用 AVFoundation passthrough）。跨模組路徑由 `IntegrationTests` 以真實模組搭配 mock 輸出負責。
 - **邊界檢查**：SwiftLint custom rule（`core_banned_import`、`core_banned_link`）確認 `Packages/Core` 未匯入 GPU／解碼 API 與 vendored C 函式庫；`scripts/check-deps.sh` 檢查依賴方向、Core target 所在的層目錄與模組間只依賴 runtime 模組（見[邊界規則](architecture/packages.md#邊界規則)）。
 - **結構測試**：`Composition` 的測試以出貨的 player、真實解碼與 offscreen Metal 4 驗證 pass 數、zero-copy 與暫停、EOF 不工作（見[結構指標](benchmark.md#結構指標)）。
+- **依能力跳過**：缺少硬體或環境能力的測試以所在 test target 的條件 trait 跳過並註明原因（如 `.requiresMetal4`、`.requiresVideoToolboxDecoder(for:)`、`.requiresHardwareVP9`、`.requiresCPUCounters`；VapourSynth、音訊輸出裝置、螢幕亦同），只看能力、不看是否在 CI，探測結果每個行程只算一次；Core 不得匯入 Metal、VideoToolbox，故不放在 `FlowTestSupport`。CI 的 GitHub 託管 runner 是 3 核的虛擬機：GPU 為 paravirtual、無 Metal 4，VideoToolbox 無 ProRes 422 HQ／4444，其 VP9 解碼會使同時進行的其他 session 失敗，讀不到 CPU 指令數與 cycles，未裝 VapourSynth；GPU 測試與 `StructureTests` 因此只在本機（pre-push）執行。`scripts/test.sh` 同時執行的測試行程不超過 CPU 數的一半。
 - **Metal validation**：`scripts/test.sh` 以環境變數開啟 Metal API 與 shader validation（`man MetalValidation`），涵蓋 Flow 與模組節點的 shader；越界、nil 紋理等錯誤寫到 stderr 並中止測試行程。出貨程式不開。錯誤在 command buffer 完成後才回報，行程結束前最後送出的工作可能漏報。
 - **Golden**：`DisplayPlan` 與 `DisplayCost` 以 JSON 快照比對（`FLOW_UPDATE_GOLDEN=1` 更新），含 HDR 的輸出色彩；JSON 編碼在測試內，契約不含編碼；色彩轉換以 GPU 輸出對照參考值。
 - **Fixture**：`scripts/make-fixtures.sh` 產生測試影片。

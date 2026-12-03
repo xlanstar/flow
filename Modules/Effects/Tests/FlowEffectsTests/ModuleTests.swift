@@ -5,7 +5,7 @@ import FlowPlayerAPI
 import FlowTestSupport
 import Testing
 
-@Suite("EffectsModule")
+@Suite("EffectsModule", .requiresMetal4)
 @MainActor
 struct ModuleTests {
     @Test("Activation registers the scalers in preference order, the sharpen node, and render.sharpen")

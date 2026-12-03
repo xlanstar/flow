@@ -117,7 +117,7 @@ struct ContainerTests {
     }
 
     /// WebM: VP9 from the first keyframe's header, Opus audio.
-    @Test(.enabled(if: hasVP9Decoder, "VP9 hardware decoder"))
+    @Test(.requiresHardwareVP9)
     func webMPlaysToEnd() async throws {
         let harness = Harness()
         try await harness.load("vp9-opus.webm")

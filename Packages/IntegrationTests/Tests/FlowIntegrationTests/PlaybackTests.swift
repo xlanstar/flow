@@ -13,13 +13,6 @@ import FlowVideoToolbox
 import Foundation
 import Synchronization
 import Testing
-import VideoToolbox
-
-/// VideoToolbox reports VP9 only once its supplemental decoder is registered, as `FlowVideoToolbox` does.
-let hasVP9Decoder = {
-    VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
-    return VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9)
-}()
 
 /// Real modules (File, FFmpeg, VideoToolbox) behind `ModuleHost`, mock audio output and display.
 /// `modules` sit before VideoToolbox, so they win ties in preference order.
@@ -278,7 +271,7 @@ struct PlaybackTests {
 
     /// ProRes (no configuration record, intra-only): 4:2:2 and 4:4:4 converted from VideoToolbox's 16-bit layouts; the
     /// 12-bit 4444 shows at 10 bits, without its alpha.
-    @Test(arguments: [
+    @Test(.requiresVideoToolboxDecoder(for: "prores-422hq.mov", "prores-4444.mov"), arguments: [
         RangeExtensionCase(
             fixture: "prores-422hq.mov", chroma: .yuv422, bitDepth: 10, layout: .p210,
             pixelFormat: kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, isNative: false
@@ -294,7 +287,7 @@ struct PlaybackTests {
 
     /// VP9 in MP4: the configuration record comes from the first keyframe, and VideoToolbox's supplemental decoder
     /// gives one frame per packet, superframes with hidden alt-ref frames included.
-    @Test(.enabled(if: hasVP9Decoder, "VP9 hardware decoder"), arguments: [
+    @Test(.requiresHardwareVP9, arguments: [
         RangeExtensionCase(
             fixture: "vp9-aac.mp4", chroma: .yuv420, bitDepth: 8, layout: .nv12,
             pixelFormat: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, isNative: true
@@ -308,7 +301,7 @@ struct PlaybackTests {
         try await playsToEnd(testCase)
     }
 
-    @Test(.enabled(if: hasVP9Decoder, "VP9 hardware decoder"))
+    @Test(.requiresHardwareVP9)
     func vp9SeeksExactly() async throws {
         let harness = Harness()
         try await harness.load("vp9-aac.mp4")

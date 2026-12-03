@@ -12,7 +12,7 @@ import Testing
 /// Structural invariants of the shipped player with real decode and Metal 4 on an offscreen display
 /// (docs/benchmark.md#結構指標): checked on every push, so `scripts/bench.sh playback` only needs scenarios for cost.
 @MainActor
-@Suite(.serialized, .timeLimit(.minutes(1)), .enabled(if: FlowMetrics.isEnabled, "Counters need --traits Metrics"))
+@Suite(.serialized, .timeLimit(.minutes(1)), .enabled(if: FlowMetrics.isEnabled, "Counters need --traits Metrics"), .requiresMetal4)
 struct StructureTests {
     /// Counters and statistics at one moment; subtract two for an interval.
     struct Sample {

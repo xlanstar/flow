@@ -85,8 +85,6 @@ struct VTVideoDecoderTests {
         ("hevc10-yuv422.mp4", .p210, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, false),
         ("hevc-yuv444.mp4", .nv24, kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange, true),
         ("hevc10-yuv444.mp4", .p410, kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, false),
-        ("prores-422hq.mov", .p210, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, false),
-        ("prores-4444.mov", .p410, kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, false),
     ])
     func decodesEveryFrameInOrder(_ fixture: String, _ layout: VideoPixelFormat, _ pixelFormat: OSType, _ native: Bool) async throws {
         let clip = try await open(fixture)
@@ -110,9 +108,18 @@ struct VTVideoDecoderTests {
         #expect(clip.format.frameRate == FrameRate(30))
     }
 
+    /// ProRes: 4:2:2 and 4:4:4, converted from VideoToolbox's 16-bit layouts.
+    @Test(.requiresVideoToolboxDecoder(for: "prores-422hq.mov", "prores-4444.mov"), arguments: [
+        ("prores-422hq.mov", VideoPixelFormat.p210, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, false),
+        ("prores-4444.mov", .p410, kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, false),
+    ])
+    func proResDecodesEveryFrameInOrder(_ fixture: String, _ layout: VideoPixelFormat, _ pixelFormat: OSType, _ native: Bool) async throws {
+        try await decodesEveryFrameInOrder(fixture, layout, pixelFormat, native)
+    }
+
     /// VP9 through the supplemental decoder: each packet gives one frame, a superframe (an alt-ref frame hidden with a
     /// shown one) too. 10-bit is converted from the packed `p420`, as HEVC's.
-    @Test(.enabled(if: VTVideoDecoderFactory.hardwareVP9, "VP9 hardware decoder"), arguments: [
+    @Test(.requiresHardwareVP9, arguments: [
         ("vp9-aac.mp4", VideoPixelFormat.nv12, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, true),
         ("vp9-10bit-pq.mp4", .p010, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, false),
     ])
@@ -120,7 +127,7 @@ struct VTVideoDecoderTests {
         try await decodesEveryFrameInOrder(fixture, layout, pixelFormat, native)
     }
 
-    @Test(.enabled(if: VTVideoDecoderFactory.hardwareVP9, "VP9 hardware decoder"))
+    @Test(.requiresHardwareVP9)
     func vp9FlushAndSeekResume() async throws {
         let clip = try await open("vp9-aac.mp4")
         let sink = RecordingSink()

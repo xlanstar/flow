@@ -6,7 +6,7 @@ import Testing
 
 /// `Metal4DisplayRuntime.isPipelinePrepared` and `preparePipeline` (docs/architecture/rendering.md#編譯), each on a
 /// context of its own: no prewarm, nothing cached, its own count of compiled states.
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(1)), .requiresMetal4)
 struct PreparationTests {
     static let size = PixelSize(width: 32, height: 16)
 

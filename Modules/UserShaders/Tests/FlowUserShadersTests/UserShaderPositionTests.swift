@@ -6,7 +6,7 @@ import Testing
 
 /// Where passes place their output and sample their textures, as libplacebo does
 /// (docs/architecture/modules.md#usershaders).
-@Suite("User shader positions")
+@Suite("User shader positions", .requiresMetal4)
 struct UserShaderPositionTests {
     let runner: ShaderRunner
 

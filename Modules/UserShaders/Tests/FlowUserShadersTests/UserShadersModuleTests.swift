@@ -73,7 +73,7 @@ struct UserShadersModuleTests {
         #expect(player.value(of: .renderUserShaderOpts).keys == ["gain", "mode"])
     }
 
-    @Test("Imports copy files in; the list registers their nodes in its order, after modules' at each hook")
+    @Test("Imports copy files in; the list registers their nodes in its order, after modules' at each hook", .requiresMetal4)
     func importAndOrder() async throws {
         #expect(try module.importShader(from: file("invert.glsl", Self.invert)) == "invert.glsl")
         #expect(try module.importShader(from: file("sharpen.metal", Self.sharpen)) == "sharpen.metal")
@@ -97,7 +97,7 @@ struct UserShadersModuleTests {
         #expect(registrar.renderNodes.isEmpty)
     }
 
-    @Test("A uniform parameter keeps the nodes; a DEFINE one compiles new ones")
+    @Test("A uniform parameter keeps the nodes; a DEFINE one compiles new ones", .requiresMetal4)
     func parameterChanges() async throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         try player.set(.renderUserShaders, to: ["invert.glsl"])
@@ -116,7 +116,7 @@ struct UserShadersModuleTests {
     }
 
     /// The DEFINE changes while the first build compiles, before the shader was ever parsed.
-    @Test("A compiled-in parameter set during a build compiles again")
+    @Test("A compiled-in parameter set during a build compiles again", .requiresMetal4)
     func parameterDuringBuild() async throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         try player.set(.renderUserShaders, to: ["invert.glsl"])
@@ -126,7 +126,7 @@ struct UserShadersModuleTests {
         #expect(nodes.first?.compiledValues["taps"] == 4)
     }
 
-    @Test("Quick changes end with the last list's nodes")
+    @Test("Quick changes end with the last list's nodes", .requiresMetal4)
     func quickChanges() async throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         _ = try module.importShader(from: file("sharpen.metal", Self.sharpen))
@@ -146,7 +146,7 @@ struct UserShadersModuleTests {
         #expect(registrar.renderNodes.isEmpty)
     }
 
-    @Test("A shader that fails is left out with its reason; the others run")
+    @Test("A shader that fails is left out with its reason; the others run", .requiresMetal4)
     func failures() async throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         _ = try module.importShader(from: file("bad.glsl", "//!HOOK MAIN\nvec4 hook() { return nothing; }"))
@@ -158,7 +158,7 @@ struct UserShadersModuleTests {
         #expect(module.failures["missing.glsl"] == "missing.glsl is not imported")
     }
 
-    @Test("Re-importing a file of the same name rebuilds its nodes; removing it leaves it out")
+    @Test("Re-importing a file of the same name rebuilds its nodes; removing it leaves it out", .requiresMetal4)
     func reimportAndRemove() async throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         try player.set(.renderUserShaders, to: ["invert.glsl"])

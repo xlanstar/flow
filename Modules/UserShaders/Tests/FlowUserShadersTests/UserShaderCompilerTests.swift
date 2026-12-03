@@ -13,7 +13,7 @@ struct UserShaderCompilerTests {
     vec4 hook() { return HOOKED_tex(HOOKED_pos).bgra; }
     """
 
-    @Test("A second compiler finds the translation and the archive the first left")
+    @Test("A second compiler finds the translation and the archive the first left", .requiresMetal4)
     func cachesBySource() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "FlowUserShaderCache-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -44,7 +44,7 @@ struct UserShaderCompilerTests {
         #expect(Set(after).subtracting([archive]) == Set(files).subtracting([archive]))
     }
 
-    @Test("An archive serves the passes it holds and misses others")
+    @Test("An archive serves the passes it holds and misses others", .requiresMetal4)
     func archiveLookup() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "FlowUserShaderCache-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -67,7 +67,7 @@ struct UserShaderCompilerTests {
         }
     }
 
-    @Test("The translation cache leaves the dispatch to the pass: block sizes are not cached")
+    @Test("The translation cache leaves the dispatch to the pass: block sizes are not cached", .requiresMetal4)
     func blockSizeNotCached() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "FlowUserShaderCache-\(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }

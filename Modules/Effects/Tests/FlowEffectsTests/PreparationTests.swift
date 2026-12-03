@@ -7,7 +7,7 @@ import Testing
 
 /// A plan whose `scale` the module's sampler replaces, prepared off the main actor
 /// (docs/architecture/rendering.md#編譯).
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(1)), .requiresMetal4)
 struct PreparationTests {
     static let source = PixelSize(width: 16, height: 16)
     static let output = PixelSize(width: 32, height: 32)

@@ -47,12 +47,12 @@ struct UserShaderGoldenTests {
         }
     }
 
-    @Test("Flow draws what mpv draws", arguments: cases)
+    @Test("Flow draws what mpv draws", .requiresMetal4, arguments: cases)
     func matchesMPV(_ golden: ShaderGolden) async throws {
         try await compare(golden, in: #require(Self.goldens))
     }
 
-    @Test("Well-known shaders draw what mpv draws", .enabled(if: Self.popular != nil), arguments: popularCases)
+    @Test("Well-known shaders draw what mpv draws", .enabled(if: Self.popular != nil), .requiresMetal4, arguments: popularCases)
     func popularMatchMPV(_ golden: ShaderGolden) async throws {
         try await compare(golden, in: #require(Self.popular))
     }

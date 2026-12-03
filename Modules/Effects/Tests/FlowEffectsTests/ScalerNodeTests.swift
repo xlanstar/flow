@@ -5,7 +5,7 @@ import FlowModuleAPI
 import Testing
 
 /// Scalers against signals with known results (docs/architecture/modules.md#effects).
-@Suite("Scaler nodes")
+@Suite("Scaler nodes", .requiresMetal4)
 struct ScalerNodeTests {
     let runner: NodeRunner
 

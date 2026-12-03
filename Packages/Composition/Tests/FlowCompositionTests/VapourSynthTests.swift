@@ -28,6 +28,7 @@ let vapourSynthMissing: String? = {
     .serialized,
     .timeLimit(.minutes(1)),
     .enabled(if: vapourSynthMissing == nil, Comment(rawValue: vapourSynthMissing ?? "")),
+    .requiresMetal4,
     // Its player would move the counters StructureTests reads.
     .disabled(if: FlowMetrics.isEnabled, "Runs without --traits Metrics")
 )

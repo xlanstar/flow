@@ -5,7 +5,7 @@ import FlowModuleAPI
 import Testing
 
 /// GPU tests share the GPU and the process-wide `FlowMetrics` counters, which cannot be isolated, so they run serially.
-@Suite(.serialized, .enabled(if: sharedContext != nil, "Requires a Metal 4 GPU"))
+@Suite(.serialized, .requiresMetal4)
 enum Metal4Tests {}
 
 struct ColorCase: CustomTestStringConvertible, Sendable {

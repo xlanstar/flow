@@ -12,11 +12,18 @@ struct SamplerTests {
         #expect(delta.pid == getpid())
         #expect(delta.cpuTimeNanoseconds > 0)
         #expect(delta.performanceCoreTimeNanoseconds <= delta.cpuTimeNanoseconds + 1000, "Rounding of mach ticks")
-        #expect(delta.instructions > 10_000_000)
-        #expect(delta.cycles > 0)
         #expect(delta.timestampNanoseconds > 0)
         #expect(delta.physFootprint > 0)
         #expect(delta.physFootprintPeak >= delta.physFootprint)
+    }
+
+    @Test(.requiresCPUCounters) func processCountersGrowWithCPUWork() throws {
+        let before = try ProcessSampler.sample()
+        #expect(spin(iterations: 10_000_000) != 0)
+        let delta = try ProcessSampler.sample().delta(since: before)
+
+        #expect(delta.instructions > 10_000_000)
+        #expect(delta.cycles > 0)
     }
 
     // rusage reports mach ticks; a missing conversion would be off by 125/3 on Apple Silicon.

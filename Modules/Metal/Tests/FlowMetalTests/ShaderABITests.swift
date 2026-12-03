@@ -31,7 +31,7 @@ struct ShaderABITests {
         #expect(MemoryLayout<FlowFrameInfo>.offset(of: \.transfer) == 32)
     }
 
-    @Test("The header text compiles at run time, and FlowFrameInfo has the same size in MSL")
+    @Test("The header text compiles at run time, and FlowFrameInfo has the same size in MSL", .requiresMetal4)
     func headerCompiles() throws {
         let header = try #require(Metal4ShaderABI.header())
         #expect(!header.contains("#include \""))

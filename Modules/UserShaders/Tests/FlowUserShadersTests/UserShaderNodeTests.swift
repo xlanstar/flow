@@ -8,7 +8,7 @@ import Metal
 import Testing
 
 /// Hand-written shaders compiled and run as nodes in both languages (docs/architecture/modules.md#usershaders).
-@Suite("User shader nodes")
+@Suite("User shader nodes", .requiresMetal4)
 struct UserShaderNodeTests {
     let runner: ShaderRunner
 

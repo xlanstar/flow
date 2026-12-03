@@ -19,6 +19,7 @@ import Testing
 @Suite(
     .serialized,
     .timeLimit(.minutes(1)),
+    .requiresMetal4,
     // Its players would move the counters StructureTests reads.
     .disabled(if: FlowMetrics.isEnabled, "Runs without --traits Metrics")
 )

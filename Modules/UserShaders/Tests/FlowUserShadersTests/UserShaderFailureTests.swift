@@ -4,7 +4,7 @@ import FlowPlayerAPI
 import Testing
 
 /// What leaves a shader out, and the reason it gives (docs/architecture/modules.md#usershaders).
-@Suite("User shader failures")
+@Suite("User shader failures", .requiresMetal4)
 struct UserShaderFailureTests {
     let runner: ShaderRunner
 
