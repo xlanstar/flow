@@ -52,21 +52,25 @@ final class MediaPipelineBuilder: Sendable {
 
     /// Makes the components and starts the data-plane threads; `shutdown()` the result even if it is never used. Opens
     /// the media first unless `opened` is given, in the same task, so a first load never waits for the main actor in
-    /// between (PERF-02); `cancellation` then cancels its source and demuxer.
+    /// between (PERF-02); `cancellation` then cancels its source and demuxer. Module calls run `offPool`.
     @concurrent
     static func build(
         _ request: PipelineRequest,
         opened: sending OpenedMedia?,
         cancellation: MediaCancellation
     ) async throws -> sending MediaPipeline {
-        let media = try opened ?? openMedia(
-            request.url, mediaSources: request.mediaSources, demuxers: request.demuxers, cancellation: cancellation
-        )
+        let media: OpenedMedia = if let opened {
+            opened
+        } else {
+            try await offPool {
+                try openMedia(request.url, mediaSources: request.mediaSources, demuxers: request.demuxers, cancellation: cancellation)
+            }
+        }
         let builder = MediaPipelineBuilder(request)
         let tracks = media.demuxer.tracks
         // The video decoder (a VideoToolbox session takes about 7 ms) is made while the audio side is (PERF-02).
         async let videoParts = request.acceptedPixelFormats.isEmpty ? nil : builder.makeVideo(tracks)
-        let audioTrack = builder.makeAudio(tracks)
+        let audioTrack = await offPool { builder.makeAudio(tracks) }
 
         // Why a track plays without a decoder: logged, and reported if neither plays (docs/architecture/engine.md#解碼策略).
         var dropped: [String] = []
@@ -88,14 +92,14 @@ final class MediaPipelineBuilder: Sendable {
             let list = dropped.joined(separator: "; ")
             FlowLog.engine.publish(.default, "track dropped: \(list)")
         }
-        let pipeline = builder.assemble(media, video: video, audio: audio)
+        let pipeline = await builder.assemble(media, video: video, audio: audio)
         // Demux and decode start now, so the first frame is decoding while the control plane sets up the display (PERF-02).
         pipeline.start(at: request.start)
         return pipeline
     }
 
     /// The subtitle track and the Demux thread for the tracks that play, and the pipeline of them all.
-    private func assemble(_ media: OpenedMedia, video: VideoTrackPlayback.Parts?, audio: AudioTrackPlayback?) -> MediaPipeline {
+    private func assemble(_ media: OpenedMedia, video: VideoTrackPlayback.Parts?, audio: AudioTrackPlayback?) async -> MediaPipeline {
         let demuxer = media.demuxer
         let tracks = demuxer.tracks
         shared.setTracks(video: video != nil, audio: audio != nil)
@@ -114,9 +118,11 @@ final class MediaPipelineBuilder: Sendable {
         case .defaultTrack: SubtitleSetup.defaultNumber(in: subtitleTracks, languages: configuration.subtitleLanguages)
         case .number(let number): number
         }
-        let subtitle = number.flatMap { number in
-            subtitleSetup.make(number, tracks: subtitleTracks, adjustment: request.subtitleAdjustment, factories: request.subtitles)
-                .map { (number: number, made: $0) }
+        let adjustment = request.subtitleAdjustment
+        let factories = request.subtitles
+        var subtitle: (number: Int, made: SubtitleSetup.Made)?
+        if let number, let made = await offPool({ subtitleSetup.make(number, tracks: subtitleTracks, adjustment: adjustment, factories: factories) }) {
+            subtitle = (number, made)
         }
         let playing = [video?.track, audio?.track].compactMap(\.self)
         demuxer.setEnabledTracks(Set(playing.map(\.index) + [subtitle?.made.worker.packets.trackIndex].compactMap(\.self)))
@@ -259,7 +265,7 @@ final class MediaPipelineBuilder: Sendable {
         demuxers: [any DemuxerFactory],
         cancellation: MediaCancellation
     ) async throws -> sending OpenedMedia {
-        try openMedia(url, mediaSources: mediaSources, demuxers: demuxers, cancellation: cancellation)
+        try await offPool { try openMedia(url, mediaSources: mediaSources, demuxers: demuxers, cancellation: cancellation) }
     }
 
     /// `cancellation` cancels the source as soon as it is open, so a demuxer stalled on reading its header returns, and
@@ -307,7 +313,7 @@ extension MediaPipelineBuilder {
             highWater: configuration.videoFrameHighWater,
             displayFramesInFlight: request.displayFramesInFlight
         )
-        let plan = setup.compile(excluded: [:])
+        let plan = await offPool { setup.compile(excluded: [:]) }
         let paths = VideoPathFactory(
             format: format,
             packets: packets,

@@ -210,8 +210,7 @@ final class AudioTrackPlayback: PipelineStage {
         var decoderID: String?
     }
 
-    /// The output and decoder, or packer, `AudioChain.make` would try first, queried off the main actor (devices).
-    @concurrent
+    /// The output and decoder, or packer, `AudioChain.make` would try first, queried `offPool` (devices).
     // swiftlint:disable:next function_parameter_count - Off the main actor, so it takes what the choice needs, not `self`.
     private static func preferredChain(
         _ format: AudioFormat,
@@ -221,21 +220,22 @@ final class AudioTrackPlayback: PipelineStage {
         tried: ComponentSelector,
         decoders: ComponentSelector
     ) async -> PreferredChain {
-        if passthrough, let plan = PassthroughPlan(format, factories: factories, outputs: outputs) {
-            return PreferredChain(passthrough: true, outputID: plan.outputs.factories.first?.id, decoderID: plan.packers.factories.first?.id)
+        await offPool {
+            if passthrough, let plan = PassthroughPlan(format, factories: factories, outputs: outputs) {
+                return PreferredChain(passthrough: true, outputID: plan.outputs.factories.first?.id, decoderID: plan.packers.factories.first?.id)
+            }
+            let candidates = ComponentSelector.audioDecoders(factories, for: format).factories.map(\.id)
+            return PreferredChain(passthrough: false, outputID: tried.preferred(outputs.map(\.id)), decoderID: decoders.preferred(candidates))
         }
-        let candidates = ComponentSelector.audioDecoders(factories, for: format).factories.map(\.id)
-        return PreferredChain(passthrough: false, outputID: tried.preferred(outputs.map(\.id)), decoderID: decoders.preferred(candidates))
     }
 
-    /// The bursts `format` would pass through as and the outputs that take them, queried off the main actor (devices).
-    @concurrent
+    /// The bursts `format` would pass through as and the outputs that take them, queried `offPool` (devices).
     private static func passthroughTarget(
         _ format: AudioFormat,
         factories: [any AudioDecoderFactory],
         outputs: [any AudioOutputFactory]
     ) async -> (bursts: PCMFormat, outputIDs: [String])? {
-        PassthroughPlan(format, factories: factories, outputs: outputs).map { ($0.bursts, $0.outputs.factories.map(\.id)) }
+        await offPool { PassthroughPlan(format, factories: factories, outputs: outputs).map { ($0.bursts, $0.outputs.factories.map(\.id)) } }
     }
 
     /// Replaces the output, its PCM ring, and its decoder with a chain made for `passthrough` (`AudioChain.make`). The old
@@ -292,7 +292,7 @@ final class AudioTrackPlayback: PipelineStage {
         return true
     }
 
-    @concurrent
+    /// `AudioChain.make`, `offPool`.
     // swiftlint:disable:next function_parameter_count - Forwards `AudioChain.make`.
     private static func makeChain(
         _ format: AudioFormat,
@@ -306,18 +306,20 @@ final class AudioTrackPlayback: PipelineStage {
         configuration: EngineConfiguration,
         producerWakeup: Wakeup
     ) async throws(EngineError) -> sending AudioChain {
-        try AudioChain.make(
-            format,
-            passthrough: passthrough,
-            outputs: outputs,
-            decoders: decoders,
-            factories: factories,
-            source: source,
-            loudness: loudness,
-            shared: shared,
-            configuration: configuration,
-            producerWakeup: producerWakeup
-        )
+        try await offPool { () throws(EngineError) in
+            try AudioChain.make(
+                format,
+                passthrough: passthrough,
+                outputs: outputs,
+                decoders: decoders,
+                factories: factories,
+                source: source,
+                loudness: loudness,
+                shared: shared,
+                configuration: configuration,
+                producerWakeup: producerWakeup
+            )
+        }
     }
 
     /// docs/architecture/audio.md#音訊圖: adopts the output's new format with a PCM ring and an audio decoder for it, made
@@ -364,18 +366,19 @@ final class AudioTrackPlayback: PipelineStage {
         return true
     }
 
-    /// The first of `factories` that has not failed in `selector` and decodes `format` into `sink`'s PCM format.
-    @concurrent
+    /// The first of `factories` that has not failed in `selector` and decodes `format` into `sink`'s PCM format; `offPool`.
     private static func makeDecoder(
         _ factories: [any AudioDecoderFactory],
         selector: ComponentSelector,
         format: AudioFormat,
         sink: AudioPCMSink
     ) async throws(EngineError) -> sending DecoderChoice<any AudioDecoder> {
-        var selector = selector
-        let decoder = try selector.select(ComponentSelector.audioDecoders(factories, for: format), id: \.id) {
-            try $0.make(format, output: sink.pcm.format, sink: sink)
+        try await offPool { () throws(EngineError) in
+            var selector = selector
+            let decoder = try selector.select(ComponentSelector.audioDecoders(factories, for: format), id: \.id) {
+                try $0.make(format, output: sink.pcm.format, sink: sink)
+            }
+            return DecoderChoice(decoder: decoder, selector: selector)
         }
-        return DecoderChoice(decoder: decoder, selector: selector)
     }
 }

@@ -1,4 +1,3 @@
-import Dispatch
 import FlowDiagnostics
 import FlowGraph
 import FlowMedia
@@ -217,7 +216,7 @@ final class FrameGraphStage: PipelineStage, Sendable {
     /// graph), and pulls it on a new task.
     private func startRun(_ seek: SeekEpoch) async -> Task<Void, Never> {
         let chain = state.withLock { $0.chain }
-        await Self.offPool { chain.reset(to: seek.generation) }
+        await offPool { chain.reset(to: seek.generation) }
         landing.reset()
         return Task(priority: .userInitiated) { [self] in
             await withTaskGroup { group in
@@ -323,14 +322,6 @@ final class FrameGraphStage: PipelineStage, Sendable {
             state.unappliedRebuilds = max(state.unappliedRebuilds - 1, 0)
         }
         wakeup.signal()
-    }
-
-    /// Runs `body`, which may block, outside Swift's cooperative pool. Not a shared serial queue: one stage's blocked
-    /// `reset` must not hold up another media's (the next load's) builds and resets; each stage calls it one at a time.
-    private static func offPool<Result: Sendable>(_ body: @escaping @Sendable () -> Result) async -> Result {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: body()) }
-        }
     }
 }
 

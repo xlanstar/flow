@@ -35,7 +35,7 @@
 | `DisplayOutput`、`DisplayBinding` | Render 執行緒、presenter 與 runtime 的配對（`DisplayRoute`），各媒體的 `RenderLoop`、Display Graph（見[渲染](rendering.md#執行緒與元件)） |
 | `PlaybackMonitor` | 輪詢進度快照，以 `RestartTracker` 依進度與時間判定起播（`playbackRestart`）與 EOF，`load`、`seek` 的 signpost 到起播為止；起播、EOF 與位置由觀察者處理，往前逐幀等待中也輪詢以發布位置 |
 
-main actor 不得阻塞於裝置 I/O 或 IPC：會阻塞的模組呼叫在背景執行（元件在 `MediaPipelineBuilder.build` 的背景 task 建立；`AudioOutput` 的啟停見下）。
+main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組呼叫（開啟來源與 demuxer、元件的 `make`、`support` 查詢）以 `offPool` 在 GCD global queue 執行；cooperative pool 每核只有一條執行緒，少核的機器上幾個呼叫阻塞就沒有 task 能執行。`AudioOutput` 的啟停見下。
 
 **音訊裝置控制**：`AudioOutput` 的 `start`、`stop`、`updateFormat` 會阻塞於裝置 IPC（藍牙耳機 `start` 150–310 ms），由 `AudioOutputControl` 在 `Flow.AudioControl` 一次一個呼叫。不用 actor：阻塞會佔住 cooperative pool。
 
@@ -224,7 +224,7 @@ public struct VideoFrame: @unchecked Sendable {
 
 | 階段  | 方法                                | 執行緒                                                 | 規則                                                   |
 | ----- | ----------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| 建立  | `Factory.make`                      | 控制平面：背景 task（`MediaPipelineBuilder.build`，影片解碼器與音訊元件並行；解碼失敗後換用的解碼器亦在背景建立）；`PresenterFactory.make`、`DisplayRuntime.connect` 在 main actor | 同步，可阻塞、配置記憶體、拋錯；失敗時 `FlowEngine` 換下一個實作 |
+| 建立  | `Factory.make`                      | 控制平面：GCD global queue（`offPool`，由 `MediaPipelineBuilder.build` 等待，影片解碼器與音訊元件並行；解碼失敗後換用的解碼器亦同）；`PresenterFactory.make`、`DisplayRuntime.connect` 在 main actor | 同步，可阻塞、配置記憶體、拋錯；失敗時 `FlowEngine` 換下一個實作 |
 | 準備  | `DisplayRuntime.preparePipeline` | 背景 task（`@concurrent`，非 main actor、非 Render 執行緒），每個 binding 一次一個；`isPipelinePrepared` 在 main actor | 可配置、可等編譯，不得碰 connection 與 presenter；失敗留給 `makePipeline` 拋出；`unbind` 取消後不再套用（見[編譯](rendering.md#編譯)） |
 | 處理  | `readPacket`、`decode`、`render` 等 | 資料平面（見[執行緒模型](#執行緒模型)）                | 不得 await；上鎖、配置記憶體、阻塞依[執行緒分級](#執行緒分級)限制 |
 | 啟停  | `AudioOutput` 的 `start`、`stop`、`updateFormat` | `Flow.AudioControl`（見[執行緒模型](#執行緒模型)） | 可阻塞於裝置；一次一個；`setRate`、`flush`、`format` 不得等它們 |

@@ -239,7 +239,8 @@ struct ThumbnailCancellationTests {
             imageRuntimes: [MockImageRuntime()]
         ))
         let job = ThumbnailWorker.Job(time: .zero, size: PixelSize(width: 32, height: 32), rotation: .none, cached: [])
-        let result = Task.detached { Result { try worker.run(job) } }
+        // Off the cooperative pool, as `ThumbnailService` runs jobs: this one blocks until cancelled.
+        let result = Task { await offPool { Result { try worker.run(job) } } }
         try await eventually { sources.source.isBlocked.load(ordering: .acquiring) }
         worker.cancel()
         guard case .failure = await result.value else {

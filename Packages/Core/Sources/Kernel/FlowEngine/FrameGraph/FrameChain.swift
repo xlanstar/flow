@@ -35,10 +35,9 @@ struct FrameGraphSetup: Sendable {
         FramePlan.compile(entries, types: types, runtimes: runtimes, excluded: excluded)
     }
 
-    /// Off the main actor, as `NodeType.make` may block: compiled without exclusions.
-    @concurrent
+    /// `offPool`, as `NodeType.make` may block: compiled without exclusions.
     func compiled() async -> FramePlan {
-        compile(excluded: [:])
+        await offPool { [self] in compile(excluded: [:]) }
     }
 
     func budget(for plan: FramePlan) -> VideoFrameBudget {

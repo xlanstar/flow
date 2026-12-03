@@ -47,7 +47,7 @@ struct VideoPathFactory: Sendable {
     let configuration: EngineConfiguration
     let onEvent: @Sendable (PipelineEvent) -> Void
 
-    /// Off the main actor, as `makeSegment` and making a decoder may block. Makes the path of `plan`, `setup` compiled,
+    /// `offPool` where `makeSegment` and making a decoder may block. Makes the path of `plan`, `setup` compiled,
     /// the decoder chosen by `decoders` from `factories`; while no decoder outputs what the first segment takes,
     /// compiles `setup` again without that segment's entries, down to a path without a Frame Graph.
     /// - Throws: `allCandidatesFailed` if no decoder plays the track then.
@@ -63,9 +63,9 @@ struct VideoPathFactory: Sendable {
         while true {
             let budget = setup.budget(for: plan)
             guard let first = plan.segments.first else {
-                let made = try makeWorker(
-                    factories, decoders: decoders, accepted: setup.display, heldFrames: budget.decoderHeldFrames, writer: landing()
-                )
+                let made = try await offPool { () throws(EngineError) in
+                    try makeWorker(factories, decoders: decoders, accepted: setup.display, heldFrames: budget.decoderHeldFrames, writer: landing())
+                }
                 return VideoPath(
                     worker: made.worker, decoders: made.decoders, accepted: setup.display, heldFrames: budget.decoderHeldFrames,
                     frameGraph: nil, undecodable: excluded
@@ -78,7 +78,7 @@ struct VideoPathFactory: Sendable {
                     excluded[entry] = "no video decoder for it: \(error)"
                 }
             }
-            plan = setup.compile(excluded: excluded)
+            plan = await offPool { [excluded] in setup.compile(excluded: excluded) }
         }
     }
 
@@ -110,7 +110,9 @@ struct VideoPathFactory: Sendable {
             shared: shared
         )
         let accepted = plan.decoderFormats(display: setup.display)
-        let made = try makeWorker(factories, decoders: decoders, accepted: accepted, heldFrames: budget.decoderHeldFrames, writer: root)
+        let made = try await offPool { () throws(EngineError) in
+            try makeWorker(factories, decoders: decoders, accepted: accepted, heldFrames: budget.decoderHeldFrames, writer: root)
+        }
         root.setSpec(StreamSpec(video: format, pixelFormat: made.worker.decoder.outputFormat))
         let built = await FrameChain.build(
             setup, root: root, excluded: excluded, timeout: .seconds(configuration.frameGraphFirstFrameTimeout)

@@ -129,7 +129,7 @@ final class SubtitlePlayback: PipelineStage {
         return choice.renderers.preferred(renderers) != choice.ids.renderer
     }
 
-    @concurrent
+    /// `SubtitleSetup.make`, `offPool`.
     private static func make(
         _ setup: SubtitleSetup,
         number: Int,
@@ -137,7 +137,7 @@ final class SubtitlePlayback: PipelineStage {
         adjustment: SubtitleAdjustment,
         factories: SubtitleFactories
     ) async -> SubtitleSetup.Made? {
-        setup.make(number, tracks: tracks, adjustment: adjustment, factories: factories)
+        await offPool { setup.make(number, tracks: tracks, adjustment: adjustment, factories: factories) }
     }
 }
 

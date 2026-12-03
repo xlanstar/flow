@@ -279,19 +279,17 @@ final class VideoTrackPlayback: PipelineStage {
         return try await replaceDecoder(factories, reason: nil)
     }
 
-    /// Off the main actor, like `make`: `support` may query the system.
-    @concurrent
+    /// `offPool`, like `make`: `support` may query the system.
     private static func preferredDecoder(
         _ factories: [any VideoDecoderFactory],
         selector: ComponentSelector,
         format: VideoFormat,
         accepted: Set<VideoPixelFormat>
     ) async -> String? {
-        selector.preferred(ComponentSelector.videoDecoders(factories, for: format, accepting: accepted).factories.map(\.id))
+        await offPool { selector.preferred(ComponentSelector.videoDecoders(factories, for: format, accepting: accepted).factories.map(\.id)) }
     }
 
-    /// The first of `factories` that has not failed in `selector` and outputs a layout the display accepts.
-    @concurrent
+    /// The first of `factories` that has not failed in `selector` and outputs a layout the display accepts; `offPool`.
     // swiftlint:disable:next function_parameter_count - Off the main actor, so it takes what `make` needs, not `self`.
     private static func makeDecoder(
         _ factories: [any VideoDecoderFactory],
@@ -301,12 +299,14 @@ final class VideoTrackPlayback: PipelineStage {
         heldFrames: Int,
         sink: any FrameSink
     ) async throws(EngineError) -> sending DecoderChoice<any VideoDecoder> {
-        var selector = selector
-        let candidates = ComponentSelector.videoDecoders(factories, for: format, accepting: accepted)
-        let decoder = try selector.select(candidates, id: \.id) {
-            try makeDecoder($0, format: format, accepted: accepted, heldFrames: heldFrames, sink: sink)
+        try await offPool { () throws(EngineError) in
+            var selector = selector
+            let candidates = ComponentSelector.videoDecoders(factories, for: format, accepting: accepted)
+            let decoder = try selector.select(candidates, id: \.id) {
+                try makeDecoder($0, format: format, accepted: accepted, heldFrames: heldFrames, sink: sink)
+            }
+            return DecoderChoice(decoder: decoder, selector: selector)
         }
-        return DecoderChoice(decoder: decoder, selector: selector)
     }
 
     /// `factory`'s decoder for a layout in `accepted`, delaying no more than the queue takes; at load and on fallback.
