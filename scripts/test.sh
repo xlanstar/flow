@@ -4,7 +4,9 @@
 # with `--traits Metrics` where the package declares that trait (#if Metrics tests). Run by prek on pre-push and by CI.
 # Needs Vendor/ (scripts/build-ffmpeg.sh, scripts/build-libass.sh, scripts/build-dav1d.sh, scripts/build-glslang.sh)
 # and the test clips (scripts/make-fixtures.sh).
-# Packages build in parallel, then test in parallel: tests start only after every build so timing tests don't share the CPU with compilers.
+# Packages build in parallel, then test in parallel: tests start only after every build so timing tests don't share the CPU with compilers,
+# and at most one test process per two CPUs runs at once (each runs its tests in parallel too), so on few cores (CI's virtual
+# machine) timing tests don't starve.
 # Tests run with Metal API and shader validation (`man MetalValidation`); see docs/architecture.md#測試策略.
 # A package's test run longer than FLOW_TEST_TIMEOUT seconds (default 600) fails: its processes are sampled to
 # tmp/test-timeout/ for diagnosis, then killed.
@@ -86,18 +88,30 @@ wait_within() {
     wait "$pid"
 }
 
-# Runs `$@ --package-path <path>` for every entry in `packages` at once, each within `--timeout` seconds if given;
-# failed ones move to `failed`.
+# Number of `$@` that are still running.
+running() {
+    local count=0 pid
+    for pid in "$@"; do
+        if kill -0 "$pid" 2>/dev/null; then count=$((count + 1)); fi
+    done
+    echo "$count"
+}
+
+# Runs `$@ --package-path <path>` for every entry in `packages`, at most `--jobs` at once and each within `--timeout`
+# seconds if given; failed ones move to `failed`.
 run() {
-    local limit=""
-    if [[ $1 == --timeout ]]; then
-        limit="$2"
+    local limit="" max_jobs=""
+    while [[ $1 == --timeout || $1 == --jobs ]]; do
+        if [[ $1 == --timeout ]]; then limit="$2"; else max_jobs="$2"; fi
         shift 2
-    fi
+    done
     local phase="$1"
     shift
     local pids=() passed=() package path traits i
     for i in "${!packages[@]}"; do
+        if [[ -n $max_jobs ]]; then
+            while (($(running ${pids[@]+"${pids[@]}"}) >= max_jobs)); do sleep 0.2; done
+        fi
         package="${packages[$i]}"
         path="${package%:Metrics}"
         traits=()
@@ -134,7 +148,8 @@ run build swift build --build-tests
 # Only in tests, so shipped code never pays for validation. A shader fault only logs and zero-fills, so abort to fail the run;
 # stderr puts the report in the log printed on failure.
 export MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 MTL_SHADER_VALIDATION_ABORT_ON_FAULT=1 MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1
-((${#packages[@]} > 0)) && run --timeout "$test_timeout" test swift test --skip-build --disable-xctest
+test_jobs=$(($(sysctl -n hw.ncpu) / 2))
+((${#packages[@]} > 0)) && run --timeout "$test_timeout" --jobs "$((test_jobs > 1 ? test_jobs : 1))" test swift test --skip-build --disable-xctest
 
 if ((${#failed[@]} > 0)); then
     echo "test: failed in ${failed[*]}" >&2

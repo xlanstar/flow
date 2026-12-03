@@ -46,7 +46,8 @@ jobs:
   # Same Xcode and FFmpeg cache as release.yml.
   test:
     runs-on: xcode-27
-    timeout-minutes: 45
+    # On the 3-core runner the build alone takes about 35 min, and scripts/test.sh runs one test process at a time.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
