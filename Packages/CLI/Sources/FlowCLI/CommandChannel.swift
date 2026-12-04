@@ -48,7 +48,7 @@ enum CommandChannel {
 
     /// Blocking with timeouts, and no SIGPIPE when the other end is gone.
     static func configure(_ fd: Int32, timeout seconds: Int) {
-        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK)
+        setBlocking(fd, true)
         var on: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         var timeout = timeval(tv_sec: seconds, tv_usec: 0)
@@ -56,23 +56,50 @@ enum CommandChannel {
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
+    static func setBlocking(_ fd: Int32, _ blocking: Bool) {
+        let flags = fcntl(fd, F_GETFL)
+        _ = fcntl(fd, F_SETFL, blocking ? flags & ~O_NONBLOCK : flags | O_NONBLOCK)
+    }
+
     /// The line without its newline, or the text before EOF; at most `maximumLength` bytes without the newline.
     static func readLine(_ fd: Int32, maximumLength: Int = maximumLength) throws(ReadError) -> String {
-        var data: [UInt8] = []
-        var buffer = [UInt8](repeating: 0, count: 512)
+        var buffer = LineBuffer(maximumLength: maximumLength)
+        var bytes = [UInt8](repeating: 0, count: 512)
         while true {
-            let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            let count = bytes.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
             if count < 0, errno == EINTR { continue }
             guard count > 0 else {
-                guard count == 0, !data.isEmpty else { throw .failed }
-                return String(decoding: data, as: UTF8.self)
+                guard count == 0 else { throw .failed }
+                return try buffer.end()
             }
-            data.append(contentsOf: buffer[..<count])
+            if let line = try buffer.append(bytes[..<count]) { return line }
+        }
+    }
+
+    /// A line as its bytes arrive.
+    struct LineBuffer {
+        private let maximumLength: Int
+        private var data: [UInt8] = []
+
+        init(maximumLength: Int = CommandChannel.maximumLength) {
+            self.maximumLength = maximumLength
+        }
+
+        /// The line without its newline, once `bytes` complete it.
+        mutating func append(_ bytes: ArraySlice<UInt8>) throws(ReadError) -> String? {
+            data.append(contentsOf: bytes)
             if let newline = data.firstIndex(of: UInt8(ascii: "\n")) {
                 guard newline <= maximumLength else { throw .tooLong }
                 return String(decoding: data[..<newline], as: UTF8.self)
             }
             guard data.count <= maximumLength else { throw .tooLong }
+            return nil
+        }
+
+        /// At EOF: the text before it.
+        func end() throws(ReadError) -> String {
+            guard !data.isEmpty else { throw .failed }
+            return String(decoding: data, as: UTF8.self)
         }
     }
 

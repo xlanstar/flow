@@ -13,6 +13,15 @@ struct CommandChannelTests {
         try await Task.detached { try CommandClient.run(line, path: path) }.value
     }
 
+    /// A client that sends only what the test writes to it; with no SIGPIPE.
+    private func rawConnection() throws -> Int32 {
+        let address = try #require(CommandChannel.address(path))
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        try #require(CommandChannel.withAddress(address) { connect(fd, $0, $1) } == 0)
+        CommandChannel.configure(fd, timeout: 5)
+        return fd
+    }
+
     @Test func runsCommandsAndReportsErrors() async throws {
         var received: [String] = []
         let server = CommandServer(path: path) { line in
@@ -43,6 +52,51 @@ struct CommandChannelTests {
         // Within the socket buffer: the server closes without reading the rest.
         await #expect(throws: CommandClientError.failed("command too long")) { try await run(longest + String(repeating: "a", count: 1000)) }
         #expect(received == [CommandChannel.maximumLength])
+    }
+
+    @Test func stalledClientDoesNotDelayOthers() async throws {
+        var received: [String] = []
+        let server = CommandServer(path: path, lineTimeout: 60) { line in
+            received.append(line)
+            return nil
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let stalled = try rawConnection()
+        defer { close(stalled) }
+        #expect(write(stalled, Array("seek".utf8), 4) == 4)
+        let start = ContinuousClock.now
+        try await run("pause")
+        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(received == ["pause"])
+    }
+
+    /// The deadline is for the whole line, not each read.
+    @Test func cutsOffTricklingClientAtTheDeadline() async throws {
+        var received: [String] = []
+        let server = CommandServer(path: path, lineTimeout: 0.3) { line in
+            received.append(line)
+            return nil
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let fd = try rawConnection()
+        defer { close(fd) }
+        let start = ContinuousClock.now
+        // A byte every 50 ms until a write fails because the server closed the connection.
+        let cutOff = try await Task.detached {
+            for _ in 0..<100 {
+                guard write(fd, [UInt8(ascii: "a")], 1) == 1 else { return true }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return false
+        }.value
+        let elapsed = ContinuousClock.now - start
+        #expect(cutOff)
+        #expect(elapsed > .milliseconds(250) && elapsed < .seconds(2))
+        #expect(received.isEmpty)
     }
 
     @Test func notRunningWithoutAServer() async throws {

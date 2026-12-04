@@ -21,6 +21,7 @@
 - `flow -c` 的指令超過 4096 bytes 時回報 `no reply from Flow`（結束碼 74）；改為引數錯誤（結束碼 64），其他經 socket 送來的過長指令收到 `error: command too long`
 - MCP `command` tool 的說明漏列 `playlist-prev`、`playlist-next` 與模組登記的 Command；改由播放器的 Command 目錄產生
 - 未開啟媒體時，`playlist-prev`、`playlist-next`（⌘←／⌘→、`flow -c`、MCP `command`）不做事卻回報成功；改為與 `play`、`pause` 一樣回 `notLoaded`
+- 有程式連上 `flow -c` 的 socket 卻不送完指令時，之後的 `flow -c` 都要等它逾時，零星送出位元組可拖延更久；同時等待的 `flow -c` 超過 8 個時誤報 Flow 未開啟。改為各連線分開讀取，連線後 2 秒內未送完一行即關閉
 
 ## [0.1.0] - 2026-12-03
 
