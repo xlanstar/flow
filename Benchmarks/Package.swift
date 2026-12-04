@@ -81,6 +81,8 @@ let package = Package(
             path: "PlaybackWorkload",
             linkerSettings: [.linkedFramework("IOKit")]
         ),
+        // The playback metrics computed from recorded samples; run by scripts/test.sh.
+        .testTarget(name: "PlaybackWorkloadTests", dependencies: ["PlaybackWorkload"], path: "Tests/PlaybackWorkloadTests"),
         .executableTarget(name: "Size", dependencies: benchmark, path: "Size", plugins: plugins),
         // Flow.app against other players on screen (docs/benchmark.md#競品比較); report only.
         .executableTarget(

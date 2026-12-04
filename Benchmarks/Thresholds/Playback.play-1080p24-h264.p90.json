@@ -1,4 +1,5 @@
 {
+  "cadenceBreaks": 1,
   "counters.cpuPixelAccess": 0,
   "counters.gpuCopy": 0,
   "counters.poolMiss": 0,

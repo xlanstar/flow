@@ -33,10 +33,13 @@ private final class IntervalClient: PresenterClient {
     /// `Double` bits of the last `VSyncTiming.headroom`.
     let headroom = Atomic<UInt64>(0)
     let targetChanges = Atomic<Int>(0)
+    /// The last `VSyncTiming.targetTime`, in nanoseconds.
+    let target = Atomic<UInt64>(0)
 
     func vsync(_ timing: VSyncTiming) {
         vsyncs.wrappingAdd(1, ordering: .relaxed)
         interval.store(timing.interval, ordering: .relaxed)
+        target.store(timing.targetTime.nanoseconds, ordering: .relaxed)
         headroom.store(timing.headroom.bitPattern, ordering: .relaxed)
     }
 
@@ -119,6 +122,34 @@ extension Metal4Tests {
             #expect(client.interval.load(ordering: .relaxed) == 16_666_666)
             thread.perform { box.presenter.stopVSync() }
             try await Task.sleep(for: .milliseconds(50))
+        }
+
+        @Test("Keeps one refresh grid across a restart and a new interval, as a display's hardware vsync")
+        func keepsTheRefreshGrid() async throws {
+            let client = IntervalClient()
+            let (_, presenter) = try make(client)
+            let box = OffscreenBox(presenter: presenter)
+            let thread = TestRenderThread()
+            defer { thread.stop() }
+            let refresh = UInt64(1e9 / 60)
+
+            thread.perform { box.presenter.startVSync() }
+            try await Task.sleep(for: .milliseconds(100))
+            thread.perform { box.presenter.stopVSync() }
+            let first = client.target.load(ordering: .relaxed)
+            // Not a whole number of refreshes.
+            try await Task.sleep(for: .milliseconds(25))
+            thread.perform { box.presenter.startVSync() }
+            try await Task.sleep(for: .milliseconds(100))
+            let restarted = client.target.load(ordering: .relaxed)
+            thread.perform { box.presenter.setFrameRateRange(FrameRateRange(minimum: 30, maximum: 60, preferred: 30)) }
+            try await Task.sleep(for: .milliseconds(150))
+            thread.perform { box.presenter.stopVSync() }
+            let slower = client.target.load(ordering: .relaxed)
+            #expect(client.interval.load(ordering: .relaxed) == Int64(2 * refresh))
+            #expect(first > 0 && restarted > first && slower > restarted)
+            #expect((restarted - first) % refresh == 0, "\(restarted - first) ns")
+            #expect((slower - first) % refresh == 0, "\(slower - first) ns")
         }
 
         @Test(

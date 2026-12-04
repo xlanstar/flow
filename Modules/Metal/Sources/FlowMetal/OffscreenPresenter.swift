@@ -148,6 +148,9 @@ import Synchronization
     private let size: PixelSize
     /// One refresh of the virtual display.
     private let refreshNanoseconds: UInt64
+    /// Its refreshes are at this plus whole `refreshNanoseconds`, for the presenter's lifetime, as a display's hardware
+    /// vsync: restarting the timer (pause, a new interval) keeps the phase.
+    private let originNanoseconds = OffscreenPresenter.now()
     /// Render thread produces at commit; the feedback thread consumes at completion.
     private let pending: SPSCRing<Pending>
     /// Frames whose completion arrived.
@@ -167,7 +170,8 @@ import Synchronization
     private var timer: CFRunLoopTimer?
     /// A whole number of refreshes.
     private var intervalNanoseconds: UInt64
-    private var originNanoseconds: UInt64 = 0
+    /// The first refresh from `startVSync` on; callbacks are this plus whole intervals.
+    private var startNanoseconds: UInt64 = 0
     private var lastTick: UInt64 = 0
     private var targets: Targets?
     private var nextBuffer = 0
@@ -245,10 +249,13 @@ import Synchronization
     /// Without a virtual vsync, does nothing.
     public func startVSync() {
         guard client != nil, timer == nil else { return }
-        originNanoseconds = Self.now()
+        let now = Self.now()
+        let refreshes = (now - originNanoseconds + refreshNanoseconds - 1) / refreshNanoseconds
+        startNanoseconds = originNanoseconds + refreshes * refreshNanoseconds
         lastTick = 0
         let interval = Double(intervalNanoseconds) / 1e9
-        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + interval, interval, 0, 0) { [weak self] _ in
+        let firstFire = CFAbsoluteTimeGetCurrent() + Double(startNanoseconds + intervalNanoseconds - now) / 1e9
+        let timer = CFRunLoopTimerCreateWithHandler(nil, firstFire, interval, 0, 0) { [weak self] _ in
             self?.fire()
         }
         CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .commonModes)
@@ -299,12 +306,12 @@ import Synchronization
 
     private func fire() {
         guard let client else { return }
-        // Ticks on a fixed grid from `startVSync`, so timestamps do not carry the timer's wakeup jitter; a late wakeup
-        // skips refreshes as a display would.
+        // Ticks on the refresh grid, so timestamps do not carry the timer's wakeup jitter; a late wakeup skips refreshes
+        // as a display would.
         let now = Self.now()
-        let tick = max((now &- originNanoseconds) / intervalNanoseconds, lastTick + 1)
+        let tick = max((max(now, startNanoseconds) - startNanoseconds) / intervalNanoseconds, lastTick + 1)
         lastTick = tick
-        let targetNanoseconds = originNanoseconds + tick * intervalNanoseconds
+        let targetNanoseconds = startNanoseconds + tick * intervalNanoseconds
         statistics.vsyncs.wrappingAdd(1, ordering: .relaxed)
         client.vsync(VSyncTiming(
             targetTime: HostTime(nanoseconds: targetNanoseconds),

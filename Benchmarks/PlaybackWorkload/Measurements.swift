@@ -262,15 +262,7 @@ private func player(
         deviations.append(min((interval - shorter).magnitude, (interval - longer).magnitude))
     }
     deviations.sort()
-    // A redraw, e.g. for a subtitle cue, presents a frame again; the frame shows from its first presentation.
-    let firsts = presentations.reduce(into: [PresentationRecorder.Sample]()) { firsts, sample in
-        if firsts.last.map({ $0.generation != sample.generation || $0.ptsNanoseconds != sample.ptsNanoseconds }) ?? true {
-            firsts.append(sample)
-        }
-    }
-    let intervals = zip(firsts, firsts.dropFirst())
-        .filter { $1.generation == $0.generation && $1.ptsNanoseconds > $0.ptsNanoseconds }
-        .map { DisplayInterval(content: UInt64($1.ptsNanoseconds - $0.ptsNanoseconds), shown: Int64(bitPattern: shown($1) &- shown($0))) }
+    let intervals = displayIntervals(presentations, shown: shown)
 
     return [
         (Metric.gpuTimeNanosecondsP50, Int(percentile(gpu, 0.5))),
@@ -294,6 +286,21 @@ private func player(
 struct DisplayInterval {
     var content: UInt64
     var shown: Int64
+}
+
+/// The intervals between consecutive frames of one generation in `presentations`, each frame from its first
+/// presentation: a redraw, e.g. for a subtitle cue, presents a frame again. `shown`: when a presentation appeared.
+func displayIntervals(
+    _ presentations: [PresentationRecorder.Sample], shown: (PresentationRecorder.Sample) -> UInt64
+) -> [DisplayInterval] {
+    let firsts = presentations.reduce(into: [PresentationRecorder.Sample]()) { firsts, sample in
+        if firsts.last.map({ $0.generation != sample.generation || $0.ptsNanoseconds != sample.ptsNanoseconds }) ?? true {
+            firsts.append(sample)
+        }
+    }
+    return zip(firsts, firsts.dropFirst())
+        .filter { $1.generation == $0.generation && $1.ptsNanoseconds > $0.ptsNanoseconds }
+        .map { DisplayInterval(content: UInt64($1.ptsNanoseconds - $0.ptsNanoseconds), shown: Int64(bitPattern: shown($1) &- shown($0))) }
 }
 
 /// Intervals that break the cadence the content has on the display (docs/benchmark.md#暫停首幀pacing): p/q refreshes
