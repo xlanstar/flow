@@ -25,8 +25,12 @@ enum Invocation: Equatable {
     init(arguments: [String], currentDirectory: URL) throws(UsageError) {
         if let first = arguments.first, first == "-c" || first == "--command" {
             // The rest is the command, so its arguments may start with "-" (`seek -10`).
-            let line = arguments.dropFirst().joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            let line = arguments.dropFirst().joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { throw UsageError("--command needs a command") }
+            // Flow reads one line: the rest would be dropped without an error.
+            guard !line.unicodeScalars.contains(where: { $0.properties.generalCategory == .control && $0 != "\t" }) else {
+                throw UsageError("--command must be one line without control characters")
+            }
             self = .command(line)
         } else if let request = try Self.openRequest(arguments, currentDirectory: currentDirectory) {
             self = .open(request)

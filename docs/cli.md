@@ -59,6 +59,7 @@ flow -c "cycle window.fullscreen"   # 也可整行加引號
 
 - 可用的 Command 與參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)：`seek`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，及模組登記的 Command。
 - `--command` 須是第一個引數，不與檔案或其他選項並用；它之後的引數都屬於指令，可以 `-` 開頭（`seek -10`）。
+- 指令須為一行、不含換行等控制字元，否則為引數錯誤。
 - Flow 未開啟時不會啟動 Flow。
 - 結束碼：`0` 已執行、`1` 指令無效或執行失敗（錯誤印到 stderr，同 [MCP](mcp.md#tools) 的訊息）、`64` 引數錯誤、`69` Flow 未開啟、`74` 與 Flow 通訊失敗。
 

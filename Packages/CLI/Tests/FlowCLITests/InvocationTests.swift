@@ -39,6 +39,7 @@ struct InvocationTests {
         #expect(try invocation("--command", "seek", "-10") == .command("seek -10"))
         #expect(try invocation("-c", "add audio.volume -5") == .command("add audio.volume -5"))
         #expect(try invocation("-c", "pause", "--help") == .command("pause --help"))
+        #expect(try invocation("-c", "seek\t-10\n") == .command("seek\t-10"))
     }
 
     @Test func help() throws {
@@ -55,6 +56,11 @@ struct InvocationTests {
         (["--start=", "a.mkv"], "invalid time: "),
         (["--command"], "--command needs a command"),
         (["-c", " "], "--command needs a command"),
+        (["-c", "\n"], "--command needs a command"),
+        (["-c", "pause\nstop"], "--command must be one line without control characters"),
+        (["-c", "pause", "\r\nstop"], "--command must be one line without control characters"),
+        (["-c", "seek\u{0}10"], "--command must be one line without control characters"),
+        (["-c", "cycle\u{1B}[A"], "--command must be one line without control characters"),
         (["a.mkv", "-c", "pause"], "--command must come first"),
     ])
     func rejects(arguments: [String], message: String) {
