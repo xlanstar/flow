@@ -467,6 +467,20 @@ extension MCPHandlerTests {
         #expect(try await callTool(handler, "command", ["command": .string(line)]) == ("\(property) cannot be changed through MCP", true))
         #expect(stub.controller.value(of: PropertyKey<Bool>("mcp.enabled")) == false)
     }
+
+    /// Built-in commands, then the frontend's and modules'.
+    @Test func commandDescriptionListsRegisteredCommands() async throws {
+        try stub.controller.makeRegistrar(owner: "app").register(CommandKey<Void>("playlist-next")) {}
+        guard case .array(let tools) = try await rpc(handler, "tools/list")["result"]?["tools"] else {
+            Issue.record("no tools")
+            return
+        }
+        let command = try #require(tools.first { $0["name"] == "command" })
+        #expect(command["description"]?.string?.hasSuffix(
+            "Commands: seek, add, cycle, play, pause, stop, frame-step, playlist-next."
+        ) == true)
+        #expect(command["inputSchema"]?["required"] == ["command"])
+    }
 }
 
 extension MCPHandlerTests {

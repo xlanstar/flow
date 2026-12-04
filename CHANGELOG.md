@@ -19,6 +19,7 @@
 - MCP `command` tool 可經 `cycle`、`add` 修改 `mcp.*`，讓 agent 關掉或移走自己連線的 server；改為與 `set` 一樣拒絕
 - `flow -c` 的指令含換行時只執行第一行卻回報成功（如 `flow -c $'pause\nstop'`）；改為含換行等控制字元時回報引數錯誤（結束碼 64）
 - `flow -c` 的指令超過 4096 bytes 時回報 `no reply from Flow`（結束碼 74）；改為引數錯誤（結束碼 64），其他經 socket 送來的過長指令收到 `error: command too long`
+- MCP `command` tool 的說明漏列 `playlist-prev`、`playlist-next` 與模組登記的 Command；改由播放器的 Command 目錄產生
 
 ## [0.1.0] - 2026-12-03
 

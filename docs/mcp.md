@@ -66,7 +66,7 @@ Claude Desktop 等只支援 stdio 的 client，經 [`mcp-remote`](https://www.np
 | `pause` | — | 暫停 |
 | `stop` | — | 卸載媒體 |
 | `seek` | `seconds`：≥ 0；`relative`：`true` 時 `seconds` 為相對位移，可為負（預設 `false`）；`mode`：`exact`（預設）或 `keyframe` | 超出範圍時取 0 或長度。相對 seek 以進行中 seek 的目標為基準，連續呼叫會累加。`exact` 顯示目標幀；`keyframe` 跳到之前的關鍵幀，較快 |
-| `command` | `command`：一行指令，如 `cycle video.rotate`、`add audio.volume -5`、`frame-step -1` | 同 [`flow -c`](cli.md#command) |
+| `command` | `command`：一行指令，如 `cycle video.rotate`、`add audio.volume -5`、`frame-step -1` | 同 [`flow -c`](cli.md#command)；`tools/list` 的說明由播放器的 Command 目錄產生，含模組登記的 |
 | `set` | `property`、`value` | 設定可寫的 Property，見下文 |
 | `status` | — | 讀取播放狀態 |
 | `statistics` | — | 讀取[統計](#統計)，不回傳播放狀態 |

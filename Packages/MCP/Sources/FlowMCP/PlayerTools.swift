@@ -18,10 +18,10 @@ final class PlayerTools {
         case invalidArguments(String)
     }
 
-    /// `tools/list` result: the fixed tools plus `set`, generated from the property catalog.
+    /// `tools/list` result: the fixed tools plus `command` and `set`, generated from the command and property catalogs.
     var definitions: JSONValue {
         guard case .array(var tools) = Self.fixedDefinitions else { return .null }
-        tools.insert(setDefinition, at: tools.count - 2)
+        tools.insert(contentsOf: [commandDefinition, setDefinition], at: tools.count - 2)
         return .array(tools)
     }
 
@@ -56,8 +56,8 @@ final class PlayerTools {
         ]
     }
 
-    /// Every tool but `set`, which goes before `status` and `statistics`. A JSON literal is far smaller in the binary than building values
-    /// in code; tests check that it parses.
+    /// Every tool but `command` and `set`, which go before `status` and `statistics`. A JSON literal is far smaller in the binary than
+    /// building values in code; tests check that it parses.
     static let fixedDefinitions: JSONValue = (try? JSONValue(decoding: Data(fixedDefinitionsJSON.utf8))) ?? .null
 
     private static let fixedDefinitionsJSON = #"""
@@ -79,11 +79,6 @@ final class PlayerTools {
                       "description": "Offset from the target of the seek in progress, else the position; repeated seeks add up. Default false"},
          "mode": {"type": "string", "enum": ["exact", "keyframe"],
                   "description": "exact (default) shows the target frame; keyframe is faster"}}},
-       "annotations": {"destructiveHint": false}},
-      {"name": "command",
-       "description": "Run a command line as in input.conf and flow -c: seek, add, cycle, play, pause, stop, frame-step, or a module's, e.g. frame-step -1.",
-       "inputSchema": {"type": "object", "required": ["command"], "properties": {
-         "command": {"type": "string", "description": "<command> [<arguments>…], separated by spaces"}}},
        "annotations": {"destructiveHint": false}},
       {"name": "status", "description": "Every property, including playback.state, playback.path, and playback.error.",
        "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": true}},
@@ -410,6 +405,20 @@ extension JSONValue {
 // MARK: Command lines
 
 extension PlayerTools {
+    private var commandDefinition: JSONValue {
+        let names = player.commands.map(\.name).joined(separator: ", ")
+        return [
+            "name": "command",
+            "description": .string("Run a command line as in input.conf and flow -c, e.g. frame-step -1. Commands: \(names)."),
+            "inputSchema": [
+                "type": "object",
+                "required": ["command"],
+                "properties": ["command": ["type": "string", "description": "<command> [<arguments>…], separated by spaces"]],
+            ],
+            "annotations": ["destructiveHint": false],
+        ]
+    }
+
     /// The property an `add` or `cycle` line changes.
     fileprivate static func changedProperty(_ line: String) -> String? {
         guard let command = InputCommand(parsing: line) else { return nil }

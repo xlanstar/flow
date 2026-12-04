@@ -61,7 +61,7 @@ public protocol PlayerAPI: AnyObject {
 - **使用者的 `input.conf`**：`~/.config/flow/input.conf`（見 [`settings.md`](../settings.md#inputconf)），由 `FlowSettings` 的 `SettingsFile` 與 `settings.json` 一起讀取與監看，以 `PlayerController.replaceUserBindings(_:)` 疊在預設表上（`InputBinding.list(parsing:over:)`）；無法解析的行列為 `SettingsIssue.invalidBindings`，其餘照常套用。設定視窗的「快捷鍵」頁面讀寫同一份檔案（見[設定](#設定)）。
 - **`PlayerAPI.bindings`**：合併後的綁定，可觀察；選單、快捷鍵與控制列的提示（如「Play (Space)」）都由它產生，改檔後立即更新。
 - **按鍵**（`KeyChord`）：平台中立的名稱，修飾鍵 `Ctrl+`、`Alt+`、`Shift+`、`Meta+`（macOS 的 ⌘）在前；特殊鍵 `SPACE`、`ENTER`、`ESC`、`TAB`、`BS`、`DEL`、`LEFT`、`RIGHT`、`UP`、`DOWN`、`HOME`、`END`、`PGUP`、`PGDWN`，名稱與修飾鍵不分大小寫；其他為單一字元，分大小寫（`M` 即 Shift+M）。
-- **指令**（`InputCommand`）：名稱與以空白分隔的參數（不支援引號），由 `PlayerAPI.execute(_:)` 依 `PlayerAPI.commands` 中的 `CommandDescriptor` 解析成型別化參數再執行；名稱不明拋 `CommandError.unknownCommand`，參數不合拋 `invalidArguments`。按鍵綁定、`flow -c`（`execute(line:)`）與 MCP 的 Command tool 都經 `execute(_:)` 執行，失敗以 `failureMessage(for:)` 寫成同一句英文。`commands` 為內建的 `CommandDescriptor.builtins`，再接上擁有者以 `VocabularyRegistry.register(_:parse:handler:)` 登記的。內建有文字形式的 Command：
+- **指令**（`InputCommand`）：名稱與以空白分隔的參數（不支援引號），由 `PlayerAPI.execute(_:)` 依 `PlayerAPI.commands` 中的 `CommandDescriptor` 解析成型別化參數再執行；名稱不明拋 `CommandError.unknownCommand`，參數不合拋 `invalidArguments`。按鍵綁定、`flow -c`（`execute(line:)`）與 MCP 的 Command tool 都經 `execute(_:)` 執行，失敗以 `failureMessage(for:)` 寫成同一句英文。`commands` 為內建的 `CommandDescriptor.builtins`，再接上擁有者以 `VocabularyRegistry.register(_:parse:handler:)` 登記的；MCP `command` tool 的說明列出其名稱。內建有文字形式的 Command：
     - `seek <秒> [relative|absolute] [exact|keyframe]`：預設 `relative`、`exact`。
     - `add <property> [<數值>]`：預設 1。
     - `cycle <property> [up|down]`：預設 `up`。
