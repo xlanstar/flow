@@ -12,6 +12,14 @@ import Synchronization
     let framesLate = Atomic<UInt64>(0)
     let audioUnderruns = Atomic<UInt64>(0)
     let audioOverflowFrames = Atomic<UInt64>(0)
+    /// Render thread, while display-resample is locked. Clock speed over the nominal rate, measured (`Double` bits).
+    let videoSpeedBits = Atomic<UInt64>(1.0.bitPattern)
+    /// Render thread, while display-resample is locked. Refreshes per frame (`Double` bits).
+    let vsyncsPerFrameBits = Atomic<UInt64>(0)
+    /// Audio render thread, while following the display. Source frames per output frame (`Double` bits).
+    let audioSpeedBits = Atomic<UInt64>(1.0.bitPattern)
+    /// Render thread. Times the refresh lattice was re-derived from the clock.
+    let displaySyncSlips = Atomic<UInt64>(0)
     /// Read, never written: frame selection owns the estimate.
     private let latency: PresentationLatencyEstimator?
 

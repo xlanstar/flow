@@ -7,7 +7,7 @@
 ## 音訊圖
 
 - **節點**：任何速度都是 `AVAudioSourceNode`（interleaved Float32）直接接輸出，不經 mixer；音量與[響度正規化](#響度正規化)由核心的 `AudioRenderSource` 套用，倍速見[倍速](#倍速)。
-- **格式**：取樣率跟隨裝置，唯一的重取樣在解碼器（非即時執行緒）；最多雙聲道，由解碼器降混。
+- **格式**：取樣率跟隨裝置，由解碼器重取樣到輸出格式（非即時執行緒）；核心的 `PCMResampler` 只在顯示同步時於 Audio render 執行緒微調速度（≤ 1.3%；44.1 kHz 時平坦到約 18 kHz，20 kHz 約 −2.2 dB）。最多雙聲道，由解碼器降混。
 - **滿刻度**：降混不正規化係數（中置與環繞 −3 dB，與立體聲音軌同響度），5.1 可達滿刻度的 2.4 倍，有損編碼也會略超過。核心的 `AudioPCMSink` 在 Audio decode 執行緒寫入 PCM ring 前限制峰值：一次寫入會超過滿刻度時增益在 1 ms 內降到 1／峰值（最低 −12 dB，涵蓋 7.1 的 3.1 倍；損壞 packet 的更大峰值交給削波），途中與超出的樣本削到 ±1，之後以 12 dB/s 回到 1；增益為 1 且未超過時只掃描峰值、樣本不變。每個世代從 1 開始；passthrough 不經過。
 - **格式變更**：裝置的取樣率或聲道數改變時，output 以 `AudioRenderSource.outputFormatDidChange()` 通知核心，通知前後仍以舊格式輸出、由 output unit 轉換。核心在 `Flow.AudioControl` 停止輸出、以 `AudioOutput.updateFormat()` 取得新格式，輸出保持停止到 renderer 換上新格式的 PCM ring，再重建音訊解碼器，並從播放位置重新解碼（同[解碼策略](engine.md#解碼策略)）；連續的通知依序處理，格式已換上時不再重建。`AVAudioSourceNode` 會從建立時的格式轉換，故換格式時重建。
 

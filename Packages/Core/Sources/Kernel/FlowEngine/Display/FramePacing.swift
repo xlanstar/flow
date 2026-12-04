@@ -1,13 +1,33 @@
-import FlowMedia
+public import FlowMedia
 import FlowModuleAPI
 import FlowPlayerAPI
 
 /// `refreshes` (p) refreshes of the display's top rate per `frames` (q) frames, which plays the video at `speed` (c)
 /// times its played frame rate.
-struct DisplayCadence: Equatable, Sendable {
+@_spi(Benchmark) public struct DisplayCadence: Equatable, Sendable {
     let refreshes: Int
     let frames: Int
     let speed: Double
+    /// The display's top refresh rate (R), whose refreshes the cadence counts.
+    let refreshRate: Double
+    /// The content's (F); its frames last `refreshes / frames` refreshes.
+    let frameRate: FrameRate
+    /// `playback.rate` (r) the cadence was planned for.
+    let rate: Double
+
+    public init(refreshes: Int, frames: Int, speed: Double, refreshRate: Double, frameRate: FrameRate, rate: Double) {
+        self.refreshes = refreshes
+        self.frames = frames
+        self.speed = speed
+        self.refreshRate = refreshRate
+        self.frameRate = frameRate
+        self.rate = rate
+    }
+
+    /// Media nanoseconds per refresh (V): a frame's duration over `refreshes / frames`.
+    var mediaPerRefresh: Double {
+        1e9 * Double(frameRate.denominator) * Double(frames) / (Double(frameRate.numerator) * Double(refreshes))
+    }
 }
 
 /// Refresh cadence for content on a display (docs/architecture/engine.md#時鐘與-av-同步); the presenter only applies it.
@@ -25,7 +45,7 @@ enum FramePacing {
     static func plan(frameRate: FrameRate?, rate: Double, refreshRates: ClosedRange<Double>, sync: VideoSync) -> Plan {
         let top = refreshRates.upperBound
         let played = frameRate.map { $0.perSecond * rate }
-        guard sync == .displayResample, let played, let cadence = cadence(for: played, refreshRate: top) else {
+        guard sync == .displayResample, let frameRate, let cadence = cadence(for: frameRate, rate: rate, refreshRate: top) else {
             return Plan(range: audioRange(for: played, refreshRates: refreshRates), cadence: nil)
         }
         guard cadence.frames == 1 else {
@@ -35,13 +55,18 @@ enum FramePacing {
         return Plan(range: FrameRateRange(minimum: paced, maximum: top, preferred: paced), cadence: cadence)
     }
 
-    private static func cadence(for played: Double, refreshRate: Double) -> DisplayCadence? {
+    private static func cadence(for frameRate: FrameRate, rate: Double, refreshRate: Double) -> DisplayCadence? {
+        let played = frameRate.perSecond * rate
         guard played > 0 else { return nil }
         for frames in 1...2 {
             let refreshes = (Double(frames) * refreshRate / played).rounded()
             guard refreshes >= Double(frames) else { continue }
             let speed = Double(frames) * refreshRate / refreshes / played
-            if abs(speed - 1) <= 0.01 { return DisplayCadence(refreshes: Int(refreshes), frames: frames, speed: speed) }
+            if abs(speed - 1) <= 0.01 {
+                return DisplayCadence(
+                    refreshes: Int(refreshes), frames: frames, speed: speed, refreshRate: refreshRate, frameRate: frameRate, rate: rate
+                )
+            }
         }
         return nil
     }

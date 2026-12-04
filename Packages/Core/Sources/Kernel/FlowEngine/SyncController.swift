@@ -7,6 +7,8 @@ enum ClockDriver {
     case audio
     /// It runs on host time: no audio track, or its audio has ended.
     case host
+    /// display-resample: the Render thread runs it at the display's cadence and audio follows it.
+    case display
 
     init(hasAudio: Bool, audioDrained: Bool) {
         self = hasAudio && !audioDrained ? .audio : .host
@@ -28,7 +30,16 @@ enum ClockDriver {
     }
 
     func driver(in generation: Generation) -> ClockDriver {
-        ClockDriver(hasAudio: shared.hasAudio, audioDrained: shared.audioDrained.isSet(for: generation))
+        // Only while running: a stopped clock is started by audio or the host driver, as without the display.
+        if isDisplayDriven(generation) { return .display }
+        return ClockDriver(hasAudio: shared.hasAudio, audioDrained: shared.audioDrained.isSet(for: generation))
+    }
+
+    /// The Render thread's lock is set for `generation` and the clock runs.
+    @inline(__always)
+    func isDisplayDriven(_ generation: Generation) -> Bool {
+        let lock = shared.displayLock
+        return lock.isLocked && lock.generation == generation && clock.anchor().isRunning
     }
 
     // MARK: Control plane
@@ -117,13 +128,43 @@ enum ClockDriver {
         return true
     }
 
+    // MARK: Display (Render thread)
+
+    /// display-resample locks: the clock runs on at `rate` from its media time now, unless anything wrote it since
+    /// `version`. Returns the version written, which only this lock's later writes may follow.
+    func displayLocked(rate: Double, since version: ClockVersion) -> ClockVersion? {
+        displayTick(rate: rate, since: version)
+    }
+
+    /// display-resample corrects the clock's rate, keeping its media time continuous; as `displayLocked`.
+    func displayTick(rate: Double, since version: ClockVersion) -> ClockVersion? {
+        let host = clock.hostClock.now()
+        let anchor = ClockAnchor(hostTime: host, media: clock.anchor().media(at: host), rate: rate)
+        // `trySet` publishes the next version, and nothing writes between.
+        return clock.trySet(anchor, since: version) ? ClockVersion(rawValue: version.rawValue &+ 1) : nil
+    }
+
+    /// display-resample unlocked `generation` without a write since `version`: unless audio drives it now, puts the
+    /// running clock back at the playback rate, as `audioEnded` does.
+    func displayUnlocked(generation: Generation, since version: ClockVersion) {
+        guard driver(in: generation) == .host else { return }
+        audioEnded(since: version)
+    }
+
     // MARK: Audio render thread
 
     /// The audio driver: `media` is heard at `host`; pulls the clock toward it (`PlaybackClock.steer`), which starts it in
     /// `generation` if stopped.
     @inline(__always)
     func audioHeard(_ media: Int64, at host: HostTime, generation: Generation, resync: Bool, since version: ClockVersion) {
-        if clock.steer(toward: media, heardAt: host, rate: shared.rate, resync: resync, since: version),
+        audioHeard(media, at: host, speed: 1, generation: generation, resync: resync, since: version)
+    }
+
+    /// `audioHeard`, with audio played at `speed` times the playback rate (resampled).
+    @inline(__always)
+    // swiftlint:disable:next function_parameter_count - The render's results, passed in registers.
+    func audioHeard(_ media: Int64, at host: HostTime, speed: Double, generation: Generation, resync: Bool, since version: ClockVersion) {
+        if clock.steer(toward: media, heardAt: host, rate: shared.rate * speed, resync: resync, since: version),
            !shared.clockStarted.isSet(for: generation) {
             shared.clockStarted.setIfNewer(generation)
         }

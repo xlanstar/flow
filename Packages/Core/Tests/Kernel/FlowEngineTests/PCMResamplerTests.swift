@@ -288,4 +288,164 @@ struct PCMResamplerTests {
         #expect(left[0] < 0.99, "The filter's first half hears silence")
         #expect(source.pulled == 64 + PCMResampler.lookAheadFrames + Int((64 * 0.002).rounded(.down)))
     }
+
+    /// The ratio changes every call, as drift correction does, by jumps across the band and by small slews, whatever the
+    /// frame count: every step is within the ratio in use, the position is the sum of each call's frames times its
+    /// ratio (as held in fixed point), the look-ahead stays pulled ahead, and after leaving the pulled frames are exactly
+    /// those heard. A ramp that restarts every 2048 frames keeps the values exact in `Float`; steps heard near a restart
+    /// are skipped, as the filter smears it.
+    @Test(arguments: [1, 15, 16, 17, 511, 512, 513, 1024, 4096])
+    func aRatioThatChangesEveryCall(frameCount: Int) {
+        let source = Source { Double($0 % 2048) }
+        let ratios = [1.012, 0.988, 1.0121, 0.9879, 1, 1.0001, 1.0002, 1.0003, 0.9999, 0.9998, 1.012 * 1.001, 0.988 * 0.999]
+        let calls = max(ratios.count, 12_000 / frameCount)
+        var left = render(source, frames: 100, ratio: nil).left
+        var heard = (0..<100).map(Double.init)
+        for call in 0..<calls {
+            let ratio = ratios[call % ratios.count]
+            let start = resampler.position
+            left += render(source, frames: frameCount, ratio: ratio).left
+            heard += (0..<frameCount).map { start + Double($0) * ratio }
+            #expect(resampler.pulledFrames - resampler.frame == PCMResampler.lookAheadFrames)
+        }
+        let expected = 100 + (0..<calls).reduce(0.0) { sum, call in
+            sum + Double(frameCount) * (1 + ((ratios[call % ratios.count] - 1) * 4_294_967_296).rounded() / 4_294_967_296)
+        }
+        #expect(abs(resampler.position - expected) < 1e-6)
+        let clear = { (position: Double) in (24.0...2023).contains(position.truncatingRemainder(dividingBy: 2048)) }
+        let worst = left.indices.dropFirst().filter { clear(heard[$0 - 1]) && clear(heard[$0]) }.map { abs(left[$0] - left[$0 - 1] - 1) }.max() ?? 0
+        #expect(worst <= Float(1.012 * 1.001 - 1 + 1e-3), "Worst step \(worst)")
+        _ = render(source, frames: 2000, ratio: nil)
+        #expect(resampler.isDirect)
+        #expect(Double(source.pulled) == resampler.position)
+    }
+
+    /// A ratio again while draining the look-ahead: the drain finishes, then it enters again, continuously.
+    @Test func reenteringWhileDraining() {
+        let source = Self.ramp()
+        var left = render(source, frames: 300, ratio: nil).left
+        // A fraction of 100/256 after 100 frames slews out in 391 frames; 400 leave 8 of the look-ahead to drain.
+        left += render(source, frames: 100, ratio: 1 + 1.0 / 256).left
+        left += render(source, frames: 400, ratio: nil).left
+        #expect(!resampler.isDirect)
+        left += render(source, frames: 300, ratio: 1.002).left
+        #expect(!resampler.isDirect)
+        #expect(Self.worstStep(left) <= Float(1.0 / 256 + 1e-3))
+        #expect(resampler.pulledFrames - resampler.frame == PCMResampler.lookAheadFrames)
+        // Out on frame 791, the look-ahead drained to 808, then 292 frames at the ratio.
+        #expect(abs(resampler.position - (808 + 292 * 1.002)) < 1e-6)
+    }
+
+    /// A flush while slewing out or draining drops it all: direct from 0, the new source untouched.
+    @Test(arguments: [100, 400])
+    func flushWhileLeaving(leaving: Int) {
+        let source = Self.ramp()
+        _ = render(source, frames: 300, ratio: nil)
+        _ = render(source, frames: 100, ratio: 1 + 1.0 / 256)
+        _ = render(source, frames: leaving, ratio: nil)
+        #expect(!resampler.isDirect)
+        resampler.flush()
+        #expect(resampler.isDirect && resampler.position == 0 && resampler.pulledFrames == 0)
+        let next = Self.ramp()
+        let (left, rendered) = render(next, frames: 64, ratio: nil)
+        #expect(left == (0..<64).map(Float.init) && !rendered.faulted)
+    }
+
+    /// One channel: the sine at the ratio's frequency, heard where `position` says.
+    @Test func mono() {
+        let mono = PCMResampler(channelCount: 1)
+        let frequency = 3000.0
+        var pulled = 0
+        let pull: (UnsafeMutablePointer<Float>, Int) -> Int = { buffer, count in
+            for index in 0..<count {
+                buffer[index] = Float(sin(2 * .pi * frequency * Double(pulled + index) / Self.sampleRate))
+            }
+            pulled += count
+            return count
+        }
+        var output = [Float](repeating: .nan, count: 1)
+        var worst = 0.0
+        for call in 0..<700 {
+            let position = mono.position
+            // swiftlint:disable:next force_unwrapping - Non-empty array.
+            output.withUnsafeMutableBufferPointer { _ = mono.render(into: $0.baseAddress!, frameCount: 1, ratio: call < 64 ? nil : 1.0083, pull: pull) }
+            worst = max(worst, abs(Double(output[0]) - sin(2 * .pi * frequency * position / Self.sampleRate)))
+        }
+        #expect(worst < 1e-4, "Worst error \(worst)")
+        #expect(abs(mono.position - (64 + 636 * 1.0083)) < 1e-6)
+    }
+
+    /// From 44.1 kHz on the passband is flat to about 18 kHz and falls to about −2.2 dB at 20 kHz, with images of
+    /// content below 19.5 kHz at least 80 dB down and of 20 kHz about 55 dB; at 48 kHz, −0.1 dB at 20 kHz.
+    @Test(arguments: [
+        (44_100.0, 17_000.0, -0.05...0.01, -80.0),
+        (44_100, 19_500, -1.3 ... -0.9, -80),
+        (44_100, 20_000, -2.5 ... -1.9, -50),
+        (48_000, 20_000, -0.2...0.01, -80),
+    ])
+    func trebleAndImages(sampleRate: Double, frequency: Double, gain: ClosedRange<Double>, image: Double) {
+        let measured = Self.measure(frequency, sampleRate: sampleRate, ratio: 1.012 * 1.001)
+        #expect(gain.contains(measured.gain), "Gain \(measured.gain) dB")
+        #expect(measured.image <= image, "Image \(measured.image) dB")
+    }
+
+    /// A mono sine at `frequency` of `sampleRate` resampled at `ratio`: the gain of the tone and the level of its image,
+    /// the source's image above Nyquist that resampling folds back next to it, both from one least-squares fit.
+    static func measure(_ frequency: Double, sampleRate: Double, ratio: Double) -> (gain: Double, image: Double) {
+        let resampler = PCMResampler(channelCount: 1)
+        var pulled = 0
+        let pull: (UnsafeMutablePointer<Float>, Int) -> Int = { buffer, count in
+            for index in 0..<count {
+                buffer[index] = Float(sin(2 * .pi * frequency * Double(pulled + index) / sampleRate))
+            }
+            pulled += count
+            return count
+        }
+        var chunk = [Float](repeating: 0, count: 1024)
+        // swiftlint:disable:next force_unwrapping - Non-empty array.
+        chunk.withUnsafeMutableBufferPointer { _ = resampler.render(into: $0.baseAddress!, frameCount: 1024, ratio: nil, pull: pull) }
+        let start = 2 * .pi * frequency * resampler.position / sampleRate
+        var output: [Float] = []
+        for _ in 0..<16 {
+            // swiftlint:disable:next force_unwrapping - Non-empty array.
+            chunk.withUnsafeMutableBufferPointer { _ = resampler.render(into: $0.baseAddress!, frameCount: 1024, ratio: ratio, pull: pull) }
+            output += chunk
+        }
+        let tone = 2 * .pi * frequency * ratio / sampleRate
+        let folded = 2 * .pi * (frequency * ratio + sampleRate * (1 - ratio)) / sampleRate
+        let basis = output.indices.map { index -> [Double] in
+            let time = Double(index)
+            return [sin(start + tone * time), cos(start + tone * time), sin(folded * time), cos(folded * time)]
+        }
+        let fit = leastSquares(basis, Array(output.map(Double.init)))
+        return (20 * log10(hypot(fit[0], fit[1])), 20 * log10(hypot(fit[2], fit[3])))
+    }
+
+    /// Coefficients of `basis` columns that best fit `values`, by the normal equations.
+    static func leastSquares(_ basis: [[Double]], _ values: [Double]) -> [Double] {
+        let count = basis[0].count
+        var matrix = [[Double]](repeating: [Double](repeating: 0, count: count + 1), count: count)
+        for (row, value) in zip(basis, values) {
+            for i in 0..<count {
+                for j in 0..<count {
+                    matrix[i][j] += row[i] * row[j]
+                }
+                matrix[i][count] += row[i] * value
+            }
+        }
+        for pivot in 0..<count {
+            for i in (pivot + 1)..<count {
+                let factor = matrix[i][pivot] / matrix[pivot][pivot]
+                for j in pivot...count {
+                    matrix[i][j] -= factor * matrix[pivot][j]
+                }
+            }
+        }
+        var solution = [Double](repeating: 0, count: count)
+        for i in stride(from: count - 1, through: 0, by: -1) {
+            let known = ((i + 1)..<count).reduce(0) { $0 + matrix[i][$1] * solution[$1] }
+            solution[i] = (matrix[i][count] - known) / matrix[i][i]
+        }
+        return solution
+    }
 }

@@ -55,6 +55,20 @@ public import Synchronization
     /// Render thread. How long the frame on screen has been due with no next frame queued, in microseconds (low 32 bits),
     /// in the generation of the high 32 bits: how far Video decode falls behind, for it to decide what to skip.
     private let videoLagBits = Atomic<UInt64>(0)
+    /// Render thread. display-resample (`DisplayLock`): whether the display drives the clock, or may soon.
+    private let displayLockBits = Atomic<UInt64>(0)
+    /// Audio render thread, before the clock write it makes: following the display failed (underrun, discontinuity,
+    /// error over the limit); the Render thread unlocks and waits longer to lock again.
+    let displaySyncFaults = Atomic<UInt32>(0)
+    /// Audio render thread: drift correction stayed at its limit; the Render thread unlocks as after a fault, but it is
+    /// not one.
+    let displaySyncDriftLimits = Atomic<UInt32>(0)
+    /// Control plane, at `AudioSourceProxy.install` (output stopped): the renderer plays passthrough bursts, which
+    /// cannot follow the display.
+    let audioPassthrough = Atomic<Bool>(false)
+    /// Audio render thread, while the display may lock and audio drives the clock: the clock's error against the audio
+    /// heard, in microseconds (low 32 bits), in the generation of the high 32 bits.
+    private let audioClockErrorBits = Atomic<UInt64>(0)
 
     public init(statistics: PlaybackStatistics) {
         self.statistics = statistics
@@ -152,6 +166,96 @@ public import Synchronization
         guard UInt32(truncatingIfNeeded: bits >> 32) == generation.rawValue else { return 0 }
         return Int64(bits & 0xFFFF_FFFF) * 1000
     }
+
+    /// Any thread. The Render thread's display-resample state.
+    @inline(__always)
+    public var displayLock: DisplayLock { DisplayLock(bits: displayLockBits.load(ordering: .acquiring)) }
+
+    /// Any thread. The display has a cadence: a hint, checked before reading `displayLock`.
+    @inline(__always)
+    var isDisplayArmed: Bool { displayLockBits.load(ordering: .relaxed) & DisplayLock.armedBit != 0 }
+
+    /// Render thread.
+    public func publishDisplayLock(_ lock: DisplayLock) {
+        displayLockBits.store(lock.bits, ordering: .releasing)
+    }
+
+    /// Audio render thread. Publishes the clock's error against the audio heard (nanoseconds) in `generation`.
+    @inline(__always)
+    func publishAudioClockError(_ nanoseconds: Int64, generation: Generation) {
+        let microseconds = UInt64(min(nanoseconds.magnitude / 1000, UInt64(UInt32.max)))
+        audioClockErrorBits.store(UInt64(generation.rawValue) << 32 | microseconds, ordering: .relaxed)
+    }
+
+    /// Render thread. The clock's error against the audio heard in `generation` (nanoseconds, at least 0); `nil` until
+    /// the Audio render thread publishes one for it.
+    func audioClockError(in generation: Generation) -> Int64? {
+        let bits = audioClockErrorBits.load(ordering: .relaxed)
+        guard UInt32(truncatingIfNeeded: bits >> 32) == generation.rawValue else { return nil }
+        return Int64(bits & 0xFFFF_FFFF) * 1000
+    }
+
+    /// What display-resample does now, for the statistics.
+    func displaySyncStatistics() -> DisplaySyncStatistics {
+        let lock = displayLock
+        let locked = lock.isLocked && lock.generation == currentGeneration
+        return DisplaySyncStatistics(
+            isLocked: locked,
+            videoSpeed: locked ? Double(bitPattern: statistics.videoSpeedBits.load(ordering: .relaxed)) : 1,
+            audioSpeed: locked ? Double(bitPattern: statistics.audioSpeedBits.load(ordering: .relaxed)) : 1,
+            vsyncsPerFrame: locked ? Double(bitPattern: statistics.vsyncsPerFrameBits.load(ordering: .relaxed)) : nil,
+            slips: statistics.displaySyncSlips.load(ordering: .relaxed),
+            faults: UInt64(displaySyncFaults.load(ordering: .relaxed))
+        )
+    }
+}
+
+/// The Render thread's display-resample state in one atomic (docs/architecture/engine.md#時鐘與-av-同步). `isArmed`: the
+/// display has a cadence, so the Audio render thread keeps its resampler's history; `isLocked`: the display drives the
+/// clock of `generation`, the lock numbered `serial`.
+@_spi(Benchmark) public struct DisplayLock: Equatable {
+    public var generation: Generation
+    /// Low 30 bits; counts the locks, so a lock the Audio render thread left is told from the next.
+    public var serial: UInt32
+    public var isArmed: Bool
+    public var isLocked: Bool
+
+    public init(generation: Generation, serial: UInt32, isArmed: Bool, isLocked: Bool) {
+        self.generation = generation
+        self.serial = serial & Self.serialMask
+        self.isArmed = isArmed
+        self.isLocked = isLocked
+    }
+
+    init(bits: UInt64) {
+        generation = Generation(UInt32(truncatingIfNeeded: bits >> 32))
+        serial = UInt32(truncatingIfNeeded: bits >> 2) & Self.serialMask
+        isArmed = bits & Self.armedBit != 0
+        isLocked = bits & 1 != 0
+    }
+
+    private static let serialMask: UInt32 = (1 << 30) - 1
+    static let armedBit: UInt64 = 2
+
+    var bits: UInt64 {
+        UInt64(generation.rawValue) << 32 | UInt64(serial & Self.serialMask) << 2 | (isArmed ? Self.armedBit : 0) | (isLocked ? 1 : 0)
+    }
+}
+
+/// display-resample, read at once; internal until the statistics show it.
+struct DisplaySyncStatistics: Equatable {
+    /// The display drives the clock (`display-resample`); otherwise `audio`.
+    var isLocked: Bool
+    /// Measured video speed over the played frame rate; 1 unless locked.
+    var videoSpeed: Double
+    /// Source frames per output frame the audio resamples at; 1 unless locked.
+    var audioSpeed: Double
+    /// Refreshes per frame (p/q); `nil` unless locked.
+    var vsyncsPerFrame: Double?
+    /// Times the refresh lattice was re-derived from the clock.
+    var slips: UInt64
+    /// Times following the display failed on the Audio render thread.
+    var faults: UInt64
 }
 
 /// What the data plane has done in the current generation, read at one time.

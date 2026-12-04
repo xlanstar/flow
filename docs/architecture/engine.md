@@ -11,7 +11,7 @@
 | Demux（`Flow.Demux`）               | userInitiated                         | `DemuxWorker`：經 `PacketSource` 呼叫 `Demuxer.readPacket`，由 `PacketRouter` 寫入各軌的 `PacketQueue` |
 | Video decode（`Flow.VideoDecode`）  | userInitiated                         | 呼叫 `VideoDecoder.decode`；VT 等非同步解碼器由其 callback 寫入 `FrameSink`                            |
 | Audio decode（`Flow.AudioDecode`）  | userInteractive                       | 解碼並重取樣到輸出格式，經 `PCMSink` 寫入 `PCMBuffer`；限制峰值（見[音訊圖](audio.md#音訊圖)）並量測響度（見[響度正規化](audio.md#響度正規化)） |
-| Audio render（Core Audio IO 執行緒） | 即時                                  | `AudioOutput` 向核心的 `AudioRenderSource` 拉樣本；核心讀 `PCMBuffer`、套用音量與響度增益，把聽到的時間交給 `SyncController`，**禁止上鎖與配置記憶體** |
+| Audio render（Core Audio IO 執行緒） | 即時                                  | `AudioOutput` 向核心的 `AudioRenderSource` 拉樣本；核心讀 `PCMBuffer`（顯示同步時經 `PCMResampler` 微調速度）、套用音量與響度增益，把聽到的時間交給 `SyncController`，**禁止上鎖與配置記憶體** |
 | Subtitle（`Flow.Subtitle`）         | userInitiated                         | 只在啟用字幕軌時建立：呼叫 `SubtitleDecoder.decode`，依事件與時鐘預先呼叫 `SubtitleRenderer.render`，寫入 overlay 佇列（見[字幕](subtitles.md#subtitle-執行緒)） |
 | Render（`Flow.Render`）             | userInteractive，`CAMetalDisplayLink` | 選幀與 overlay、呼叫 `DisplayPipeline.render`；無音訊驅動時啟動停住的時鐘                              |
 | Audio control（`Flow.AudioControl`） | userInitiated，序列 `DispatchQueue`    | 控制平面：呼叫 `AudioOutput` 的 `start`、`stop`、`updateFormat`（見下方「音訊裝置控制」）      |

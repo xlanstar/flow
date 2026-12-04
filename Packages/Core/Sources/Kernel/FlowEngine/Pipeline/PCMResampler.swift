@@ -20,7 +20,8 @@ import Darwin
     static let phases = 256
     /// Kaiser window: about 80 dB stopband; measured to keep a 1 kHz sine 93 dB above noise and distortion.
     static let kaiserBeta = 8.0
-    /// Of the source's Nyquist frequency. Up to `maximumDeviation`, aliases land above 20 kHz from 44.1 kHz on.
+    /// Of the source's Nyquist frequency. At 44.1 kHz: flat to about 18 kHz, −2.2 dB at 20 kHz; images of content below
+    /// 19.5 kHz 80 dB down, of 20 kHz 55 dB. At 48 kHz: −0.1 dB at 20 kHz, images 80 dB down.
     static let cutoff = 0.95
     /// Output frames per filter pass.
     static let chunkFrames = 512

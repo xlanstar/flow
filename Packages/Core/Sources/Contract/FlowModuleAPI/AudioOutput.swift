@@ -25,7 +25,8 @@ public protocol AudioOutput: AnyObject {
     /// Format `source` delivers and decoders resample to; changes only in `updateFormat()`.
     var format: PCMFormat { get }
     /// Lifecycle, while stopped. Adopts the format closest to `make`'s `preferred` that the current device takes, so
-    /// the decoder stays the only resampler (docs/architecture/audio.md#音訊圖); returns the new `format`.
+    /// decoders resample to it and the core resamples only to follow the display (docs/architecture/audio.md#音訊圖);
+    /// returns the new `format`.
     func updateFormat() -> PCMFormat
     /// Lifecycle. Starts pulling `source`.
     func start() throws

@@ -2,7 +2,8 @@ import FlowModuleAPI
 import Synchronization
 
 /// Which frame each vsync shows: with the `audio` and `host` drivers, `FrameSelector`'s newest frame due at the display
-/// time. Counts the frames skipped as dropped, including one whose render was deferred and that is replaced before it
+/// time; with the `display` driver, the newest up to the lattice's threshold (`DisplaySync`). Counts the frames skipped as dropped, including one whose render
+/// was deferred and that is replaced before it
 /// is drawn; those `catchUp` takes and never draws count as hidden instead.
 /// Render thread only.
 final class FrameScheduler {
@@ -30,6 +31,16 @@ final class FrameScheduler {
     func advance(generation: Generation, time: DisplayTimebase.Time, margin: Int64) -> Bool {
         select(generation: generation, time: time, margin: margin, catchingUp: false)
     }
+
+    /// display-resample: takes the newest frame with `pts ≤ threshold`, which the lattice already placed between
+    /// vsyncs, so without hysteresis; returns whether `current` changed.
+    @inline(__always)
+    func advance(generation: Generation, upTo threshold: Int64) -> Bool {
+        select(generation: generation, time: DisplayTimebase.Time(media: threshold, isRunning: true), margin: 0, catchingUp: false)
+    }
+
+    /// Frames the last selection skipped because a later one was already due.
+    var dropped: Int { selector.dropped }
 
     /// Vsync stalled: takes the frame due at `time` without drawing it; returns whether `current` changed.
     func catchUp(generation: Generation, time: DisplayTimebase.Time) -> Bool {

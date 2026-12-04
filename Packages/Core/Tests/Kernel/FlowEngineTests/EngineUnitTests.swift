@@ -201,37 +201,40 @@ struct FramePacingTests {
     /// `display-resample`: p/q refreshes per frame at video speed c, with the link at the top rate over p for whole
     /// refreshes (24 Hz for 23.976p, not 23.976 Hz) and the full range for half ones (3:2 for 23.976p on 60 Hz).
     @Test(arguments: [
-        (FrameRate(24), 1.0, 24.0...120.0, DisplayCadence(refreshes: 5, frames: 1, speed: 1), FrameRateRange(minimum: 24, maximum: 120, preferred: 24)),
+        (FrameRate(24), 1.0, 24.0...120.0, (5, 1, 1), FrameRateRange(minimum: 24, maximum: 120, preferred: 24)),
         (
             FrameRate(24_000, 1001),
             1.0,
             24.0...120.0,
-            DisplayCadence(refreshes: 5, frames: 1, speed: 1.001),
+            (5, 1, 1.001),
             FrameRateRange(minimum: 24, maximum: 120, preferred: 24)
         ),
         (
             FrameRate(120_000, 1001),
             1.0,
             24.0...120.0,
-            DisplayCadence(refreshes: 1, frames: 1, speed: 1.001),
+            (1, 1, 1.001),
             FrameRateRange(minimum: 120, maximum: 120, preferred: 120)
         ),
         (
             FrameRate(24_000, 1001),
             1.0,
             48.0...60.0,
-            DisplayCadence(refreshes: 5, frames: 2, speed: 1.001),
+            (5, 2, 1.001),
             FrameRateRange(minimum: 48, maximum: 60, preferred: 60)
         ),
-        (FrameRate(30), 1.0, 60.0...60.0, DisplayCadence(refreshes: 2, frames: 1, speed: 1), FrameRateRange(minimum: 30, maximum: 60, preferred: 30)),
-        (FrameRate(60), 1.0, 60.0...60.0, DisplayCadence(refreshes: 1, frames: 1, speed: 1), FrameRateRange(minimum: 60, maximum: 60, preferred: 60)),
-        (FrameRate(24), 1.25, 24.0...120.0, DisplayCadence(refreshes: 4, frames: 1, speed: 1), FrameRateRange(minimum: 30, maximum: 120, preferred: 30)),
-    ] as [(FrameRate, Double, ClosedRange<Double>, DisplayCadence, FrameRateRange)])
-    func cadence(frameRate: FrameRate, rate: Double, display: ClosedRange<Double>, expected: DisplayCadence, range: FrameRateRange) throws {
+        (FrameRate(30), 1.0, 60.0...60.0, (2, 1, 1), FrameRateRange(minimum: 30, maximum: 60, preferred: 30)),
+        (FrameRate(60), 1.0, 60.0...60.0, (1, 1, 1), FrameRateRange(minimum: 60, maximum: 60, preferred: 60)),
+        (FrameRate(24), 1.25, 24.0...120.0, (4, 1, 1), FrameRateRange(minimum: 30, maximum: 120, preferred: 30)),
+    ] as [(FrameRate, Double, ClosedRange<Double>, (refreshes: Int, frames: Int, speed: Double), FrameRateRange)])
+    func cadence(
+        frameRate: FrameRate, rate: Double, display: ClosedRange<Double>, expected: (refreshes: Int, frames: Int, speed: Double), range: FrameRateRange
+    ) throws {
         let plan = FramePacing.plan(frameRate: frameRate, rate: rate, refreshRates: display, sync: .displayResample)
         let cadence = try #require(plan.cadence)
         #expect(cadence.refreshes == expected.refreshes && cadence.frames == expected.frames)
         #expect(abs(cadence.speed - expected.speed) < 1e-9)
+        #expect(cadence.refreshRate == display.upperBound && cadence.frameRate == frameRate && cadence.rate == rate)
         #expect(plan.range == range)
     }
 

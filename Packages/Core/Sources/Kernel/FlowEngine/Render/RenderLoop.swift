@@ -46,9 +46,9 @@ import Synchronization
 }
 
 /// Per-vsync work on the Render thread (docs/architecture/rendering.md#執行緒與元件): reads the display time from
-/// `DisplayTimebase`, takes the due frame from `FrameScheduler`, or the next one for a frame step from `FrameStepper`, and
-/// the due overlays from `OverlayLayers`, renders if anything changed, publishes `VideoProgress`, and stops vsync through
-/// `VSyncControl` once idle.
+/// `DisplayTimebase`, or from `DisplaySync` while display-resample is locked, takes the due frame from `FrameScheduler`,
+/// or the next one for a frame step from `FrameStepper`, and the due overlays from `OverlayLayers`, renders if anything
+/// changed, publishes `VideoProgress`, and stops vsync through `VSyncControl` once idle.
 // @unchecked: state other than the atomics belongs to the Render thread.
 @_spi(Benchmark) public final class RenderLoop: @unchecked Sendable {
     private let redraw = Atomic<Bool>(false)
@@ -67,8 +67,9 @@ import Synchronization
     // Unchecked: only the Render thread touches it, and a dynamic check would cost every vsync.
     @exclusivity(unchecked) private var overlays = OverlayLayers()
     private var wake: RunLoopWakeup?
-    /// The pacing's cadence (`FramePacing.Plan.cadence`).
-    private var cadence: DisplayCadence?
+    private let display: DisplaySync
+    /// The display has a cadence, so `display` may lock; without one a vsync only tests this.
+    private var paced = false
 
     /// - Parameter frameRate: The video's; sets the stall interval and a frame's nominal duration.
     public init(
@@ -82,6 +83,7 @@ import Synchronization
         self.shared = shared
         let fps = frameRate.flatMap { $0 > 0 ? $0 : nil } ?? 30
         timebase = DisplayTimebase(sync: sync, latency: latency)
+        display = DisplaySync(sync: sync, shared: shared, latency: latency)
         frames = FrameScheduler(queue: queue, statistics: shared.statistics)
         progress = VideoProgress(shared: shared, frameInterval: Int64(1e9 / fps))
         steps = FrameStepper(shared: shared, sync: sync)
@@ -105,9 +107,10 @@ import Synchronization
         redraw.store(true, ordering: .relaxed)
     }
 
-    /// The cadence the display is paced at; `nil` without one.
-    func setCadence(_ cadence: DisplayCadence?) {
-        self.cadence = cadence
+    /// The cadence the display is paced at (`FramePacing.Plan.cadence`); `nil` without one.
+    @_spi(Benchmark) public func setCadence(_ cadence: DisplayCadence?) {
+        display.setCadence(cadence)
+        paced = cadence != nil
     }
 
     /// Draws subtitle overlays from `queue` from the next vsync; `nil` stops drawing them.
@@ -162,8 +165,7 @@ import Synchronization
     public func vsync(_ timing: VSyncTiming) {
         vsyncs.deferFallback()
         let generation = shared.currentGeneration
-        var time = timebase.time(at: timebase.displayTime(of: timing), generation: generation)
-        var changed = frames.advance(generation: generation, time: time, margin: timing.interval / 4)
+        var (time, changed) = selectFrame(timing, generation: generation)
         // Only while the clock is stopped: playing, a vsync never reads the steps.
         var stepping = false
         if !time.isRunning { stepping = takeFrameStep(&time, generation: generation, catchingUp: false, changed: &changed) }
@@ -203,8 +205,31 @@ import Synchronization
             || (ended && frames.queue.isEmpty)
             || (pipeline == nil && frames.current?.generation == generation.rawValue)
         if !redraw.load(ordering: .relaxed), !timebase.isPending, !stepping, idle, progress.isDrained(generation) || !shared.isPlaying {
+            // Video drained (or paused): nothing more to pace.
+            if paced { display.vsyncDidStop() }
             vsyncs.deactivate()
         }
+    }
+
+    /// The display time of `timing` and whether `frames` changed for it: from the lattice while display-resample is
+    /// locked, else from the clock with hysteresis.
+    @inline(__always)
+    private func selectFrame(_ timing: VSyncTiming, generation: Generation) -> (DisplayTimebase.Time, Bool) {
+        if paced { return selectPacedFrame(timing, generation: generation) }
+        let time = timebase.time(at: timebase.displayTime(of: timing), generation: generation)
+        return (time, frames.advance(generation: generation, time: time, margin: timing.interval / 4))
+    }
+
+    /// `selectFrame` with a cadence; out of line, so a vsync without one runs as before.
+    @inline(never)
+    private func selectPacedFrame(_ timing: VSyncTiming, generation: Generation) -> (DisplayTimebase.Time, Bool) {
+        if let locked = display.update(timing, generation: generation, frames: frames) {
+            let changed = frames.advance(generation: generation, upTo: locked.threshold)
+            display.didSelect(changed: changed, frames: frames)
+            return (DisplayTimebase.Time(media: locked.media, isRunning: true), changed)
+        }
+        let time = timebase.time(at: timebase.displayTime(of: timing), generation: generation)
+        return (time, frames.advance(generation: generation, time: time, margin: timing.interval / 4))
     }
 
     /// The clock is stopped: takes the next queued frame for a forward frame step waiting (docs/architecture/engine.md#逐幀);
@@ -241,6 +266,7 @@ import Synchronization
         // Vsync stays on to draw it.
         let chosen = frames.current?.generation == generation.rawValue
         if !timebase.isPending, (!shared.isPlaying && chosen && !stepping) || progress.isDrained(generation) {
+            if paced { display.vsyncDidStop() }
             vsyncs.disarmFallback()
         }
     }

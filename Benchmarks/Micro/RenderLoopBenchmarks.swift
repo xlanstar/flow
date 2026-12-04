@@ -22,6 +22,8 @@ func renderLoopBenchmarks() {
     renderLoopBenchmark("RenderLoop.vsync.subtitles", rate: 24_000, seconds: 1001, overlayPeriod: 30)
     // Video decode fell behind: nothing due is queued, so every vsync finds the queue empty and publishes the growing lag.
     renderLoopBenchmark("RenderLoop.vsync.starved", rate: 60, seconds: 1, starved: true)
+    // display-resample, 23.976p on 120 Hz: locked, every vsync takes the lattice's time; a new frame on 1 of 5.
+    renderLoopBenchmark("RenderLoop.vsync.display", rate: 24_000, seconds: 1001, interval: 8_333_333, displayResample: true)
     // 60p from a Frame Graph: a task refills the queue, and the vsync that takes it to the low water resumes the task
     // (docs/architecture/rendering.md#frame-graph). The task runs alongside, so instructions are reported only.
     renderLoopBenchmark("RenderLoop.vsync.frameGraph", rate: 60, seconds: 1, frameGraph: true)
@@ -48,6 +50,8 @@ func renderLoopBenchmarks() {
 ///   - overlayPeriod: Vsyncs between subtitle overlay changes; `nil` without subtitles.
 ///   - starved: Only the first frame is queued.
 ///   - frameGraph: A task fills the queue in batches, as the Frame Graph's does.
+///   - displayResample: Paced at the content's cadence on a top rate of `interval`, the host driver starts the clock and
+///     the display locks it before measuring; the vsyncs set a virtual host clock.
 private func renderLoopBenchmark(
     _ name: String,
     rate: Int32,
@@ -55,21 +59,37 @@ private func renderLoopBenchmark(
     interval: Int64 = 16_666_667,
     overlayPeriod: Int? = nil,
     starved: Bool = false,
-    frameGraph: Bool = false
+    frameGraph: Bool = false,
+    displayResample: Bool = false
 ) {
     let configuration = hotPathConfiguration(.kilo, instructionsPercent: frameGraph ? nil : 1, besideTask: frameGraph)
     Benchmark(name, configuration: configuration) { benchmark in
-        let vsyncs = benchmark.scaledIterations.count + 1
+        // Locking takes the grid's second to converge and the second's hold.
+        let warmup = displayResample ? Int(3_000_000_000 / interval) : 0
+        let vsyncs = benchmark.scaledIterations.count + 1 + warmup
         let fixture = RenderLoopFixture(
             vsyncs: starved ? 0 : vsyncs, rate: rate, seconds: seconds, interval: interval, overlayPeriod: overlayPeriod,
-            frameGraph: frameGraph
+            frameGraph: frameGraph, displayResample: displayResample
         )
         defer { fixture.loop.detach() }
         // The first vsync shows the first frame, as after a load.
         fixture.vsync(0)
+        precondition(!fixture.isLocked)
+        guard displayResample else {
+            benchmark.measure(keeping: fixture) {
+                for index in benchmark.scaledIterations {
+                    fixture.vsync(index + 1)
+                }
+            }
+            return
+        }
+        for index in 0..<warmup {
+            fixture.vsyncSettingClock(index + 1)
+        }
+        precondition(fixture.isLocked, "display-resample must be locked while measured")
         benchmark.measure(keeping: fixture) {
             for index in benchmark.scaledIterations {
-                fixture.vsync(index + 1)
+                fixture.vsyncSettingClock(warmup + index + 1)
             }
         }
     }
@@ -85,7 +105,10 @@ private final class RenderLoopFixture {
     private static let frameGraphLowWater = 64
 
     let loop: RenderLoop
+    private let shared = PlaybackAtomics(statistics: PlaybackStatistics())
     private let interval: Int64
+    /// Set to each vsync's time, with display-resample.
+    private let manualClock: ManualHostClock?
     private let queue: FrameQueue
     private let overlays: OverlayQueue?
     private let pixelBuffer = makePixelBuffer()
@@ -100,9 +123,11 @@ private final class RenderLoopFixture {
         interval: Int64 = 16_666_667,
         overlayPeriod: Int? = nil,
         frameGraph: Bool = false,
+        displayResample: Bool = false,
         hostClock: any HostClock = SystemHostClock()
     ) {
         self.interval = interval
+        manualClock = displayResample ? ManualHostClock() : nil
         // One spare frame: an empty queue is not playback.
         let count = Int(Int64(vsyncs) * interval * Int64(rate) / (seconds * 1_000_000_000)) + 2
         let frames = (0..<count).map { [pixelBuffer] in makeFrame(pixelBuffer, index: $0, rate: rate, seconds: seconds) }
@@ -140,8 +165,11 @@ private final class RenderLoopFixture {
         } else {
             overlays = nil
         }
-        let shared = PlaybackAtomics(statistics: PlaybackStatistics())
-        let clock = PlaybackClock(hostClock: hostClock, anchor: ClockAnchor(hostTime: HostTime(nanoseconds: 0), media: 0, rate: 1))
+        // display-resample locks only a clock started in the generation, here by the host driver at the first vsync.
+        let clock = PlaybackClock(
+            hostClock: manualClock ?? hostClock,
+            anchor: ClockAnchor(hostTime: HostTime(nanoseconds: 0), media: 0, rate: displayResample ? 0 : 1)
+        )
         loop = RenderLoop(
             sync: SyncController(clock: clock, shared: shared),
             shared: shared,
@@ -152,8 +180,21 @@ private final class RenderLoopFixture {
         )
         loop.setPipeline(StubPipeline())
         loop.setOverlays(overlays)
+        if displayResample { loop.setCadence(Self.cadence(rate: rate, seconds: seconds, interval: interval)) }
         shared.playing.store(true, ordering: .relaxed)
         loop.activate()
+    }
+
+    var isLocked: Bool { shared.displayLock.isLocked }
+
+    /// Whole refreshes of `interval` per frame of content at `rate` frames per `seconds` seconds.
+    private static func cadence(rate: Int32, seconds: Int64, interval: Int64) -> DisplayCadence {
+        let frameRate = FrameRate(rate, Int32(seconds))
+        let top = 1e9 / Double(interval)
+        let refreshes = (top / frameRate.perSecond).rounded()
+        return DisplayCadence(
+            refreshes: Int(refreshes), frames: 1, speed: top / refreshes / frameRate.perSecond, refreshRate: top, frameRate: frameRate, rate: 1
+        )
     }
 
     deinit {
@@ -165,6 +206,12 @@ private final class RenderLoopFixture {
     func vsync(_ index: Int) {
         let time = HostTime(nanoseconds: UInt64(Int64(index) * interval))
         loop.vsync(VSyncTiming(targetTime: time, presentationTime: time, interval: interval))
+    }
+
+    /// `vsync`, with the virtual host clock at its time (display-resample).
+    func vsyncSettingClock(_ index: Int) {
+        manualClock?.set(HostTime(nanoseconds: UInt64(Int64(index) * interval)))
+        vsync(index)
     }
 
     private static func makeOverlay() -> OverlayFrame {
