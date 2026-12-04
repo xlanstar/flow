@@ -91,7 +91,12 @@ struct ShortcutEditor: View {
     @ViewBuilder private var commandStatus: some View {
         switch draft.checkCommand(in: model.player.commands) {
         case .unknown(let name): problem(Text("“\(name)” isn’t a command.", bundle: #bundle))
-        case .invalidArguments(let name): problem(Text("The arguments don’t fit “\(name)”.", bundle: #bundle))
+        case .invalidArguments(let name, let usage):
+            problem(Text("The arguments don’t fit “\(name)”.", bundle: #bundle))
+            // input.conf syntax, so not translated.
+            Text(verbatim: usage)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
         case .valid, nil: EmptyView()
         }
     }

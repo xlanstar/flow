@@ -9,8 +9,12 @@ extension VocabularyRegistry {
     ///
     /// - Parameter open: Opens a file as the user would, e.g. from its resume point.
     public func registerFolderPlaylist(player: any PlayerAPI, open: @escaping @MainActor (URL) -> Void) throws(RegistrationError) {
-        for (command, forward) in [(CommandKey<Void>.playlistPrev, false), (CommandKey<Void>.playlistNext, true)] {
-            try register(command) { [weak player] in
+        let commands = [
+            (CommandKey<Void>.playlistPrev, "Opens the media file before the current one in its folder.", false),
+            (CommandKey<Void>.playlistNext, "Opens the media file after the current one in its folder.", true),
+        ]
+        for (command, summary, forward) in commands {
+            try register(command, summary: summary) { [weak player] in
                 guard let player else { return }
                 guard let path = player.value(of: .playbackPath) else { throw PlayerError(.notLoaded) }
                 guard path.hasPrefix("/") else { return }

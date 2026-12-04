@@ -406,10 +406,10 @@ extension JSONValue {
 
 extension PlayerTools {
     private var commandDefinition: JSONValue {
-        let names = player.commands.map(\.name).joined(separator: ", ")
+        let commands = player.commands.map { "\n- \($0.usage): \($0.summary)" }.joined()
         return [
             "name": "command",
-            "description": .string("Run a command line as in input.conf and flow -c, e.g. frame-step -1. Commands: \(names)."),
+            "description": .string("Run a command line as in input.conf and flow -c, e.g. frame-step -1. Commands:\(commands)"),
             "inputSchema": [
                 "type": "object",
                 "required": ["command"],

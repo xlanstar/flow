@@ -28,10 +28,13 @@ public final class VocabularyRegistrar: VocabularyRegistry {
 
     public func register<Arguments>(
         _ command: CommandKey<Arguments>,
+        arguments: String,
+        summary: String,
         parse: @escaping @Sendable ([String]) -> Arguments?,
         handler: @escaping @MainActor (Arguments) async throws -> Void
     ) throws(RegistrationError) {
-        try live().register(CommandDescriptor(command, parse: parse), handler: PlayerController.erase(command, handler), for: self)
+        let descriptor = CommandDescriptor(command, arguments: arguments, summary: summary, parse: parse)
+        try live().register(descriptor, handler: PlayerController.erase(command, handler), for: self)
     }
 
     public func bind(_ binding: InputBinding) throws(RegistrationError) {

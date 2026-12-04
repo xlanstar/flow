@@ -84,7 +84,7 @@ final class ShortcutTests {
         #expect(check("seek 5 absolute") == .valid(InputCommand("seek", ["5", "absolute"])))
         #expect(check("ignore") == .valid(.ignore))
         #expect(check("frobnicate") == .unknown("frobnicate"))
-        #expect(check("seek") == .invalidArguments("seek"))
+        #expect(check("seek") == .invalidArguments(name: "seek", usage: "seek <seconds> [relative|absolute] [exact|keyframe]"))
     }
 
     @Test func playAndPauseShareATitle() {

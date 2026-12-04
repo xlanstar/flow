@@ -10,6 +10,8 @@
 
 ### Improvement
 
+- MCP `command` tool 的說明列出各 Command 的用法與說明；設定視窗編輯快捷鍵時，參數不符會列出該 Command 的用法
+
 ### Fixed
 
 - 可變刷新率螢幕上以非 1× 速度播放時，刷新率仍依原幀率而丟幀（如 24p 以 1.25 倍速在 ProMotion 螢幕每 5 幀丟 1 幀）；改依實際播放的幀率

@@ -68,11 +68,11 @@ public final class RecordingComponentRegistrar: ComponentRegistry {
     }
 }
 
-/// Records a module's properties, command names, and bindings; ignores `publish`.
+/// Records a module's properties, commands, and bindings; ignores `publish`.
 @MainActor
 public final class RecordingVocabularyRegistrar: VocabularyRegistry {
     public private(set) var properties: [PropertyDescriptor] = []
-    public private(set) var commands: [String] = []
+    public private(set) var commands: [CommandDescriptor] = []
     public private(set) var bindings: [InputBinding] = []
 
     /// Rejects a second property of the name, as the player does.
@@ -86,11 +86,13 @@ public final class RecordingVocabularyRegistrar: VocabularyRegistry {
     /// Rejects a second command of the name, as the player does.
     public func register<Arguments>(
         _ command: CommandKey<Arguments>,
+        arguments: String,
+        summary: String,
         parse: @escaping @Sendable ([String]) -> Arguments?,
         handler: @escaping @MainActor (Arguments) async throws -> Void
     ) throws(RegistrationError) {
-        guard !commands.contains(command.name) else { throw .duplicate(command.name) }
-        commands.append(command.name)
+        guard !commands.contains(where: { $0.name == command.name }) else { throw .duplicate(command.name) }
+        commands.append(CommandDescriptor(command, arguments: arguments, summary: summary, parse: parse))
     }
 
     public func bind(_ binding: InputBinding) { bindings.append(binding) }

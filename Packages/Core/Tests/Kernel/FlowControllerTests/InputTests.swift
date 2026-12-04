@@ -181,6 +181,15 @@ struct InputTests {
         await #expect(throws: CommandError.invalidArguments(command.description)) { try await player.execute(command) }
     }
 
+    /// The help text of `flow --list-commands` and MCP `command`: the name, then the arguments' syntax.
+    @Test func builtinCommandsHaveUsageAndSummary() {
+        #expect(CommandDescriptor.builtins.map(\.usage) == [
+            "seek <seconds> [relative|absolute] [exact|keyframe]", "add <property> [<amount>]", "cycle <property> [up|down]", "play", "pause",
+            "stop", "frame-step [<frames>]",
+        ])
+        #expect(CommandDescriptor.builtins.allSatisfy { !$0.summary.isEmpty })
+    }
+
     @Test func commandLinesRunTheTypedCommands() async throws {
         let player = PlayerController()
         var seeks: [SeekRequest] = []

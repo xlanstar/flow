@@ -77,7 +77,7 @@ private final class KeepingModule: FlowModule {
         try context.components.register(StubDemuxerFactory(id: "keeping"))
         let vocabulary = context.vocabulary
         try vocabulary.register(PropertyDescriptor(Self.property, default: 1, readOnly: true, summary: "Level."))
-        try vocabulary.register(Self.command) {}
+        try vocabulary.register(Self.command, summary: "Resets.") {}
         try vocabulary.bind(InputBinding(KeyChord("k"), InputCommand(Self.command.name)))
         vocabulary.publish(Self.property, 2)
     }

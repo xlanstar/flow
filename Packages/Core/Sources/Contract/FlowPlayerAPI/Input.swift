@@ -124,20 +124,33 @@ private func words(_ text: Substring) -> ArraySlice<Substring> {
     text.split(whereSeparator: \.isWhitespace)[...]
 }
 
-/// Catalog entry of a command: how its arguments read from an `InputCommand`.
+/// Catalog entry of a command: its help text and how its arguments read from an `InputCommand`.
 public struct CommandDescriptor: Sendable {
     public let name: String
+    /// The name, then the arguments' syntax: `seek <seconds> [relative|absolute] [exact|keyframe]`.
+    public let usage: String
+    /// One English sentence for help and automation, e.g. `flow --list-commands` and MCP.
+    public let summary: String
     private let parser: @Sendable ([String]) -> (any Sendable)?
 
-    /// - Parameter parse: Returns the arguments, or `nil` if the words are invalid.
-    public init<Arguments>(_ key: CommandKey<Arguments>, parse: @escaping @Sendable ([String]) -> Arguments?) {
+    /// - Parameters:
+    ///   - arguments: The syntax after the name: `<value>` required, `[...]` optional, `a|b` one of them.
+    ///   - parse: Returns the arguments, or `nil` if the words are invalid.
+    public init<Arguments>(
+        _ key: CommandKey<Arguments>,
+        arguments: String,
+        summary: String,
+        parse: @escaping @Sendable ([String]) -> Arguments?
+    ) {
         name = key.name
+        usage = arguments.isEmpty ? key.name : "\(key.name) \(arguments)"
+        self.summary = summary
         parser = { words in parse(words).map { $0 as any Sendable } }
     }
 
     /// A command without arguments.
-    public init(_ key: CommandKey<Void>) {
-        self.init(key) { $0.isEmpty ? () : nil }
+    public init(_ key: CommandKey<Void>, summary: String) {
+        self.init(key, arguments: "", summary: summary) { $0.isEmpty ? () : nil }
     }
 
     /// The command's typed arguments as `any Sendable`, or `nil` if `words` are invalid.
@@ -149,8 +162,11 @@ public struct CommandDescriptor: Sendable {
 extension CommandDescriptor {
     /// Built-in commands with a text form (docs/architecture/player-api.md#按鍵綁定).
     public static let builtins: [CommandDescriptor] = [
-        // `seek <seconds> [relative|absolute] [exact|keyframe]`; relative and exact by default, as the arrow keys.
-        CommandDescriptor(.seek) { words in
+        CommandDescriptor(
+            .seek,
+            arguments: "<seconds> [relative|absolute] [exact|keyframe]",
+            summary: "Seeks by the seconds, or to that time if absolute; exact unless keyframe."
+        ) { words in
             guard let first = words.first, let seconds = Double(first), abs(seconds) < 9e9 else { return nil }
             var relative = true
             var mode = SeekMode.exact
@@ -166,13 +182,15 @@ extension CommandDescriptor {
             let time = MediaTime(seconds: seconds)
             return relative ? SeekRequest(by: time, mode: mode) : SeekRequest(to: time, mode: mode)
         },
-        // `add <property> [<amount>]`; 1 by default.
-        CommandDescriptor(.add) { words in
+        CommandDescriptor(.add, arguments: "<property> [<amount>]", summary: "Adds the amount, 1 by default, to a numeric property.") { words in
             guard (1...2).contains(words.count), let amount = words.count == 2 ? Double(words[1]) : 1 else { return nil }
             return AddRequest(words[0], by: amount)
         },
-        // `cycle <property> [up|down]`.
-        CommandDescriptor(.cycle) { words in
+        CommandDescriptor(
+            .cycle,
+            arguments: "<property> [up|down]",
+            summary: "Toggles a Bool property or moves a property to its next value; down moves to the previous one."
+        ) { words in
             guard (1...2).contains(words.count) else { return nil }
             switch words.count == 2 ? words[1] : "up" {
             case "up": return CycleRequest(words[0], .up)
@@ -180,11 +198,10 @@ extension CommandDescriptor {
             default: return nil
             }
         },
-        CommandDescriptor(.play),
-        CommandDescriptor(.pause),
-        CommandDescriptor(.stop),
-        // `frame-step [<frames>]`; 1 by default, -1 steps backward.
-        CommandDescriptor(.frameStep) { words in
+        CommandDescriptor(.play, summary: "Resumes playback; restarts from the beginning after the end."),
+        CommandDescriptor(.pause, summary: "Pauses playback."),
+        CommandDescriptor(.stop, summary: "Unloads the media."),
+        CommandDescriptor(.frameStep, arguments: "[<frames>]", summary: "Pauses and shows the next frame, or the previous one with -1.") { words in
             guard let word = words.first else { return .forward }
             guard words.count == 1, let frames = Int(word) else { return nil }
             return FrameStepRequest(frames: frames)

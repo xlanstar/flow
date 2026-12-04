@@ -104,8 +104,8 @@ struct VocabularyTests {
             try module.register(PropertyDescriptor(PropertyKey<Double>("audio.volume"), default: 0, summary: "Volume."))
         }
         // The built-in text forms and the engine's handlers are both taken.
-        #expect(throws: RegistrationError.duplicate("seek")) { try module.register(CommandKey<Void>("seek")) {} }
-        #expect(throws: RegistrationError.duplicate("load")) { try module.register(CommandKey<Void>("load")) {} }
+        #expect(throws: RegistrationError.duplicate("seek")) { try module.register(CommandKey<Void>("seek"), summary: "Seeks.") {} }
+        #expect(throws: RegistrationError.duplicate("load")) { try module.register(CommandKey<Void>("load"), summary: "Loads.") {} }
     }
 
     @Test func ownersPublishOnlyTheirProperties() throws {
@@ -124,8 +124,10 @@ struct VocabularyTests {
     @Test func registeredCommandsRunFromText() async throws {
         let module = player.makeRegistrar(owner: "module")
         var amounts: [Int] = []
-        try module.register(reset, parse: { $0.count == 1 ? Int($0[0]) : nil }) { amounts.append($0) }
+        try module.register(reset, arguments: "<amount>", summary: "Resets.", parse: { $0.count == 1 ? Int($0[0]) : nil }) { amounts.append($0) }
         #expect(player.commands.map(\.name) == CommandDescriptor.builtins.map(\.name) + [reset.name])
+        #expect(player.commands.last?.usage == "module.reset <amount>")
+        #expect(player.commands.last?.summary == "Resets.")
         try await player.execute(InputCommand(reset.name, ["3"]))
         try await player.execute(reset, 4)
         #expect(amounts == [3, 4])

@@ -470,15 +470,18 @@ extension MCPHandlerTests {
 
     /// Built-in commands, then the frontend's and modules'.
     @Test func commandDescriptionListsRegisteredCommands() async throws {
-        try stub.controller.makeRegistrar(owner: "app").register(CommandKey<Void>("playlist-next")) {}
+        try stub.controller.makeRegistrar(owner: "app").register(CommandKey<Void>("playlist-next"), summary: "Opens the next file.") {}
         guard case .array(let tools) = try await rpc(handler, "tools/list")["result"]?["tools"] else {
             Issue.record("no tools")
             return
         }
         let command = try #require(tools.first { $0["name"] == "command" })
-        #expect(command["description"]?.string?.hasSuffix(
-            "Commands: seek, add, cycle, play, pause, stop, frame-step, playlist-next."
-        ) == true)
+        let description = try #require(command["description"]?.string)
+        let lines = description.split(separator: "\n").dropFirst()
+        #expect(lines.map { String($0.dropFirst(2).prefix { $0 != " " && $0 != ":" }) }
+            == ["seek", "add", "cycle", "play", "pause", "stop", "frame-step", "playlist-next"])
+        #expect(lines.first == "- seek <seconds> [relative|absolute] [exact|keyframe]: \(CommandDescriptor.builtins[0].summary)")
+        #expect(lines.last == "- playlist-next: Opens the next file.")
         #expect(command["inputSchema"]?["required"] == ["command"])
     }
 }
