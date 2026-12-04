@@ -27,6 +27,24 @@ struct CommandChannelTests {
         #expect(received == ["seek 10", "fail"])
     }
 
+    /// A longer line gets an error instead of a closed connection; a reply may be longer, as it can quote the line.
+    @Test func repliesToTooLongLines() async throws {
+        var received: [Int] = []
+        let server = CommandServer(path: path) { line in
+            received.append(line.utf8.count)
+            return "invalid arguments: " + line
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let longest = String(repeating: "a", count: CommandChannel.maximumLength)
+        await #expect(throws: CommandClientError.failed("invalid arguments: " + longest)) { try await run(longest) }
+        await #expect(throws: CommandClientError.failed("command too long")) { try await run(longest + "a") }
+        // Within the socket buffer: the server closes without reading the rest.
+        await #expect(throws: CommandClientError.failed("command too long")) { try await run(longest + String(repeating: "a", count: 1000)) }
+        #expect(received == [CommandChannel.maximumLength])
+    }
+
     @Test func notRunningWithoutAServer() async throws {
         await #expect(throws: CommandClientError.notRunning) { try await run("pause") }
         let server = CommandServer(path: path) { _ in nil }

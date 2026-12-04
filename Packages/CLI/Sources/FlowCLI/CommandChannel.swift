@@ -15,8 +15,17 @@ enum CommandChannel {
 
     static let ok = "ok"
     static let errorPrefix = "error: "
-    /// A command is one short line.
+    /// Longest command line in UTF-8 bytes, without its newline: a command is one short line.
     static let maximumLength = 4096
+    /// The reply to a line longer than `maximumLength`.
+    static let tooLong = "command too long"
+
+    enum ReadError: Error {
+        /// Longer than the maximum length.
+        case tooLong
+        /// Read error, timeout, or nothing before EOF.
+        case failed
+    }
 
     /// `nil` if `path` does not fit in `sun_path`.
     static func address(_ path: String) -> sockaddr_un? {
@@ -47,18 +56,24 @@ enum CommandChannel {
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    /// The line without its newline, or the text before EOF; `nil` on error, timeout, nothing, or a longer line.
-    static func readLine(_ fd: Int32) -> String? {
-        var data = Data()
+    /// The line without its newline, or the text before EOF; at most `maximumLength` bytes without the newline.
+    static func readLine(_ fd: Int32, maximumLength: Int = maximumLength) throws(ReadError) -> String {
+        var data: [UInt8] = []
         var buffer = [UInt8](repeating: 0, count: 512)
-        while data.count <= maximumLength {
+        while true {
             let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
             if count < 0, errno == EINTR { continue }
-            guard count > 0 else { return count == 0 && !data.isEmpty ? String(decoding: data, as: UTF8.self) : nil }
+            guard count > 0 else {
+                guard count == 0, !data.isEmpty else { throw .failed }
+                return String(decoding: data, as: UTF8.self)
+            }
             data.append(contentsOf: buffer[..<count])
-            if let newline = data.firstIndex(of: UInt8(ascii: "\n")) { return String(decoding: data[..<newline], as: UTF8.self) }
+            if let newline = data.firstIndex(of: UInt8(ascii: "\n")) {
+                guard newline <= maximumLength else { throw .tooLong }
+                return String(decoding: data[..<newline], as: UTF8.self)
+            }
+            guard data.count <= maximumLength else { throw .tooLong }
         }
-        return nil
     }
 
     @discardableResult

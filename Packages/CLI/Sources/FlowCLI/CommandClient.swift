@@ -4,6 +4,10 @@ import Foundation
 public enum CommandClient {
     /// Long enough for a command that waits on the engine, e.g. a seek in a slow file.
     static let timeout = 30
+    /// The longest command line Flow reads, in UTF-8 bytes; Flow replies `command too long` to a longer one.
+    public static var maximumLength: Int { CommandChannel.maximumLength }
+    /// Messages may quote the command, e.g. `invalid arguments: <line>`.
+    static let maximumReplyLength = 4 * CommandChannel.maximumLength
 
     /// Returns once Flow ran `line`, in input.conf syntax (`seek 10`).
     public static func run(_ line: String, path: String? = nil) throws(CommandClientError) {
@@ -17,7 +21,7 @@ public enum CommandClient {
             throw .io(POSIXError.current.localizedDescription)
         }
         CommandChannel.configure(fd, timeout: timeout)
-        guard CommandChannel.writeLine(line, to: fd), let reply = CommandChannel.readLine(fd) else {
+        guard CommandChannel.writeLine(line, to: fd), let reply = try? CommandChannel.readLine(fd, maximumLength: maximumReplyLength) else {
             throw .io("no reply from Flow")
         }
         guard reply != CommandChannel.ok else { return }

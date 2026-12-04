@@ -59,11 +59,11 @@ flow -c "cycle window.fullscreen"   # 也可整行加引號
 
 - 可用的 Command 與參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)：`seek`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，及模組登記的 Command。
 - `--command` 須是第一個引數，不與檔案或其他選項並用；它之後的引數都屬於指令，可以 `-` 開頭（`seek -10`）。
-- 指令須為一行、不含換行等控制字元，否則為引數錯誤。
+- 指令須為一行、不含換行等控制字元，且不超過 4096 bytes（UTF-8），否則為引數錯誤。
 - Flow 未開啟時不會啟動 Flow。
 - 結束碼：`0` 已執行、`1` 指令無效或執行失敗（錯誤印到 stderr，同 [MCP](mcp.md#tools) 的訊息）、`64` 引數錯誤、`69` Flow 未開啟、`74` 與 Flow 通訊失敗。
 
-Flow 啟動時在使用者的暫存資料夾（`getconf DARWIN_USER_TEMP_DIR`，僅該使用者可存取）建立 Unix socket `dev.lanstar.flow.sock`，結束時移除，並只接受同一使用者的連線。每個連線送一行指令，Flow 執行後回一行 `ok` 或 `error: <訊息>`。同時開著兩個 Flow 時，由後啟動的接收 Command。
+Flow 啟動時在使用者的暫存資料夾（`getconf DARWIN_USER_TEMP_DIR`，僅該使用者可存取）建立 Unix socket `dev.lanstar.flow.sock`，結束時移除，並只接受同一使用者的連線。每個連線送一行指令，Flow 執行後回一行 `ok` 或 `error: <訊息>`；超過 4096 bytes 的行回 `error: command too long`。同時開著兩個 Flow 時，由後啟動的接收 Command。
 
 ## Flow.app 的啟動參數
 

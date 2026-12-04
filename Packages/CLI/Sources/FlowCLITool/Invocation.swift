@@ -31,6 +31,9 @@ enum Invocation: Equatable {
             guard !line.unicodeScalars.contains(where: { $0.properties.generalCategory == .control && $0 != "\t" }) else {
                 throw UsageError("--command must be one line without control characters")
             }
+            guard line.utf8.count <= CommandClient.maximumLength else {
+                throw UsageError("--command is longer than \(CommandClient.maximumLength) bytes")
+            }
             self = .command(line)
         } else if let request = try Self.openRequest(arguments, currentDirectory: currentDirectory) {
             self = .open(request)

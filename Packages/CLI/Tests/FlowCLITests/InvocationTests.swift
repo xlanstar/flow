@@ -42,6 +42,15 @@ struct InvocationTests {
         #expect(try invocation("-c", "seek\t-10\n") == .command("seek\t-10"))
     }
 
+    /// Flow reads up to the first line break and at most `CommandClient.maximumLength` bytes.
+    @Test func commandFitsOneLine() throws {
+        let longest = "add " + String(repeating: "a", count: CommandClient.maximumLength - 4)
+        #expect(try invocation("-c", longest) == .command(longest))
+        #expect(throws: UsageError("--command is longer than 4096 bytes")) { try invocation("-c", longest + "a") }
+        // Bytes, not characters.
+        #expect(throws: UsageError("--command is longer than 4096 bytes")) { try invocation("-c", "add " + String(repeating: "é", count: 2047)) }
+    }
+
     @Test func help() throws {
         #expect(try invocation("/a.mkv", "-h") == .help)
         #expect(try invocation("--help") == .help)

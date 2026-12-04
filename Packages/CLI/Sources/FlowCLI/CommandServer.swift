@@ -67,7 +67,16 @@ public final class CommandServer {
             var uid = uid_t()
             var gid = gid_t()
             CommandChannel.configure(fd, timeout: 2)
-            guard getpeereid(fd, &uid, &gid) == 0, uid == getuid(), let line = CommandChannel.readLine(fd) else {
+            guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else {
+                close(fd)
+                continue
+            }
+            let line: String
+            do {
+                line = try CommandChannel.readLine(fd)
+            } catch {
+                // Else the client sees only the connection close.
+                if error == .tooLong { CommandChannel.writeLine(CommandChannel.errorPrefix + CommandChannel.tooLong, to: fd) }
                 close(fd)
                 continue
             }
