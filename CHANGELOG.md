@@ -7,6 +7,8 @@
 - 簡體中文、日文、韓文、德文、法文與西班牙文介面，依系統的偏好語言選擇
 - 影片幀率與螢幕刷新率相符時（如 23.976p 或 SVP 補到 119.88 fps 於 120 Hz 螢幕、23.976p 以 3:2 於 60 Hz 螢幕），改依螢幕的刷新播放，不再每隔數秒到數十秒重複一幀；音訊速度隨之調整至多 1%。`video.sync` 設為 `audio` 可改回以音訊為準
 - 統計 OSD 與 MCP `statistics` 列出同步模式、每幀 vsync 數與速度修正；設定視窗「影像」頁面可切換同步方式
+- 歡迎視窗：未開啟影片時顯示 `Open…` 與最近播放的檔案；點最近一個或按 Return 續播，其餘依日期分段並附剩餘時間，可從最近播放移除或清除全部；從 Finder 或 `flow` 開檔啟動時不出現
+- 拖放檔案到播放視窗時顯示放開即播放的提示
 - `set <property> <值>` Command（同 mpv）：在 `input.conf`、`flow -c` 與 MCP `command` 以文字設定 Property，如 `set sub.track no` 關閉字幕；指令的參數可加引號，含空白或以 `#` 開頭（見 `docs/architecture/player-api.md#按鍵綁定`）
 
 ### Improvement

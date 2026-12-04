@@ -72,6 +72,23 @@ public enum PlayerDesign {
     static let adjustmentsHeaderPadding = 12.0
     /// Lines the panel title up with the grouped form's section headers.
     static let adjustmentsHeaderInset = 30.0
+    /// Without recent files, above the name.
+    static let welcomeIconSize = 128.0
+    /// Above the recent files, beside Open….
+    static let welcomeCompactIconSize = 40.0
+    /// The recent files' column; wider windows center it, as the control bar.
+    static let welcomeMaxWidth = controlBarMaxWidth
+    static let recentFileProgressWidth = 48.0
+    static let recentFileHeroPadding = 16.0
+    static let recentFileHeroCornerRadius = 12.0
+    static let recentFileRowPadding = 6.0
+    /// Above each day's header, apart from the rows before.
+    static let recentFileDayPadding = 12.0
+    static let resumeBarHeight = 4.0
+    static let dropHighlightInset = 8.0
+    static let dropHighlightCornerRadius = 12.0
+    static let dropHighlightLineWidth = 3.0
+    static let dropHighlightDash: [CGFloat] = [10, 6]
     /// Smallest window content that fits the control bar.
     public static let minimumContentSize = CGSize(width: 400, height: 225)
 }

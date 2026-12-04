@@ -22,6 +22,13 @@ final class AppModel {
     /// Set when the modules cannot start, e.g. without a Metal 4 GPU.
     let startupError: String?
     var isImporterPresented = false
+    /// `applicationDidFinishLaunching` came: files to open at launch have arrived by then, so the welcome window shows
+    /// only after it.
+    var isLaunched = false
+    /// From `open` until the player has loaded or refused the file; the welcome window waits for them.
+    private(set) var openingCount = 0
+    /// The welcome window's, newest first.
+    private(set) var recentFiles: [RecentFile] = []
     /// Problems in the settings files the alert shows; `nil` once dismissed.
     var settingsAlert: [SettingsIssue]?
 
@@ -34,10 +41,12 @@ final class AppModel {
     /// `flow --command` (docs/cli.md#command).
     @ObservationIgnored private var commandServer: CommandServer?
     @ObservationIgnored private var nowPlaying: NowPlaying?
-    /// Resume points and per-file adjustments (docs/settings.md#播放紀錄); its store opens on the first file.
+    /// Resume points and per-file adjustments (docs/settings.md#播放紀錄); its store opens on the first file, or when the
+    /// welcome window reads one already made.
     @ObservationIgnored private var history: PlaybackHistory?
 
     static let log = FlowLog.logger(module: "FlowMac")
+    static let recentFilesLimit = 20
 
     /// Taken stays taken, so a late `activateModules()` cannot build a second player.
     private enum Activation {
@@ -124,9 +133,10 @@ final class AppModel {
     /// `start` `nil` resumes from the playback history.
     func open(_ url: URL, start: MediaTime? = nil, paused: Bool = false) {
         guard let playerModel else { return }
+        openingCount += 1
         // Immediate: the lookup and building the pipeline start now, alongside the window's first frame, not after it
         // (PERF-02).
-        Task.immediate { [history] in
+        Task.immediate { [self, history] in
             var resume = start
             if resume == nil, let history {
                 let interval = FlowSignpost.beginControl(FlowSignpost.history)
@@ -134,7 +144,13 @@ final class AppModel {
                 FlowSignpost.endControl(FlowSignpost.history, interval)
             }
             await playerModel.open(LoadRequest(url, paused: paused, start: resume))
+            openingCount -= 1
         }
+    }
+
+    /// Opens a recent file from where it stopped, as Finder does.
+    func open(_ file: RecentFile) {
+        open(file.url)
     }
 
     /// `playlist-prev` and `playlist-next` open a file as Finder does, from its resume point.
@@ -171,6 +187,78 @@ final class AppModel {
         case .success(let url): open(url)
         case .failure(let error): playerModel?.errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: Recent files
+
+    /// Whether the player shows the welcome window while no media is open.
+    var showsWelcome: Bool {
+        isLaunched && openingCount == 0
+    }
+
+    /// Reads the files played last; then checks which are missing, a volume at a time, since an offline network volume
+    /// can take long. A file keeps what the last check found until checked again, so rows do not fade in and out.
+    func reloadRecentFiles() async {
+        guard let history else { return }
+        var files = await history.recent(limit: Self.recentFilesLimit).compactMap(RecentFile.init)
+        // Arrays, not a Set or Dictionary: a few files, and their specializations would cost more code than the search.
+        for index in files.indices {
+            files[index].isMissing = recentFiles.contains { $0.isMissing && $0.url == files[index].url }
+        }
+        // Each write runs the welcome window's body again.
+        if files != recentFiles { recentFiles = files }
+        var volumes: [(name: String, urls: [URL])] = []
+        for file in files where file.url.isFileURL {
+            let name = Self.volume(of: file.url)
+            if let index = volumes.firstIndex(where: { $0.name == name }) {
+                volumes[index].urls.append(file.url)
+            } else {
+                volumes.append((name, [file.url]))
+            }
+        }
+        await withTaskGroup(of: [(URL, Bool)].self) { group in
+            for volume in volumes {
+                group.addTask { await Self.missing(volume.urls) }
+            }
+            for await results in group where !Task.isCancelled {
+                for (url, isMissing) in results {
+                    if let index = recentFiles.firstIndex(where: { $0.url == url }), recentFiles[index].isMissing != isMissing {
+                        recentFiles[index].isMissing = isMissing
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where a file's checks queue: one stuck volume holds one thread, not one per file. By path, since asking the
+    /// file system for the volume could get stuck too.
+    private nonisolated static func volume(of url: URL) -> String {
+        let components = url.pathComponents
+        return components.count > 2 && components[1] == "Volumes" ? components[2] : "/"
+    }
+
+    /// On a GCD thread, not the cooperative pool, which a stuck lookup would hold.
+    private nonisolated static func missing(_ urls: [URL]) async -> [(URL, Bool)] {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: urls.map { url in
+                    (url, !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+                })
+            }
+        }
+    }
+
+    /// Forgets `file`: its resume point and adjustments.
+    func forget(_ file: RecentFile) {
+        // One row per file: the history keys files by path.
+        if let index = recentFiles.firstIndex(where: { $0.id == file.id }) { recentFiles.remove(at: index) }
+        let path = file.url.playbackPath
+        Task { [history] in await history?.forget(path) }
+    }
+
+    func forgetAll() {
+        recentFiles = []
+        Task { [history] in await history?.forgetAll() }
     }
 
     // MARK: Settings

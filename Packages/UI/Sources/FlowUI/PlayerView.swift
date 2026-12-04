@@ -6,14 +6,15 @@ public import SwiftUI
 ///
 /// The app fades its window buttons with `PlayerModel.headerVisible`.
 ///
-/// FlowUI does not know how video is drawn; pass the app's video view:
+/// FlowUI does not know how video is drawn; pass the app's video view, and what shows while no media is open:
 ///
 /// ```swift
-/// PlayerView(model: model) { VideoSurface(…) }
+/// PlayerView(model: model) { VideoSurface(…) } placeholder: { WelcomeView(…) }
 /// ```
-public struct PlayerView<Video: View>: View {
+public struct PlayerView<Video: View, Placeholder: View>: View {
     private let model: PlayerModel
     private let video: Video
+    private let placeholder: Placeholder
     private let moduleViews: (any ModuleViewCatalog)?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.controlActiveState) private var activeState
@@ -26,11 +27,19 @@ public struct PlayerView<Video: View>: View {
     @State private var containerSize = CGSize.zero
     @State private var controlBarSize = CGSize.zero
 
-    /// - Parameter moduleViews: Their `osd` views show over the video while media is open, in catalog order.
-    public init(model: PlayerModel, moduleViews: (any ModuleViewCatalog)? = nil, @ContentBuilder video: () -> Video) {
+    /// - Parameters:
+    ///   - moduleViews: Their `osd` views show over the video while media is open, in catalog order.
+    ///   - placeholder: Covers the video while no media is open, and gets its clicks.
+    public init(
+        model: PlayerModel,
+        moduleViews: (any ModuleViewCatalog)? = nil,
+        @ContentBuilder video: () -> Video,
+        @ContentBuilder placeholder: () -> Placeholder
+    ) {
         self.model = model
         self.moduleViews = moduleViews
         self.video = video()
+        self.placeholder = placeholder()
     }
 
     public var body: some View {
@@ -60,9 +69,7 @@ public struct PlayerView<Video: View>: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { containerSize = $0 }
         .overlay {
             if !model.hasMedia {
-                EmptyPlayerView()
-                    // Drags and double-clicks reach the video: move the window, toggle full screen.
-                    .allowsHitTesting(false)
+                placeholder
             }
         }
         .overlay(alignment: .topLeading) {
@@ -161,5 +168,12 @@ public struct PlayerView<Video: View>: View {
         // `pointerVisibility` left the pointer shown over the app's AppKit video view.
         guard !model.headerVisible, pointerInside, activeState == .key else { return }
         NSCursor.setHiddenUntilMouseMoves(true)
+    }
+}
+
+extension PlayerView where Placeholder == EmptyView {
+    /// Shows only the video, also while no media is open.
+    public init(model: PlayerModel, moduleViews: (any ModuleViewCatalog)? = nil, @ContentBuilder video: () -> Video) {
+        self.init(model: model, moduleViews: moduleViews, video: video) { EmptyView() }
     }
 }

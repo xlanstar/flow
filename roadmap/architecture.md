@@ -533,16 +533,8 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 - **視窗**：多視窗、浮動視窗、Spaces。
 - **檔案存取**：播放紀錄（含歡迎視窗的最近播放）改以一般 bookmark 跟著移動、改名的檔案（不啟用 App Sandbox）。
-- **歡迎視窗**（UI-08）：即未開啟媒體時的播放視窗，取代 `EmptyPlayerView`，不另開 scene：維持單一視窗與啟動時 attach 一次的 video view，開檔後照常由 `PlayerWindowController.fit(video:)` 調成影片尺寸，關閉即結束 Flow。
-    - **顯示時機**：`playback.path` 為 `nil`、`applicationDidFinishLaunching` 之後，且沒有開檔中的請求（`AppModel.open` 起到 `PlayerModel.open` 返回）。AppKit 在 `applicationDidFinishLaunching` 前送出啟動時要開的檔案與 `flow://open` 連結，故從 Finder、`flow` 啟動時不建立、不出現，不在 PERF-02 的路徑上；開檔中只露出 video view 的黑底。`stop` 或開檔失敗使 `playback.path` 回到 `nil` 時再出現，錯誤的 alert 疊在其上；MCP 的 `load` 也使其消失。
-    - **內容**：App 圖示與名稱、`Open…`（⌘O）與拖放提示（PLAY-05 後加開啟網址），以及最近播放的列表：檔名、所在資料夾（家目錄縮為 `~`）、上次播放時間；會續播的附進度與續播位置，播完的標示已看完。點兩下或 Return 經 `AppModel.open` 開啟，同 Finder 依播放紀錄續播；出現時選取第一列，Return 即續播最近的檔案。右鍵可在 Finder 中顯示、從最近播放移除，另可清除全部（先確認）。寬度不足時改為單欄。不顯示縮圖：每個檔案都須解碼，QuickLook 也讀不了 MKV 等格式。
-    - **資料**：最近播放即[播放紀錄](../docs/settings.md#播放紀錄)依上次播放時間排序的前 20 筆，不另存清單；不用 `NSDocumentController` 的最近文件，否則 MCP 開啟的檔案不在其中，兩份清單不一致。PLAT-13 的 Dock 選單與「打開最近使用」用同一來源。移除即刪除該檔案的紀錄，續播位置與調整一併忘記。
-    - **`FlowLibrary`**：`PlaybackHistory.recent(limit:)` 等未寫入的儲存完成後查詢（`LibraryStore` 依 `lastPlayed` 排序並設 `fetchLimit`）；`Library.store` 不存在時回傳空陣列、不建立，store 仍在第一次開檔時建立。查詢在背景開啟 store，之後開檔不再等它建立。`forget(_:)`、`forgetAll()` 先丟棄該路徑未寫入的儲存再刪除。`PlaybackEntry.resumePosition` 公開 `ResumePolicy` 的結果，列表與開檔對是否續播的判斷一致。
-    - **`FlowUI`**：`WelcomeView` 只接收值型別 `RecentFile` 的陣列與動作（開啟、開檔面板、移除、清除），不依賴 `FlowLibrary`（前端之間互不依賴，見[依賴方向](../docs/architecture/packages.md#依賴方向)）。`PlayerView` 未開啟媒體時顯示 App 傳入的 placeholder。
-    - **`FlowMac`**：`AppModel` 持有開檔中的請求數與 `isLaunched`（`AppDelegate` 在 `applicationDidFinishLaunching` 設定），歡迎視窗每次出現時重新查詢，把 `PlaybackEntry` 轉成 `RecentFile`。檔案是否存在在背景檢查，不存在的列淡化並標示；未檢查完或卡住（如離線的網路磁碟）的列照常顯示。
-    - **互動**：歡迎視窗接收點擊（`EmptyPlayerView` 不接收），空白處以 `WindowDragGesture` 移動視窗，拖放照常開檔。須確認未開啟媒體時停用的綁定選單項目（如 ↑ ↓ 調音量）不攔截列表的按鍵；會攔截時，未開啟媒體時不設這些項目的 key equivalent。
-    - **驗證**：`FlowLibraryTests` 測排序、上限、移除與未寫入的儲存、store 不存在時不建立；`scripts/bench.sh launch` 的 `firstFrame` 不退步。完成後更新 [`player-api.md`](../docs/architecture/player-api.md#平台整合) 的平台整合、[`settings.md`](../docs/settings.md#播放紀錄) 的續播方式與 [`getting-started.md`](../docs/getting-started.md)。
-- **網路來源**：SMB／WebDAV／HTTP 為 `MediaSource`（`FlowNetwork`）；HLS 由 demuxer 處理（見[核心協定](#核心協定)）。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。
+- **最近播放的選單**（PLAT-13）：Dock 選單與「打開最近使用」與歡迎視窗同一來源（`PlaybackHistory.recent(limit:)`，見[平台整合](../docs/architecture/player-api.md#平台整合)），不用 `NSDocumentController` 的最近文件。
+- **網路來源**：SMB／WebDAV／HTTP 為 `MediaSource`（`FlowNetwork`）；HLS 由 demuxer 處理（見[核心協定](#核心協定)）。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。歡迎視窗加開啟網址。
 - **自動化**：App Intents、AppleScript、`flow://` 的其他動作（現有 `flow://open`，見 [`cli.md`](../docs/cli.md#url-scheme)），`flow` 讀取 Property 與等待播放結束；MCP tools 另提供網路來源（PLAY-05），`statistics` 隨 `PlayerStatistics` 補上統計 OSD 的其餘欄位（見[可觀測性](#可觀測性)）。
 - **外接顯示**：多顯示器同時輸出。
 

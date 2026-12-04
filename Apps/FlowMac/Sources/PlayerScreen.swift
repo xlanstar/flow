@@ -5,10 +5,12 @@ import FlowUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The player with file opening: drop, Open panel, and error alert.
+/// The player with file opening: the welcome window, drop, Open panel, and error alert.
 struct PlayerScreen: View {
     @Bindable var app: AppModel
     @Bindable var model: PlayerModel
+    /// Written by the drop destination, read only by `DropHighlight`: a drag does not build this body again.
+    @State private var isDropTargeted = false
 
     var body: some View {
         PlayerView(model: model, moduleViews: app.player?.moduleViews) {
@@ -16,11 +18,14 @@ struct PlayerScreen: View {
                 .accessibilityElement()
                 .accessibilityLabel("Video")
                 .accessibilityValue(model.title)
+        } placeholder: {
+            WelcomeScreen(app: app)
         }
         .frame(minWidth: PlayerDesign.minimumContentSize.width, minHeight: PlayerDesign.minimumContentSize.height)
         .navigationTitle(model.title)
         .onChange(of: model.headerVisible, initial: true) { app.window.setButtonsVisible(model.headerVisible) }
-        .dropDestination(for: URL.self, action: drop)
+        .overlay { DropHighlight(isTargeted: $isDropTargeted) }
+        .dropDestination(for: URL.self, action: drop) { isDropTargeted = $0 }
         .fileImporter(isPresented: $app.isImporterPresented, allowedContentTypes: [.audiovisualContent], onCompletion: app.importerFinished)
         .alert("Can’t Play the File", isPresented: $model.isShowingError, presenting: model.errorMessage) { _ in
         } message: { message in

@@ -17,6 +17,13 @@ public enum TimeFormatting {
             .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide).locale(locale))
     }
 
+    /// Short form, e.g. "1 hr, 5 min"; seconds only under a minute.
+    static func brief(_ time: MediaTime, locale: Locale = .autoupdatingCurrent) -> String {
+        let seconds = wholeSeconds(time)
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(seconds).formatted(.units(allowed: units, width: .abbreviated).locale(locale))
+    }
+
     static func wholeSeconds(_ time: MediaTime) -> Int64 {
         max(0, Int64(time.seconds.rounded(.down)))
     }
