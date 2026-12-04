@@ -78,7 +78,10 @@ extension PlayerAPI {
     /// One command line as input.conf writes it; key bindings, `flow -c`, and MCP `command` all run here.
     /// Report failures with `failureMessage(for:)`.
     public func execute(line: String) async throws {
-        guard let command = InputCommand(parsing: line) else { throw CommandError.empty }
+        guard let words = InputCommand.words(in: Substring(line)) else {
+            throw CommandError.invalidArguments(line.trimmingCharacters(in: .whitespaces))
+        }
+        guard let command = InputCommand(words: words[...]) else { throw CommandError.empty }
         try await execute(command)
     }
 }
@@ -93,6 +96,7 @@ public func failureMessage(for error: any Error) -> String {
     case PropertyError.readOnly(let name): "read-only property: \(name)"
     case PropertyError.invalidValue(let name): "invalid value for \(name)"
     case PropertyError.notSavable(let name): "not savable: \(name)"
+    case PropertyError.notText(let name): "not settable as text: \(name)"
     // The stable code for matching, the user's sentence, and the detail to fix the call.
     case let error as PlayerError: "\(error.code.rawValue): \(error.englishMessage)" + (error.detail.isEmpty ? "" : " (\(error.detail))")
     case is CancellationError: "cancelled"
@@ -116,11 +120,13 @@ public enum PropertyError: Error, Sendable, Equatable {
     case invalidValue(String)
     /// Settings and per-file overrides hold only savable properties.
     case notSavable(String)
+    /// A list or object, which the `set` command cannot write as text.
+    case notText(String)
 
     /// The property's name.
     public var name: String {
         switch self {
-        case .unknown(let name), .readOnly(let name), .invalidValue(let name), .notSavable(let name): name
+        case .unknown(let name), .readOnly(let name), .invalidValue(let name), .notSavable(let name), .notText(let name): name
         }
     }
 }
@@ -130,7 +136,7 @@ public enum CommandError: Error, Sendable, Equatable {
     case empty
     /// No handler registered for the command name.
     case unknownCommand(String)
-    /// The command line's arguments do not parse.
+    /// The command line's arguments do not parse, or its quotes do not (`InputCommand.words(in:)`).
     case invalidArguments(String)
 }
 

@@ -35,8 +35,9 @@ enum InputConf {
 }
 
 extension InputBinding {
-    /// An input.conf file: one binding per line; `#` starts a comment. A later line for the same key replaces the
-    /// earlier one in place (mpv), `KEY ignore` removes it. `invalidLines` are 1-based numbers of lines that do not parse.
+    /// An input.conf file: one binding per line; an unquoted word starting with `#` begins a comment. A later line for the
+    /// same key replaces the earlier one in place (mpv), `KEY ignore` removes it. `invalidLines` are 1-based numbers of
+    /// lines that do not parse.
     ///
     /// - Parameter base: Bindings the file adds to and replaces, e.g. the defaults under a user's input.conf.
     static func list(parsing text: String, over base: [InputBinding] = []) -> (bindings: [InputBinding], invalidLines: [Int]) {

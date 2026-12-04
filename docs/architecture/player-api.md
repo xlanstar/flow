@@ -42,8 +42,8 @@ public protocol PlayerAPI: AnyObject {
     - **唯讀**：只有引擎經 `PlayerController.publish`、擁有者經 `VocabularyRegistry.publish`（限自己登記的）寫入；前端與模組只拿到 `PlayerAPI`，碰不到 Kernel。
     - **分層**：有效值取最高的已設定層，`內建預設 < 使用者設定 < 單檔覆寫 < 執行期`；使用者設定即 `settings.json`（見[設定](#設定)）。`set`、`publish` 寫入執行期層；`PlayerController.replaceUserSettings(_:)`、`replaceFileOverrides(_:)` 整批替換使用者設定與單檔覆寫層，只收可保存（`PropertyDescriptor.isSavable`）的 Property，其餘以 `PropertyError` 回報。使用者設定改變的 Property 一併清除執行期的值，改過的設定立即生效；`replaceFileOverrides(_:)` 清除其中每個 Property 的執行期值，剛開啟的檔案記住的值優先於前一個檔案留下的調整，其餘調整照常保留到下一個檔案。
 
-- **Command**：具名、參數型別化、可非同步：`load`（`LoadRequest`：URL、`paused` 與 `start`）、`seek`（`SeekRequest`：絕對或相對目標與 `SeekMode`；相對目標以進行中 seek 的目標為基準，見[狀態機與 Seek](engine.md#狀態機與-seek)）、`play`、`pause`、`stop`、`frame-step`（`FrameStepRequest`：幀數；暫停並顯示下一幀或上一幀，見[逐幀](engine.md#逐幀)）、`add`、`cycle`。
-    - **`add`、`cycle`**：泛用的 Property 操作（同 mpv），由 `PlayerController` 處理、不需引擎。`add`（`AddRequest`）對整數或小數 Property 加減；`cycle`（`CycleRequest`：`up` 或 `down`）切換 Bool，或依描述移到下一個值：選軌（`selectedTrackKind`，如 `sub.track`）在關閉與 `playback.tracks` 中該類的各軌間、`choices`（`PropertyChoice` 的各值，或字串的固定值接上 `choicesProperty` 的 id，如 `render.scale`）、`steps`（如 `playback.rate`）；到端點繞回，`steps` 則停住，除非 `wrapsSteps`（如 `video.rotate`）。結果與 `set` 走同一套正規化（如 clamp）。
+- **Command**：具名、參數型別化、可非同步：`load`（`LoadRequest`：URL、`paused` 與 `start`）、`seek`（`SeekRequest`：絕對或相對目標與 `SeekMode`；相對目標以進行中 seek 的目標為基準，見[狀態機與 Seek](engine.md#狀態機與-seek)）、`play`、`pause`、`stop`、`frame-step`（`FrameStepRequest`：幀數；暫停並顯示下一幀或上一幀，見[逐幀](engine.md#逐幀)）、`set`、`add`、`cycle`。
+    - **`set`、`add`、`cycle`**：泛用的 Property 操作（同 mpv），由 `PlayerController` 處理、不需引擎。`set`（`SetRequest`：名稱與文字）依描述的型別解碼文字後同 `set(property:to:)`：Bool 為 `yes`、`no`（或 `true`、`false`），數字，字串與選項原樣，可選值以 `no`（或 `null`）設為 `nil`（如以 `sub.track` 關閉字幕）；陣列與物件（如 `render.frame-nodes`）沒有文字形式，拋 `PropertyError.notText`。`add`（`AddRequest`）對整數或小數 Property 加減；`cycle`（`CycleRequest`：`up` 或 `down`）切換 Bool，或依描述移到下一個值：選軌（`selectedTrackKind`，如 `sub.track`）在關閉與 `playback.tracks` 中該類的各軌間、`choices`（`PropertyChoice` 的各值，或字串的固定值接上 `choicesProperty` 的 id，如 `render.scale`）、`steps`（如 `playback.rate`）；到端點繞回，`steps` 則停住，除非 `wrapsSteps`（如 `video.rotate`）。結果與 `set` 走同一套正規化（如 clamp）。
 - **`load`**：UI、MCP 與模組呼叫時行為相同。
     - 已開啟媒體時，先開啟新的來源與容器（`MediaSourceFactory`、demuxer）；開不了時拋 `PlayerError`，目前的媒體繼續播放，Property 不變也不發 Event。
     - 開啟後才卸載目前的媒體，再把 `LoadRequest.paused`（預設 `false`）寫入 `playback.paused` 並進入 `loading`：新檔案一定播放，除非要求暫停；載入期間設為暫停則停在首幀。
@@ -57,16 +57,18 @@ public protocol PlayerAPI: AnyObject {
 
 按鍵綁定是資料而非 UI 程式碼：每行一個按鍵與一行指令，格式同 mpv 的 `input.conf`（如 `SPACE cycle playback.paused`、`RIGHT seek 5`）。
 
-- **預設表**：`FlowController` 的 `InputConf.defaults`，`PlayerController` 建立時以 `InputBinding.list(parsing:)`（`FlowController`）解析，再依擁有者的建立順序接上各擁有者以 `VocabularyRegistry.bind` 登記的綁定（前端的 `FrontendVocabulary.bindings`、模組的），擁有者撤銷時移除；各鍵見 [`getting-started.md`](../getting-started.md#快捷鍵)。同一個鍵後出現的綁定在原位取代前面的（前端的綁定與 `input.conf` 皆同），新的鍵接在最後，`KEY ignore` 移除該鍵，`#` 起為註解。
+- **預設表**：`FlowController` 的 `InputConf.defaults`，`PlayerController` 建立時以 `InputBinding.list(parsing:)`（`FlowController`）解析，再依擁有者的建立順序接上各擁有者以 `VocabularyRegistry.bind` 登記的綁定（前端的 `FrontendVocabulary.bindings`、模組的），擁有者撤銷時移除；各鍵見 [`getting-started.md`](../getting-started.md#快捷鍵)。同一個鍵後出現的綁定在原位取代前面的（前端的綁定與 `input.conf` 皆同），新的鍵接在最後，`KEY ignore` 移除該鍵，引號外以 `#` 開頭的字起為註解。
 - **使用者的 `input.conf`**：`~/.config/flow/input.conf`（見 [`settings.md`](../settings.md#inputconf)），由 `FlowSettings` 的 `SettingsFile` 與 `settings.json` 一起讀取與監看，以 `PlayerController.replaceUserBindings(_:)` 疊在預設表上（`InputBinding.list(parsing:over:)`）；無法解析的行列為 `SettingsIssue.invalidBindings`，其餘照常套用。設定視窗的「快捷鍵」頁面讀寫同一份檔案（見[設定](#設定)）。
 - **`PlayerAPI.bindings`**：合併後的綁定，可觀察；選單、快捷鍵與控制列的提示（如「Play (Space)」）都由它產生，改檔後立即更新。
 - **按鍵**（`KeyChord`）：平台中立的名稱，修飾鍵 `Ctrl+`、`Alt+`、`Shift+`、`Meta+`（macOS 的 ⌘）在前；特殊鍵 `SPACE`、`ENTER`、`ESC`、`TAB`、`BS`、`DEL`、`LEFT`、`RIGHT`、`UP`、`DOWN`、`HOME`、`END`、`PGUP`、`PGDWN`，名稱與修飾鍵不分大小寫；其他為單一字元，分大小寫（`M` 即 Shift+M）。
-- **指令**（`InputCommand`）：名稱與以空白分隔的參數（不支援引號），由 `PlayerAPI.execute(_:)` 依 `PlayerAPI.commands` 中的 `CommandDescriptor` 解析成型別化參數再執行；名稱不明拋 `CommandError.unknownCommand`，參數不合拋 `invalidArguments`。按鍵綁定、`flow -c`（`execute(line:)`）與 MCP 的 Command tool 都經 `execute(_:)` 執行，失敗以 `failureMessage(for:)` 寫成同一句英文。`commands` 為內建的 `CommandDescriptor.builtins`，再接上擁有者以 `VocabularyRegistry.register(_:arguments:summary:parse:handler:)`（無參數的 Command 用 `register(_:summary:handler:)`）登記的：`CommandKey` 讓 `parse` 的結果與 handler 的參數同型別，registrar 以參數語法與說明建立 `CommandDescriptor`。`CommandDescriptor` 另有用法（`usage`：名稱接參數語法，如 `seek <seconds> [relative|absolute] [exact|keyframe]`）與一句英文說明（`summary`），MCP `command` tool 的說明與快捷鍵編輯器的參數錯誤提示由它們產生。內建有文字形式的 Command：
+- **指令**（`InputCommand`）：名稱與以空白分隔的參數，由 `PlayerAPI.execute(_:)` 依 `PlayerAPI.commands` 中的 `CommandDescriptor` 解析成型別化參數再執行；名稱不明拋 `CommandError.unknownCommand`，參數不合拋 `invalidArguments`。按鍵綁定、`flow -c`（`execute(line:)`）與 MCP 的 Command tool 都經 `execute(_:)` 執行，失敗以 `failureMessage(for:)` 寫成同一句英文。`commands` 為內建的 `CommandDescriptor.builtins`，再接上擁有者以 `VocabularyRegistry.register(_:arguments:summary:parse:handler:)`（無參數的 Command 用 `register(_:summary:handler:)`）登記的：`CommandKey` 讓 `parse` 的結果與 handler 的參數同型別，registrar 以參數語法與說明建立 `CommandDescriptor`。`CommandDescriptor` 另有用法（`usage`：名稱接參數語法，如 `seek <seconds> [relative|absolute] [exact|keyframe]`）與一句英文說明（`summary`），MCP `command` tool 的說明與快捷鍵編輯器的參數錯誤提示由它們產生。內建有文字形式的 Command：
     - `seek <秒> [relative|absolute] [exact|keyframe]`：預設 `relative`、`exact`。
+    - `set <property> <值>`：值的寫法見 [Command](#commandproperty-系統) 的 `set`。
     - `add <property> [<數值>]`：預設 1。
     - `cycle <property> [up|down]`：預設 `up`。
     - `frame-step [<幀數>]`：1（預設）或 −1，−1 為上一幀。
     - `play`、`pause`、`stop`。
+- **引號**（同 mpv）：含空白或以 `#` 開頭的字加雙引號（`"a b"`，可用 `\"`、`\\`、`\n`、`\r`、`\t` 跳脫）或單引號（`'…'`，原樣），閉合的引號後須接空白或行尾；引號外的 `\` 與字中的引號照字面。`InputCommand.words(in:)` 拆字（`InputConfDocument` 也用它），引號未閉合或跳脫不明時整行無法解析（`execute(line:)` 拋 `invalidArguments`）；`description` 只為需要的字加雙引號，寫回 `input.conf` 與錯誤訊息都能讀回。按鍵不加引號，照原樣讀到空白為止（如 `"` 鍵）。
 - **前端**：只負責把綁定轉成平台的快捷鍵與選單項目，動作一律執行綁定的指令，不另寫行為。
 
 ### 設定
@@ -76,7 +78,7 @@ public protocol PlayerAPI: AnyObject {
 - **讀取**：啟動時在 main actor 同步讀取，第一個檔案即以設定播放；之後由 `FileWatcher` 以 `DispatchSource` 監看資料夾（改名、新增、刪除）與檔案本身（就地寫入），事件停止 50 ms 後在背景 queue 讀檔，再回 main actor 套用；內容不變時不做事，讀檔後 `SettingsFile` 又寫過檔時捨棄並重讀，舊內容不蓋過剛寫入的值。檔案 I/O 只在這裡，不進資料平面。
 - **解析**：`JSONCDocument` 解析允許註解與結尾逗號的 JSON，保留每個頂層成員的位置。
 - **寫入**：`UserSettings.set(setting:to:)` 以描述正規化後，重新讀檔、以 `JSONCDocument` 定位再寫回：有該鍵（重複時取最後一個）就只換掉值，沒有就接在最後一個成員之後（同一行的註解之後，沿用其縮排），沒有物件就建立；其餘文字不動。連結先解析到它指向的檔案再原子寫入，連結不被取代。寫入後立即套用，之後監看讀到同樣的內容不做事。檔案有語法錯誤或無法讀取時拋 `SettingsError.fileHasErrors`，不寫入。
-- **寫入 `input.conf`**：`UserSettings.bind(_:to:)` 同樣重新讀檔，以 `InputConfDocument`（`FlowController`，`InputBinding.list(parsing:over:)` 也以它解析）定位各行的按鍵與指令：該鍵有綁定的行（多行時取最後一行，即生效的那行）只換掉指令，按鍵的寫法、空白與註解不動，沒有就在檔尾加一行；`KEY ignore` 亦同。`resetBinding(_:)` 刪除該鍵的所有行，回到預設綁定。無法解析的行保留；寫回後不能讀回同一個綁定的（如含空白或以 `#` 開頭的字）拋 `.invalidBinding`。連結與套用同 `settings.json`；檔案無法讀取時拋 `.fileHasErrors`。
+- **寫入 `input.conf`**：`UserSettings.bind(_:to:)` 同樣重新讀檔，以 `InputConfDocument`（`FlowController`，`InputBinding.list(parsing:over:)` 也以它解析）定位各行的按鍵與指令：該鍵有綁定的行（多行時取最後一行，即生效的那行）只換掉指令，按鍵的寫法、空白與註解不動，沒有就在檔尾加一行；`KEY ignore` 亦同。`resetBinding(_:)` 刪除該鍵的所有行，回到預設綁定。無法解析的行保留；指令的字依需要加引號，寫回後仍不能讀回同一個綁定的（如按鍵 `#`）拋 `.invalidBinding`。連結與套用同 `settings.json`；檔案無法讀取時拋 `.fileHasErrors`。
 - **預設綁定**：`UserSettings.defaultBindings` 為 `input.conf` 疊上之前的綁定（內建、前端與模組的，可觀察），與 `PlayerAPI.bindings` 比對即知哪些鍵被 `input.conf` 取代、新增或移除。
 - **讀取值**：`UserSettings.value(ofSetting:)` 為檔案給的正規化值（可觀察），`properties` 為可保存的 Property。
 - **問題**：`UserSettings.issues`（`SettingsIssue`，可觀察）依檔案順序列出語法錯誤（行、欄與英文 detail）、讀取失敗、不明的鍵、不能保存的 Property、無效的值與 `input.conf` 無法解析的行；`message` 依 App 的語言。語法錯誤與讀取失敗時保留先前的設定，其餘只略過該鍵。App 在問題改變時以提示顯示。

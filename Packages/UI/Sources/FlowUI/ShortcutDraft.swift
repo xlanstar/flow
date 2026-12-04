@@ -24,9 +24,7 @@ struct ShortcutDraft: Equatable {
     func checkCommand(in commands: [CommandDescriptor]) -> Command? {
         guard let command = InputCommand(parsing: command) else { return nil }
         if command == .ignore { return .valid(command) }
-        guard let descriptor = commands.first(where: { $0.name == command.name }), !command.name.hasPrefix("#") else {
-            return .unknown(command.name)
-        }
+        guard let descriptor = commands.first(where: { $0.name == command.name }) else { return .unknown(command.name) }
         guard descriptor.arguments(parsing: command.arguments) != nil else { return .invalidArguments(name: command.name, usage: descriptor.usage) }
         return .valid(command)
     }

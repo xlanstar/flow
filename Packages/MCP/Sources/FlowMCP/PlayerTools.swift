@@ -413,16 +413,18 @@ extension PlayerTools {
             "inputSchema": [
                 "type": "object",
                 "required": ["command"],
-                "properties": ["command": ["type": "string", "description": "<command> [<arguments>…], separated by spaces"]],
+                "properties": [
+                    "command": ["type": "string", "description": #"<command> [<arguments>…], separated by spaces; "a b" quotes an argument"#],
+                ],
             ],
             "annotations": ["destructiveHint": false],
         ]
     }
 
-    /// The property an `add` or `cycle` line changes.
+    /// The property a `set`, `add`, or `cycle` line changes.
     fileprivate static func changedProperty(_ line: String) -> String? {
         guard let command = InputCommand(parsing: line) else { return nil }
-        return command.arguments(of: .add)?.property ?? command.arguments(of: .cycle)?.property
+        return command.arguments(of: .set)?.property ?? command.arguments(of: .add)?.property ?? command.arguments(of: .cycle)?.property
     }
 }
 

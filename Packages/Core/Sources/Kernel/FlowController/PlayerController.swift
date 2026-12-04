@@ -49,6 +49,7 @@ public final class PlayerController: PlayerBackend, SettingsSink {
             store.slot(for: .renderFrameNodes)?.renormalize()
         }
         // Property operations need no engine, so the controller handles them.
+        register(.set) { [unowned self] in try set($0) }
         register(.add) { [unowned self] in try add($0) }
         register(.cycle) { [unowned self] in try cycle($0) }
         do {
@@ -178,6 +179,34 @@ public final class PlayerController: PlayerBackend, SettingsSink {
         guard let storage = store.storage(named: name) else { throw .unknown(name) }
         guard !storage.descriptor.isReadOnly else { throw .readOnly(name) }
         guard let value = transform(storage), storage.store(value, in: layer) else { throw .invalidValue(name) }
+    }
+
+    /// The `set` command: the text decoded by the property's type, then stored as `set(property:to:)` does.
+    private func set(_ request: SetRequest) throws(PropertyError) {
+        let name = request.property
+        guard let descriptor = store.storage(named: name)?.descriptor else { throw .unknown(name) }
+        guard !descriptor.isReadOnly else { throw .readOnly(name) }
+        var type = descriptor.type
+        if case .optional(let wrapped) = type {
+            // mpv turns a track off with `no`; `null` as `flow --get` prints it.
+            if request.text == "no" || request.text == "null" { return try set(property: name, to: .null) }
+            type = wrapped
+        }
+        let value: PropertyValue? = switch type {
+        case .bool:
+            switch request.text {
+            case "yes", "true": .bool(true)
+            case "no", "false": .bool(false)
+            default: nil
+            }
+        case .int: Int(request.text).map(PropertyValue.int)
+        case .double, .time: Double(request.text).flatMap { $0.isFinite ? .double($0) : nil }
+        case .string, .choice: .string(request.text)
+        case .array, .object: throw .notText(name)
+        case .error, .size, .track, .module, .nodeType, .optional: nil
+        }
+        guard let value else { throw .invalidValue(name) }
+        try set(property: name, to: value)
     }
 
     /// The `add` command: integer and floating-point properties.

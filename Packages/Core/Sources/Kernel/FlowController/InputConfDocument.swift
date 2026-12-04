@@ -1,7 +1,7 @@
 public import FlowPlayerAPI
 
 /// An input.conf file as lines, with where each line's key and command are, so the file can be edited in place
-/// (docs/settings.md#inputconf). A comment starts at a word beginning with `#`; a key never does.
+/// (docs/settings.md#inputconf). A comment starts at an unquoted word beginning with `#`; a key never does.
 public struct InputConfDocument: Sendable {
     public struct Line: Sendable {
         /// The line with its line break, if any.
@@ -36,18 +36,17 @@ public struct InputConfDocument: Sendable {
     }
 
     private static func line(_ content: Substring, range: Range<String.Index>) -> Line {
-        var words: [Range<String.Index>] = []
-        var index = content.startIndex
-        while let start = content[index...].firstIndex(where: { !$0.isWhitespace }) {
-            guard content[start] != "#" else { break }
-            let end = content[start...].firstIndex(where: \.isWhitespace) ?? content.endIndex
-            words.append(start..<end)
-            index = end
+        // The key as written, as `InputBinding(parsing:)` reads it; the command's words may be quoted.
+        guard let start = content.firstIndex(where: { !$0.isWhitespace }), content[start] != "#" else { return Line(range: range) }
+        let end = content[start...].firstIndex(where: \.isWhitespace) ?? content.endIndex
+        guard let words = InputCommand.words(in: content[end...]), let first = words.first, let last = words.last else {
+            return Line(range: range, key: start..<end, command: nil, binding: nil)
         }
-        guard let key = words.first else { return Line(range: range) }
-        let command = words.count > 1 ? words[1].lowerBound..<words[words.count - 1].upperBound : nil
-        let binding = InputBinding(parsing: words.map { String(content[$0]) }.joined(separator: " "))
-        return Line(range: range, key: key, command: command, binding: binding)
+        // From these words: `InputBinding(parsing:)` would split the line again.
+        let binding = KeyChord(parsing: String(content[start..<end])).map {
+            InputBinding($0, InputCommand(first.text, words.dropFirst().map(\.text)))
+        }
+        return Line(range: range, key: start..<end, command: first.range.lowerBound..<last.range.upperBound, binding: binding)
     }
 }
 

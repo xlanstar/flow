@@ -69,7 +69,8 @@ extension KeyChord: CustomStringConvertible {
     }
 }
 
-/// A command line as in input.conf: a command name and its arguments, separated by spaces (no quoting), e.g. `seek -5`.
+/// A command line as in input.conf: a command name and its arguments, separated by spaces, e.g. `seek -5`; see
+/// `words(in:)` for quotes and comments.
 public struct InputCommand: Sendable, Equatable, CustomStringConvertible {
     public var name: String
     public var arguments: [String]
@@ -79,23 +80,108 @@ public struct InputCommand: Sendable, Equatable, CustomStringConvertible {
         self.arguments = arguments
     }
 
-    /// `nil` for a blank line.
+    /// `nil` for a blank or comment line, or one `words(in:)` rejects.
     public init?(parsing text: String) {
-        self.init(words: words(Substring(text)))
+        guard let words = Self.words(in: Substring(text)) else { return nil }
+        self.init(words: words[...])
     }
 
-    init?(words: ArraySlice<Substring>) {
+    init?(words: ArraySlice<InputWord>) {
         guard let name = words.first else { return nil }
-        self.init(String(name), words.dropFirst().map(String.init))
+        self.init(name.text, words.dropFirst().map(\.text))
     }
 
-    public var description: String { ([name] + arguments).joined(separator: " ") }
+    /// Words that `words(in:)` would split or read differently are written in double quotes, so the line reads back.
+    public var description: String { ([name] + arguments).map(Self.quoted).joined(separator: " ") }
+
+    /// The words of a command line with where each is in `text`, up to a word starting with `#`, which begins a comment
+    /// (mpv; docs/architecture/player-api.md#按鍵綁定). A word in double quotes may hold spaces and `#`, and takes the
+    /// escapes `\"`, `\\`, `\n`, `\r`, and `\t`; one in single quotes is read as written. `nil` if a quote is not closed, an
+    /// escape is unknown, or a closing quote is followed by more than whitespace.
+    public static func words(in text: Substring) -> [InputWord]? {
+        var words: [InputWord] = []
+        var index = text.startIndex
+        while let start = text[index...].firstIndex(where: { !$0.isWhitespace }) {
+            let word: String
+            let end: String.Index
+            switch text[start] {
+            case "#":
+                return words
+            case "\"", "'":
+                guard let quoted = unquoted(text, from: start) else { return nil }
+                word = quoted.word
+                end = quoted.end
+                guard end == text.endIndex || text[end].isWhitespace else { return nil }
+            default:
+                // Unquoted, a backslash or quote inside a word is literal, as in mpv and input.conf files before quoting.
+                end = text[start...].firstIndex(where: \.isWhitespace) ?? text.endIndex
+                word = String(text[start..<end])
+            }
+            words.append(InputWord(range: start..<end, text: word))
+            index = end
+        }
+        return words
+    }
+
+    /// What a backslash and `character` stand for in a double-quoted word.
+    private static func escaped(_ character: Character) -> Character? {
+        switch character {
+        case "\"", "\\": character
+        case "n": "\n"
+        case "r": "\r"
+        case "t": "\t"
+        default: nil
+        }
+    }
+
+    /// The quoted word starting at `start` and the index after its closing quote.
+    private static func unquoted(_ text: Substring, from start: String.Index) -> (word: String, end: String.Index)? {
+        let quote = text[start]
+        var word = ""
+        var index = text.index(after: start)
+        while index < text.endIndex {
+            let character = text[index]
+            index = text.index(after: index)
+            if character == quote { return (word, index) }
+            if quote == "\"", character == "\\" {
+                guard index < text.endIndex, let escaped = escaped(text[index]) else { return nil }
+                word.append(escaped)
+                index = text.index(after: index)
+            } else {
+                word.append(character)
+            }
+        }
+        return nil
+    }
+
+    private static func quoted(_ word: String) -> String {
+        let plain = !word.isEmpty && !["\"", "'", "#"].contains(word.first) && !word.contains(where: \.isWhitespace)
+        guard !plain else { return word }
+        var quoted = "\""
+        for scalar in word.unicodeScalars {
+            switch scalar {
+            case "\"": quoted += "\\\""
+            case "\\": quoted += "\\\\"
+            case "\n": quoted += "\\n"
+            case "\r": quoted += "\\r"
+            case "\t": quoted += "\\t"
+            default: quoted.unicodeScalars.append(scalar)
+            }
+        }
+        return quoted + "\""
+    }
 
     /// Typed arguments if this is `command` with arguments its built-in descriptor accepts.
     public func arguments<Arguments>(of command: CommandKey<Arguments>) -> Arguments? {
         guard name == command.name, let descriptor = CommandDescriptor.builtins.first(where: { $0.name == name }) else { return nil }
         return descriptor.arguments(parsing: arguments) as? Arguments
     }
+}
+
+/// A word of a command line: where it is in the line, and what it reads as, without quotes and escapes.
+public struct InputWord: Sendable, Equatable {
+    public let range: Range<String.Index>
+    public let text: String
 }
 
 /// One input.conf line: `KEY command arguments…`.
@@ -108,20 +194,16 @@ public struct InputBinding: Sendable, Equatable {
         self.command = command
     }
 
-    /// `nil` unless the line has a valid key and a command.
+    /// `nil` unless the line has a valid key and a command. The key is the first word as written, never quoted, so keys
+    /// such as `"` stay as they are; a line starting with `#` is a comment.
     public init?(parsing line: String) {
-        self.init(words: words(Substring(line)))
-    }
-
-    private init?(words: ArraySlice<Substring>) {
-        guard let first = words.first, let key = KeyChord(parsing: String(first)),
-              let command = InputCommand(words: words.dropFirst()) else { return nil }
+        let text = Substring(line)
+        guard let start = text.firstIndex(where: { !$0.isWhitespace }), text[start] != "#" else { return nil }
+        let end = text[start...].firstIndex(where: \.isWhitespace) ?? text.endIndex
+        guard let key = KeyChord(parsing: String(text[start..<end])), let words = InputCommand.words(in: text[end...]),
+              let command = InputCommand(words: words[...]) else { return nil }
         self.init(key, command)
     }
-}
-
-private func words(_ text: Substring) -> ArraySlice<Substring> {
-    text.split(whereSeparator: \.isWhitespace)[...]
 }
 
 /// Catalog entry of a command: its help text and how its arguments read from an `InputCommand`.
@@ -181,6 +263,13 @@ extension CommandDescriptor {
             }
             let time = MediaTime(seconds: seconds)
             return relative ? SeekRequest(by: time, mode: mode) : SeekRequest(to: time, mode: mode)
+        },
+        CommandDescriptor(
+            .set,
+            arguments: "<property> <value>",
+            summary: "Sets a property: yes or no, a number, or text; no turns off an optional one such as sub.track."
+        ) { words in
+            words.count == 2 ? SetRequest(words[0], to: words[1]) : nil
         },
         CommandDescriptor(.add, arguments: "<property> [<amount>]", summary: "Adds the amount, 1 by default, to a numeric property.") { words in
             guard (1...2).contains(words.count), let amount = words.count == 2 ? Double(words[1]) : 1 else { return nil }

@@ -176,6 +176,11 @@ extension CommandKey where Arguments == SeekRequest {
     public static var seek: Self { Self("seek") }
 }
 
+extension CommandKey where Arguments == SetRequest {
+    /// Sets a property from text (mpv `set`): decoded by the property's type, then normalized like `set(property:to:)`.
+    public static var set: Self { Self("set") }
+}
+
 extension CommandKey where Arguments == AddRequest {
     /// Adds to a numeric property, then normalizes like `set` (mpv `add`).
     public static var add: Self { Self("add") }
@@ -260,6 +265,23 @@ public struct LoadRequest: Sendable, Equatable {
         self.url = url
         self.paused = paused
         self.start = start
+    }
+}
+
+/// Arguments of the `set` command.
+public struct SetRequest: Sendable, Equatable {
+    public var property: String
+    /// As written: `yes` or `no` (also `true`, `false`), a number, a string or choice, or `no` (also `null`) for `nil` of an
+    /// optional property (docs/architecture/player-api.md#commandproperty-系統).
+    public var text: String
+
+    public init(_ property: String, to text: String) {
+        self.property = property
+        self.text = text
+    }
+
+    public init(_ key: PropertyKey<some Any>, to text: String) {
+        self.init(key.name, to: text)
     }
 }
 

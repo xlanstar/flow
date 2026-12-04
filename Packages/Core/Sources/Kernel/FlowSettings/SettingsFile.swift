@@ -77,9 +77,9 @@ public final class SettingsFile: UserSettings {
 
     public func bind(_ key: KeyChord, to command: InputCommand) throws(SettingsError) {
         let line = "\(key) \(command)"
-        // Words without spaces, none starting a comment, so the line reads back as this binding.
-        let words = [key.description, command.name] + command.arguments
-        guard InputBinding(parsing: line) == InputBinding(key, command), !words.contains(where: { $0.hasPrefix("#") }) else {
+        // The command quotes its words as needed, but the key is written as is, e.g. `#` would start a comment; a line break
+        // the quotes keep, e.g. U+2028, would split the line.
+        guard InputBinding(parsing: line) == InputBinding(key, command), !line.contains(where: \.isNewline) else {
             throw .invalidBinding(line)
         }
         try editBindings { $0.binding(key, to: command) }

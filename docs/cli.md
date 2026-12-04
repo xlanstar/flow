@@ -53,12 +53,14 @@ flow -c pause                       # 暫停
 flow -c cycle playback.paused       # 播放／暫停
 flow -c seek 90 absolute            # 跳到 1 分 30 秒
 flow -c add audio.volume -5         # 音量 −5
+flow -c set video.sync audio        # 設定 Property
+flow -c set sub.track no            # 關閉字幕
 flow -c cycle sub.track             # 下一個字幕軌
 flow -c "cycle window.fullscreen"   # 也可整行加引號
 ```
 
-- 可用的 Command 與參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)：`seek`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，及模組登記的 Command。
-- `--command` 須是第一個引數，不與檔案或其他選項並用；它之後的引數都屬於指令，可以 `-` 開頭（`seek -10`）。
+- 可用的 Command 與參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)：`seek`、`set`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，及模組登記的 Command。
+- `--command` 須是第一個引數，不與檔案或其他選項並用；它之後的引數都屬於指令，可以 `-` 開頭（`seek -10`）。引數以空白合成一行後依 `input.conf` 的寫法解析，含空白的值須在該行內加引號：`flow -c 'set <property> "a b"'`。
 - 指令須為一行、不含換行等控制字元，且不超過 4096 bytes（UTF-8），否則為引數錯誤。
 - Flow 未開啟時不會啟動 Flow。
 - 結束碼：`0` 已執行、`1` 指令無效或執行失敗（錯誤印到 stderr，同 [MCP](mcp.md#tools) 的訊息）、`64` 引數錯誤、`69` Flow 未開啟、`74` 與 Flow 通訊失敗。

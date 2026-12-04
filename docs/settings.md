@@ -87,11 +87,13 @@
 # ~/.config/flow/input.conf
 RIGHT    seek 10                  # 取代預設的 5 秒
 Meta+r   cycle video.rotate       # 新增：⌘R 旋轉
+Meta+j   set sub.track no         # 新增：⌘J 關閉字幕
 m        ignore                   # 移除預設的 M
 ```
 
 - **按鍵**：修飾鍵 `Ctrl+`、`Alt+`、`Shift+`、`Meta+`（⌘）在前；特殊鍵如 `SPACE`、`ENTER`、`LEFT`；其他為單一字元，分大小寫（`M` 即 Shift+M）。完整規則見[按鍵綁定](architecture/player-api.md#按鍵綁定)。
-- **指令**：`seek`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)；`ignore` 移除該鍵的預設綁定。
+- **指令**：`seek`、`set`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)；`ignore` 移除該鍵的預設綁定。
+- **引號**：參數含空白或以 `#` 開頭時加雙引號（`"a b"`，`\"`、`\\` 等跳脫）或單引號（原樣），同 mpv；引號外以 `#` 開頭的字起為註解。
 - **錯誤**：無法解析的行以提示列出行號，其餘照常套用。
 
 ## 語言

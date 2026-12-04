@@ -66,9 +66,9 @@ extension InputCommand {
         return String(property.prefix { $0 != "." })
     }
 
-    /// The property an `add` or `cycle` changes.
+    /// The property a `set`, `add`, or `cycle` changes.
     var property: String? {
-        arguments(of: .add)?.property ?? arguments(of: .cycle)?.property
+        arguments(of: .set)?.property ?? arguments(of: .add)?.property ?? arguments(of: .cycle)?.property
     }
 }
 

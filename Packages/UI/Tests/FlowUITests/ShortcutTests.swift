@@ -85,6 +85,9 @@ final class ShortcutTests {
         #expect(check("ignore") == .valid(.ignore))
         #expect(check("frobnicate") == .unknown("frobnicate"))
         #expect(check("seek") == .invalidArguments(name: "seek", usage: "seek <seconds> [relative|absolute] [exact|keyframe]"))
+        #expect(check(#"set sub.track "no" # off"#) == .valid(InputCommand("set", ["sub.track", "no"])))
+        #expect(check(#"set sub.track "a b"#) == nil, "An unclosed quote does not parse")
+        #expect(check("set sub.track") == .invalidArguments(name: "set", usage: "set <property> <value>"))
     }
 
     @Test func playAndPauseShareATitle() {

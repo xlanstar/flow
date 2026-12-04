@@ -10,7 +10,7 @@
 - **未登記**：讀取未登記的 Property 得到值型別的佔位值（`false`、`0`、空值或 `nil`），登記後即為其值。
 - **可寫與唯讀**：可寫 Property 表達使用者意圖，引擎觀察後套用；唯讀 Property 只由引擎回報狀態。
 - **寫入**：先正規化（如超出範圍取最近的值）再存入；未登記、唯讀或無效值拋 `PropertyError`。依名稱寫入時，數字可寫入整數 Property（須為整數）與時間 Property（秒）。未開啟媒體時照常存入，開檔時套用。
-- **加減與循環**：`add` 對數值 Property 加減，`cycle` 切換 Bool，或移到下一個選軌（`sub.track`）、選項（`render.*`）或步階（`playback.rate`、`video.rotate`）（見 [Command](architecture/player-api.md#commandproperty-系統)）；`playback.rate` 的步階即控制列的速度選單。
+- **文字、加減與循環**：`set` 以文字寫入（如 `set sub.track no`），`add` 對數值 Property 加減，`cycle` 切換 Bool，或移到下一個選軌（`sub.track`）、選項（`render.*`）或步階（`playback.rate`、`video.rotate`）（見 [Command](architecture/player-api.md#commandproperty-系統)）；`playback.rate` 的步階即控制列的速度選單。
 - **觀察**：值改變時才通知；SwiftUI 讀 `value(of:)` 會自動更新。
 - **保存**：可保存的 Property 可寫在 [`settings.json`](settings.md#settingsjson)，作為起始值；執行期的調整不寫入設定，開啟新檔案時保留，結束 Flow 後回到設定或預設值（見[分層](architecture/player-api.md#commandproperty-系統)）。App 另為每個檔案記住部分調整，作為單檔覆寫（見[播放紀錄](settings.md#播放紀錄)）。
 

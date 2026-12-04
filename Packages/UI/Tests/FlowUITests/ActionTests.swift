@@ -66,6 +66,14 @@ struct ActionTests {
         #expect(bindings.filter(\.command.isWindowCommand).map(\.command.description) == ["cycle window.fullscreen", "cycle window.statistics"])
     }
 
+    /// A `set` binding goes to the menu of its property, as `add` and `cycle` do.
+    @Test func setCommandsFollowTheirProperty() throws {
+        let fullScreen = try #require(InputCommand(parsing: "set window.fullscreen yes"))
+        #expect(fullScreen.isWindowCommand)
+        #expect(try #require(InputCommand(parsing: "set sub.track no")).isSubtitleCommand)
+        #expect(try #require(InputCommand(parsing: "set audio.volume 50")).menuGroup == "audio")
+    }
+
     @Test func menuTitles() throws {
         let expected: KeyValuePairs<String, (english: String, chinese: String)> = [
             "cycle playback.paused": ("Pause", "暫停"),

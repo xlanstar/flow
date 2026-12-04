@@ -449,6 +449,10 @@ extension MCPHandlerTests {
         #expect(stub.controller.value(of: .videoRotate) == 90)
         #expect(try await !callTool(handler, "command", ["command": "add audio.volume -5"]).isError)
         #expect(stub.controller.value(of: .audioVolume) == 95)
+        #expect(try await !callTool(handler, "command", ["command": "set audio.volume 40"]).isError)
+        #expect(stub.controller.value(of: .audioVolume) == 40)
+        #expect(try await callTool(handler, "command", ["command": "set render.frame-nodes []"]) == ("not settable as text: render.frame-nodes", true))
+        #expect(try await callTool(handler, "command", ["command": #"set sub.track "1"#]) == (#"invalid arguments: set sub.track "1"#, true))
         #expect(try await callTool(handler, "command", ["command": ""]) == ("empty command", true))
         #expect(try await callTool(handler, "command", ["command": "eject"]) == ("unknown command: eject", true))
         #expect(try await callTool(handler, "command", ["command": "seek x"]) == ("invalid arguments: seek x", true))
@@ -462,6 +466,7 @@ extension MCPHandlerTests {
     /// As with `set`: an agent must not stop or move the server it talks through.
     @Test(arguments: [
         ("cycle mcp.enabled", "mcp.enabled"), ("cycle  mcp.enabled down", "mcp.enabled"), ("add mcp.port 1", "mcp.port"), ("add mcp.enabled", "mcp.enabled"),
+        ("set mcp.enabled yes", "mcp.enabled"), (#"set "mcp.enabled" 'yes' # quoted"#, "mcp.enabled"), ("set mcp.port 1", "mcp.port"),
     ])
     func commandCannotChangeMCPProperties(line: String, property: String) async throws {
         #expect(try await callTool(handler, "command", ["command": .string(line)]) == ("\(property) cannot be changed through MCP", true))
@@ -479,7 +484,7 @@ extension MCPHandlerTests {
         let description = try #require(command["description"]?.string)
         let lines = description.split(separator: "\n").dropFirst()
         #expect(lines.map { String($0.dropFirst(2).prefix { $0 != " " && $0 != ":" }) }
-            == ["seek", "add", "cycle", "play", "pause", "stop", "frame-step", "playlist-next"])
+            == ["seek", "set", "add", "cycle", "play", "pause", "stop", "frame-step", "playlist-next"])
         #expect(lines.first == "- seek <seconds> [relative|absolute] [exact|keyframe]: \(CommandDescriptor.builtins[0].summary)")
         #expect(lines.last == "- playlist-next: Opens the next file.")
         #expect(command["inputSchema"]?["required"] == ["command"])

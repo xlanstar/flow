@@ -36,7 +36,7 @@ public enum SettingsError: Error, Sendable, Hashable {
     /// Not a savable property.
     case notSavable(String)
     case invalidValue(String)
-    /// Not a line input.conf can hold, e.g. a command word with a space.
+    /// Not a line input.conf can hold, e.g. with the key `#`, which starts a comment.
     case invalidBinding(String)
     /// The file, e.g. `settings.json`, has a syntax error or cannot be read; fix it first.
     case fileHasErrors(String)

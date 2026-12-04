@@ -234,10 +234,15 @@ final class SettingsFileTests {
         defer { settings.stop() }
         try settings.bind(KeyChord("x"), to: InputCommand("stop"))
         #expect(try String(contentsOf: bindingsURL, encoding: .utf8) == "x stop\n")
-        #expect(throws: SettingsError.invalidBinding("x seek 1 #2")) { try settings.bind(KeyChord("x"), to: InputCommand("seek", ["1", "#2"])) }
-        #expect(throws: SettingsError.invalidBinding("x a b")) { try settings.bind(KeyChord("x"), to: InputCommand("a b")) }
         #expect(throws: SettingsError.invalidBinding("# stop")) { try settings.bind(KeyChord("#"), to: InputCommand("stop")) }
+        let separator = InputCommand("set", ["sub.font", "a\u{2028}b"])
+        #expect(throws: SettingsError.invalidBinding("y \(separator)")) { try settings.bind(KeyChord("y"), to: separator) }
         #expect(try String(contentsOf: bindingsURL, encoding: .utf8) == "x stop\n")
+        // Words with spaces or a leading `#` are quoted, so the line reads back as the binding.
+        let quoted = InputCommand("set", ["sub.font", "#1 \"a\\b\""])
+        try settings.bind(KeyChord("x"), to: quoted)
+        #expect(try String(contentsOf: bindingsURL, encoding: .utf8) == ##"x set sub.font "#1 \"a\\b\"""## + "\n")
+        #expect(controller.bindings.last == InputBinding(KeyChord("x"), quoted))
     }
 
     @Test func bindingWritesThroughALink() throws {

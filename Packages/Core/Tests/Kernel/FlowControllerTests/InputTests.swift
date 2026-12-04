@@ -127,6 +127,28 @@ struct InputTests {
         #expect(parsed.invalidLines == [4, 6])
     }
 
+    /// Quotes keep spaces and `#`; a key is never quoted. Lines without quotes read as before quoting.
+    @Test func confReadsQuotedWords() {
+        let text = #"""
+        x set sub.font "Hiragino Sans"  # font
+        " set sub.font '#2' # quote key
+        y set sub.font "unclosed
+        z seek 5#x C:\dir
+        """#
+        let parsed = InputBinding.list(parsing: text)
+        #expect(parsed.bindings == [
+            InputBinding(KeyChord("x"), InputCommand("set", ["sub.font", "Hiragino Sans"])),
+            InputBinding(KeyChord("\""), InputCommand("set", ["sub.font", "#2"])),
+            InputBinding(KeyChord("z"), InputCommand("seek", ["5#x", #"C:\dir"#])),
+        ])
+        #expect(parsed.invalidLines == [3])
+        let document = InputConfDocument(parsing: text)
+        #expect(document.lines.map { $0.command.map { String(text[$0]) } } == [
+            #"set sub.font "Hiragino Sans""#, "set sub.font '#2'", nil, #"seek 5#x C:\dir"#,
+        ])
+        #expect(document.lines.map { $0.key.map { String(text[$0]) } } == ["x", "\"", "y", "z"])
+    }
+
     /// Where each line's key and command are, for editing it in place.
     @Test func documentLocatesKeysAndCommands() {
         let text = "# top\r\n  RIGHT   seek 10   # ten\nnonsense\n\nm ignore"
@@ -172,7 +194,9 @@ struct InputTests {
     }
 
     @Test(arguments: [
-        "seek", "seek x", "seek nan", "seek 5 fast", "add", "add audio.volume x", "cycle", "cycle audio.mute left", "play now",
+        "seek", "seek x", "seek nan", "seek 5 fast", "set", "set audio.volume", "set audio.volume 1 2", "add", "add audio.volume x", "cycle",
+        "cycle audio.mute left",
+        "play now",
         "frame-step 0", "frame-step 2", "frame-step -2", "frame-step 1.0", "frame-step x", "frame-step 1 1",
     ])
     func invalidArguments(line: String) async throws {
@@ -184,8 +208,8 @@ struct InputTests {
     /// The help text of `flow --list-commands` and MCP `command`: the name, then the arguments' syntax.
     @Test func builtinCommandsHaveUsageAndSummary() {
         #expect(CommandDescriptor.builtins.map(\.usage) == [
-            "seek <seconds> [relative|absolute] [exact|keyframe]", "add <property> [<amount>]", "cycle <property> [up|down]", "play", "pause",
-            "stop", "frame-step [<frames>]",
+            "seek <seconds> [relative|absolute] [exact|keyframe]", "set <property> <value>", "add <property> [<amount>]",
+            "cycle <property> [up|down]", "play", "pause", "stop", "frame-step [<frames>]",
         ])
         #expect(CommandDescriptor.builtins.allSatisfy { !$0.summary.isEmpty })
     }
@@ -214,6 +238,86 @@ struct InputTests {
         #expect(player.value(of: .videoRotate) == 90)
         await #expect(throws: CommandError.empty) { try await player.execute(line: " ") }
         await #expect(throws: CommandError.invalidArguments("cycle audio.mute left")) { try await player.execute(line: "cycle audio.mute left") }
+        await #expect(throws: CommandError.empty) { try await player.execute(line: "  # comment") }
+        await #expect(throws: CommandError.invalidArguments(#"set sub.font "a b"#)) { try await player.execute(line: #" set sub.font "a b "#) }
+        try await player.execute(line: #"set "video.rotate" '180' # turn"#)
+        #expect(player.value(of: .videoRotate) == 180)
+    }
+
+    @Test(arguments: [
+        ("seek -5", ["seek", "-5"]),
+        (#"set sub.font "Hiragino Sans""#, ["set", "sub.font", "Hiragino Sans"]),
+        (#"set x "a\"b\\c\n\t\r" ''"#, ["set", "x", "a\"b\\c\n\t\r", ""]),
+        (#"set x 'a "b" \n'"#, ["set", "x", #"a "b" \n"#]),
+        (##"set x "# not a comment" # comment"##, ["set", "x", "# not a comment"]),
+        (#"set x a#b C:\dir a"b"#, ["set", "x", "a#b", #"C:\dir"#, #"a"b"#]),
+        ("# comment", []),
+        ("", []),
+    ])
+    func wordsSplitAtSpacesOutsideQuotes(line: String, expected: [String]) {
+        #expect(InputCommand.words(in: Substring(line))?.map(\.text) == expected)
+    }
+
+    @Test(arguments: [#"set x "a"#, "set x 'a", #"set x "\x""#, #"set x "a\"#, #"set x "a"b"#, "set x 'a'b"])
+    func unclosedQuotesAndUnknownEscapesDoNotParse(line: String) {
+        #expect(InputCommand.words(in: Substring(line)) == nil)
+        #expect(InputCommand(parsing: line) == nil)
+    }
+
+    @Test func wordsKnowWhereTheyAre() throws {
+        let line = #"  set "a b"  c "#
+        let words = try #require(InputCommand.words(in: Substring(line)))
+        #expect(words.map { String(line[$0.range]) } == ["set", #""a b""#, "c"])
+    }
+
+    /// `description` quotes what would not read back, so input.conf and error messages hold any argument.
+    @Test(arguments: [
+        InputCommand("seek", ["-5"]),
+        InputCommand("set", ["sub.font", "Hiragino Sans"]),
+        InputCommand("set", ["x", ""]),
+        InputCommand("set", ["x", "#1", "'a'", #""b""#, #"C:\dir"#, #"a"b"#, "a#b"]),
+        InputCommand("set", ["x", "tab\tline\nreturn\r\r\nend", #"both "\""#]),
+        InputCommand("a b", ["c"]),
+    ])
+    func descriptionsReadBack(command: InputCommand) {
+        #expect(InputCommand(parsing: command.description) == command)
+        #expect(InputBinding(parsing: "x \(command)") == InputBinding(KeyChord("x"), command))
+    }
+
+    @Test func descriptionsQuoteOnlyWhatNeedsIt() {
+        #expect(InputCommand("seek", ["-5", #"C:\dir"#, "a#b"]).description == #"seek -5 C:\dir a#b"#)
+        #expect(InputCommand("set", ["x", "a b", "#1", "", #"say "hi"\"#]).description == ##"set x "a b" "#1" "" "say \"hi\"\\""##)
+    }
+
+    @Test(arguments: [
+        ("set playback.paused yes", PropertyValue.bool(true)), ("set playback.paused true", .bool(true)),
+        ("set audio.mute no", .bool(false)), ("set audio.mute false", .bool(false)),
+        ("set audio.volume 42.5", .double(42.5)), ("set audio.volume 150", .double(100)), ("set playback.rate 2", .double(2)),
+        ("set video.rotate 270", .int(270)), ("set video.contrast -500", .int(-100)),
+        ("set video.sync audio", .string("audio")), ("set render.scale auto", .string("auto")),
+        ("set sub.track 2", .int(2)), ("set sub.track no", .null), ("set sub.track null", .null),
+    ])
+    func setDecodesTextByType(line: String, expected: PropertyValue) async throws {
+        let player = PlayerController()
+        try await player.execute(line: "set sub.track 1")
+        let command = try #require(InputCommand(parsing: line))
+        try await player.execute(command)
+        #expect(player.value(ofProperty: command.arguments[0]) == expected)
+    }
+
+    @Test(arguments: [
+        ("set no.such 1", PropertyError.unknown("no.such")),
+        ("set playback.position 5", .readOnly("playback.position")),
+        ("set render.frame-nodes []", .notText("render.frame-nodes")),
+        ("set playback.paused 1", .invalidValue("playback.paused")), ("set playback.paused Yes", .invalidValue("playback.paused")),
+        ("set audio.volume loud", .invalidValue("audio.volume")), ("set audio.volume nan", .invalidValue("audio.volume")),
+        ("set audio.volume inf", .invalidValue("audio.volume")), ("set video.rotate 1.5", .invalidValue("video.rotate")),
+        ("set video.rotate 45", .invalidValue("video.rotate")), ("set video.sync fast", .invalidValue("video.sync")),
+        ("set sub.track x", .invalidValue("sub.track")), (#"set render.scale """#, .invalidValue("render.scale")),
+    ])
+    func setRejects(line: String, error: PropertyError) async {
+        let player = PlayerController()
+        await #expect(throws: error) { try await player.execute(line: line) }
     }
 
     @Test(arguments: [
@@ -223,6 +327,7 @@ struct InputTests {
         (PropertyError.unknown("x"), "unknown property: x"),
         (PropertyError.readOnly("x"), "read-only property: x"),
         (PropertyError.invalidValue("x"), "invalid value for x"),
+        (PropertyError.notText("x"), "not settable as text: x"),
         (PlayerError(.notLoaded), "notLoaded: No file is open."),
         (PlayerError(.cannotOpen, detail: "missing"), "cannotOpen: The file can’t be opened. (missing)"),
         (CancellationError(), "cancelled"),

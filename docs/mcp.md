@@ -19,7 +19,7 @@ Flow 內建 MCP server，以 Streamable HTTP 提供於 `http://127.0.0.1:17996/m
 
 - Flow 須保持開啟；啟用時 server 隨 Flow 啟動開始監聽。
 - port 被佔用時不會啟動，錯誤寫入系統 log（見[疑難排解](#疑難排解)）。
-- agent 不能經 `set` 或 `command`（`add`、`cycle`）修改 `mcp.*`，以免關掉或移走自己連線的 server。
+- agent 不能經 `set` 或 `command`（`set`、`add`、`cycle`）修改 `mcp.*`，以免關掉或移走自己連線的 server。
 
 ## 連線
 
@@ -66,7 +66,7 @@ Claude Desktop 等只支援 stdio 的 client，經 [`mcp-remote`](https://www.np
 | `pause` | — | 暫停 |
 | `stop` | — | 卸載媒體 |
 | `seek` | `seconds`：≥ 0；`relative`：`true` 時 `seconds` 為相對位移，可為負（預設 `false`）；`mode`：`exact`（預設）或 `keyframe` | 超出範圍時取 0 或長度。相對 seek 以進行中 seek 的目標為基準，連續呼叫會累加。`exact` 顯示目標幀；`keyframe` 跳到之前的關鍵幀，較快 |
-| `command` | `command`：一行指令，如 `cycle video.rotate`、`add audio.volume -5`、`frame-step -1` | 同 [`flow -c`](cli.md#command)；`tools/list` 的說明由播放器的 Command 目錄產生，列出各 Command 的用法與說明，含模組登記的 |
+| `command` | `command`：一行指令，如 `cycle video.rotate`、`add audio.volume -5`、`frame-step -1`；含空白的參數加引號 | 同 [`flow -c`](cli.md#command)；`tools/list` 的說明由播放器的 Command 目錄產生，列出各 Command 的用法與說明，含模組登記的 |
 | `set` | `property`、`value` | 設定可寫的 Property，見下文 |
 | `status` | — | 讀取播放狀態 |
 | `statistics` | — | 讀取[統計](#統計)，不回傳播放狀態 |
