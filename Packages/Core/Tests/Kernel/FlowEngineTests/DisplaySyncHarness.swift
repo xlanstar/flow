@@ -8,25 +8,18 @@ import Foundation
 import Synchronization
 import Testing
 
-/// A `ManualHostClock` that runs a hook on a later `now()`, to interleave another thread's write at a precise point.
-final class HookedHostClock: HostClock, @unchecked Sendable {
-    let base = ManualHostClock()
-    /// `now()` calls since the last reset.
-    var calls = 0
-    private var hook: ((Int) -> Bool)?
+/// A `SyncController` that runs a hook just before each display write (`displayTick`, also behind `displayLocked`), to
+/// interleave another thread's write between the display's decision and its write.
+final class HookedSyncController: SyncController, @unchecked Sendable {
+    private var hook: (() -> Bool)?
 
-    func now() -> HostTime {
-        calls += 1
-        if let run = hook, run(calls) { hook = nil }
-        return base.now()
+    override func displayTick(rate: Double, since version: ClockVersion) -> ClockVersion? {
+        if let run = hook, run() { hook = nil }
+        return super.displayTick(rate: rate, since: version)
     }
 
-    func sleep(until deadline: HostTime) async throws {
-        try await base.sleep(until: deadline)
-    }
-
-    /// Runs `body` with the call count on each later `now()`, before it returns, until it returns `true`.
-    func onNow(_ body: @escaping (Int) -> Bool) {
+    /// Runs `body` before each later display write until it returns `true`.
+    func onDisplayWrite(_ body: @escaping () -> Bool) {
         hook = body
     }
 }
@@ -61,14 +54,13 @@ final class DisplaySyncHarness {
     static let stretchChunk = 1024
     static let stretchLatency: Int64 = 40_000_000
 
-    let clock = HookedHostClock()
-    var host: ManualHostClock { clock.base }
+    let host = ManualHostClock()
     let shared: PlaybackAtomics
     let queue = FrameQueue(capacity: 64)
     let pipeline = CountingPipeline()
     let presenter = SwitchPresenter()
     let latency = PresentationLatencyEstimator()
-    let sync: SyncController
+    let sync: HookedSyncController
     let loop: RenderLoop
     private(set) var renderer: AudioRenderer?
     private var pcm: PCMBuffer?
@@ -144,13 +136,13 @@ final class DisplaySyncHarness {
         self.frameRate = frameRate
         self.callbackSlots = callbackSlots
         refreshPeriod = 1e9 / refreshRate / speed
-        origin = Double(clock.base.now().nanoseconds) + phase
-        audioOrigin = Double(clock.base.now().nanoseconds) + 1_234_567
+        origin = Double(host.now().nanoseconds) + phase
+        audioOrigin = Double(host.now().nanoseconds) + 1_234_567
         self.deviceOffset = deviceOffset
         audioPeriod = Double(Self.audioFrames) * 1e9 / (Double(sampleRate) * (1 + deviceOffset))
         stretchRate = rate
         shared.setTracks(video: true, audio: audio)
-        sync = SyncController(clock: PlaybackClock(hostClock: clock), shared: shared)
+        sync = HookedSyncController(clock: PlaybackClock(hostClock: host), shared: shared)
         sync.hold(at: 0)
         sync.setRate(rate)
         loop = RenderLoop(sync: sync, shared: shared, queue: queue, presenter: presenter, latency: latency, frameRate: frameRate.perSecond)
@@ -248,7 +240,6 @@ final class DisplaySyncHarness {
         if let latencySample {
             latency.record(expected: presentation, presented: presentation.advanced(by: latencySample(slot)))
         }
-        clock.calls = 0
         loop.vsync(VSyncTiming(targetTime: now, presentationTime: presentation, interval: Int64(refreshPeriod * Double(callbackSlots))))
         let pts = pipeline.lastPTS.load(ordering: .relaxed)
         shown.append(Shown(slot: slot, pts: pts, clock: sync.clock.media(at: presentation.advanced(by: latency.value))))

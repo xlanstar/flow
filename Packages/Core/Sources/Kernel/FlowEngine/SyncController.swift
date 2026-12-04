@@ -20,8 +20,10 @@ enum ClockDriver {
 ///
 /// A data-plane write is based on a `ClockVersion` read before the state it decides from, and fails if anything was
 /// written since, so it never undoes a pause or a seek; the caller tries again with its next callback or vsync.
-@_spi(Benchmark) public final class SyncController: Sendable {
-    public let clock: PlaybackClock
+// Not final only so tests can subclass it to interpose on `displayTick`; every other member is final. @unchecked, as a
+// non-final class cannot be checked: its stored properties are immutable and Sendable.
+@_spi(Benchmark) public class SyncController: @unchecked Sendable {
+    public final let clock: PlaybackClock
     private let shared: PlaybackAtomics
 
     public init(clock: PlaybackClock, shared: PlaybackAtomics) {
@@ -29,7 +31,7 @@ enum ClockDriver {
         self.shared = shared
     }
 
-    func driver(in generation: Generation) -> ClockDriver {
+    final func driver(in generation: Generation) -> ClockDriver {
         // Only while running: a stopped clock is started by audio or the host driver, as without the display.
         if isDisplayDriven(generation) { return .display }
         return ClockDriver(hasAudio: shared.hasAudio, audioDrained: shared.audioDrained.isSet(for: generation))
@@ -37,7 +39,7 @@ enum ClockDriver {
 
     /// The Render thread's lock is set for `generation` and the clock runs.
     @inline(__always)
-    func isDisplayDriven(_ generation: Generation) -> Bool {
+    final func isDisplayDriven(_ generation: Generation) -> Bool {
         let lock = shared.displayLock
         return lock.isLocked && lock.generation == generation && clock.anchor().isRunning
     }
@@ -45,13 +47,13 @@ enum ClockDriver {
     // MARK: Control plane
 
     /// Holds the clock at `media` (nanoseconds) until playback starts: a new media at zero, a seek at its target.
-    func hold(at media: Int64) {
+    final func hold(at media: Int64) {
         clock.hold(at: media)
     }
 
     /// Playback runs once the current generation is ready. The host driver starts the clock now if it can; otherwise
     /// the first audio samples or the display's next vsync start it.
-    func play() {
+    final func play() {
         shared.playing.store(true, ordering: .releasing)
         let generation = shared.currentGeneration
         clock.update { current in
@@ -62,13 +64,13 @@ enum ClockDriver {
     }
 
     /// Stops the clock at the current media time; audio and the display leave it stopped.
-    func pause() {
+    final func pause() {
         shared.playing.store(false, ordering: .releasing)
         clock.pause()
     }
 
     /// The media time to report: the clock, never before where the current generation starts.
-    var position: MediaTime {
+    final var position: MediaTime {
         let now = clock.now()
         // Audio starts the clock where its first samples are heard, one output latency ahead, so until then the clock
         // reads up to that early; the clock itself stays unclamped, as steering re-anchors from it.
@@ -76,7 +78,7 @@ enum ClockDriver {
         return max(now, MediaTime(nanoseconds: start))
     }
 
-    func setRate(_ rate: Double) {
+    final func setRate(_ rate: Double) {
         shared.rateBits.store(rate.bitPattern, ordering: .relaxed)
         guard shared.isPlaying else {
             // A held or paused clock takes the rate when it starts.
@@ -97,7 +99,7 @@ enum ClockDriver {
     /// Video decode thread or decoder callback: the first frame of `generation`, at `firstPTS`, is about to be queued.
     /// Paused before the generation's clock ever ran, holds the clock where the generation starts, the frame on screen
     /// after a keyframe seek, so the position follows it before it is drawn.
-    func videoQueued(_ generation: Generation, firstPTS: Int64) {
+    final func videoQueued(_ generation: Generation, firstPTS: Int64) {
         let version = clock.currentVersion
         guard !shared.isPlaying, !shared.clockStarted.isSet(for: generation),
               let start = shared.startTime(of: generation, firstVideoPTS: firstPTS) else { return }
@@ -109,7 +111,7 @@ enum ClockDriver {
 
     /// Render thread: the display found the clock stopped in `snapshot`. Starts it on host time if the host driver runs
     /// `generation` and playback runs. Returns `false` if that write failed, to be tried again.
-    func displayFoundClockStopped(_ snapshot: ClockSnapshot, generation: Generation) -> Bool {
+    final func displayFoundClockStopped(_ snapshot: ClockSnapshot, generation: Generation) -> Bool {
         guard let start = hostStart(from: snapshot.anchor, generation: generation) else { return true }
         guard clock.trySet(start, since: snapshot.version) else { return false }
         shared.clockStarted.setIfNewer(generation)
@@ -119,7 +121,7 @@ enum ClockDriver {
     /// Render thread: a forward frame step showed the frame at `pts` of `generation` (docs/architecture/engine.md#逐幀).
     /// Holds the clock there and makes it the generation's resume point, unless playback runs, the generation is no longer
     /// current, or anything wrote the clock since `version` (a play or seek); returns whether it did.
-    func stepped(to pts: Int64, generation: Generation, since version: ClockVersion) -> Bool {
+    final func stepped(to pts: Int64, generation: Generation, since version: ClockVersion) -> Bool {
         guard !shared.isPlaying, shared.currentGeneration == generation, clock.trySet(
             ClockAnchor(hostTime: clock.hostClock.now(), media: pts, rate: 0),
             since: version
@@ -132,7 +134,7 @@ enum ClockDriver {
 
     /// display-resample locks: the clock runs on at `rate` from its media time now, unless anything wrote it since
     /// `version`. Returns the version written, which only this lock's later writes may follow.
-    func displayLocked(rate: Double, since version: ClockVersion) -> ClockVersion? {
+    final func displayLocked(rate: Double, since version: ClockVersion) -> ClockVersion? {
         displayTick(rate: rate, since: version)
     }
 
@@ -146,7 +148,7 @@ enum ClockDriver {
 
     /// display-resample unlocked `generation` without a write since `version`: unless audio drives it now, puts the
     /// running clock back at the playback rate, as `audioEnded` does.
-    func displayUnlocked(generation: Generation, since version: ClockVersion) {
+    final func displayUnlocked(generation: Generation, since version: ClockVersion) {
         guard driver(in: generation) == .host else { return }
         audioEnded(since: version)
     }
@@ -156,14 +158,14 @@ enum ClockDriver {
     /// The audio driver: `media` is heard at `host`; pulls the clock toward it (`PlaybackClock.steer`), which starts it in
     /// `generation` if stopped.
     @inline(__always)
-    func audioHeard(_ media: Int64, at host: HostTime, generation: Generation, resync: Bool, since version: ClockVersion) {
+    final func audioHeard(_ media: Int64, at host: HostTime, generation: Generation, resync: Bool, since version: ClockVersion) {
         audioHeard(media, at: host, speed: 1, generation: generation, resync: resync, since: version)
     }
 
     /// `audioHeard`, with audio played at `speed` times the playback rate (resampled).
     @inline(__always)
     // swiftlint:disable:next function_parameter_count - The render's results, passed in registers.
-    func audioHeard(_ media: Int64, at host: HostTime, speed: Double, generation: Generation, resync: Bool, since version: ClockVersion) {
+    final func audioHeard(_ media: Int64, at host: HostTime, speed: Double, generation: Generation, resync: Bool, since version: ClockVersion) {
         if clock.steer(toward: media, heardAt: host, rate: shared.rate * speed, resync: resync, since: version),
            !shared.clockStarted.isSet(for: generation) {
             shared.clockStarted.setIfNewer(generation)
@@ -172,7 +174,7 @@ enum ClockDriver {
 
     /// The audio driver: real audio stops at `host` (underrun); holds the clock at `media`, the end of the samples heard,
     /// or where it is then. The next samples start it again.
-    func audioStopped(at host: HostTime, media: Int64?, generation: Generation, since version: ClockVersion) {
+    final func audioStopped(at host: HostTime, media: Int64?, generation: Generation, since version: ClockVersion) {
         let current = clock.anchor()
         guard media != nil || current.isRunning else { return }
         let anchor = ClockAnchor(hostTime: host, media: media ?? current.media(at: host), rate: 0)
@@ -181,7 +183,7 @@ enum ClockDriver {
 
     /// The audio driver: the generation's audio has ended, so the host driver runs the clock on. Puts a running clock back
     /// at the playback rate, as the host driver only starts a stopped one and would keep the last slew.
-    func audioEnded(since version: ClockVersion) {
+    final func audioEnded(since version: ClockVersion) {
         let current = clock.anchor()
         let rate = shared.rate
         guard current.isRunning, current.rate != rate else { return }

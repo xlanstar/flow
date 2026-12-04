@@ -59,8 +59,7 @@ struct DisplaySyncCadenceTests {
     @Test func statisticsAroundALockShowNoZeroCadence() throws {
         let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 60)
         var inFlight: DisplaySyncStatistics?
-        harness.clock.onNow { _ in
-            guard harness.shared.displayLock.isLocked else { return false }
+        harness.sync.onDisplayWrite {
             inFlight = harness.shared.displaySyncStatistics()
             return true
         }
@@ -479,7 +478,7 @@ struct DisplaySyncRaceTests {
         // Pause and play, so the next vsync locks again, writing the clock.
         harness.sync.pause()
         harness.sync.play()
-        try expectFault(harness, landing: audioWriteLands) { harness.shared.displayLock.isLocked }
+        try expectFault(harness, landing: audioWriteLands)
     }
 
     /// The same while a correction is in flight: a latency step makes the clock slew, which writes it.
@@ -490,12 +489,8 @@ struct DisplaySyncRaceTests {
         // Settled on its offset, so the step makes it slew.
         harness.run(for: 45)
         harness.latencySample = { _ in 10_000_000 }
-        try expectFault(harness, landing: audioWriteLands) { Self.isInDisplayTick }
-    }
-
-    /// Whether the `now()` the hook runs in is the correction's, just before its write.
-    private static var isInDisplayTick: Bool {
-        Thread.callStackSymbols.contains { $0.contains("displayTick") }
+        #expect(harness.isLocked, "So the display's next write is a correction")
+        try expectFault(harness, landing: audioWriteLands)
     }
 
     /// Another writer holds the clock's writer flag without writing (`play()` while it runs) as the display corrects
@@ -535,11 +530,11 @@ struct DisplaySyncRaceTests {
         #expect(harness.shared.displaySyncStatistics().faults == 0)
     }
 
-    private func expectFault(_ harness: DisplaySyncHarness, landing: Bool, when: @escaping () -> Bool) throws {
+    /// At the display's next write, the Audio render thread faults, and writes the clock first if `landing`.
+    private func expectFault(_ harness: DisplaySyncHarness, landing: Bool) throws {
         let audio = ClockAnchor(hostTime: harness.now, media: 123_456_789, rate: 1)
         var fired = false
-        harness.clock.onNow { _ in
-            guard when() else { return false }
+        harness.sync.onDisplayWrite {
             harness.shared.displaySyncFaults.wrappingAdd(1, ordering: .releasing)
             if landing { harness.sync.clock.trySet(audio, since: harness.sync.clock.currentVersion) }
             fired = true
@@ -547,9 +542,9 @@ struct DisplaySyncRaceTests {
         }
         harness.run(for: 1) { fired }
         #expect(fired)
+        if landing { #expect(harness.sync.clock.anchor() == audio, "The display's write and its unlock failed") }
         harness.run(for: 0.02)
         #expect(!harness.isLocked)
-        if landing { #expect(harness.sync.clock.anchor().media == audio.media || harness.sync.clock.anchor().rate == 1) }
         harness.run(for: 9) { harness.isLocked }
         #expect(!harness.isLocked, "Backs off")
         #expect(harness.runUntilLocked(within: 2))
