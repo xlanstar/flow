@@ -25,9 +25,13 @@ final class PlayerTools {
         return .array(tools)
     }
 
-    /// Without `mcp.*`: an agent must not stop or move the server it talks through.
+    /// `mcp.*`: an agent must not stop or move the server it talks through, neither with `set` nor with `command`.
+    private static func isProtected(_ property: String) -> Bool {
+        property.hasPrefix("mcp.")
+    }
+
     private var writableProperties: [PropertyDescriptor] {
-        player.properties.filter { !$0.isReadOnly && !$0.name.hasPrefix("mcp.") }
+        player.properties.filter { !$0.isReadOnly && !Self.isProtected($0.name) }
     }
 
     private var setDefinition: JSONValue {
@@ -99,7 +103,12 @@ final class PlayerTools {
         // As key bindings and flow -c: command lines through `PlayerAPI.execute(_:)`.
         case "play", "pause", "stop": try await player.execute(InputCommand(name, []))
         case "seek": try await player.execute(Self.seekCommand(arguments))
-        case "command": try await player.execute(line: arguments["command"]?.string ?? "")
+        case "command":
+            let line = arguments["command"]?.string ?? ""
+            if let property = Self.changedProperty(line), Self.isProtected(property) {
+                throw Failure.invalidArguments("\(property) cannot be changed through MCP")
+            }
+            try await player.execute(line: line)
         case "set": try set(arguments["property"]?.string ?? "", to: arguments["value"] ?? .null)
         case "status": break
         case "statistics": return statistics
@@ -395,6 +404,16 @@ extension JSONValue {
         var resource = resource
         resource.locale = Locale(identifier: "en")
         return .string(String(localized: resource))
+    }
+}
+
+// MARK: Command lines
+
+extension PlayerTools {
+    /// The property an `add` or `cycle` line changes.
+    fileprivate static func changedProperty(_ line: String) -> String? {
+        guard let command = InputCommand(parsing: line) else { return nil }
+        return command.arguments(of: .add)?.property ?? command.arguments(of: .cycle)?.property
     }
 }
 

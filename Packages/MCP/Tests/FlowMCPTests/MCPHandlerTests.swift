@@ -458,6 +458,15 @@ extension MCPHandlerTests {
         _ = try await callTool(handler, "command", ["command": "seek 5"])
         #expect(stub.seeks == [SeekRequest(by: MediaTime(seconds: 5))])
     }
+
+    /// As with `set`: an agent must not stop or move the server it talks through.
+    @Test(arguments: [
+        ("cycle mcp.enabled", "mcp.enabled"), ("cycle  mcp.enabled down", "mcp.enabled"), ("add mcp.port 1", "mcp.port"), ("add mcp.enabled", "mcp.enabled"),
+    ])
+    func commandCannotChangeMCPProperties(line: String, property: String) async throws {
+        #expect(try await callTool(handler, "command", ["command": .string(line)]) == ("\(property) cannot be changed through MCP", true))
+        #expect(stub.controller.value(of: PropertyKey<Bool>("mcp.enabled")) == false)
+    }
 }
 
 extension MCPHandlerTests {

@@ -16,6 +16,7 @@
 - 視窗被遮住或移到其他桌面（Space）時，統計 OSD 與 MCP `statistics` 的丟棄幀每秒增加數十幀，實際並未少顯示任何幀；這些幀改計入 MCP `statistics` 的 `framesHidden`
 - 播放中 seek 時，控制中心等系統的「正在播放」短暫顯示為暫停；改為維持播放，也減少 seek 後數秒內的延遲幀
 - 開檔或 seek 時若渲染落後，會跳過起點或 seek 目標的那一幀，現在一律先顯示它
+- MCP `command` tool 可經 `cycle`、`add` 修改 `mcp.*`，讓 agent 關掉或移走自己連線的 server；改為與 `set` 一樣拒絕
 
 ## [0.1.0] - 2026-12-03
 

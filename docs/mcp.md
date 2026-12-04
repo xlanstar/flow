@@ -19,7 +19,7 @@ Flow 內建 MCP server，以 Streamable HTTP 提供於 `http://127.0.0.1:17996/m
 
 - Flow 須保持開啟；啟用時 server 隨 Flow 啟動開始監聽。
 - port 被佔用時不會啟動，錯誤寫入系統 log（見[疑難排解](#疑難排解)）。
-- agent 不能經 `set` 修改 `mcp.*`，以免關掉或移走自己連線的 server。
+- agent 不能經 `set` 或 `command`（`add`、`cycle`）修改 `mcp.*`，以免關掉或移走自己連線的 server。
 
 ## 連線
 
