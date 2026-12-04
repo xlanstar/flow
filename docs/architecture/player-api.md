@@ -85,7 +85,7 @@ public protocol PlayerAPI: AnyObject {
 
 載入與播放失敗以 `PlayerError` 表達：穩定的 `code`（如 `cannotOpen`、`unsupportedFormat`、`decodeFailed`）加上英文的 `detail`（失敗的元件與原因，供 log 與回報）。`PlayerError` 是 `LocalizedError`，`localizedDescription` 為依 `code` 給使用者的訊息（`PlayerError.Code.message`，依 App 的語言，見[本地化](#本地化)）；`detail` 不翻譯。
 
-- Command 失敗時拋 `PlayerError`；被較新的 `load` 或 `stop` 取代的 `load` 拋 `CancellationError`。`play`、`pause`、`seek`、`frame-step` 在未開啟媒體時拋 `notLoaded`；`frame-step` 在 seek 進行中、`ended` 時往前，或沒有影像時（同 mpv，純音訊不逐幀）只暫停，不拋錯（見[逐幀](engine.md#逐幀)）。
+- Command 失敗時拋 `PlayerError`；被較新的 `load` 或 `stop` 取代的 `load` 拋 `CancellationError`。`play`、`pause`、`seek`、`frame-step`、`playlist-prev`、`playlist-next` 在未開啟媒體時拋 `notLoaded`；`frame-step` 在 seek 進行中、`ended` 時往前，或沒有影像時（同 mpv，純音訊不逐幀）只暫停，不拋錯（見[逐幀](engine.md#逐幀)）。
 - `FlowPlayer.attach(_:)` 找不到能顯示 view 的 presenter 與 display runtime 時拋 `displayFailed`，`shutdown()` 後拋 `shutDown`。
 - 播放失敗時依序寫入 `playback.error`、`playback.state`（`error`），再發出 `endFile(.error)`；下次 `load` 或 `stop` 清除。
 

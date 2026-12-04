@@ -4,13 +4,16 @@ import UniformTypeIdentifiers
 
 extension VocabularyRegistry {
     /// Registers `playlist-prev` and `playlist-next`: open the media file before or after `playback.path` in its folder,
-    /// by name as Finder sorts; nothing past the first or last file, or for a network URL.
+    /// by name as Finder sorts; nothing past the first or last file, or for a network URL. Without media they throw
+    /// `PlayerError(.notLoaded)`, as `play` and `pause`.
     ///
     /// - Parameter open: Opens a file as the user would, e.g. from its resume point.
     public func registerFolderPlaylist(player: any PlayerAPI, open: @escaping @MainActor (URL) -> Void) throws(RegistrationError) {
         for (command, forward) in [(CommandKey<Void>.playlistPrev, false), (CommandKey<Void>.playlistNext, true)] {
             try register(command) { [weak player] in
-                guard let path = player?.value(of: .playbackPath), path.hasPrefix("/") else { return }
+                guard let player else { return }
+                guard let path = player.value(of: .playbackPath) else { throw PlayerError(.notLoaded) }
+                guard path.hasPrefix("/") else { return }
                 if let url = await FolderPlaylist.neighbor(of: URL(filePath: path), forward: forward) {
                     open(url)
                 }

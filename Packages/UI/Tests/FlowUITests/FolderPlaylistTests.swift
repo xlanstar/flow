@@ -45,11 +45,29 @@ final class FolderPlaylistTests {
         let engine = StubEngine()
         var opened: [String] = []
         try engine.player.makeRegistrar(owner: "app").registerFolderPlaylist(player: engine.player) { opened.append($0.lastPathComponent) }
-        try await engine.player.execute(.playlistNext, ())
-        #expect(opened.isEmpty)
         try await engine.player.execute(.load, LoadRequest(directory.appending(path: "ep2.mov")))
         try await engine.player.execute(line: "playlist-next")
         try await engine.player.execute(line: "playlist-prev")
         #expect(opened == ["ep10.mp4", "ep1.mp4"])
+    }
+
+    /// As `play` and `pause`: succeeding would read as if a file opened.
+    @Test(arguments: ["playlist-prev", "playlist-next"])
+    func commandsNeedMedia(line: String) async throws {
+        let engine = StubEngine()
+        var opened: [URL] = []
+        try engine.player.makeRegistrar(owner: "app").registerFolderPlaylist(player: engine.player) { opened.append($0) }
+        await #expect(throws: PlayerError(.notLoaded)) { try await engine.player.execute(line: line) }
+        #expect(opened.isEmpty)
+    }
+
+    /// Nothing past the first or last file: the current one keeps playing.
+    @Test func commandsDoNothingAtTheEnds() async throws {
+        let engine = StubEngine()
+        var opened: [URL] = []
+        try engine.player.makeRegistrar(owner: "app").registerFolderPlaylist(player: engine.player) { opened.append($0) }
+        try await engine.player.execute(.load, LoadRequest(directory.appending(path: "ep1.mp4")))
+        try await engine.player.execute(line: "playlist-prev")
+        #expect(opened.isEmpty)
     }
 }
