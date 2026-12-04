@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The menu of a recent file, or of the list's empty space without `file`.
@@ -23,15 +22,5 @@ struct RecentFileMenu: View {
         Button(action: confirmClear) {
             Text("Clear Recently Played…", bundle: #bundle)
         }
-    }
-}
-
-extension RecentFile {
-    var canShowInFinder: Bool {
-        url.isFileURL && !isMissing
-    }
-
-    @MainActor func showInFinder() {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }

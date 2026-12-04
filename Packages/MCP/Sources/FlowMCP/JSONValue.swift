@@ -25,6 +25,10 @@ enum JSONValue: Sendable, Equatable {
         if case .bool(let value) = self { value } else { nil }
     }
 
+    var array: [JSONValue]? {
+        if case .array(let value) = self { value } else { nil }
+    }
+
     init(decoding data: Data) throws {
         self = try JSONDecoder().decode(Self.self, from: data)
     }

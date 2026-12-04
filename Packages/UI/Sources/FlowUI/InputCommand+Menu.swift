@@ -48,13 +48,13 @@ extension InputCommand {
     }
 
     /// Changes only `window.*` properties: listed in the View menu and available without media.
-    var isWindowCommand: Bool { property?.hasPrefix("window.") ?? false }
+    var isWindowCommand: Bool { changedProperty?.hasPrefix("window.") ?? false }
 
     /// Changes a `video.*` property: listed in the Video menu.
-    var isVideoCommand: Bool { property?.hasPrefix("video.") ?? false }
+    var isVideoCommand: Bool { changedProperty?.hasPrefix("video.") ?? false }
 
     /// Changes a `sub.*` property: listed in the Subtitles menu, after the track picker.
-    var isSubtitleCommand: Bool { property?.hasPrefix("sub.") ?? false }
+    var isSubtitleCommand: Bool { changedProperty?.hasPrefix("sub.") ?? false }
 
     /// Listed in the Playback menu: neither a window, video, nor subtitle command.
     var isPlaybackCommand: Bool { !isWindowCommand && !isVideoCommand && !isSubtitleCommand }
@@ -62,13 +62,8 @@ extension InputCommand {
     /// Adjacent menu items with different groups get a divider: the property's category (`audio`), else the command up
     /// to its first `-` (`playlist`).
     var menuGroup: String {
-        guard let property else { return String(name.prefix { $0 != "-" }) }
+        guard let property = changedProperty else { return String(name.prefix { $0 != "-" }) }
         return String(property.prefix { $0 != "." })
-    }
-
-    /// The property a `set`, `add`, or `cycle` changes.
-    var property: String? {
-        arguments(of: .set)?.property ?? arguments(of: .add)?.property ?? arguments(of: .cycle)?.property
     }
 }
 

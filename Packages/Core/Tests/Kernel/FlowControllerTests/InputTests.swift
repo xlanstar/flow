@@ -214,6 +214,14 @@ struct InputTests {
         #expect(CommandDescriptor.builtins.allSatisfy { !$0.summary.isEmpty })
     }
 
+    @Test(arguments: [
+        ("set audio.volume 50", "audio.volume"), ("add sub.delay -0.1", "sub.delay"), ("cycle audio.mute", "audio.mute"),
+        ("set audio.volume", nil), ("seek 5", nil), ("pause", nil), ("module.reset 1", nil),
+    ] as [(String, String?)])
+    func changedProperty(line: String, property: String?) throws {
+        #expect(try #require(InputCommand(parsing: line)).changedProperty == property)
+    }
+
     @Test func commandLinesRunTheTypedCommands() async throws {
         let player = PlayerController()
         var seeks: [SeekRequest] = []

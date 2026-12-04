@@ -4,6 +4,9 @@ import Foundation
 import Testing
 
 struct RecentFileTests {
+    /// A Saturday, 2026-12-05 10:00 UTC.
+    private let now = Date(timeIntervalSince1970: 1_796_464_800)
+
     @Test func progressNeedsAResumePointAndDuration() {
         var recent = file(URL(filePath: "/a.mkv"))
         #expect(recent.progress == nil)
@@ -32,10 +35,7 @@ struct RecentFileTests {
     }
 
     @Test func daysGroupByWhenPlayed() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
-        // A Saturday, 2026-12-05 10:00 UTC.
-        let now = Date(timeIntervalSince1970: 1_796_464_800)
+        let calendar = try utcCalendar()
         let hour = 3600.0
         let day = 24 * hour
         let files = [
@@ -51,10 +51,16 @@ struct RecentFileTests {
         #expect(days.map { $0.files.map(\.url.lastPathComponent) } == [["a.mkv", "b.mkv"], ["c.mkv"], ["d.mkv", "e.mkv"], ["f.mkv"]])
     }
 
-    @Test func daysCountAFutureDateAsToday() {
-        let now = Date.now
-        let days = RecentFileDay.group([file(URL(filePath: "/a.mkv"), playedAt: now + 3600)], now: now, calendar: .current)
+    /// A clock set back: played tomorrow.
+    @Test func daysCountAFutureDateAsToday() throws {
+        let days = try RecentFileDay.group([file(URL(filePath: "/a.mkv"), playedAt: now + 24 * 3600)], now: now, calendar: utcCalendar())
         #expect(days.map(\.id) == [0])
+    }
+
+    private func utcCalendar() throws -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        return calendar
     }
 
     private func file(_ url: URL, playedAt lastPlayed: Date = .now) -> RecentFile {

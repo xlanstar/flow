@@ -20,7 +20,7 @@ final class PlayerTools {
 
     /// `tools/list` result: the fixed tools plus `command` and `set`, generated from the command and property catalogs.
     var definitions: JSONValue {
-        guard case .array(var tools) = Self.fixedDefinitions else { return .null }
+        guard var tools = Self.fixedDefinitions.array else { return .null }
         tools.insert(contentsOf: [commandDefinition, setDefinition], at: tools.count - 2)
         return .array(tools)
     }
@@ -100,7 +100,7 @@ final class PlayerTools {
         case "seek": try await player.execute(Self.seekCommand(arguments))
         case "command":
             let line = arguments["command"]?.string ?? ""
-            if let property = Self.changedProperty(line), Self.isProtected(property) {
+            if let property = InputCommand(parsing: line)?.changedProperty, Self.isProtected(property) {
                 throw Failure.invalidArguments("\(property) cannot be changed through MCP")
             }
             try await player.execute(line: line)
@@ -419,12 +419,6 @@ extension PlayerTools {
             ],
             "annotations": ["destructiveHint": false],
         ]
-    }
-
-    /// The property a `set`, `add`, or `cycle` line changes.
-    fileprivate static func changedProperty(_ line: String) -> String? {
-        guard let command = InputCommand(parsing: line) else { return nil }
-        return command.arguments(of: .set)?.property ?? command.arguments(of: .add)?.property ?? command.arguments(of: .cycle)?.property
     }
 }
 

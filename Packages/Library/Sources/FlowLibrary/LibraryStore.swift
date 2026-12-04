@@ -58,14 +58,14 @@ actor LibraryStore {
         return try modelContext.fetch(descriptor).map(PlaybackEntry.init)
     }
 
-    /// `path`, or every entry if `nil`.
-    func delete(_ path: String?) throws {
-        if let path {
-            guard let record = try record(for: path) else { return }
-            modelContext.delete(record)
-        } else {
-            try modelContext.delete(model: PlaybackRecord.self)
-        }
+    func delete(_ path: String) throws {
+        guard let record = try record(for: path) else { return }
+        modelContext.delete(record)
+        try modelContext.save()
+    }
+
+    func deleteAll() throws {
+        try modelContext.delete(model: PlaybackRecord.self)
         try modelContext.save()
     }
 

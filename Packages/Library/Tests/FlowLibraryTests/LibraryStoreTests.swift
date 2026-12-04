@@ -59,7 +59,7 @@ struct LibraryStoreTests {
         try await store.delete("/b.mkv")
         #expect(try await store.entry(for: "/b.mkv") == nil)
         #expect(try await Set(store.recent(limit: 10).map(\.path)) == ["/a.mkv", "/c.mkv"])
-        try await store.delete(nil)
+        try await store.deleteAll()
         #expect(try await store.recent(limit: 10).isEmpty)
     }
 

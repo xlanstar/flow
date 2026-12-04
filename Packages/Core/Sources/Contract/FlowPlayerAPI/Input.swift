@@ -176,6 +176,11 @@ public struct InputCommand: Sendable, Equatable, CustomStringConvertible {
         guard name == command.name, let descriptor = CommandDescriptor.builtins.first(where: { $0.name == name }) else { return nil }
         return descriptor.arguments(parsing: arguments) as? Arguments
     }
+
+    /// The property a `set`, `add`, or `cycle` changes; `nil` for other commands.
+    public var changedProperty: String? {
+        arguments(of: .set)?.property ?? arguments(of: .add)?.property ?? arguments(of: .cycle)?.property
+    }
 }
 
 /// A word of a command line: where it is in the line, and what it reads as, without quotes and escapes.

@@ -143,7 +143,8 @@ public final class PlaybackHistory {
         }
         await waitForWrites()
         do {
-            try await existingStore()?.delete(path)
+            guard let store = await existingStore() else { return }
+            if let path { try await store.delete(path) } else { try await store.deleteAll() }
         } catch {
             Self.log.error("forgetting \(path ?? "every file", privacy: .private): \(String(describing: error), privacy: .public)")
         }

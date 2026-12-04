@@ -8,7 +8,7 @@ extension PlayerModel {
         var title = title
         title.locale = locale
         let text = String(localized: title)
-        let keys = player.bindings.filter { $0.command.property == property }.map { $0.key.label(locale: locale) }
+        let keys = player.bindings.filter { $0.command.changedProperty == property }.map { $0.key.label(locale: locale) }
         guard !keys.isEmpty else { return text }
         return String(localized: .flowUI("\(text) (\(keys.joined(separator: " ")))", locale: locale))
     }

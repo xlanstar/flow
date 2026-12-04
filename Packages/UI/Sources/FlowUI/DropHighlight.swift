@@ -31,7 +31,8 @@ public struct DropHighlight: View {
                         } icon: {
                             Image(systemName: "play.fill")
                         }
-                        .font(.title2.weight(.semibold))
+                        .font(.title2)
+                        .bold()
                     }
                     .padding(PlayerDesign.dropHighlightInset)
                     .transition(.opacity)

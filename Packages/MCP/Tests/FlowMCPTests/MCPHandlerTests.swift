@@ -53,10 +53,7 @@ struct MCPHandlerTests {
     }
 
     @Test func listsTools() async throws {
-        guard case .array(let tools) = try await rpc(handler, "tools/list")["result"]?["tools"] else {
-            Issue.record("no tools")
-            return
-        }
+        let tools = try #require(await rpc(handler, "tools/list")["result"]?["tools"]?.array)
         #expect(tools.compactMap { $0["name"]?.string } == ["load", "play", "pause", "stop", "seek", "command", "set", "status", "statistics"])
         #expect(tools.allSatisfy { $0["inputSchema"]?["type"] == "object" && $0["description"]?.string != nil })
         #expect(tools[4]["inputSchema"]?["required"] == ["seconds"])
@@ -391,10 +388,7 @@ extension MCPHandlerTests {
     /// Strict clients reject an array type without `items`.
     @Test func setSchemaGivesArrayElements() async throws {
         _ = try registerModuleProperties()
-        guard case .array(let tools) = try await rpc(handler, "tools/list")["result"]?["tools"] else {
-            Issue.record("no tools")
-            return
-        }
+        let tools = try #require(await rpc(handler, "tools/list")["result"]?["tools"]?.array)
         let set = try #require(tools.first { $0["name"] == "set" })
         #expect(set["inputSchema"]?["properties"]?["value"] == [
             "type": ["boolean", "number", "integer", "string", "array", "null"],
@@ -476,10 +470,7 @@ extension MCPHandlerTests {
     /// Built-in commands, then the frontend's and modules'.
     @Test func commandDescriptionListsRegisteredCommands() async throws {
         try stub.controller.makeRegistrar(owner: "app").register(CommandKey<Void>("playlist-next"), summary: "Opens the next file.") {}
-        guard case .array(let tools) = try await rpc(handler, "tools/list")["result"]?["tools"] else {
-            Issue.record("no tools")
-            return
-        }
+        let tools = try #require(await rpc(handler, "tools/list")["result"]?["tools"]?.array)
         let command = try #require(tools.first { $0["name"] == "command" })
         let description = try #require(command["description"]?.string)
         let lines = description.split(separator: "\n").dropFirst()

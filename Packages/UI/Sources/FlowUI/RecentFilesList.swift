@@ -16,9 +16,10 @@ struct RecentFilesList: View {
     @State private var isConfirmingClear = false
     @FocusState private var isFocused: Bool
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.calendar) private var calendar
 
     var body: some View {
-        let days = RecentFileDay.group(Array(files.dropFirst()), now: .now, calendar: .autoupdatingCurrent)
+        let days = RecentFileDay.group(Array(files.dropFirst()), now: .now, calendar: calendar)
         VStack(spacing: 0) {
             if let latest = files.first {
                 RecentFileHero(file: latest, isDefault: selection == nil, open: open)
@@ -30,41 +31,15 @@ struct RecentFilesList: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(days) { day in
-                                Section {
-                                    ForEach(day.files) { file in
-                                        RecentFileRow(
-                                            file: file,
-                                            isSelected: selection == file.id,
-                                            isEmphasized: isFocused && appearsActive,
-                                            showsSeparator: showsSeparator(above: file, in: day)
-                                        )
-                                        .onTapGesture(count: 2) { open(file) }
-                                        // Outside the double-click, else a click selects only once that times out.
-                                        .simultaneousGesture(TapGesture().onEnded { select(file) })
-                                        .accessibilityAddTraits(.isButton)
-                                        .contextMenu { RecentFileMenu(file: file, remove: remove, confirmClear: confirmClear) }
-                                        .accessibilityAction { open(file) }
-                                        .accessibilityActions {
-                                            if file.canShowInFinder {
-                                                Button(action: file.showInFinder) {
-                                                    Text("Show in Finder", bundle: #bundle)
-                                                }
-                                            }
-                                            Button {
-                                                remove(file)
-                                            } label: {
-                                                Text("Remove from Recently Played", bundle: #bundle)
-                                            }
-                                        }
-                                    }
-                                } header: {
-                                    day.title
-                                        .font(.headline)
-                                        .foregroundStyle(.secondary)
-                                        .padding(.horizontal, PlayerDesign.rowSelectionOutset)
-                                        .padding(.top, PlayerDesign.recentFileDayPadding)
-                                        .padding(.bottom, PlayerDesign.recentFileRowPadding)
-                                }
+                                RecentFileDaySection(
+                                    day: day,
+                                    selection: selection,
+                                    isEmphasized: isFocused && appearsActive,
+                                    open: open,
+                                    select: select,
+                                    remove: remove,
+                                    confirmClear: confirmClear
+                                )
                             }
                         }
                         .padding([.horizontal, .bottom])
@@ -104,11 +79,6 @@ struct RecentFilesList: View {
 
     private var selectedFile: RecentFile? {
         files.dropFirst().first { $0.id == selection }
-    }
-
-    private func showsSeparator(above file: RecentFile, in day: RecentFileDay) -> Bool {
-        guard let index = day.files.firstIndex(where: { $0.id == file.id }), index > 0 else { return false }
-        return selection != file.id && selection != day.files[index - 1].id
     }
 
     private func select(_ file: RecentFile) {

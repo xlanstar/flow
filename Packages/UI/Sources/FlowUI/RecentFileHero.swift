@@ -9,9 +9,7 @@ struct RecentFileHero: View {
     @State private var isHovered = false
 
     var body: some View {
-        Button {
-            open(file)
-        } label: {
+        Button(action: openFile) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(file.url.lastPathComponent)
                     .font(.headline)
@@ -32,5 +30,9 @@ struct RecentFileHero: View {
         .keyboardShortcut(isDefault ? .defaultAction : nil)
         .disabled(file.isMissing)
         .onHover { isHovered = $0 }
+    }
+
+    private func openFile() {
+        open(file)
     }
 }
