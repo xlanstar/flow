@@ -140,6 +140,7 @@ final class PlayerTools {
                 "surfaceMismatches": Self.number(display.surfaceMismatches),
             ]
         }
+        let sync = statistics.sync
         return [
             "playback": [
                 "framesRendered": Self.number(playback.framesRendered),
@@ -151,6 +152,13 @@ final class PlayerTools {
                 "audioUnderruns": Self.number(playback.audioUnderruns),
                 "audioOverflowFrames": Self.number(playback.audioOverflowFrames),
                 "presentationLatency": Self.number(playback.presentationLatency),
+            ],
+            "sync": [
+                "mode": .string(sync.mode.rawValue),
+                "videoSpeed": .number(sync.videoSpeed),
+                "audioSpeed": .number(sync.audioSpeed),
+                "vsyncsPerFrame": sync.vsyncsPerFrame.map(JSONValue.number) ?? .null,
+                "slips": Self.number(sync.slips),
             ],
             "display": display ?? .null,
             "planPassCount": Self.number(statistics.planPassCount),

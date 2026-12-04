@@ -52,6 +52,29 @@ public struct PlayerStatistics: Sendable {
         }
     }
 
+    /// What paces the video (docs/architecture/engine.md#時鐘與-av-同步).
+    public struct Sync: Sendable, Equatable {
+        /// The mode in effect: `displayResample` only while the display drives the clock, else `audio`, whatever
+        /// `video.sync` is.
+        public var mode: VideoSync
+        /// Measured video speed over the played frame rate; 1 in `audio`.
+        public var videoSpeed: Double
+        /// Source audio frames per output frame the audio is resampled at; 1 in `audio`.
+        public var audioSpeed: Double
+        /// Refreshes per frame, such as 5 or 2.5; `nil` in `audio`.
+        public var vsyncsPerFrame: Double?
+        /// Times the refresh grid was rebuilt from the clock, across loads (docs/architecture/engine.md#時鐘與-av-同步).
+        public var slips: UInt64
+
+        public init(mode: VideoSync = .audio, videoSpeed: Double = 1, audioSpeed: Double = 1, vsyncsPerFrame: Double? = nil, slips: UInt64 = 0) {
+            self.mode = mode
+            self.videoSpeed = videoSpeed
+            self.audioSpeed = audioSpeed
+            self.vsyncsPerFrame = vsyncsPerFrame
+            self.slips = slips
+        }
+    }
+
     /// Format negotiation of the current video track: what the source is, what the decoder outputs, and what is drawn.
     // A class: a read copies one reference instead of every field, which keeps the binary small.
     public final class Video: Sendable {
@@ -189,6 +212,7 @@ public struct PlayerStatistics: Sendable {
     }
 
     public var playback: Playback
+    public var sync: Sync
     /// `nil` until a presenter is attached; restarts from 0 when the presenter is paired again.
     public var display: DisplayCounters?
     /// Passes in the current Display Graph plan; 0 without video.
@@ -209,6 +233,7 @@ public struct PlayerStatistics: Sendable {
 
     public init(
         playback: Playback = Playback(),
+        sync: Sync = Sync(),
         display: DisplayCounters? = nil,
         planPassCount: Int = 0,
         planRedrawPassCount: Int = 0,
@@ -219,6 +244,7 @@ public struct PlayerStatistics: Sendable {
         nodes: [NodeStatus] = []
     ) {
         self.playback = playback
+        self.sync = sync
         self.display = display
         self.planPassCount = planPassCount
         self.planRedrawPassCount = planRedrawPassCount

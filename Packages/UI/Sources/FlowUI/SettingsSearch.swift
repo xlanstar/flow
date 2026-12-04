@@ -71,6 +71,7 @@ struct SettingsSearch {
                 + [
                     setting("HDR Tone Mapping", PropertyKey<String>.renderToneMap.name),
                     setting("Dither", PropertyKey<String>.renderDither.name),
+                    setting("Video Sync", PropertyKey<VideoSync>.videoSync.name),
                 ]
         case .processing:
             processingEntries

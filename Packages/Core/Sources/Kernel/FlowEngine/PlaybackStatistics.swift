@@ -44,6 +44,18 @@ import Synchronization
             presentationLatency: latency?.value ?? 0
         )
     }
+
+    /// `PlayerStatistics.sync` from display-resample's state `display`; `audio` without one, as nothing is loaded.
+    func sync(_ display: DisplaySyncStatistics?) -> PlayerStatistics.Sync {
+        guard let display else { return PlayerStatistics.Sync(slips: displaySyncSlips.load(ordering: .relaxed)) }
+        return PlayerStatistics.Sync(
+            mode: display.isLocked ? .displayResample : .audio,
+            videoSpeed: display.videoSpeed,
+            audioSpeed: display.audioSpeed,
+            vsyncsPerFrame: display.vsyncsPerFrame,
+            slips: display.slips
+        )
+    }
 }
 
 extension PlayerStatistics.Output {

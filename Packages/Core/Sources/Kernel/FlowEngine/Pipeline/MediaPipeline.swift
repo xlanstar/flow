@@ -128,6 +128,9 @@ extension MediaPipeline {
     /// The current seek generation.
     var generation: Generation { shared.currentGeneration }
 
+    /// What display-resample does now, for the statistics.
+    var displaySyncStatistics: DisplaySyncStatistics { shared.displaySyncStatistics() }
+
     /// The clock's current version, to compare with `seekHoldVersion`.
     var clockVersion: ClockVersion { sync.clock.currentVersion }
 

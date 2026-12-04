@@ -95,6 +95,7 @@ struct StatisticsReportTests {
             "Late frames: 1",
             "Skipped frames: 0",
             "Presentation latency: 16.70 ms",
+            "Video sync: audio",
         ])
         #expect(Self.rows(report, "Output") == [
             "Resolution: 1920×1080",
@@ -141,27 +142,12 @@ struct StatisticsReportTests {
             "延遲幀: 1",
             "略過幀: 0",
             "呈現延遲: 16.70 ms",
+            "影像同步: audio",
         ])
         #expect(Self.rows(report, "輸出").last == "色調映射: 系統合成器")
         #expect(Self.rows(report, "音訊") == ["解碼器: ffmpeg-audio", "輸出: avaudio", "緩衝不足: 0"])
         #expect(Self.rows(report, "字幕") == ["解碼器: ffmpeg-subtitle", "渲染器: libass"])
         #expect(Self.rows(report, "輸入") == ["來源: file", "解封裝器: ffmpeg"])
-    }
-
-    @Test func otherSourceWordsInTraditionalChinese() {
-        let video = PlayerStatistics.Video(
-            source: VideoFormat(
-                codec: .hevc, bitDepth: 10, chromaFormat: nil, chromaBitDepth: 8, size: PixelSize(width: 1920, height: 1080),
-                hdr: HDRMetadata(displayPrimaries: [[0.68, 0.32], [0.265, 0.69], [0.15, 0.06], [0.3127, 0.329]])
-            ),
-            pixelFormat: "nv12",
-            isNativeLayout: true
-        )
-        let statistics = PlayerStatistics(components: Self.components, video: video)
-        let report = StatisticsReport(statistics, baseline: statistics, previous: statistics, locale: Locale(identifier: "zh-Hant"))
-        #expect(Self.rows(report, "影像").contains("來源格式: 未知色度 · 10-bit（色度 8-bit）"))
-        #expect(Self.rows(report, "影像").contains("解碼輸出: nv12 · 原生排列"))
-        #expect(Self.rows(report, "色彩").last == "HDR: 僅有原色")
     }
 
     /// `render.tonemap` that maps HDR in the graph names the curve or node.
@@ -337,6 +323,22 @@ struct StatisticsReportTests {
 }
 
 extension StatisticsReportTests {
+    @Test func otherSourceWordsInTraditionalChinese() {
+        let video = PlayerStatistics.Video(
+            source: VideoFormat(
+                codec: .hevc, bitDepth: 10, chromaFormat: nil, chromaBitDepth: 8, size: PixelSize(width: 1920, height: 1080),
+                hdr: HDRMetadata(displayPrimaries: [[0.68, 0.32], [0.265, 0.69], [0.15, 0.06], [0.3127, 0.329]])
+            ),
+            pixelFormat: "nv12",
+            isNativeLayout: true
+        )
+        let statistics = PlayerStatistics(components: Self.components, video: video)
+        let report = StatisticsReport(statistics, baseline: statistics, previous: statistics, locale: Locale(identifier: "zh-Hant"))
+        #expect(Self.rows(report, "影像").contains("來源格式: 未知色度 · 10-bit（色度 8-bit）"))
+        #expect(Self.rows(report, "影像").contains("解碼輸出: nv12 · 原生排列"))
+        #expect(Self.rows(report, "色彩").last == "HDR: 僅有原色")
+    }
+
     /// The OSD's values do not wrap: a reason shows its first line, cut with "…" past `reasonLength`.
     @Test func longReasonsAreCut() {
         let traceback = "a.vpy: Failed to evaluate the script:\nPython exception: name 'core' is not defined"
@@ -351,5 +353,18 @@ extension StatisticsReportTests {
         statistics.frameSegments = [PlayerStatistics.FrameSegment(runtime: "vapoursynth", nodes: ["vapoursynth.svp"], bypassReason: traceback)]
         let report = StatisticsReport(statistics, baseline: statistics, previous: statistics, locale: Self.locale)
         #expect(Self.rows(report, "Frame Graph").first == "vapoursynth: vapoursynth.svp · bypassed: a.vpy: Failed to evaluate the script:")
+    }
+
+    /// While the display paces the video: the mode by its `video.sync` value, the cadence, and the speed changes.
+    @Test(arguments: [
+        ("en_US_POSIX", ["Video sync: display-resample", "Vsyncs per frame: 2.5", "Speed correction: video +0.100% · audio -0.005%"]),
+        ("zh-Hant", ["影像同步: display-resample", "每幀 vsync 數: 2.5", "速度修正: 影像 +0.100% · 音訊 -0.005%"]),
+        ("de", ["Videosynchronisation: display-resample", "VSyncs pro Bild: 2,5", "Geschwindigkeitskorrektur: Video +0,100\u{A0}% · Audio -0,005\u{A0}%"]),
+    ])
+    func displayResample(locale: String, rows: [String]) {
+        var statistics = Self.statistics()
+        statistics.sync = PlayerStatistics.Sync(mode: .displayResample, videoSpeed: 1.001, audioSpeed: 0.99995, vsyncsPerFrame: 2.5)
+        let report = StatisticsReport(statistics, baseline: statistics, previous: statistics, locale: Locale(identifier: locale))
+        #expect(Array(Self.rows(report, report.sections[2].title).suffix(3)) == rows)
     }
 }

@@ -256,6 +256,15 @@ struct StatisticsReport: Equatable {
                 row("Skipped frames", "\(delta(display.framesSkipped, from: baseline.display?.framesSkipped ?? 0))")
             }
             row("Presentation latency", milliseconds(UInt64(max(playback.presentationLatency, 0))))
+            sync(statistics.sync)
+        }
+
+        /// The mode by its `video.sync` value; while the display paces the video, its cadence and the speed changes.
+        mutating func sync(_ sync: PlayerStatistics.Sync) {
+            row("Video sync", sync.mode.rawValue)
+            guard sync.mode == .displayResample, let vsyncs = sync.vsyncsPerFrame else { return }
+            row("Vsyncs per frame", number(vsyncs, digits: 0...1))
+            row("Speed correction", localized("video \(change(sync.videoSpeed)) · audio \(change(sync.audioSpeed))"))
         }
 
         /// Names the HDR curves by their common names too.
@@ -271,6 +280,11 @@ struct StatisticsReport: Equatable {
 
         private func milliseconds(_ nanoseconds: UInt64) -> String {
             "\(number(Double(nanoseconds) / 1_000_000, digits: 2...2)) ms"
+        }
+
+        /// A speed as a signed percent change, e.g. +0.100%.
+        private func change(_ speed: Double) -> String {
+            (speed - 1).formatted(.percent.precision(.fractionLength(3)).sign(strategy: .always()).locale(locale))
         }
 
         private func number(_ value: Double, digits: ClosedRange<Int>) -> String {

@@ -242,7 +242,7 @@ public import Synchronization
     }
 }
 
-/// display-resample, read at once; internal until the statistics show it.
+/// display-resample, read at once, behind `PlayerStatistics.sync`.
 struct DisplaySyncStatistics: Equatable {
     /// The display drives the clock (`display-resample`); otherwise `audio`.
     var isLocked: Bool

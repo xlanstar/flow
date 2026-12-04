@@ -37,6 +37,23 @@ struct DisplaySyncCadenceTests {
         #expect(sync.slips == 0)
     }
 
+    /// `PlayerStatistics.sync` reads the mode in effect: `audio` with nothing loaded and until the display locks, then the
+    /// cadence and both speeds.
+    @Test func statisticsShowTheModeInEffect() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 60, audio: true)
+        let statistics = harness.shared.statistics
+        #expect(statistics.sync(nil) == PlayerStatistics.Sync())
+        #expect(statistics.sync(harness.shared.displaySyncStatistics()) == PlayerStatistics.Sync())
+        #expect(harness.runUntilLocked())
+        harness.run(for: 1)
+        let sync = statistics.sync(harness.shared.displaySyncStatistics())
+        #expect(sync.mode == .displayResample)
+        #expect(sync.vsyncsPerFrame == 2.5)
+        #expect(abs(sync.videoSpeed - 1.001) < 1e-4)
+        #expect(abs(sync.audioSpeed - sync.videoSpeed) < 1.2e-3, "Drift correction is at most 0.1%")
+        #expect(sync.slips == 0)
+    }
+
     /// Every span repeats `pattern`, in some phase.
     static func expectCadence(_ slots: [Int64], _ pattern: [Int64], sourceLocation: SourceLocation = #_sourceLocation) throws {
         #expect(slots.count > 100, sourceLocation: sourceLocation)

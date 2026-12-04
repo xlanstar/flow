@@ -1,7 +1,8 @@
 import FlowPlayerAPI
 import SwiftUI
 
-/// Names of the `render.*` choices for pickers; module node ids and curve names show as they are, as in `settings.json`.
+/// Names of the Video page's choices (`render.*`, `video.sync`) for pickers; module node ids and curve names show as they
+/// are, as in `settings.json`.
 enum RenderChoiceNames {
     static func scaler(_ id: String) -> Text {
         switch id {
@@ -35,6 +36,13 @@ enum RenderChoiceNames {
         case "no": Text("Off", bundle: #bundle)
         case "ordered": Text("Ordered", bundle: #bundle)
         default: Text(verbatim: id)
+        }
+    }
+
+    static func sync(_ sync: VideoSync) -> Text {
+        switch sync {
+        case .displayResample: Text("Display Resample", bundle: #bundle)
+        case .audio: Text("Audio", bundle: #bundle)
         }
     }
 }

@@ -292,6 +292,7 @@ struct PlayerSessionTests {
         try await harness.player.execute(.stop)
         #expect(await harness.wait { harness.liveDecoders == 0 })
         #expect(harness.player.statistics.video == nil && harness.player.statistics.components == ActiveComponents())
+        #expect(harness.player.statistics.sync == PlayerStatistics.Sync(), "Nothing loaded: audio")
         await harness.session.shutdown()
     }
 

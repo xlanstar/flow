@@ -182,7 +182,6 @@ public struct VideoFrame: @unchecked Sendable {
 
 **同步模式**
 
-- 實際的模式（`display-resample` 或 `audio`）顯示於統計 OSD。
 - **刷新率**：全螢幕時可請求切換刷新率。刷新率只由輸出幀率決定；依刷新率決定輸出的節點只讀顯示器能力（見[時間](#時間)），避免兩者互相追逐。
 
 **起播對齊**：`display-resample` 鎖定時 A/V 偏差可達半個 callback 間隔（24 Hz callback 約 ±20.8 ms），由時鐘以至多 0.05% 的微調約 40 秒收斂。改為起播（seek、恢復播放）時依刷新格線裁掉或補上至多半幀的音訊，讓幀的邊界落在 callback 上，鎖定時偏差即約為 0。
@@ -584,7 +583,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 ### 可觀測性
 
 - `FlowSignpost`：每個 pass 的 interval（`FlowSignpost.renderPass` 已定義，未發出）。
-- **統計 OSD**（現況見[可觀測性](../docs/architecture.md#可觀測性)）：隨各功能在 `PlayerStatistics` 補上同步模式、音訊重取樣偏移、降級層級、Governor 品質層級、A/V 漂移，並列於 OSD 與 MCP `statistics`。
+- **統計 OSD**（現況見[可觀測性](../docs/architecture.md#可觀測性)）：隨各功能在 `PlayerStatistics` 補上降級層級、Governor 品質層級、A/V 漂移，並列於 OSD 與 MCP `statistics`。
 
 ### 測試策略
 

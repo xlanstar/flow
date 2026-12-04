@@ -342,6 +342,24 @@ struct MCPHandlerTests {
     }
 }
 
+// MARK: Sync
+
+extension MCPHandlerTests {
+    /// `sync` by `PlayerStatistics.Sync`'s field names, the mode by its `video.sync` value; `audio` with nothing loaded.
+    @Test func statisticsReportTheVideoSync() async throws {
+        let idle = try await JSONValue(decoding: Data(callTool(handler, "statistics").text.utf8))
+        #expect(idle["sync"] == ["mode": "audio", "videoSpeed": 1, "audioSpeed": 1, "vsyncsPerFrame": nil, "slips": 0])
+
+        let sync = PlayerStatistics.Sync(mode: .displayResample, videoSpeed: 1.001, audioSpeed: 1.000_98, vsyncsPerFrame: 2.5, slips: 1)
+        stub.controller.provideStatistics { PlayerStatistics(sync: sync) }
+        let statistics = try await JSONValue(decoding: Data(callTool(handler, "statistics").text.utf8))
+        #expect(statistics["sync"] == ["mode": "display-resample", "videoSpeed": 1.001, "audioSpeed": 1.000_98, "vsyncsPerFrame": 2.5, "slips": 1])
+        for case let label? in Mirror(reflecting: sync).children.map(\.label) {
+            #expect(statistics["sync"]?[label] != nil, "sync.\(label)")
+        }
+    }
+}
+
 // MARK: Modules
 
 extension MCPHandlerTests {

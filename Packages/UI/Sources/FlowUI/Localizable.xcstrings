@@ -895,7 +895,7 @@
       }
     },
     "Audio" : {
-      "comment" : "Statistics overlay section: the audio track; also the settings window page of audio settings.",
+      "comment" : "Statistics overlay section: the audio track; also the settings window page of audio settings, and the Video page’s video sync choice (video.sync audio): the audio paces the video.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2676,6 +2676,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Display Graph"
+          }
+        }
+      }
+    },
+    "Display Resample" : {
+      "comment" : "Settings window, Video page: video sync choice (video.sync display-resample): the display’s refreshes pace the video, and the audio is resampled to follow.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display-Resampling"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remuestreo por pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rééchantillonnage par l’écran"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスプレイ・リサンプル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스플레이 리샘플"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示器重采样"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示器重取樣"
+          }
+        }
+      }
+    },
+    "Display Resample matches frames to the display’s refreshes when it can, changing the speed by up to 1%." : {
+      "comment" : "Settings window, Video page: below the video sync picker.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Display-Resampling“ richtet die Bilder nach Möglichkeit an den Bildwiederholungen des Displays aus und ändert die Geschwindigkeit dabei um höchstens 1 %."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Remuestreo por pantalla” ajusta los fotogramas a los refrescos de la pantalla cuando es posible y cambia la velocidad un 1 % como máximo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Rééchantillonnage par l’écran » cale les images sur les rafraîchissements de l’écran lorsque c’est possible, en modifiant la vitesse d’au plus 1 %."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ディスプレイ・リサンプル」では、可能な場合はフレームをディスプレイのリフレッシュに合わせ、速度を最大1%調整します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘디스플레이 리샘플’은 가능하면 프레임을 디스플레이의 새로 고침에 맞추며, 속도를 최대 1% 조정합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“显示器重采样”会尽量让每一帧对齐显示器的刷新，速度最多调整 1%。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「顯示器重取樣」在能對齊時讓每一幀配合顯示器的刷新，速度至多調整 1%。"
           }
         }
       }
@@ -9260,6 +9354,53 @@
         }
       }
     },
+    "Speed correction" : {
+      "comment" : "Statistics overlay row: how much the video and audio speeds are changed so that the display paces the video.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschwindigkeitskorrektur"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrección de velocidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correction de vitesse"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度補正"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "속도 보정"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度修正"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度修正"
+          }
+        }
+      }
+    },
     "Statistics" : {
       "comment" : "VoiceOver label of the statistics overlay.",
       "localizations" : {
@@ -10200,6 +10341,100 @@
         }
       }
     },
+    "Video Sync" : {
+      "comment" : "Settings window, Video page: picker of what paces the video (video.sync).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosynchronisation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronización de vídeo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation vidéo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオ同期"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비디오 동기화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频同步"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "影像同步"
+          }
+        }
+      }
+    },
+    "Video sync" : {
+      "comment" : "Statistics overlay row: what paces the video, shown as its video.sync value (display-resample or audio), untranslated.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosynchronisation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronización de vídeo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation vidéo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオ同期"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비디오 동기화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频同步"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "影像同步"
+          }
+        }
+      }
+    },
     "Volume" : {
       "comment" : "Label of the volume slider.",
       "localizations" : {
@@ -10337,6 +10572,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "調高音量"
+          }
+        }
+      }
+    },
+    "Vsyncs per frame" : {
+      "comment" : "Statistics overlay row: display refreshes each frame shows while the display paces the video, such as 5 or 2.5.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VSyncs pro Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VSyncs por fotograma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VSyncs par image"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フレームあたりのVSync数"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프레임당 VSync 수"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每帧 vsync 数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每幀 vsync 數"
           }
         }
       }
@@ -10807,6 +11089,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未知色度"
+          }
+        }
+      }
+    },
+    "video %@ · audio %@" : {
+      "comment" : "Statistics overlay value of the speed correction row; the arguments are the video and the audio speed changes as signed percents, such as +0.100%.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video %1$@ · Audio %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vídeo %1$@ · audio %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vidéo %1$@ · audio %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ビデオ %1$@ · オーディオ %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비디오 %1$@ · 오디오 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "视频 %1$@ · 音频 %2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "影像 %1$@ · 音訊 %2$@"
           }
         }
       }

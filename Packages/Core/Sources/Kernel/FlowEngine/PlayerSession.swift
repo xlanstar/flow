@@ -124,6 +124,7 @@ public final class PlayerSession {
     private var currentStatistics: PlayerStatistics {
         var current = PlayerStatistics(
             playback: statistics.snapshot(),
+            sync: statistics.sync(pipeline?.displaySyncStatistics),
             display: display.displayStatistics,
             planPassCount: displayPlan?.passes.count ?? 0,
             planRedrawPassCount: displayPlan?.redrawPasses.count ?? 0,

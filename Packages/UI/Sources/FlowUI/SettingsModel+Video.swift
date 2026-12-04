@@ -1,7 +1,7 @@
 import FlowPlayerAPI
 
-// The Video page: `render.*` choices written to settings.json, offered from the player's lists of the modules' nodes
-// (`render.scalers`, `render.tonemappers`, `render.ditherers`), which settings.json cannot tell.
+// The Video page: `render.*` choices and `video.sync` written to settings.json; `render.*` offered from the player's
+// lists of the modules' nodes (`render.scalers`, `render.tonemappers`, `render.ditherers`), which settings.json cannot tell.
 extension SettingsModel {
     /// `render.scale`.
     var scaler: String {
@@ -42,6 +42,12 @@ extension SettingsModel {
 
     var dithererChoices: [String] {
         Self.choices(["auto", "no", "ordered"] + player.value(of: .renderDitherers), including: ditherer)
+    }
+
+    /// `video.sync`.
+    var videoSync: VideoSync {
+        get { VideoSync(propertyValue: value(PropertyKey<VideoSync>.videoSync.name)) ?? .displayResample }
+        set { set(PropertyKey<VideoSync>.videoSync.name, to: newValue.propertyValue) }
     }
 
     private func string(_ name: String) -> String {

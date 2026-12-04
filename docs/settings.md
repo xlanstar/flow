@@ -60,7 +60,7 @@
 | --- | --- |
 | 一般 | 起始速度、[語言](#語言)、`settings.json` 的位置 |
 | 介面 | 維持影片長寬比、統計 OSD、進度列縮圖；重設控制列位置 |
-| 影像 | 旋轉、色彩調整、縮放器、縮放光域、銳化、HDR tone mapping、dither |
+| 影像 | 旋轉、色彩調整、縮放器、縮放光域、銳化、HDR tone mapping、dither、同步方式（`video.sync`） |
 | 處理 | 預先處理：Frame Graph 的節點清單（`render.frame-nodes`）；使用者 shader：匯入的 shader 與參數（`render.user-shaders`、`render.user-shader-opts`）；流程：目前影片經過的處理；有模組提供節點類型或使用者 shader 時才顯示 |
 | 音訊 | 音量、靜音、響度正規化、音訊直通 |
 | 字幕 | 字幕大小與位置 |

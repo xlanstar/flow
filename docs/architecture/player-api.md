@@ -96,6 +96,7 @@ public protocol PlayerAPI: AnyObject {
 - **讀取端**：統計 OSD（見[可觀測性](../architecture.md#可觀測性)）、設定視窗「處理」頁面的列與流程（見[設定視窗](../settings.md#設定視窗)）、MCP `statistics`、Benchmarks。
 - **按需拉取**：每次讀取時 `PlayerController` 呼叫 `PlayerSession` 登記的 provider，讀出原子計數器；沒人讀時不做任何事。不做成 Property 或 Event：計數每幀都變，發布須每幀或定時在 main actor 寫入與通知觀察者，即使沒人看也要付；讀取端（OSD、MCP）自己決定頻率。
 - **`playback`**：核心的 `PlaybackStatistics`：顯示、丟棄、隱藏、溢出、延遲幀、underrun 與呈現延遲。隱藏幀見[閒置與停頓](rendering.md#閒置與停頓)，延遲幀的定義見[選幀](engine.md#時鐘與-av-同步)。
+- **`sync`**：實際的同步模式（`mode`：顯示器推進時鐘時才是 `display-resample`，否則為 `audio`，不論 `video.sync`）、量測的影片速度與音訊的重取樣比（`videoSpeed`、`audioSpeed`，`audio` 時為 1）、每幀的刷新數（`vsyncsPerFrame`，如 5、2.5；`audio` 時為 `nil`）與刷新格線從時鐘重建的次數（`slips`），見[同步模式](engine.md#時鐘與-av-同步)。
 - **`display`**：與 presenter 配對的 runtime 經 `DisplayConnection.statistics` 回報的 `DisplayCounters`：提交、略過、pass 數、GPU 時間、解碼 surface 與 zero-copy 不符的幀數（見 [Runtime 介面](rendering.md#runtime-介面)）；attach 前為 `nil`，重新配對時從 0 開始。GPU 時間與錯誤只含 runtime 量到的幀（`gpuFrames`），不同於提交數：每 2 秒內至少讀一次的讀取端得到逐幀的 GPU 時間，否則為抽樣（見 [DisplayRuntime](rendering.md#displayruntime) 的計時）。
 - **`planPassCount`**：目前 `DisplayPlan` 的 pass 數，須等於 `display.lastPassCount`（見 [Pass 數](../benchmark.md#pass-數)）；`planRedrawPassCount` 為同一幀只有 overlay 改變時重做的 pass 數（`DisplayPlan.redrawPasses`，沒有時為 0），這種幀計入 `display.framesRedrawn`，其 `lastPassCount` 等於它。
 - **`components`**：目前媒體選用的實作（`ActiveComponents`），含字幕軌的解碼器與 renderer（字幕關閉時為 `nil`，切換後跟著更新）；未開啟媒體時皆為 `nil`。

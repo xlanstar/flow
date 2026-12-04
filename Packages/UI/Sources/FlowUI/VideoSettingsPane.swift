@@ -1,7 +1,7 @@
 import FlowPlayerAPI
 import SwiftUI
 
-/// The Video page: rotation, color adjustments, scaling, tone mapping, and dither, written to settings.json.
+/// The Video page: rotation, color adjustments, scaling, tone mapping, dither, and video sync, written to settings.json.
 struct VideoSettingsPane: View {
     @Bindable var model: SettingsModel
 
@@ -19,6 +19,14 @@ struct VideoSettingsPane: View {
             ColorSettingsSection(model: model)
             scaling
             output
+            Section {
+                Picker(selection: $model.videoSync) {
+                    ForEach(VideoSync.allCases, id: \.self) { RenderChoiceNames.sync($0).tag($0) }
+                } label: {
+                    Text("Video Sync", bundle: #bundle)
+                    Text("Display Resample matches frames to the display’s refreshes when it can, changing the speed by up to 1%.", bundle: #bundle)
+                }
+            }
         }
     }
 

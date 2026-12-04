@@ -176,6 +176,10 @@ final class SettingsModelTests {
         #expect(controller.value(of: .renderScaleLight) == .linear)
         #expect(controller.value(of: .renderToneMap) == "hable")
         #expect(model.scalerChoices == ["auto", "bilinear", "lanczos", "mitchell"])
+        #expect(model.videoSync == .displayResample)
+        model.videoSync = .audio
+        #expect(controller.value(of: .videoSync) == .audio)
+        #expect(try String(contentsOf: fileURL, encoding: .utf8).contains(#""video.sync": "audio""#))
 
         try controller.makeRegistrar(owner: "effects").register(PropertyDescriptor(.renderSharpen, default: 0, savable: true, summary: ""))
         #expect(model.offersSharpening)
@@ -217,6 +221,7 @@ final class SettingsModelTests {
         #expect(search.results(for: "亮度", in: panes)?.first == brightness)
         #expect(search.results(for: "BRIGHT", in: panes)?.first == brightness, "English titles match too")
         #expect(search.results(for: "video.brightness", in: panes) == [brightness])
+        #expect(search.results(for: "video.sync", in: panes) == [SettingsSearch.Result(pane: .video, matches: ["影像同步"])])
         #expect(search.results(for: "interface", in: panes) == [SettingsSearch.Result(pane: .interface, matches: [])], "By the page's title")
         #expect(search.results(for: "zzz", in: panes) == [])
     }
