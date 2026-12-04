@@ -196,10 +196,14 @@ final class DisplaySync {
         // Written since the snapshot: publishing the lock would only make audio follow for nothing.
         guard clock.currentVersion == snapshot.version else { return nil }
         serial &+= 1
+        // Before the lock is published, so a reader that sees it locked sees them.
+        shared.statistics.vsyncsPerFrameBits.store((Double(cadence?.refreshes ?? 0) / Double(cadence?.frames ?? 1)).bitPattern, ordering: .relaxed)
+        shared.statistics.videoSpeedBits.store(measuredSpeed.bitPattern, ordering: .relaxed)
         // Before the write: audio that reads the lock after it follows instead of steering.
         publish(generation: generation, armed: true, locked: true)
         guard let version = sync.displayLocked(rate: rate, since: snapshot.version) else {
             publish(generation: generation, armed: true)
+            resetStatistics()
             return nil
         }
         let origin = Double(media)
@@ -207,8 +211,6 @@ final class DisplaySync {
             generation: generation, origin: grid.index, media: origin, bias: bias(from: origin, frames: frames, generation: generation),
             latency: latency, version: version, rate: rate, since: now, time: now, current: origin
         )
-        shared.statistics.vsyncsPerFrameBits.store((Double(cadence?.refreshes ?? 0) / Double(cadence?.frames ?? 1)).bitPattern, ordering: .relaxed)
-        shared.statistics.videoSpeedBits.store(measuredSpeed.bitPattern, ordering: .relaxed)
         return Time(threshold: media &+ Int64(lattice?.bias ?? 0), media: media)
     }
 
@@ -313,8 +315,7 @@ final class DisplaySync {
             self.lattice = nil
             // Before the write: audio that reads the lock after it steers again.
             publish(generation: published.generation, armed: cadence != nil)
-            shared.statistics.vsyncsPerFrameBits.store(0, ordering: .relaxed)
-            shared.statistics.videoSpeedBits.store(1.0.bitPattern, ordering: .relaxed)
+            resetStatistics()
             sync.displayUnlocked(generation: lattice.generation, since: lattice.version)
         }
         switch reason {
@@ -324,6 +325,12 @@ final class DisplaySync {
             holdSatisfied = false
         case .fault: penalize()
         }
+    }
+
+    /// After the unlock is published: a reader that saw the lock just before reads 0 refreshes per frame as `nil`.
+    private func resetStatistics() {
+        shared.statistics.vsyncsPerFrameBits.store(0, ordering: .relaxed)
+        shared.statistics.videoSpeedBits.store(1.0.bitPattern, ordering: .relaxed)
     }
 
     private func penalize() {

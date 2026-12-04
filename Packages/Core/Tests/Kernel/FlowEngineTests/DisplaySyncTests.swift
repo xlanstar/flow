@@ -54,6 +54,39 @@ struct DisplaySyncCadenceTests {
         #expect(sync.slips == 0)
     }
 
+    /// A read while the lock is in flight (published, the clock not yet written) shows the cadence and speed, and one
+    /// after the unlock reset them shows no cadence rather than 0.
+    @Test func statisticsAroundALockShowNoZeroCadence() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 60)
+        var inFlight: DisplaySyncStatistics?
+        harness.clock.onNow { _ in
+            guard harness.shared.displayLock.isLocked else { return false }
+            inFlight = harness.shared.displaySyncStatistics()
+            return true
+        }
+        #expect(harness.runUntilLocked())
+        let sync = try #require(inFlight)
+        #expect(sync.isLocked)
+        #expect(sync.vsyncsPerFrame == 2.5)
+        #expect(abs(sync.videoSpeed - 1.001) < 1e-4)
+        harness.shared.statistics.vsyncsPerFrameBits.store(0, ordering: .relaxed)
+        #expect(harness.shared.displaySyncStatistics().isLocked)
+        #expect(harness.shared.displaySyncStatistics().vsyncsPerFrame == nil)
+    }
+
+    /// The statistics outlive a media: locked without audio after a file whose audio followed, the audio speed is 1.
+    @Test func noAudioSpeedFromThePreviousMedia() throws {
+        let previous = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 60, audio: true)
+        #expect(previous.runUntilLocked())
+        previous.run(for: 1)
+        let followed = previous.shared.displaySyncStatistics().audioSpeed
+        #expect(followed != 1)
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 60, statistics: previous.shared.statistics)
+        #expect(harness.runUntilLocked())
+        #expect(Double(bitPattern: harness.shared.statistics.audioSpeedBits.load(ordering: .relaxed)) == followed)
+        #expect(harness.shared.displaySyncStatistics().audioSpeed == 1)
+    }
+
     /// Every span repeats `pattern`, in some phase.
     static func expectCadence(_ slots: [Int64], _ pattern: [Int64], sourceLocation: SourceLocation = #_sourceLocation) throws {
         #expect(slots.count > 100, sourceLocation: sourceLocation)

@@ -63,7 +63,7 @@ final class DisplaySyncHarness {
 
     let clock = HookedHostClock()
     var host: ManualHostClock { clock.base }
-    let shared = PlaybackAtomics(statistics: PlaybackStatistics())
+    let shared: PlaybackAtomics
     let queue = FrameQueue(capacity: 64)
     let pipeline = CountingPipeline()
     let presenter = SwitchPresenter()
@@ -122,6 +122,7 @@ final class DisplaySyncHarness {
     ///   - refreshRate: The display's top rate, which the cadence counts.
     ///   - speed: The display runs this much faster than `refreshRate` says.
     ///   - phase: Host nanoseconds from the clock's start to slot 0.
+    ///   - statistics: The session's, which outlive a media.
     init(
         frameRate: FrameRate,
         refreshRate: Double,
@@ -132,8 +133,10 @@ final class DisplaySyncHarness {
         phase: Double = 3_100_000,
         passthrough: Bool = false,
         rate: Double = 1,
-        sampleRate: Int = 48_000
+        sampleRate: Int = 48_000,
+        statistics: PlaybackStatistics = PlaybackStatistics()
     ) throws {
+        shared = PlaybackAtomics(statistics: statistics)
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)

@@ -195,15 +195,18 @@ public import Synchronization
         return Int64(bits & 0xFFFF_FFFF) * 1000
     }
 
-    /// What display-resample does now, for the statistics.
+    /// What display-resample does now, for the statistics. The lock first: the Render thread stores the cadence and
+    /// speed before it publishes one, and resets them after the unlock (0 refreshes per frame reads as `nil`). The audio
+    /// speed outlives the media, so without audio it is 1.
     func displaySyncStatistics() -> DisplaySyncStatistics {
         let lock = displayLock
         let locked = lock.isLocked && lock.generation == currentGeneration
+        let vsyncsPerFrame = Double(bitPattern: statistics.vsyncsPerFrameBits.load(ordering: .relaxed))
         return DisplaySyncStatistics(
             isLocked: locked,
             videoSpeed: locked ? Double(bitPattern: statistics.videoSpeedBits.load(ordering: .relaxed)) : 1,
-            audioSpeed: locked ? Double(bitPattern: statistics.audioSpeedBits.load(ordering: .relaxed)) : 1,
-            vsyncsPerFrame: locked ? Double(bitPattern: statistics.vsyncsPerFrameBits.load(ordering: .relaxed)) : nil,
+            audioSpeed: locked && hasAudio ? Double(bitPattern: statistics.audioSpeedBits.load(ordering: .relaxed)) : 1,
+            vsyncsPerFrame: locked && vsyncsPerFrame > 0 ? vsyncsPerFrame : nil,
             slips: statistics.displaySyncSlips.load(ordering: .relaxed),
             faults: UInt64(displaySyncFaults.load(ordering: .relaxed))
         )
