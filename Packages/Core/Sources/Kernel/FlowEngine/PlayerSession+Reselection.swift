@@ -146,9 +146,9 @@ extension PlayerSession {
         let nodes = store.renderNodes
         let made: DisplayBinding
         do {
-            made = try await display.bind(video, route: route, nodes: nodes, options: DisplayOptions(player, nodes: nodes)) {
-                isLoaded(pipeline, ticket)
-            }
+            made = try await display.bind(
+                video, route: route, nodes: nodes, options: DisplayOptions(player, nodes: nodes), pacing: PacingOptions(player)
+            ) { isLoaded(pipeline, ticket) }
         } catch is CancellationError {
             return
         } catch {

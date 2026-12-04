@@ -78,7 +78,7 @@ extension PlayerSession {
 
     /// The display paces the video by `playback.rate` and `video.sync`.
     func applyPacing() {
-        binding?.setPacing(rate: player.value(of: .playbackRate), sync: player.value(of: .videoSync))
+        binding?.setPacing(PacingOptions(player))
     }
 
     /// Passthrough needs rate 1: the output cannot time-stretch the bursts (docs/architecture/audio.md#passthrough).

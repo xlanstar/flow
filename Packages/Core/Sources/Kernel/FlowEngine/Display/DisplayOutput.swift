@@ -122,20 +122,22 @@ final class DisplayOutput {
         return accepting.first { $0.id.rawValue == id }
     }
 
-    /// Binds `video` to `route`'s presenter, with modules' `nodes` in the Display Graph, and starts vsync. `unbind()` the
-    /// result before its media is released.
+    /// Binds `video` to `route`'s presenter, with modules' `nodes` in the Display Graph, and starts vsync paced by
+    /// `pacing`. `unbind()` the result before its media is released.
     /// - Parameter isCurrent: Whether the load still wants the display, asked after each wait for the runtime.
     /// - Throws: If the runtime cannot build a pipeline for the plan, or after `shutdown()`; `CancellationError` if
     ///   `isCurrent` turned false, before anything was applied.
+    // swiftlint:disable:next function_parameter_count - What the binding starts with, as a load or a reselection reads it.
     func bind(
         _ video: VideoStream,
         route: DisplayRoute,
         nodes: [any RenderNode],
         options: DisplayOptions,
+        pacing: PacingOptions,
         isCurrent: () -> Bool
     ) async throws -> DisplayBinding {
         guard let renderThread else { throw EngineError.shutDown }
-        let binding = DisplayBinding(video: video, route: route, nodes: nodes, renderThread: renderThread, latency: latency)
+        let binding = DisplayBinding(video: video, route: route, nodes: nodes, renderThread: renderThread, latency: latency, pacing: pacing)
         try await binding.start(options: options, isCurrent: isCurrent)
         return binding
     }

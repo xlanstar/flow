@@ -1328,6 +1328,21 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
+    /// A load paces the display for `playback.rate` and `video.sync` from the start: one range, not one for rate 1 and
+    /// `audio` first (which would restart a display link at a new interval).
+    @Test(arguments: [(2.0, VideoSync.displayResample, 60.0), (0.999, .audio, 30 * 0.999)])
+    func aLoadSetsTheFrameRateRangeOnce(rate: Double, sync: VideoSync, preferred: Double) async throws {
+        let harness = Harness()
+        try harness.player.set(.playbackRate, to: rate)
+        try harness.player.set(.videoSync, to: sync)
+        try await harness.start(paused: true)
+        #expect(await harness.wait { harness.renders == 1 })
+        let presenter = try #require(harness.presenters.last)
+        #expect(presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: preferred, maximum: 120, preferred: preferred))
+        #expect(presenter.frameRateRequests.load(ordering: .relaxed) == 1)
+        await harness.session.shutdown()
+    }
+
     // MARK: Presenter and runtime pairing
 
     /// The first presenter has no compatible runtime: attach falls back to the next factory instead of failing at load.

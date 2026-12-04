@@ -18,6 +18,20 @@ struct VideoStream {
     let subtitles: SubtitlePlayback
 }
 
+/// What the display's pacing follows besides the display (docs/architecture/engine.md#時鐘與-av-同步).
+struct PacingOptions: Equatable {
+    var rate: Double
+    var sync: VideoSync
+}
+
+@MainActor
+extension PacingOptions {
+    /// `playback.rate` and `video.sync` of `player`.
+    init(_ player: any PlayerAPI) {
+        self.init(rate: player.value(of: .playbackRate), sync: player.value(of: .videoSync))
+    }
+}
+
 /// One media's video on the presenter: its `RenderLoop` on the Render thread and the `DisplayCompiler` of its plans
 /// (docs/architecture/rendering.md#編譯). Made by `DisplayOutput.bind`; hands each new plan's pipeline to the loop, and
 /// once the runtime took the plan, applies its output to the presenter and tells the subtitles its `OverlayTarget`. A
@@ -49,9 +63,8 @@ final class DisplayBinding {
     private let loop: RenderLoop
     /// The pacing last given to the presenter and the loop.
     private var pacing: FramePacing.Plan?
-    /// `playback.rate` and `VideoSync`, which the pacing follows (`setPacing`).
-    private var rate = 1.0
-    private var sync = VideoSync.audio
+    /// What the pacing follows (`setPacing`).
+    private var pacingOptions: PacingOptions
     /// Lets the Subtitle thread wake the loop; set by `start`.
     private var wake: RunLoopWakeup?
     /// The runtime preparing a candidate plan off the main actor; one at a time.
@@ -62,9 +75,11 @@ final class DisplayBinding {
         route: DisplayRoute,
         nodes: [any RenderNode],
         renderThread: RenderThread,
-        latency: PresentationLatencyEstimator
+        latency: PresentationLatencyEstimator,
+        pacing: PacingOptions
     ) {
         self.video = video
+        pacingOptions = pacing
         compiler = DisplayCompiler(
             source: video.source,
             nodes: nodes,
@@ -171,10 +186,9 @@ final class DisplayBinding {
         if changesPlans { rebuild(overlays: compiler.overlays) }
     }
 
-    /// `playback.rate` or the `VideoSync` changed: updates the pacing if it changed.
-    func setPacing(rate: Double, sync: VideoSync) {
-        self.rate = rate
-        self.sync = sync
+    /// `playback.rate` or `video.sync` changed: updates the pacing if it changed.
+    func setPacing(_ options: PacingOptions) {
+        pacingOptions = options
         updatePacing()
     }
 
@@ -282,7 +296,10 @@ final class DisplayBinding {
     }
 
     private func currentPacing() -> FramePacing.Plan {
-        FramePacing.plan(frameRate: compiler.source.frameRate, rate: rate, refreshRates: presenter.target.refreshRateRange, sync: sync)
+        FramePacing.plan(
+            frameRate: compiler.source.frameRate, rate: pacingOptions.rate, refreshRates: presenter.target.refreshRateRange,
+            sync: pacingOptions.sync
+        )
     }
 
     /// Refresh rates are not in the plan, so only the pacing follows them (docs/architecture/engine.md#presenter); the

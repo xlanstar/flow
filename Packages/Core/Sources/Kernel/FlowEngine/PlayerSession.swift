@@ -576,8 +576,8 @@ extension PlayerSession {
         guard let route, let video = pipeline.videoStream else { return nil }
         loads.bind(ticket, pipeline)
         let nodes = store.renderNodes
-        let options = DisplayOptions(player, nodes: nodes)
-        return try await display.bind(video, route: route, nodes: nodes, options: options) { !isShutDown && loads.isCurrent(ticket) }
+        let (options, pacing) = (DisplayOptions(player, nodes: nodes), PacingOptions(player))
+        return try await display.bind(video, route: route, nodes: nodes, options: options, pacing: pacing) { !isShutDown && loads.isCurrent(ticket) }
     }
 
     /// Display target, `video.rotate`, a color adjustment, or a property a node reads changed.
