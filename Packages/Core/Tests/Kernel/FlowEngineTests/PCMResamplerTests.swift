@@ -199,8 +199,8 @@ struct PCMResamplerTests {
         #expect(left == (0..<600).map(Float.init), "Direct, untouched")
     }
 
-    /// The band is the 1.2% video speed band compounded with 0.1% drift.
-    @Test(arguments: [1.012 * 1.001, 0.988 * 0.999])
+    /// The band is the 1.2% video speed band compounded with the 0.05% catch-up slew and 0.1% drift.
+    @Test(arguments: [1.012 * 1.0005 * 1.001, 0.988 * 0.9995 * 0.999])
     func ratioAtTheBandEdgeResamples(ratio: Double) {
         let source = Self.ramp()
         _ = render(source, frames: 100, ratio: nil)

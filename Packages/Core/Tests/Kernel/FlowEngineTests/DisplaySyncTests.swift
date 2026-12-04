@@ -52,7 +52,7 @@ struct DisplaySyncCadenceTests {
         harness.run(for: 10)
         #expect(harness.lockedSlot == nil)
         #expect(harness.shared.displayLock == DisplayLock(bits: 0))
-        #expect(harness.renderer?.follower.isActive == false)
+        #expect(harness.renderer?.follower?.isActive != true)
         #expect(harness.shared.displaySyncStatistics() == DisplaySyncStatistics(
             isLocked: false, videoSpeed: 1, audioSpeed: 1, vsyncsPerFrame: nil, slips: 0, faults: 0
         ))
@@ -119,15 +119,18 @@ struct DisplaySyncModeTests {
         #expect(abs(harness.sync.clock.anchor().rate / speed - 1) < 1e-4)
     }
 
-    /// Pause and play keep the hold: the vsync after play locks again at once.
-    @Test func pauseAndPlayLockAgainWithoutAHold() throws {
-        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: true)
+    /// Paused, the loop stops vsync. Pause and play keep the hold, and the grid, which vsync resumes on: the first vsyncs
+    /// after play lock again.
+    @Test(arguments: [true, false])
+    func pauseAndPlayLockAgainWithoutAHold(audio: Bool) throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: audio)
         #expect(harness.runUntilLocked())
         harness.run(for: 1)
-        harness.sync.pause()
-        harness.run(for: 0.5)
+        harness.pause()
+        harness.run(for: 2)
         #expect(!harness.isLocked)
-        harness.sync.play()
+        #expect(!harness.presenter.isActive, "Vsync stopped")
+        harness.play()
         #expect(harness.runUntilLocked(within: 0.1))
         #expect(harness.shared.displaySyncStatistics().faults == 0, "Paused, audio does not follow, so nothing faults")
     }
@@ -139,8 +142,8 @@ struct DisplaySyncModeTests {
         #expect(harness.runUntilLocked())
         harness.run(for: 1)
         let before = harness.sync.clock.anchor()
-        harness.sync.pause()
-        harness.sync.play()
+        harness.pause()
+        harness.play()
         let resumed = harness.sync.clock.anchor()
         #expect(resumed.rate == 1, "The host driver started it at the playback rate")
         #expect(resumed.media == before.media(at: harness.now))
@@ -175,47 +178,100 @@ struct DisplaySyncLongRunTests {
         #expect(!harness.isLocked)
     }
 
-    /// Two minutes with audio: no frame dropped or off its cadence, audio within 2 ms of the clock, under a clock write a
+    /// A minute with audio: no frame dropped or off its cadence, audio within 2 ms of the clock, under two clock writes a
     /// second, and the audio resampled at the video speed with the device's 50 ppm corrected.
     @Test(arguments: [
         (FrameRate(120_000, 1001), 120.0, [Int64(1)]),
         (FrameRate(24_000, 1001), 60.0, [Int64(3), Int64(2)]),
     ])
-    func twoMinutesWithAudio(frameRate: FrameRate, refreshRate: Double, pattern: [Int64]) throws {
+    func aMinuteWithAudio(frameRate: FrameRate, refreshRate: Double, pattern: [Int64]) throws {
         let harness = try DisplaySyncHarness(frameRate: frameRate, refreshRate: refreshRate, audio: true)
         #expect(harness.runUntilLocked())
         let locked = try #require(harness.lockedSlot)
         let writes = harness.clockWrites
-        harness.run(for: 120)
+        harness.run(for: 60)
         #expect(harness.unlockedVsyncs == 0)
         try DisplaySyncCadenceTests.expectCadence(harness.spans(from: locked).dropFirst().map(\.slots), pattern)
         #expect(harness.statistics.framesDropped == 0)
         #expect(harness.statistics.audioUnderruns == 0)
-        #expect(harness.followedCallbacks > 11_000)
+        #expect(harness.followedCallbacks > 5500)
         #expect(harness.writesWhileFollowing == 0)
         #expect(harness.worstAudioError < 2_000_000)
-        #expect(harness.clockWrites - writes < 120)
+        #expect(harness.clockWrites - writes < 120, "Gliding in steps of 1e-5, then rare")
         let sync = harness.shared.displaySyncStatistics()
         #expect(sync.faults == 0 && sync.slips == 0)
         #expect(abs(sync.audioSpeed - 1.001 / (1 + 50e-6)) < 2e-5)
-        #expect(harness.rates.low >= 1.001 * (1 - 1.1e-4) && harness.rates.high <= 1.001 * (1 + 1.1e-4))
+        expectSlew(harness, around: 1.001)
     }
 
-    /// The clock slews, never steps, until the A/V offset is about 0, with frames from 24 Hz or 120 Hz callbacks.
-    @Test(arguments: [(Int64(5), 22_000_000.0), (Int64(1), 3_100_000.0)])
-    func theOffsetConverges(callbackSlots: Int64, phase: Double) throws {
-        let harness = try DisplaySyncHarness(frameRate: FrameRate(24), refreshRate: 120, callbackSlots: callbackSlots, phase: phase)
+    /// At playback rate 1.25 the output pulls through its time-stretcher in chunks: 23.976p plays at 4 refreshes per
+    /// frame on 120 Hz, and audio follows at the video speed as at rate 1.
+    @Test func aRateOtherThanOneFollowsThroughTheTimeStretcher() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: true, rate: 1.25)
         #expect(harness.runUntilLocked())
         let locked = try #require(harness.lockedSlot)
-        harness.run(for: 300)
+        harness.run(for: 30)
+        #expect(harness.unlockedVsyncs == 0)
+        try DisplaySyncCadenceTests.expectCadence(harness.spans(from: locked).dropFirst().map(\.slots), [4])
+        #expect(harness.statistics.framesDropped == 0)
+        #expect(harness.statistics.audioUnderruns == 0)
+        #expect(harness.followedCallbacks > 2500)
+        #expect(harness.writesWhileFollowing == 0)
+        #expect(harness.worstAudioError < 2_000_000)
+        let sync = harness.shared.displaySyncStatistics()
+        #expect(sync.faults == 0 && sync.slips == 0)
+        #expect(sync.vsyncsPerFrame == 4)
+        #expect(abs(sync.audioSpeed - 1.001 / (1 + 50e-6)) < 2e-5)
+        expectSlew(harness, around: 1.25 * 1.001)
+    }
+
+    /// A device 1.5‰ fast, beyond the 1‰ drift correction: once it stayed at its limit for 10 s, it leaves without a
+    /// fault, before audio is 20 ms off, and backs off as after one.
+    @Test func aDeviceBeyondTheDriftLimitLeavesWithoutAFault() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: true, deviceOffset: 1.5e-3)
+        #expect(harness.runUntilLocked())
+        harness.run(for: 30) { !harness.isLocked }
+        #expect(!harness.isLocked)
+        #expect(harness.shared.displaySyncDriftLimits.load(ordering: .relaxed) == 1)
+        #expect(harness.shared.displaySyncStatistics().faults == 0)
+        #expect(harness.worstAudioError > 4_000_000 && harness.worstAudioError < 20_000_000)
+        harness.run(for: 9) { harness.isLocked }
+        #expect(!harness.isLocked, "Backs off")
+    }
+
+    /// The clock slews, never steps, until the A/V offset is about 0 within 45 s, with frames from 24 Hz callbacks (from
+    /// 20.3 ms, near the worst of ±V/2), 120 Hz callbacks, or at 3:2; its rate glides by at most 1e-4 per 100 ms, and then
+    /// stays within 1e-4 of the refresh rate's.
+    @Test(arguments: [
+        (FrameRate(24), 120.0, Int64(5), 12_000_000.0),
+        (FrameRate(24), 120.0, Int64(1), 3_100_000.0),
+        (FrameRate(24_000, 1001), 60.0, Int64(1), 3_100_000.0),
+    ])
+    func theOffsetConverges(frameRate: FrameRate, refreshRate: Double, callbackSlots: Int64, phase: Double) throws {
+        let harness = try DisplaySyncHarness(frameRate: frameRate, refreshRate: refreshRate, callbackSlots: callbackSlots, phase: phase)
+        #expect(harness.runUntilLocked())
+        let locked = try #require(harness.lockedSlot)
+        let speed = try #require(DisplaySyncHarness.cadence(frameRate, refreshRate: refreshRate)).speed
+        harness.run(for: 45)
         let offsets = harness.offsets(from: locked)
         let initial = try #require(offsets.first)
         let final = try #require(offsets.last)
-        #expect(abs(initial) > 2_000_000, "Starts off")
+        #expect(abs(initial) > (callbackSlots == 5 ? 20_000_000 : 2_000_000), "Starts off")
         #expect(abs(final) <= 1_000_000)
-        #expect(harness.rates.low >= 1 - 1.1e-4 && harness.rates.high <= 1 + 1.1e-4)
+        expectSlew(harness, around: speed)
+        #expect(harness.steepestRateChange(within: 0.1) <= speed * 1.1e-4, "Glides")
         #expect(harness.unlockedVsyncs == 0)
+        harness.forgetLock()
+        harness.run(for: 10)
+        #expect(harness.rates.low >= speed * (1 - 1.1e-4) && harness.rates.high <= speed * (1 + 1.1e-4))
+        #expect(abs(harness.offsets(from: harness.nextSlot - 240).last ?? .infinity) <= 1_000_000)
     }
+}
+
+/// The clock's rates since the lock stayed within the catch-up slew of `rate`.
+func expectSlew(_ harness: DisplaySyncHarness, around rate: Double, sourceLocation: SourceLocation = #_sourceLocation) {
+    let band = DisplaySync.maximumCatchUpSlew + 1e-5
+    #expect(harness.rates.low >= rate * (1 - band) && harness.rates.high <= rate * (1 + band), "\(harness.rates)", sourceLocation: sourceLocation)
 }
 
 /// Skipped callbacks, a callback rate change, and jittery latency.
@@ -243,8 +299,24 @@ struct DisplaySyncDisturbanceTests {
         }
         #expect(harness.statistics.framesDropped == 0)
         #expect(harness.shared.displaySyncStatistics().slips == 0)
-        #expect(harness.rates.low >= 1 - 1.1e-4 && harness.rates.high <= 1 + 1.1e-4)
+        expectSlew(harness, around: 1)
         #expect(harness.unlockedVsyncs == 0)
+    }
+
+    /// One presentation a third of a refresh off the grid is irregular, not a slip: neither it nor the next, measured from
+    /// it, moves the lattice or the clock.
+    @Test func oneOffGridPresentationIsNotASlip() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24), refreshRate: 120)
+        #expect(harness.runUntilLocked())
+        harness.run(for: 30)
+        let late = harness.nextSlot + 10
+        let shift = Int64(0.35 * harness.refreshPeriod)
+        harness.jitter = { $0 == late ? shift : 0 }
+        let writes = harness.clockWrites
+        harness.run(for: 2)
+        #expect(harness.shared.displaySyncStatistics().slips == 0)
+        #expect(harness.unlockedVsyncs == 0)
+        #expect(harness.clockWrites == writes)
     }
 
     /// The grid moves by 40% of a refresh, as a link that restarts at another phase: a slip. The lattice starts again
@@ -252,31 +324,31 @@ struct DisplaySyncDisturbanceTests {
     @Test func aSlipStartsTheLatticeAgainFromTheClock() throws {
         let harness = try DisplaySyncHarness(frameRate: FrameRate(24), refreshRate: 120)
         #expect(harness.runUntilLocked())
-        harness.run(for: 60)
+        harness.run(for: 30)
         let before = try #require(harness.offsets(from: harness.nextSlot - 120).last)
         harness.shiftGrid(by: 0.4 * harness.refreshPeriod)
         let from = harness.nextSlot
-        harness.run(for: 60)
+        harness.run(for: 45)
         #expect(harness.shared.displaySyncStatistics().slips == 1)
         #expect(harness.unlockedVsyncs == 0)
         let offsets = harness.offsets(from: from)
         #expect(offsets.dropFirst(2).allSatisfy { abs($0) <= abs(before) + 0.5 * harness.refreshPeriod })
         #expect(abs(offsets.last ?? .infinity) <= 1_000_000)
         #expect(harness.spans(from: from).dropFirst(3).allSatisfy { $0.slots == 5 })
-        #expect(harness.rates.low >= 1 - 1.1e-4 && harness.rates.high <= 1 + 1.1e-4)
+        expectSlew(harness, around: 1)
     }
 
     /// The link moves between 24 Hz and 120 Hz callbacks while locked: it stays locked on the same lattice, frames keep
     /// their cadence but at the switch, and the offset converges again: at 24 Hz callbacks the frame changes only at a
-    /// callback, so it can start up to 2.5 refreshes off and takes up to 210 s to slew.
+    /// callback, so it can start up to 2.5 refreshes off.
     @Test func theCallbackRateChangesWhileLocked() throws {
         let harness = try DisplaySyncHarness(frameRate: FrameRate(24), refreshRate: 120, callbackSlots: 5)
         #expect(harness.runUntilLocked())
-        harness.run(for: 240)
-        for (slots, seconds) in [(Int64(1), 60.0), (5, 240), (1, 60)] {
+        harness.run(for: 45)
+        for slots in [Int64(1), 5, 1] {
             harness.callbackSlots = slots
             let from = harness.nextSlot
-            harness.run(for: seconds)
+            harness.run(for: 45)
             #expect(harness.spans(from: from).dropFirst(3).allSatisfy { $0.slots == 5 })
             let offset = try #require(harness.offsets(from: from).last)
             #expect(abs(offset) <= 1_000_000)
@@ -284,7 +356,7 @@ struct DisplaySyncDisturbanceTests {
         #expect(harness.unlockedVsyncs == 0)
         #expect(harness.statistics.framesDropped == 0)
         #expect(harness.shared.displaySyncStatistics().slips == 0)
-        #expect(harness.rates.low >= 1 - 1.1e-4 && harness.rates.high <= 1 + 1.1e-4)
+        expectSlew(harness, around: 1)
     }
 
     /// A presentation latency that jitters by up to ±1.5 ms, with a present 40 ms late every 2.9 s, and timestamps that
@@ -297,16 +369,16 @@ struct DisplaySyncDisturbanceTests {
         harness.jitter = { slot in (slot * 104_729 % 101 - 50) * 1000 }
         #expect(harness.runUntilLocked())
         let locked = try #require(harness.lockedSlot)
-        harness.run(for: 60)
+        harness.run(for: 25)
         let writes = harness.clockWrites
-        harness.run(for: 60)
+        harness.run(for: 30)
         #expect(harness.clockWrites - writes < 10)
         mean = 9_000_000
-        harness.run(for: 120)
+        harness.run(for: 30)
         try DisplaySyncCadenceTests.expectCadence(harness.spans(from: locked).dropFirst().map(\.slots), [5])
         #expect(harness.unlockedVsyncs == 0)
         #expect(harness.worstAudioError < 2_000_000)
-        #expect(harness.rates.low >= 1.001 * (1 - 1.1e-4) && harness.rates.high <= 1.001 * (1 + 1.1e-4))
+        expectSlew(harness, around: 1.001)
         let offset = try #require(harness.offsets(from: locked).last)
         #expect(abs(offset) <= 1_000_000)
     }
@@ -340,11 +412,10 @@ struct DisplaySyncRaceTests {
         let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: true)
         #expect(harness.runUntilLocked())
         harness.run(for: 1)
-        let renderer = try #require(harness.renderer)
-        #expect(renderer.follower.isFollowing)
+        #expect(harness.isFollowing)
         harness.shared.rateBits.store(1.25.bitPattern, ordering: .relaxed)
         harness.run(for: 0.011)
-        #expect(!renderer.follower.isFollowing)
+        #expect(!harness.isFollowing)
         #expect(harness.shared.displaySyncStatistics().faults == 0)
     }
 
@@ -367,10 +438,51 @@ struct DisplaySyncRaceTests {
         let harness = try DisplaySyncHarness(frameRate: FrameRate(24), refreshRate: 120)
         #expect(harness.runUntilLocked())
         // Settled on its offset, so the step makes it slew.
-        harness.run(for: 60)
+        harness.run(for: 45)
         harness.latencySample = { _ in 10_000_000 }
-        // The second `now()` of a vsync: the first pushes out the stall fallback, the second is the correction's write.
-        try expectFault(harness, landing: audioWriteLands) { harness.clock.calls == 2 }
+        try expectFault(harness, landing: audioWriteLands) { Self.isInDisplayTick }
+    }
+
+    /// Whether the `now()` the hook runs in is the correction's, just before its write.
+    private static var isInDisplayTick: Bool {
+        Thread.callStackSymbols.contains { $0.contains("displayTick") }
+    }
+
+    /// Another writer holds the clock's writer flag without writing (`play()` while it runs) as the display corrects
+    /// the rate: nothing was written, so it stays locked and writes at the next vsync.
+    @Test func aWriterFlagHeldElsewhereKeepsTheLock() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24), refreshRate: 120, callbackSlots: 5, phase: 22_000_000)
+        #expect(harness.runUntilLocked())
+        // Catching up on the offset, so each vsync changes the rate.
+        harness.run(for: 0.3)
+        let version = harness.sync.clock.currentVersion
+        harness.sync.clock.update { _ in
+            harness.run(for: 0.1) { true }
+            return nil
+        }
+        #expect(harness.isLocked)
+        #expect(harness.sync.clock.currentVersion == version)
+        harness.run(for: 0.1) { true }
+        #expect(harness.isLocked)
+        #expect(harness.sync.clock.currentVersion != version, "Written at the next vsync")
+    }
+
+    /// The control plane writes the clock while audio follows 8 ms ahead: the display leaves, and locks again only once
+    /// audio, steering, is within 2 ms of the clock, not on what audio reported before the lock.
+    @Test func aSoftUnlockLocksAgainOnlyOnAFreshAudioError() throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: true)
+        #expect(harness.runUntilLocked())
+        harness.run(for: 1)
+        harness.gapAudio(by: 8_000_000)
+        harness.run(for: 0.5)
+        #expect(harness.isLocked && harness.isFollowing)
+        harness.sync.setRate(1)
+        harness.run(for: 0.02)
+        #expect(!harness.isLocked)
+        harness.forgetLock()
+        #expect(harness.runUntilLocked(within: 30))
+        #expect(abs(harness.shared.audioClockError(in: 1) ?? .max) < 2_000_000)
+        #expect(harness.shared.displaySyncStatistics().faults == 0)
     }
 
     private func expectFault(_ harness: DisplaySyncHarness, landing: Bool, when: @escaping () -> Bool) throws {
@@ -495,8 +607,32 @@ struct DisplaySyncLifecycleTests {
         harness.run(for: 19)
         if !faults {
             #expect(harness.unlockedVsyncs == 0)
-            #expect(abs(harness.renderer?.follower.lastError ?? .max) < 1_000_000, "Closed")
+            #expect(abs(harness.renderer?.follower?.lastError ?? .max) < 1_000_000, "Closed")
         }
+    }
+
+    /// The output changes format while locked (a new renderer on a new ring): the display leaves for the audio's write
+    /// and locks again, and the new renderer follows; one for passthrough leaves for good.
+    @Test(arguments: [false, true])
+    func aNewRendererWhileLocked(passthrough: Bool) throws {
+        let harness = try DisplaySyncHarness(frameRate: FrameRate(24_000, 1001), refreshRate: 120, audio: true)
+        #expect(harness.runUntilLocked())
+        harness.run(for: 1)
+        harness.replaceRenderer(sampleRate: 44_100, passthrough: passthrough)
+        harness.forgetLock()
+        guard !passthrough else {
+            harness.run(for: 5)
+            #expect(harness.lockedSlot == nil)
+            #expect(harness.renderer?.follower == nil)
+            return
+        }
+        #expect(harness.runUntilLocked(within: 2))
+        harness.run(for: 10)
+        #expect(harness.isLocked && harness.isFollowing)
+        #expect(harness.writesWhileFollowing == 0)
+        #expect(harness.worstAudioError < 2_000_000)
+        #expect(harness.shared.displaySyncStatistics().faults == 0)
+        #expect(harness.statistics.audioUnderruns == 0)
     }
 
     /// Passthrough bursts cannot be resampled: published when the renderer is installed, it never locks, and audio never
@@ -506,7 +642,7 @@ struct DisplaySyncLifecycleTests {
         #expect(harness.passthroughPublished)
         harness.run(for: 10)
         #expect(harness.lockedSlot == nil)
-        #expect(harness.renderer?.follower.isActive == false)
+        #expect(harness.renderer?.follower == nil)
     }
 }
 

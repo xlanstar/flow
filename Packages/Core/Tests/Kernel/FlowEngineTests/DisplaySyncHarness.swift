@@ -35,7 +35,9 @@ final class HookedHostClock: HostClock, @unchecked Sendable {
 /// device whose clock runs `deviceOffset` fast, all on a virtual host clock: minutes of playback take no real time.
 ///
 /// Refresh slot `s` is at `origin + s × refreshPeriod`; a callback at slot `s` presents at slot `s + 1`. Callbacks come
-/// every `callbackSlots` slots, except where `skips` says.
+/// every `callbackSlots` slots, except where `skips` says, and only while the loop keeps vsync on, as a display link
+/// paused while idle. At a playback rate other than 1, the output pulls through a time-stretcher as `FlowAVAudio` does:
+/// chunks of source frames, each heard where the stretcher's backlog plays out.
 final class DisplaySyncHarness {
     struct Shown {
         var slot: Int64
@@ -53,9 +55,11 @@ final class DisplaySyncHarness {
         var clock: Int64
     }
 
-    static let sampleRate = 48_000
     static let audioFrames = 512
     static let outputLatency: Int64 = 10_000_000
+    /// Source frames per time-stretcher pull, and the stretcher's own latency.
+    static let stretchChunk = 1024
+    static let stretchLatency: Int64 = 40_000_000
 
     let clock = HookedHostClock()
     var host: ManualHostClock { clock.base }
@@ -66,8 +70,8 @@ final class DisplaySyncHarness {
     let latency = PresentationLatencyEstimator()
     let sync: SyncController
     let loop: RenderLoop
-    let renderer: AudioRenderer?
-    private let pcm: PCMBuffer?
+    private(set) var renderer: AudioRenderer?
+    private var pcm: PCMBuffer?
     private let buffer: CVPixelBuffer
 
     var frameRate: FrameRate
@@ -87,9 +91,14 @@ final class DisplaySyncHarness {
     private var origin: Double
     private(set) var nextSlot: Int64 = 0
     private var audioCallbacks: Int64 = 0
-    private let audioOrigin: Double
-    private let audioPeriod: Double
-    private var sampleTimeOffset: Int64 = 0
+    private var audioOrigin: Double
+    private var audioPeriod: Double
+    private let deviceOffset: Double
+    /// The output's running count of frames pulled from the source.
+    private var sourceTime: Int64 = 0
+    /// Playback rate the output time-stretches by; source frames pulled but not yet heard.
+    private let stretchRate: Double
+    private var stretchBacklog = 0.0
     /// Media of the next samples written.
     private var audioMedia: Int64 = 0
 
@@ -105,8 +114,9 @@ final class DisplaySyncHarness {
     private(set) var audioWrites: UInt64 = 0
     /// Vsyncs after `lockedSlot` that were not locked.
     private(set) var unlockedVsyncs = 0
-    /// The clock's slowest and fastest rate after `lockedSlot`.
+    /// The clock's slowest and fastest rate after `lockedSlot`, and its rate at each vsync then.
     private(set) var rates = (low: Double.infinity, high: 0.0)
+    private(set) var rateHistory: [(time: Double, rate: Double)] = []
 
     /// - Parameters:
     ///   - refreshRate: The display's top rate, which the cadence counts.
@@ -120,7 +130,9 @@ final class DisplaySyncHarness {
         deviceOffset: Double = 50e-6,
         speed: Double = 1,
         phase: Double = 3_100_000,
-        passthrough: Bool = false
+        passthrough: Bool = false,
+        rate: Double = 1,
+        sampleRate: Int = 48_000
     ) throws {
         var buffer: CVPixelBuffer?
         CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
@@ -131,29 +143,50 @@ final class DisplaySyncHarness {
         refreshPeriod = 1e9 / refreshRate / speed
         origin = Double(clock.base.now().nanoseconds) + phase
         audioOrigin = Double(clock.base.now().nanoseconds) + 1_234_567
-        audioPeriod = Double(Self.audioFrames) * 1e9 / (Double(Self.sampleRate) * (1 + deviceOffset))
+        self.deviceOffset = deviceOffset
+        audioPeriod = Double(Self.audioFrames) * 1e9 / (Double(sampleRate) * (1 + deviceOffset))
+        stretchRate = rate
         shared.setTracks(video: true, audio: audio)
         sync = SyncController(clock: PlaybackClock(hostClock: clock), shared: shared)
         sync.hold(at: 0)
+        sync.setRate(rate)
         loop = RenderLoop(sync: sync, shared: shared, queue: queue, presenter: presenter, latency: latency, frameRate: frameRate.perSecond)
-        if audio {
-            let format = PCMFormat(sampleRate: Self.sampleRate, channelCount: 2, passthrough: passthrough ? .ac3 : nil)
-            let pcm = PCMBuffer(format: format, capacityFrames: 16_384, lowWaterFrames: 0, producerWakeup: Wakeup())
-            self.pcm = pcm
-            let renderer = AudioRenderer(pcm: pcm, shared: shared, sync: sync)
-            AudioSourceProxy {}.install(renderer, channelCount: 2, .beforeFirstStart)
-            self.renderer = renderer
-        } else {
-            pcm = nil
-            renderer = nil
-        }
+        if audio { installRenderer(sampleRate: sampleRate, passthrough: passthrough) }
         loop.setPipeline(pipeline)
-        loop.setCadence(Self.cadence(frameRate, refreshRate: refreshRate))
+        loop.setCadence(Self.cadence(frameRate, refreshRate: refreshRate, rate: rate))
         topUpVideo()
         shared.videoFirstPTS.store(0, ordering: .relaxed)
         shared.videoReady.set(1)
-        loop.activate()
+        play()
+    }
+
+    private func installRenderer(sampleRate: Int, passthrough: Bool) {
+        let format = PCMFormat(sampleRate: sampleRate, channelCount: 2, passthrough: passthrough ? .ac3 : nil)
+        let pcm = PCMBuffer(format: format, capacityFrames: 16_384, lowWaterFrames: 0, producerWakeup: Wakeup())
+        self.pcm = pcm
+        let renderer = AudioRenderer(pcm: pcm, shared: shared, sync: sync)
+        AudioSourceProxy {}.install(renderer, channelCount: 2, .beforeFirstStart)
+        self.renderer = renderer
+    }
+
+    /// The output changes format, as `AudioTrackPlayback.updateFormat` does: a new renderer on a new ring, whose audio
+    /// continues from what is heard now, on a device of `sampleRate`.
+    func replaceRenderer(sampleRate: Int, passthrough: Bool = false) {
+        installRenderer(sampleRate: sampleRate, passthrough: passthrough)
+        audioMedia = sync.clock.media(at: now.advanced(by: Self.outputLatency))
+        audioOrigin = Double(now.nanoseconds) + 1_000_000
+        audioCallbacks = 0
+        audioPeriod = Double(Self.audioFrames) * 1e9 / (Double(sampleRate) * (1 + deviceOffset))
+    }
+
+    /// As the session does: the clock runs, and vsync starts again.
+    func play() {
         sync.play()
+        loop.activate()
+    }
+
+    func pause() {
+        sync.pause()
     }
 
     deinit {
@@ -171,6 +204,7 @@ final class DisplaySyncHarness {
     var audioDrained: Bool { shared.audioDrained.isSet(for: Generation(generation)) }
     var videoDrained: Bool { shared.videoDrained.isSet(for: Generation(generation)) }
     var passthroughPublished: Bool { shared.audioPassthrough.load(ordering: .relaxed) }
+    var isFollowing: Bool { renderer?.follower?.isFollowing ?? false }
 
     func frameDuration(_ index: Int64) -> MediaTime {
         MediaTime(value: index * Int64(frameRate.denominator), timescale: frameRate.numerator)
@@ -184,7 +218,14 @@ final class DisplaySyncHarness {
             let audio = renderer == nil ? .infinity : audioOrigin + Double(audioCallbacks) * audioPeriod
             let next = min(vsync, audio)
             guard next <= end else { break }
-            if audio <= vsync { audioCallback(at: audio) } else { self.vsync(at: vsync) }
+            if audio <= vsync {
+                audioCallback(at: audio)
+            } else if presenter.isActive {
+                self.vsync(at: vsync)
+            } else {
+                nextSlot += callbackSlots
+                continue
+            }
             if let stop, stop() { return }
         }
         host.set(HostTime(nanoseconds: UInt64(end)))
@@ -213,6 +254,7 @@ final class DisplaySyncHarness {
             if !isLocked { unlockedVsyncs += 1 }
             let rate = sync.clock.anchor().rate
             rates = (min(rates.low, rate), max(rates.high, rate))
+            rateHistory.append((time / 1e9, rate))
         }
         topUpVideo()
         repeat {
@@ -231,21 +273,34 @@ final class DisplaySyncHarness {
             }
         }
         let writes = clockWrites
-        var output = [Float](repeating: 0, count: Self.audioFrames * 2)
-        let timestamp = AudioTimestamp(
-            hostTime: now, sampleTime: audioCallbacks * Int64(Self.audioFrames) + sampleTimeOffset, latency: Self.outputLatency
-        )
-        output.withUnsafeMutableBufferPointer { buffer in
-            // swiftlint:disable:next force_unwrapping - Non-empty array.
-            _ = renderer.render(into: buffer.baseAddress!, frameCount: Self.audioFrames, timestamp: timestamp)
+        if stretchRate == 1 {
+            pull(renderer, frames: Self.audioFrames, latency: Self.outputLatency)
+        } else {
+            let heard = Double(Self.audioFrames) * stretchRate
+            while stretchBacklog < heard {
+                let backlog = Int64(stretchBacklog / stretchRate * 1e9 / Double(pcm.format.sampleRate))
+                pull(renderer, frames: Self.stretchChunk, latency: Self.outputLatency + Self.stretchLatency + backlog)
+                stretchBacklog += Double(Self.stretchChunk)
+            }
+            stretchBacklog -= heard
         }
         audioCallbacks += 1
         audioWrites += clockWrites - writes
-        if renderer.follower.isFollowing {
+        if let follower = renderer.follower, follower.isFollowing {
             writesWhileFollowing += clockWrites - writes
             followedCallbacks += 1
-            if lockedSlot != nil { worstAudioError = max(worstAudioError, abs(Double(renderer.follower.lastError))) }
+            if lockedSlot != nil { worstAudioError = max(worstAudioError, abs(Double(follower.lastError))) }
         }
+    }
+
+    private func pull(_ renderer: AudioRenderer, frames: Int, latency: Int64) {
+        var output = [Float](repeating: 0, count: frames * 2)
+        let timestamp = AudioTimestamp(hostTime: now, sampleTime: sourceTime, latency: latency)
+        output.withUnsafeMutableBufferPointer { buffer in
+            // swiftlint:disable:next force_unwrapping - Non-empty array.
+            _ = renderer.render(into: buffer.baseAddress!, frameCount: frames, timestamp: timestamp)
+        }
+        sourceTime += Int64(frames)
     }
 
     /// The display's grid moves by `nanoseconds` from the next slot on, as a display link that restarts does.
@@ -280,6 +335,7 @@ final class DisplaySyncHarness {
         lockedSlot = nil
         unlockedVsyncs = 0
         rates = (.infinity, 0)
+        rateHistory = []
         worstAudioError = 0
     }
 
@@ -290,7 +346,7 @@ final class DisplaySyncHarness {
 
     /// The output skips `frames` frames once, as a device change does.
     func jumpSampleTime(by frames: Int64) {
-        sampleTimeOffset += frames
+        sourceTime += frames
     }
 
     private func topUpVideo() {
@@ -328,6 +384,21 @@ final class DisplaySyncHarness {
     func endAudio() {
         feedsAudio = false
         _ = pcm?.writeEnd(generation: Generation(generation))
+    }
+
+    /// The largest change of the clock's rate within `seconds` since the lock.
+    func steepestRateChange(within seconds: Double) -> Double {
+        var steepest = 0.0
+        var start = 0
+        for (index, entry) in rateHistory.enumerated() {
+            while entry.time - rateHistory[start].time > seconds {
+                start += 1
+            }
+            for earlier in rateHistory[start..<index] {
+                steepest = max(steepest, abs(entry.rate - earlier.rate))
+            }
+        }
+        return steepest
     }
 
     /// Frames as shown from `slot` on, each with the slots until the next one.

@@ -2,10 +2,9 @@ import FlowModuleAPI
 import Synchronization
 
 /// Which frame each vsync shows: with the `audio` and `host` drivers, `FrameSelector`'s newest frame due at the display
-/// time; with the `display` driver, the newest up to the lattice's threshold (`DisplaySync`). Counts the frames skipped as dropped, including one whose render
-/// was deferred and that is replaced before it
-/// is drawn; those `catchUp` takes and never draws count as hidden instead.
-/// Render thread only.
+/// time; with the `display` driver, the newest up to the lattice's threshold (`DisplaySync`). Counts the frames skipped
+/// as dropped, including one whose render was deferred and that is replaced before it is drawn; those `catchUp` takes and
+/// never draws count as hidden instead. Render thread only.
 final class FrameScheduler {
     let queue: FrameQueue
     @exclusivity(unchecked) private var selector = FrameSelector()

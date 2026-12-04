@@ -190,6 +190,8 @@ public struct VideoFrame: @unchecked Sendable {
 
 **選幀**：`display-resample` 時 `FrameScheduler` 依累計誤差分配每幀的 vsync 數（如 3:2 交替）。
 
+**起播對齊**：`display-resample` 鎖定時 A/V 偏差可達半個 callback 間隔（24 Hz callback 約 ±20.8 ms），由時鐘以至多 0.05% 的微調約 40 秒收斂。改為起播（seek、恢復播放）時依刷新格線裁掉或補上至多半幀的音訊，讓幀的邊界落在 callback 上，鎖定時偏差即約為 0。
+
 **落後時降級**（依序、含遲滯，每一步記錄於統計 OSD）
 
 - **沒有 Frame Graph**：降低節點品質層級（見 [Governor](#governor)）→ 解碼器略過非參考幀（`VideoDecoder.skip`，依 Render 執行緒發布的 `videoLag`，見[選幀](../docs/architecture/engine.md#時鐘與-av-同步)）→ 顯示端丟幀。

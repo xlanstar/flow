@@ -32,8 +32,8 @@ import Synchronization
     private let riseRate: Float
     /// The ring carries passthrough bursts.
     private let passthrough: Bool
-    /// display-resample; never used for passthrough.
-    let follower: DisplayFollower
+    /// display-resample; `nil` for passthrough, which never follows the display.
+    let follower: DisplayFollower?
     /// `follower.isActive`, read without a second load.
     private var resampling = false
 
@@ -47,7 +47,7 @@ import Synchronization
         clock = sync.clock
         riseRate = Float(log(10) / 20 * Self.riseDecibelsPerSecond / Double(pcm.format.sampleRate))
         passthrough = pcm.format.passthrough != nil
-        follower = DisplayFollower(format: pcm.format)
+        follower = passthrough ? nil : DisplayFollower(format: pcm.format)
     }
 
     /// Control plane, while the output is stopped: tells the Render thread whether audio can follow the display.
@@ -64,11 +64,12 @@ import Synchronization
         let wasStarted = started
         let armed = shared.isPlaying
         // Without a cadence, one relaxed load.
-        if resampling || shared.isDisplayArmed {
+        if resampling || shared.isDisplayArmed, let follower {
             let lock = shared.displayLock
-            if resampling || (lock.isArmed && lock.generation == generation && !passthrough) {
+            if resampling || (lock.isArmed && lock.generation == generation) {
                 return renderFollowing(
-                    into: buffer, frameCount: frameCount, timestamp: timestamp, lock: lock, wasStarted: wasStarted, armed: armed, since: version
+                    into: buffer, frameCount: frameCount, timestamp: timestamp, lock: lock, follower: follower, wasStarted: wasStarted,
+                    armed: armed, since: version
                 )
             }
         }
@@ -108,7 +109,7 @@ import Synchronization
         generation = current
         started = false
         underrun = false
-        if resampling { follower.flush() }
+        if resampling { follower?.flush() }
     }
 
     /// Reads up to `frameCount` frames of the current generation into `buffer`: skips older runs, trims to the start, and
@@ -140,7 +141,7 @@ import Synchronization
             }
             let count = min(segment.frames, frameCount - pulled.filled)
             if pulled.filled == 0 { pulled.firstMedia = segment.media }
-            if recording { follower.record(media: segment.media, at: follower.segments.pulled + pulled.filled) }
+            if recording, let follower { follower.record(media: segment.media, at: follower.segments.pulled + pulled.filled) }
             pcm.read(into: buffer + pulled.filled * channels, frames: count)
             pulled.filled += count
         }
@@ -190,7 +191,7 @@ import Synchronization
         guard resume.generation == generation else { return }
         started = false
         expectedSampleTime = nil
-        if resampling { follower.flush() }
+        if resampling { follower?.flush() }
     }
 
     /// The loudness gain for the end of this buffer: 1 unless normalizing; follows a lower target at once and a higher one
@@ -290,6 +291,7 @@ extension AudioRenderer {
         frameCount: Int,
         timestamp: AudioTimestamp,
         lock: DisplayLock,
+        follower: DisplayFollower,
         wasStarted: Bool,
         armed: Bool,
         since version: ClockVersion
@@ -305,6 +307,7 @@ extension AudioRenderer {
         var ratio: Double?
         var faulted = false
         // Only once audio plays: before the start trim or while paused a pull is empty, which would read as a fault.
+        // `canEnter` and a running clock imply it today; kept so that never depends on them.
         if wasStarted, armed, locked, !drained, follower.canEnter, anchor.isRunning {
             let heardAt = max(timestamp.presentationTime, clock.hostClock.now())
             let heard = follower.segments.media(at: start)
@@ -315,6 +318,8 @@ extension AudioRenderer {
                 switch follower.follow(speed: anchor.rate / shared.rate, error: error, frames: frameCount) {
                 case .follow(let followed):
                     ratio = followed
+                    // Fresh for the Render thread's next lock, as when steering.
+                    shared.publishAudioClockError(error, generation: generation)
                 case .outOfBand:
                     follower.stopFollowing()
                 case .driftLimit:
@@ -333,7 +338,7 @@ extension AudioRenderer {
         if armed {
             let rendered = resampler.render(into: buffer, frameCount: frameCount, ratio: ratio) { destination, count in
                 let pull = self.pullSamples(into: destination, frameCount: count, armed: true, recording: true)
-                self.follower.didPull(pull.filled)
+                follower.didPull(pull.filled)
                 pulled.filled += pull.filled
                 pulled.reachedEnd = pulled.reachedEnd || pull.reachedEnd
                 return pull.filled

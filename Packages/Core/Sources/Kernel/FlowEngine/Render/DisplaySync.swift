@@ -9,7 +9,8 @@ import Synchronization
 ///   120 Hz) does not matter and skipped callbacks neither speed up nor slow down the clock.
 /// - Locked, slot `j` shows media `media₀ + (j − j₀) × V` (V: media per refresh); frames are chosen against it with a
 ///   bias that puts frame boundaries midway between slots. The clock is never stepped: its rate is the measured
-///   refresh rate's, slewed by at most `maximumSlew` toward the lattice plus the offset that centres the A/V offset.
+///   refresh rate's, slewed by at most `maximumSlew` (`maximumCatchUpSlew` while far off) toward the lattice plus the
+///   offset that centres the A/V offset.
 ///   If the grid moves against the clock by over a quarter refresh (a slip), the lattice starts again from the clock.
 /// - It locks after the conditions held for `holdDuration` (longer after a fault), leaves when one fails, and every
 ///   write is based on its own last one, so a pause, seek, rate change, or audio fault unlocks it instead.
@@ -28,7 +29,14 @@ final class DisplaySync {
     static let leaveBand = 0.012
     /// The clock's rate stays within this of the measured refresh rate's.
     static let maximumSlew = 1e-4
-    /// The slew is the clock's error over this many nanoseconds, at most `maximumSlew`: 200 µs or more slews at the limit.
+    /// While the clock is over `catchUpStart` off, until under `catchUpEnd`: closes the up to ±V/2 a lock starts with
+    /// (20.8 ms at 24 Hz callbacks) in about 40 s, 0.9 cents.
+    static let maximumCatchUpSlew = 5e-4
+    static let catchUpStart = 2_000_000.0
+    static let catchUpEnd = 1_000_000.0
+    /// The slew changes by at most this per second, so pitch glides rather than steps.
+    static let slewChangePerSecond = 1e-3
+    /// The slew is the clock's error over this many nanoseconds, up to its limit: 200 µs or more slews at `maximumSlew`.
     static let slewTime = 2e9
     /// Below `settleError` the clock runs at the measured rate; it slews again above `unsettleError`.
     static let settleError = 50_000.0
@@ -53,75 +61,6 @@ final class DisplaySync {
     struct Time {
         var threshold: Int64
         var media: Int64
-    }
-
-    private enum Leave {
-        /// The control plane wrote the clock (pause, seek, rate) or the generation ended; locks again at once.
-        case soft
-        /// A condition failed; the hold starts over.
-        case condition
-        /// The Audio render thread faulted, or its drift correction stayed at the limit; the hold backs off.
-        case fault
-    }
-
-    /// The lock: slot `origin` shows `media`; its clock writes follow `version`.
-    private struct Lattice {
-        let generation: Generation
-        var origin: Int64
-        var media: Double
-        var bias: Double
-        var latency: Int64
-        /// Since when the estimate is `latencyStep` away from `latency`.
-        var latencyAwaySince: HostTime?
-        /// Until when `latency` follows the estimate.
-        var latencyFollowsUntil: HostTime?
-        var version: ClockVersion
-        /// Rate last written.
-        var rate: Double
-        let since: HostTime
-        /// Lattice minus clock at the last vsync, and that vsync's presentation time.
-        var error: Double = 0
-        var time: HostTime
-        /// The lattice media of the last vsync.
-        var current: Double
-        /// Where the clock should be against the lattice so the A/V offset is centred; `nil` until measured.
-        var offset: Double?
-        var filtered: Double = 0
-        var settled = true
-        /// The lattice media and PTS of the frame on screen when it was first chosen.
-        var firstShown: (lattice: Double, pts: Int64)?
-
-        /// Takes the latency `estimate` once it stayed `latencyStep` from `latency`, and follows it while it settles;
-        /// returns how much `latency` changed. The clock slews to it like any other error.
-        mutating func followLatency(_ estimate: Int64, at now: HostTime) -> Int64 {
-            if latencyFollowsUntil == nil {
-                guard abs(estimate - latency) >= DisplaySync.latencyStep else {
-                    latencyAwaySince = nil
-                    return 0
-                }
-                let since = latencyAwaySince ?? now
-                latencyAwaySince = since
-                guard now.nanoseconds(since: since) >= DisplaySync.latencyPersistence else { return 0 }
-                latencyAwaySince = nil
-                latencyFollowsUntil = now.advanced(by: DisplaySync.latencyFollowTime)
-            }
-            guard let until = latencyFollowsUntil else { return 0 }
-            let change = estimate - latency
-            latency = estimate
-            if now >= until { latencyFollowsUntil = nil }
-            return change
-        }
-
-        /// The rate's deviation from the measured refresh rate's that closes `error` (nanoseconds the clock is behind):
-        /// proportional, at most `maximumSlew`, in steps of `rateStep`; 0 once settled.
-        mutating func slew(toward error: Double) -> Double {
-            filtered += (error - filtered) / 8
-            let magnitude = abs(filtered)
-            if settled ? magnitude > DisplaySync.unsettleError : magnitude < DisplaySync.settleError { settled.toggle() }
-            guard !settled else { return 0 }
-            let proportional = min(max(filtered / DisplaySync.slewTime, -DisplaySync.maximumSlew), DisplaySync.maximumSlew)
-            return (proportional / DisplaySync.rateStep).rounded() * DisplaySync.rateStep
-        }
     }
 
     private let shared: PlaybackAtomics
@@ -188,7 +127,7 @@ final class DisplaySync {
             penalize()
         }
         publish(generation: generation, armed: true)
-        guard holds(at: now), canLock(snapshot.anchor, generation: generation) else { return nil }
+        guard holds(at: now), step.isOnGrid, canLock(snapshot.anchor, generation: generation) else { return nil }
         return lock(at: now, snapshot: snapshot, generation: generation, frames: frames)
     }
 
@@ -254,6 +193,8 @@ final class DisplaySync {
         let latency = latency.value
         let media = snapshot.anchor.media(at: now.advanced(by: latency))
         let rate = mediaPerRefresh / grid.period
+        // Written since the snapshot: publishing the lock would only make audio follow for nothing.
+        guard clock.currentVersion == snapshot.version else { return nil }
         serial &+= 1
         // Before the write: audio that reads the lock after it follows instead of steering.
         publish(generation: generation, armed: true, locked: true)
@@ -291,10 +232,16 @@ final class DisplaySync {
 
     private func tick(at now: HostTime, snapshot: ClockSnapshot, step: RefreshGrid.Step, frames: FrameScheduler) -> Time? {
         guard var lattice else { return nil }
+        var media = lattice.media + Double(grid.index - lattice.origin) * mediaPerRefresh
+        guard step.isOnGrid else {
+            // `now` is not the slot's time, so neither the error nor a slip can be told from it.
+            lattice.current = media
+            self.lattice = lattice
+            return Time(threshold: Int64(media + lattice.bias), media: snapshot.anchor.media(at: now.advanced(by: lattice.latency)))
+        }
         let nominal = mediaPerRefresh / grid.period
         let latencyChange = lattice.followLatency(latency.value, at: now)
         let clockMedia = snapshot.anchor.media(at: now.advanced(by: lattice.latency))
-        var media = lattice.media + Double(grid.index - lattice.origin) * mediaPerRefresh
         var error = media - Double(clockMedia)
         let predicted = lattice.error + (nominal - lattice.rate) * Double(now.nanoseconds(since: lattice.time))
             - lattice.rate * Double(latencyChange)
@@ -311,19 +258,22 @@ final class DisplaySync {
             lattice.offset = nil
             lattice.firstShown = nil
         }
+        let elapsed = now.nanoseconds(since: lattice.time)
         lattice.error = error
         lattice.time = now
         lattice.current = media
 
-        let rate = nominal * (1 + lattice.slew(toward: error + (lattice.offset ?? 0)))
+        let rate = nominal * (1 + lattice.slew(toward: error + (lattice.offset ?? 0), elapsed: elapsed))
         if abs(rate - lattice.rate) >= nominal * Self.rateStep * 0.9 {
-            guard let version = sync.displayTick(rate: rate, since: lattice.version) else {
+            if let version = sync.displayTick(rate: rate, since: lattice.version) {
+                lattice.version = version
+                lattice.rate = rate
+            } else if clock.currentVersion != lattice.version {
                 self.lattice = lattice
                 unlock(takeAudioFault() ? .fault : .soft)
                 return nil
             }
-            lattice.version = version
-            lattice.rate = rate
+            // Otherwise another writer only held the writer flag: nothing was written, so the next vsync tries again.
         }
         if faultLevel > 0, now.nanoseconds(since: lattice.since) >= Self.backoffReset { faultLevel = 0 }
         self.lattice = lattice
@@ -403,17 +353,108 @@ final class DisplaySync {
     }
 }
 
+extension DisplaySync {
+    fileprivate enum Leave {
+        /// The control plane wrote the clock (pause, seek, rate) or the generation ended; locks again at once.
+        case soft
+        /// A condition failed; the hold starts over.
+        case condition
+        /// The Audio render thread faulted, or its drift correction stayed at the limit; the hold backs off.
+        case fault
+    }
+
+    /// The lock: slot `origin` shows `media`; its clock writes follow `version`.
+    fileprivate struct Lattice {
+        let generation: Generation
+        var origin: Int64
+        var media: Double
+        var bias: Double
+        var latency: Int64
+        /// Since when the estimate is `latencyStep` away from `latency`.
+        var latencyAwaySince: HostTime?
+        /// Until when `latency` follows the estimate.
+        var latencyFollowsUntil: HostTime?
+        var version: ClockVersion
+        /// Rate last written.
+        var rate: Double
+        let since: HostTime
+        /// Lattice minus clock at the last vsync, and that vsync's presentation time.
+        var error: Double = 0
+        var time: HostTime
+        /// The lattice media of the last vsync.
+        var current: Double
+        /// Where the clock should be against the lattice so the A/V offset is centred; `nil` until measured.
+        var offset: Double?
+        var filtered: Double = 0
+        var settled = true
+        var catchingUp = false
+        /// The slew last returned.
+        var slewed: Double = 0
+        /// The lattice media and PTS of the frame on screen when it was first chosen.
+        var firstShown: (lattice: Double, pts: Int64)?
+
+        /// Takes the latency `estimate` once it stayed `latencyStep` from `latency`, and follows it while it settles;
+        /// returns how much `latency` changed. The clock slews to it like any other error.
+        mutating func followLatency(_ estimate: Int64, at now: HostTime) -> Int64 {
+            if latencyFollowsUntil == nil {
+                guard abs(estimate - latency) >= DisplaySync.latencyStep else {
+                    latencyAwaySince = nil
+                    return 0
+                }
+                let since = latencyAwaySince ?? now
+                latencyAwaySince = since
+                guard now.nanoseconds(since: since) >= DisplaySync.latencyPersistence else { return 0 }
+                latencyAwaySince = nil
+                latencyFollowsUntil = now.advanced(by: DisplaySync.latencyFollowTime)
+            }
+            guard let until = latencyFollowsUntil else { return 0 }
+            let change = estimate - latency
+            latency = estimate
+            if now >= until { latencyFollowsUntil = nil }
+            return change
+        }
+
+        /// The rate's deviation from the measured refresh rate's that closes `error` (nanoseconds the clock is behind),
+        /// `elapsed` nanoseconds after the last: proportional, at most `maximumSlew` or `maximumCatchUpSlew`, in steps of
+        /// `rateStep`, 0 once settled, and moving by at most `slewChangePerSecond`.
+        mutating func slew(toward error: Double, elapsed: Int64) -> Double {
+            filtered += (error - filtered) / 8
+            let magnitude = abs(filtered)
+            if settled ? magnitude > DisplaySync.unsettleError : magnitude < DisplaySync.settleError { settled.toggle() }
+            if catchingUp ? magnitude < DisplaySync.catchUpEnd : magnitude > DisplaySync.catchUpStart { catchingUp.toggle() }
+            var target = 0.0
+            if !settled {
+                let limit = catchingUp ? DisplaySync.maximumCatchUpSlew : DisplaySync.maximumSlew
+                target = (min(max(filtered / DisplaySync.slewTime, -limit), limit) / DisplaySync.rateStep).rounded() * DisplaySync.rateStep
+            }
+            let change = DisplaySync.slewChangePerSecond * Double(elapsed) / 1e9
+            slewed += min(max(target - slewed, -change), change)
+            return slewed
+        }
+    }
+}
+
 /// Slots of the display's top refresh rate, counted from vsync presentation times: the period starts at 1 / R and is
 /// refined by an exponentially weighted least-squares fit of presentation time over slot. Allocation-free.
 struct RefreshGrid {
     enum Step: Equatable {
         case first
-        /// On the grid, or off it by more than a quarter period (irregular), `slots` after the last.
+        /// On the grid, `slots` after the last.
         case advanced(slots: Int64)
+        /// Off the grid by more than a quarter period, nearest `slots` after the last.
+        case irregular(slots: Int64)
         /// Within half a period of the last slot: irregular, no advance.
         case sameSlot
         /// Longer than `DisplaySync.gap` since the last.
         case gap
+
+        /// `now` is a slot's time.
+        var isOnGrid: Bool {
+            switch self {
+            case .first, .advanced, .gap: true
+            case .irregular, .sameSlot: false
+            }
+        }
     }
 
     /// Host nanoseconds per refresh.
@@ -450,8 +491,8 @@ struct RefreshGrid {
     /// Irregular intervals among the last 64.
     var irregularCount: Int { irregular.nonzeroBitCount }
 
-    /// A vsync presented at `time`. After a gap, keeps the fit while `locked` (the lattice re-derives the slot count),
-    /// else starts over.
+    /// A vsync presented at `time`. After a gap (vsync stopped while paused, or stalled), keeps the fit while `locked`
+    /// (the lattice re-derives the slot count) or while converged and still on the grid, else starts over.
     mutating func add(_ time: HostTime, locked: Bool) -> Step {
         guard let last = slotTime else {
             begin(at: time)
@@ -459,11 +500,12 @@ struct RefreshGrid {
         }
         let delta = time.nanoseconds(since: last)
         if delta > DisplaySync.gap {
-            guard locked else {
+            let slots = (Double(delta) / period).rounded()
+            guard locked || (isConverged && abs(Double(delta) - slots * period) <= period / 4) else {
                 begin(at: time)
                 return .gap
             }
-            index += Int64((Double(delta) / period).rounded())
+            index += Int64(slots)
             slotTime = time
             return .gap
         }
@@ -473,7 +515,8 @@ struct RefreshGrid {
         guard slots > 0 else { return .sameSlot }
         index += slots
         slotTime = time
-        if !isIrregular { fit(time) }
+        guard !isIrregular else { return .irregular(slots: slots) }
+        fit(time)
         return .advanced(slots: slots)
     }
 

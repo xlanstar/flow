@@ -11,9 +11,9 @@ import Darwin
 /// The table and buffers are allocated in `init`, and output renders in chunks of `chunkFrames`, so any frame count works
 /// without allocation, locks, or system calls.
 @_spi(Benchmark) public final class PCMResampler {
-    /// Source frames per output frame beyond 1 ± this fault to direct: the 1.2% video speed band compounded with 0.1%
-    /// drift, rounded up.
-    static let maximumDeviation = 0.0131
+    /// Source frames per output frame beyond 1 ± this fault to direct: the 1.2% video speed band compounded with the
+    /// clock's 0.05% catch-up slew and 0.1% drift, rounded up.
+    static let maximumDeviation = 0.0136
     /// Ratio deviation while slewing onto a whole frame to leave: under 2 cents, at most 500 output frames.
     static let leaveDeviation = 0.001
     static let taps = 32
@@ -54,7 +54,7 @@ import Darwin
     private let windowFrames: Int
     /// `leaveDeviation` in fixed point.
     private let leaveStep = Int64(leaveDeviation * Double(one))
-    /// `phases` rows of `taps` coefficients then `taps` slopes to the next row.
+    /// `phases` rows of `taps` coefficients then `taps` slopes to the next row; `sharedTable`.
     private let table: UnsafeMutablePointer<Float>
     /// Planar source frames from `windowStart`.
     private let window: UnsafeMutablePointer<Float>
@@ -73,8 +73,7 @@ import Darwin
     public init(channelCount: Int) {
         self.channelCount = channelCount
         windowFrames = Self.taps + Self.chunkFrames + Int((Double(Self.chunkFrames) * Self.maximumDeviation).rounded(.up)) + 1
-        table = .allocate(capacity: Self.phases * 2 * Self.taps)
-        Self.fillTable(table)
+        table = Self.sharedTable
         window = .allocate(capacity: channelCount * windowFrames)
         window.initialize(repeating: 0, count: channelCount * windowFrames)
         staging = .allocate(capacity: channelCount * windowFrames)
@@ -84,7 +83,6 @@ import Darwin
     }
 
     deinit {
-        table.deallocate()
         window.deallocate()
         staging.deallocate()
         sums.deallocate()
@@ -330,6 +328,18 @@ import Darwin
         pulledFrames += frames
         windowStart = frame - history
     }
+}
+
+// MARK: Filter table
+
+extension PCMResampler {
+    /// Every resampler reads one copy; made on first use, on the control plane, and never freed.
+    // nonisolated(unsafe): written only while being made, then read only.
+    private nonisolated(unsafe) static let sharedTable: UnsafeMutablePointer<Float> = {
+        let table = UnsafeMutablePointer<Float>.allocate(capacity: phases * 2 * taps)
+        fillTable(table)
+        return table
+    }()
 
     /// Row `p` holds the taps for a fraction of `p / phases`, each normalized to unity gain at DC.
     private static func fillTable(_ table: UnsafeMutablePointer<Float>) {
