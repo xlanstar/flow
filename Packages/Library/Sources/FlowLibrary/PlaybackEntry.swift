@@ -26,4 +26,9 @@ public struct PlaybackEntry: Sendable, Equatable {
         self.overrides = overrides
         self.lastPlayed = lastPlayed
     }
+
+    /// Where opening the file starts (`ResumePolicy`); `nil` from the beginning.
+    public var resumePosition: MediaTime? {
+        ResumePolicy.start(at: position, duration: duration)
+    }
 }

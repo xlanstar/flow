@@ -87,6 +87,55 @@ struct PlaybackHistoryTests {
         #expect(try await history.storedPosition(of: movie) == MediaTime(seconds: 12))
     }
 
+    @Test func recentFilesIncludeSavesNotYetWritten() async throws {
+        try await open(movie)
+        engine.play(to: 42)
+        try await open(other)
+        let recent = await history.recent(limit: 10)
+        #expect(Set(recent.map(\.path)) == [movie.playbackPath, other.playbackPath])
+        #expect(recent.first { $0.path == movie.playbackPath }?.resumePosition == MediaTime(seconds: 42))
+        #expect(await history.recent(limit: 1).count == 1)
+    }
+
+    @Test func forgettingDropsSavesNotYetWritten() async throws {
+        try await open(movie)
+        engine.play(to: 42)
+        // Saves the position; not written until this test awaits.
+        engine.player.publish(.playbackPath, nil)
+        await history.forget(movie.playbackPath)
+        #expect(try await history.store()?.entry(for: movie.playbackPath) == nil)
+        try await open(movie)
+        #expect(engine.loads.last?.start == nil)
+    }
+
+    @Test func forgettingEveryFile() async throws {
+        try await open(movie)
+        engine.play(to: 42)
+        try await open(other)
+        engine.play(to: 50)
+        engine.player.publish(.playbackPath, nil)
+        await history.forgetAll()
+        #expect(await history.recent(limit: 10).isEmpty)
+    }
+
+    /// The welcome window reads the history at launch; only opening a file makes the store.
+    @Test func recentFilesDoNotMakeTheStore() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Library.store")
+        let history = PlaybackHistory(player: engine.player, storeURL: url)
+        #expect(await history.recent(limit: 10).isEmpty)
+        await history.forget(movie.playbackPath)
+        await history.forgetAll()
+        #expect(!FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)))
+
+        let start = await history.start(for: movie)
+        try await engine.player.execute(.load, LoadRequest(movie, start: start))
+        await history.flush()
+        #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
+        #expect(await history.recent(limit: 10).map(\.path) == [movie.playbackPath])
+    }
+
     /// Position and duration in seconds, and whether it resumes.
     @Test(arguments: [
         ResumeCase(3, of: 100, resumes: false),

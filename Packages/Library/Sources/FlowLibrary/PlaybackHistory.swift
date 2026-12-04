@@ -8,9 +8,10 @@ import os
 /// Remembers, for each file, where it stopped and the adjustments made while it played (docs/settings.md#播放紀錄),
 /// only through `PlayerAPI`.
 ///
-/// Opens its store on first use, off the main actor, and saves when playback pauses, ends, seeks, or moves to another
-/// file, and every 30 seconds while playing; never on the playback threads. When a file starts loading, its remembered
-/// adjustments go to `applyOverrides` (`FlowPlayer.replaceFileOverrides`), empty for a file without any.
+/// Opens its store on first use, off the main actor; only a file opened makes it. Saves when playback pauses, ends,
+/// seeks, or moves to another file, and every 30 seconds while playing; never on the playback threads. When a file
+/// starts loading, its remembered adjustments go to `applyOverrides` (`FlowPlayer.replaceFileOverrides`), empty for a
+/// file without any.
 ///
 /// ```swift
 /// let history = PlaybackHistory(player: api, settings: settings) { player.replaceFileOverrides($0) }
@@ -104,7 +105,48 @@ public final class PlaybackHistory {
         await waitForWrites()
         let entry = await entry(for: path) ?? PlaybackEntry(path: path)
         prepared = entry
-        return ResumePolicy.start(at: entry.position, duration: entry.duration)
+        return entry.resumePosition
+    }
+
+    // MARK: Recent files
+
+    /// The `limit` files played last, newest first, once the saves not yet written are; for the welcome window. Empty
+    /// without a store, which it does not make: the first file opened does.
+    public func recent(limit: Int) async -> [PlaybackEntry] {
+        await waitForWrites()
+        do {
+            return try await existingStore()?.recent(limit: limit) ?? []
+        } catch {
+            Self.log.failure(.error, "reading the recent files", error)
+            return []
+        }
+    }
+
+    /// Forgets `path` (`playback.path`): its resume point and adjustments.
+    public func forget(_ path: String) async {
+        await forget(only: path)
+    }
+
+    /// Forgets every file.
+    public func forgetAll() async {
+        await forget(only: nil)
+    }
+
+    /// `path`, or every file if `nil`.
+    private func forget(only path: String?) async {
+        // Dropped rather than written and deleted; a write under way still lands, so delete after it.
+        if let path {
+            pending[PendingKey(path: path, isOverrides: false)] = nil
+            pending[PendingKey(path: path, isOverrides: true)] = nil
+        } else {
+            pending.removeAll()
+        }
+        await waitForWrites()
+        do {
+            try await existingStore()?.delete(path)
+        } catch {
+            Self.log.error("forgetting \(path ?? "every file", privacy: .private): \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Writes the file playing and every save not yet written; before quitting.
@@ -247,6 +289,17 @@ public final class PlaybackHistory {
             Self.log.error("reading \(path, privacy: .private): \(String(describing: error), privacy: .public)")
             return nil
         }
+    }
+
+    /// The store if it is open or on disk, `nil` instead of making it; looked up off the main actor.
+    private func existingStore() async -> LibraryStore? {
+        if opening == nil, let url = storeURL, await !Self.fileExists(at: url) { return nil }
+        return await store()
+    }
+
+    @concurrent
+    private nonisolated static func fileExists(at url: URL) async -> Bool {
+        FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
     }
 
     /// Opened on first use, off the main actor (PERF-02); `nil` if it cannot be, and the history stays off.

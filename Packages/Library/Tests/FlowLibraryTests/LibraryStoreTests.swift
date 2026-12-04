@@ -41,6 +41,28 @@ struct LibraryStoreTests {
         #expect(try await LibraryStore.open(at: url).entry(for: path)?.position == MediaTime(seconds: 3))
     }
 
+    @Test func recentEntriesAreTheLastPlayedFirst() async throws {
+        let store = try LibraryStore.open(at: nil)
+        for (index, path) in ["/a.mkv", "/b.mkv", "/c.mkv"].enumerated() {
+            try await store.update(path, at: Date(timeIntervalSince1970: Double(index)), .position(nil, duration: nil))
+        }
+        try await store.update("/a.mkv", at: Date(timeIntervalSince1970: 10), .position(MediaTime(seconds: 7), duration: nil))
+        #expect(try await store.recent(limit: 10).map(\.path) == ["/a.mkv", "/c.mkv", "/b.mkv"])
+        #expect(try await store.recent(limit: 2).map(\.path) == ["/a.mkv", "/c.mkv"])
+    }
+
+    @Test func deletesEntries() async throws {
+        let store = try LibraryStore.open(at: nil)
+        for path in ["/a.mkv", "/b.mkv", "/c.mkv"] {
+            try await store.update(path, .position(nil, duration: nil))
+        }
+        try await store.delete("/b.mkv")
+        #expect(try await store.entry(for: "/b.mkv") == nil)
+        #expect(try await Set(store.recent(limit: 10).map(\.path)) == ["/a.mkv", "/c.mkv"])
+        try await store.delete(nil)
+        #expect(try await store.recent(limit: 10).isEmpty)
+    }
+
     @Test func storesOnlySavableValues() throws {
         let overrides: [String: PropertyValue] = [
             "bool": .bool(false), "int": .int(1), "double": .double(1), "list": .array([.string("a")]),

@@ -51,6 +51,24 @@ actor LibraryStore {
         try modelContext.save()
     }
 
+    /// The `limit` entries played last, newest first.
+    func recent(limit: Int) throws -> [PlaybackEntry] {
+        var descriptor = FetchDescriptor<PlaybackRecord>(sortBy: [SortDescriptor(\.lastPlayed, order: .reverse)])
+        descriptor.fetchLimit = limit
+        return try modelContext.fetch(descriptor).map(PlaybackEntry.init)
+    }
+
+    /// `path`, or every entry if `nil`.
+    func delete(_ path: String?) throws {
+        if let path {
+            guard let record = try record(for: path) else { return }
+            modelContext.delete(record)
+        } else {
+            try modelContext.delete(model: PlaybackRecord.self)
+        }
+        try modelContext.save()
+    }
+
     private func record(for path: String) throws -> PlaybackRecord? {
         var descriptor = FetchDescriptor<PlaybackRecord>(predicate: #Predicate { $0.path == path })
         descriptor.fetchLimit = 1
