@@ -30,6 +30,7 @@
     | `video.contrast` | 整數 | `0` | 對比，−100–100 |
     | `video.saturation` | 整數 | `0` | 彩度，−100–100 |
     | `video.gamma` | 整數 | `0` | Gamma，−100–100 |
+    | `video.sync` | 字串 | `"display-resample"` | 同步方式：`display-resample`、`audio`，見 [`properties.md`](properties.md#影像) |
     | `render.scale` | 字串 | `"bilinear"` | 縮放器，見 [`properties.md`](properties.md#渲染) |
     | `render.scale-light` | 字串 | `"auto"` | 縮放光域：`auto`、`linear`、`sigmoid`、`gamma` |
     | `render.sharpen` | 整數 | `0` | 銳化強度，0–100，0 為關閉 |

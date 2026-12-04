@@ -114,6 +114,12 @@ extension PropertyDescriptor {
             normalize: clampAdjustment
         ),
         PropertyDescriptor(
+            .videoSync,
+            default: .displayResample,
+            savable: true,
+            summary: "display-resample (default): paced by the display, audio sped up or slowed by at most 1%, when the frame rate fits; audio: by the audio."
+        ),
+        PropertyDescriptor(
             .videoDisplaySize,
             default: nil,
             readOnly: true,

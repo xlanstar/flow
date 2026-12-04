@@ -146,7 +146,7 @@ flowchart LR
 
 ### 測試策略
 
-- **單元測試**：時鐘（以虛擬時鐘驗證小誤差 slew、jitter 下讀值單調、大誤差重新同步、並行讀寫不撕裂；`SyncController` 的起播與暫停、seek 勝過過時的寫入）、備援 timer 與 monitor 的期限（虛擬時鐘）、音量、響度量測（BS.1770-4 係數與 EBU Tech 3341 的正弦波、閘）、佇列、狀態機、模組註冊與撤銷、Property 系統。
+- **單元測試**：時鐘（以虛擬時鐘驗證小誤差 slew、jitter 下讀值單調、大誤差重新同步、並行讀寫不撕裂；`SyncController` 的起播與暫停、seek 勝過過時的寫入）、`display-resample`（以虛擬時鐘模擬顯示器與 48 kHz 輸出裝置：24p@120Hz 每幀恰好 5 個 vsync、119.88 fps@120Hz 每幀 1 個、23.976p@60Hz 以 3:2 交替、音訊重取樣約 0.1%、25p@60Hz 為 `audio`；遲滯與 fault、略過的 callback、格線滑移、A/V 偏差收斂，與控制平面、音訊寫入時鐘的競爭）、`PCMResampler`（訊噪比、頻響、進出不丟不重複樣本）、備援 timer 與 monitor 的期限（虛擬時鐘）、音量、響度量測（BS.1770-4 係數與 EBU Tech 3341 的正弦波、閘）、佇列、狀態機、模組註冊與撤銷、Property 系統。
 - **核心整合測試**：`FlowEngine`／`FlowGraph` 以 mock 模組跑完整生命週期（選擇、fallback、解碼器重設、seek、字幕軌與 overlay，Frame Graph 的落點、重定時、bypass 與 generation 競爭），不需 GPU 與 vendored 函式庫。Mock 統一放在 `FlowTestSupport`，不在各測試 target 複製；例外是 `FlowUI`、`FlowMCP` 不能依賴 `FlowModuleAPI`，各自以 `StubEngine`、`StubPlayer` 在 `PlayerController` 上註冊 stub handler。
 - **模組測試**：只依賴自身與 `FlowTestSupport`，不依賴其他模組與 Kernel（註冊以 `RecordingComponentRegistrar` 驗證）；需要真實封包時以系統框架讀 fixture（如 VideoToolbox 測試用 AVFoundation passthrough）。跨模組路徑由 `IntegrationTests` 以真實模組搭配 mock 輸出負責。
 - **邊界檢查**：SwiftLint custom rule（`core_banned_import`、`core_banned_link`）確認 `Packages/Core` 未匯入 GPU／解碼 API 與 vendored C 函式庫；`scripts/check-deps.sh` 檢查依賴方向、Core target 所在的層目錄與模組間只依賴 runtime 模組（見[邊界規則](architecture/packages.md#邊界規則)）。
@@ -169,6 +169,7 @@ flowchart LR
 | --- | --------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | 1   | 自建播放管線（FFmpeg demux + VT decode + Metal）    | 純 AVFoundation                         | AVFoundation 不支援 MKV／多數字幕／逐幀 GPU 處理管線；自建才能做到完整影像處理與擴充              |
 | 2   | YUV→RGB 由 Graph 處理，不交給解碼器                 | VT 輸出 BGRA                            | 控制色彩精度、chroma 升取樣品質，並讓影像處理可存取原生 YUV                                     |
+| 3   | 預設 `display-resample`，條件不符退回音訊時鐘       | 只用音訊時鐘／只用視訊時鐘              | 刷新率為幀率的整數倍或半整數倍時以微量重取樣換得無 judder 的 pacing（補幀尤其需要）；否則音訊連續優先，因人耳對不連續遠比對丟／重複幀敏感 |
 | 4   | Frame Graph（自由排序）+ Display Graph（固定 hook）   | 單一固定 hook 圖／單一自由 DAG       | 與顯示無關的處理可任意排序並混用 runtime；依賴顯示參數的步驟固定、語意可預期                    |
 | 6   | 資料平面不使用 actor                                | 全面 Swift Concurrency                  | 熱路徑需要可預測延遲，避免 executor 排程與 suspension 的抖動                                    |
 | 7   | LGPL 元件動態連結                                   | 靜態連結／GPL 組態                      | 符合 LGPL 重新連結要求，與 Apache-2.0 本體相容                                                  |

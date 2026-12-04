@@ -45,7 +45,7 @@
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - `Metal4FrameRuntime` 實作 `FrameRuntime`，以第二個 runtime 驗證介面（見[主要風險](architecture.md#主要風險)）。
         - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、格式協商與預算的換用條件、播放中幀率改變、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
-        - 依刷新率的輸出幀率與 `display-resample`（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
+        - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
         - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、RGB 與浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。
         - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
         - Deinterlace／IVTC 節點前：`VideoFormat`／`VideoFrame` 帶 field order 與交錯資訊、確認 VideoToolbox 能解 `h264-1080i-tff.mp4` 等 MBAFF 樣本、補 soft pulldown、MPEG-2 480i 與 MPEG-TS 1080i 樣本。

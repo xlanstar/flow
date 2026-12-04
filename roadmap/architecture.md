@@ -178,17 +178,12 @@ public struct VideoFrame: @unchecked Sendable {
 
 ### 時鐘與 A/V 同步
 
-**時鐘**：`display-resample` 時加 `ClockDriver.display`：`DisplayTimebase` 依 vsync 算出 t，經 `SyncController` 寫入 `PlaybackClock`（見[時鐘與 A/V 同步](../docs/architecture/engine.md#時鐘與-av-同步)）。
+現況見[時鐘與 A/V 同步](../docs/architecture/engine.md#時鐘與-av-同步)。
 
-**同步模式**（Property `video.sync`）
+**同步模式**
 
-- **`display-resample`（預設）**：vsync 主導，視訊每幀固定 N 個 vsync、速度調整 ≤ ±1%，音訊同比例重取樣並修正漂移；條件為刷新率在 ±1% 內為輸出幀率的整數倍。
-- **`audio`**：用於其他情況。
-- 輸出幀率一律取 Frame Graph 輸出的 `StreamSpec.frameRate`，不用來源幀率。
-- 條件不符時自動降為 `audio`；條件恢復且穩定一段時間後才回到 `display-resample`（遲滯）。實際模式顯示於統計 OSD。
+- 實際的模式（`display-resample` 或 `audio`）顯示於統計 OSD。
 - **刷新率**：全螢幕時可請求切換刷新率。刷新率只由輸出幀率決定；依刷新率決定輸出的節點只讀顯示器能力（見[時間](#時間)），避免兩者互相追逐。
-
-**選幀**：`display-resample` 時 `FrameScheduler` 依累計誤差分配每幀的 vsync 數（如 3:2 交替）。
 
 **起播對齊**：`display-resample` 鎖定時 A/V 偏差可達半個 callback 間隔（24 Hz callback 約 ±20.8 ms），由時鐘以至多 0.05% 的微調約 40 秒收斂。改為起播（seek、恢復播放）時依刷新格線裁掉或補上至多半幀的音訊，讓幀的邊界落在 callback 上，鎖定時偏差即約為 0。
 
@@ -530,7 +525,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 ### Command／Property 系統
 
-- **Property**：另有 `video.params.colorspace`、`render.governor`、`render.gpu-budget`、`video.aspect`、`audio.delay`、`video.sync`、`display.refresh-rate`／`display.max-refresh-rate`（唯讀）；唯讀 `video.params`。
+- **Property**：另有 `video.params.colorspace`、`render.governor`、`render.gpu-budget`、`video.aspect`、`audio.delay`、`display.refresh-rate`／`display.max-refresh-rate`（唯讀）；唯讀 `video.params`。
 - **Command**：另有 `node.enable`、`screenshot`、`sub.add`。
 - 對接：
   - App Intents／捷徑／AppleScript → 包裝常用 Command。
@@ -596,7 +591,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **單元測試**：Governor（以模擬耗時驗證遲滯）。
 - **Golden image**：每個內建節點以參考畫面比對（容許 ΔE／PSNR 閾值）；常見 mpv shader 與 mpv 輸出比對。
 - **一致性測試語料**：涵蓋各容器、編碼、HDR 格式、字幕格式的測試影片集（含邊界案例：VFR、損壞檔、超長 GOP）。
-- **幀時間測試**：以 display link 時間戳驗證 pacing：24p@120Hz 每幀恰好 5 個 vsync；23.976p 補幀到 120@120Hz 每幀 1 個 vsync、音訊重取樣約 0.1%；25p@60Hz 降為 `audio`；負載不足時依序降級且不在模式間來回切換。
+- **幀時間測試**：播放 benchmark 以 offscreen display link 的時間戳驗證 pacing（24p 與 119.88 fps 在 120Hz 不重複幀，見[單元測試](../docs/architecture.md#測試策略)）；負載不足時依序降級且不在模式間來回切換。
 - **Fuzzing**：Demux 與字幕解析以 libFuzzer 針對畸形輸入。
 
 ---
@@ -607,7 +602,6 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 | #   | 決策                                                  | 替代方案                             | 理由                                                                                            |
 | --- | ----------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| 3   | 預設 `display-resample`，條件不符退回音訊時鐘         | 只用音訊時鐘／只用視訊時鐘           | 刷新率為幀率整數倍時以微量重取樣換得無 judder 的 pacing（補幀尤其需要）；否則音訊連續優先，因人耳對不連續遠比對丟／重複幀敏感 |
 | 29  | 第三方模組經 C ABI（`flow_module.h`）在行程內載入，major 加 capability 字串 | Swift library evolution 凍結 `FlowModuleAPI`；ExtensionKit／XPC；wasm | 不限語言；`FlowModuleAPI` 仍可隨時重構，只改 adapter；熱路徑只多一次函式指標呼叫；能力以字串取交集，不比較 minor |
 | 30  | C ABI 的控制平面用 JSON，資料平面與媒體描述用 struct | 全部用 C struct 或 tagged union | 控制平面的型別多且常變（`PropertyValue`、`DisplayPlan`），JSON 只增加 key 即可相容，並沿用 `settings.json` 與 MCP 的編碼；資料平面不得配置 |
 

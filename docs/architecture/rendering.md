@@ -36,7 +36,8 @@ flowchart LR
 | 元件 | 工作 |
 | --- | --- |
 | `DisplayTimebase` | 每個 vsync 讀一次時鐘，算出顯示時的媒體時間；時鐘停住時交給 `SyncController` 起播（見[時鐘與 A/V 同步](engine.md#時鐘與-av-同步)） |
-| `FrameScheduler` | 以 `FrameSelector` 選到期的幀，計丟幀；vsync 停住時由 `catchUp` 消耗到期的幀，計隱藏幀；`render` 回傳 `deferred` 的幀未繪製即被同一 generation 的幀取代時也計為丟幀，`catchUp` 選的幀則計為隱藏幀（seek 捨棄的皆不計） |
+| `DisplaySync` | 有 cadence 時依 vsync 的呈現時間計數刷新格線；`display-resample` 鎖定時給出格線的時間並推進時鐘（見[時鐘與 A/V 同步](engine.md#時鐘與-av-同步)） |
+| `FrameScheduler` | 以 `FrameSelector` 選到期的幀（`display-resample` 鎖定時依 `DisplaySync` 的格線），計丟幀；vsync 停住時由 `catchUp` 消耗到期的幀，計隱藏幀；`render` 回傳 `deferred` 的幀未繪製即被同一 generation 的幀取代時也計為丟幀，`catchUp` 選的幀則計為隱藏幀（seek 捨棄的皆不計） |
 | `FrameStepper` | 時鐘停住時處理往前逐幀：取佇列的下一幀、經 `SyncController` 把時鐘停在它，佇列空時等待解碼器（見[逐幀](engine.md#逐幀)）；vsync 與 `catchUp` 共用，`catchUp` 取的幀同樣不繪製 |
 | `OverlayLayers` | 每個 overlay 層（字幕）一個固定欄位的值型別，依顯示時間選取（見[字幕](subtitles.md#overlay-佇列)） |
 | `VideoProgress` | 發布選到的幀（`shownFrame`，往回逐幀的起點，`catchUp` 選到與往前逐幀時也發布）、已顯示（`displayed`）、已排空（`videoDrained`）與落後程度（`videoLag`） |

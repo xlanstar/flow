@@ -106,7 +106,12 @@ public enum ScaleLight: String, PropertyChoice, Sendable {
     case gamma
 }
 
-/// What paces the video (docs/architecture/engine.md#時鐘與-av-同步).
+extension PropertyKey where Value == VideoSync {
+    /// What paces the video: `display-resample` (default) or `audio`.
+    public static var videoSync: Self { Self("video.sync") }
+}
+
+/// Values of `video.sync`: what paces the video (docs/architecture/engine.md#時鐘與-av-同步).
 public enum VideoSync: String, PropertyChoice, Sendable {
     /// The display's refreshes, with audio adjusting its speed to follow, when a cadence fits the played frame rate.
     case displayResample = "display-resample"

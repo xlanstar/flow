@@ -7,7 +7,7 @@
 ## 音訊圖
 
 - **節點**：任何速度都是 `AVAudioSourceNode`（interleaved Float32）直接接輸出，不經 mixer；音量與[響度正規化](#響度正規化)由核心的 `AudioRenderSource` 套用，倍速見[倍速](#倍速)。
-- **格式**：取樣率跟隨裝置，由解碼器重取樣到輸出格式（非即時執行緒）；核心的 `PCMResampler` 只在顯示同步時於 Audio render 執行緒微調速度（≤ 1.3%；44.1 kHz 時平坦到約 18 kHz，20 kHz 約 −2.2 dB）。最多雙聲道，由解碼器降混。
+- **格式**：取樣率跟隨裝置，由解碼器重取樣到輸出格式（非即時執行緒）；核心的 `PCMResampler` 只在 `display-resample` 時於 Audio render 執行緒微調速度（見[重取樣](#重取樣)）。最多雙聲道，由解碼器降混。
 - **滿刻度**：降混不正規化係數（中置與環繞 −3 dB，與立體聲音軌同響度），5.1 可達滿刻度的 2.4 倍，有損編碼也會略超過。核心的 `AudioPCMSink` 在 Audio decode 執行緒寫入 PCM ring 前限制峰值：一次寫入會超過滿刻度時增益在 1 ms 內降到 1／峰值（最低 −12 dB，涵蓋 7.1 的 3.1 倍；損壞 packet 的更大峰值交給削波），途中與超出的樣本削到 ±1，之後以 12 dB/s 回到 1；增益為 1 且未超過時只掃描峰值、樣本不變。每個世代從 1 開始；passthrough 不經過。
 - **格式變更**：裝置的取樣率或聲道數改變時，output 以 `AudioRenderSource.outputFormatDidChange()` 通知核心，通知前後仍以舊格式輸出、由 output unit 轉換。核心在 `Flow.AudioControl` 停止輸出、以 `AudioOutput.updateFormat()` 取得新格式，輸出保持停止到 renderer 換上新格式的 PCM ring，再重建音訊解碼器，並從播放位置重新解碼（同[解碼策略](engine.md#解碼策略)）；連續的通知依序處理，格式已換上時不再重建。`AVAudioSourceNode` 會從建立時的格式轉換，故換格式時重建。
 
@@ -29,6 +29,16 @@
 - **離開**：回到速率 1 再 render 一個延遲後，unit 待輸出的正是最後送入的 frames；改從歷史播放它們，再直接拉取。進出都不丟、不重複樣本。
 - **時間戳**：sample time 為已拉取的 frame 數，進出不跳動，時鐘不重新錨定；輸出不連續（重啟、overload、`flush` 丟棄 time-stretch 內的音訊）時才跳。延遲回報該次拉取的首個 frame 何時被聽到：預捲依輸出位置，倍速另加 unit 延遲 `a + b / rate`（建立時以速率 1、2 的回報值校正）。
 
+## 重取樣
+
+`display-resample` 鎖定時（見[同步模式](engine.md#時鐘與-av-同步)），核心的 `PCMResampler` 在 Audio render 執行緒微調音訊速度。它屬同步邏輯，與音量相同在核心，任何 `AudioOutput` 都適用、不改介面；格式轉換仍由解碼器負責。
+
+- **濾波器**：polyphase windowed sinc，Kaiser β 8、32 taps、256 個相位間線性內插，截止於 Nyquist 的 0.95；係數表所有 renderer 共用。比例在 1 ± 1.36% 內（1.2% 的影片速度、0.05% 的時鐘微調與 0.1% 的漂移修正），超出即 fault、改為直接拉取。
+- **音質**：1 kHz 正弦的訊噪比 93 dB；48 kHz 時 20 kHz 約 −0.1 dB；44.1 kHz 時平坦到約 18 kHz、20 kHz 約 −2.2 dB。只在鎖定時。
+- **成本**：1024 frames 雙聲道約 4 µs；以 512 frames 為一段處理，任何 frame 數都不配置。
+- **連續**：未鎖定而有 cadence 時直接通過、保留歷史；進入時預讀 17 frames 一次，輸出從下一個樣本接續；離開時以至多 0.1% 把相位移到整數 frame，播完預讀的樣本再直接拉取，不丟、不重複樣本。新世代、往前逐幀後恢復播放與換輸出時清空。
+- **時間**：聽到的媒體時間取濾波器的分數位置，依各段 PCM 的起點換算，跨音訊缺口也正確；濾波器延遲因此不計入輸出延遲。
+
 ## 響度正規化
 
 Property `audio.normalize`（預設關、可保存）把節目響度調到 −18 LUFS；屬核心，與音量相同，任何 `AudioOutput` 都適用。
@@ -48,6 +58,7 @@ Property `audio.passthrough`（預設關、可保存）開啟、`playback.rate` 
 - **不改動樣本**：renderer 不套用音量與響度正規化，音量交給擴大機；音量為 0 或靜音時送出靜音（burst 之間本就是 0）。`AudioPCMSink` 不量測響度，輸出不做 time-stretch。
 - **選擇**：`AudioChain` 以第一個回報 burst 格式的 decoder factory 為準，依序 `make` 接受該格式的輸出（`AudioOutputFactory.supportsPassthrough`），輸出須採用該格式，再以回報同一格式的 factory 建立封裝器；任一步失敗即改為解碼成 PCM，給第一個開得了的輸出。
 - **切換**：`audio.passthrough` 或 `playback.rate` 使是否允許直通改變，或輸出回報格式變更（裝置不再或開始接受 burst）時，在 `PipelineCommandQueue` 換輸出：停住舊輸出，建立新的輸出、PCM ring 與解碼器或封裝器，從播放位置以 `.exact` 重新解碼（同[格式變更](#音訊圖)）；暫停時保持暫停。封裝器失敗時該軌之後只解碼。換好之前，直通中的輸出不理會 `setRate`。
+- **同步**：burst 不能重取樣，直通時不使用 `display-resample`，以 `audio` 同步（見[同步模式](engine.md#時鐘與-av-同步)）。
 - **時間**：時鐘照常依輸出的 sample time（`OutputTimeline`）；burst 的長度等於它所含音訊的長度（AC-3 每 1536 frames）。起播與 seek 時修剪到目標時間、往前逐幀後恢復播放時修剪到續播點（見[逐幀](engine.md#逐幀)），第一個 burst 可能不完整，接收端略過沒有前導碼的資料；接收端的解碼延遲無法查詢，不補償。
 
 ## 裝置與延遲

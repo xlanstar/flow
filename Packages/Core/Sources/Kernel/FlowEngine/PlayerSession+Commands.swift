@@ -45,6 +45,7 @@ extension PlayerSession {
                 if paused { self?.pause() } else { self?.play() }
             },
             player.observe(.playbackRate) { [weak self] _ in self?.applyRate() },
+            player.observe(.videoSync) { [weak self] _ in self?.applyPacing() },
             player.observe(.audioVolume) { [weak self] _ in self?.applyAudioGain() },
             player.observe(.audioMute) { [weak self] _ in self?.applyAudioGain() },
             player.observe(.audioNormalize) { [weak self] _ in self?.applyAudioGain() },
@@ -71,8 +72,13 @@ extension PlayerSession {
     func applyRate() {
         let rate = player.value(of: .playbackRate)
         pipeline?.setRate(rate)
-        binding?.setPacing(rate: rate, sync: .audio)
+        applyPacing()
         applyAudioPassthrough()
+    }
+
+    /// The display paces the video by `playback.rate` and `video.sync`.
+    func applyPacing() {
+        binding?.setPacing(rate: player.value(of: .playbackRate), sync: player.value(of: .videoSync))
     }
 
     /// Passthrough needs rate 1: the output cannot time-stretch the bursts (docs/architecture/audio.md#passthrough).

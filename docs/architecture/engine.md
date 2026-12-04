@@ -11,7 +11,7 @@
 | Demux（`Flow.Demux`）               | userInitiated                         | `DemuxWorker`：經 `PacketSource` 呼叫 `Demuxer.readPacket`，由 `PacketRouter` 寫入各軌的 `PacketQueue` |
 | Video decode（`Flow.VideoDecode`）  | userInitiated                         | 呼叫 `VideoDecoder.decode`；VT 等非同步解碼器由其 callback 寫入 `FrameSink`                            |
 | Audio decode（`Flow.AudioDecode`）  | userInteractive                       | 解碼並重取樣到輸出格式，經 `PCMSink` 寫入 `PCMBuffer`；限制峰值（見[音訊圖](audio.md#音訊圖)）並量測響度（見[響度正規化](audio.md#響度正規化)） |
-| Audio render（Core Audio IO 執行緒） | 即時                                  | `AudioOutput` 向核心的 `AudioRenderSource` 拉樣本；核心讀 `PCMBuffer`（顯示同步時經 `PCMResampler` 微調速度）、套用音量與響度增益，把聽到的時間交給 `SyncController`，**禁止上鎖與配置記憶體** |
+| Audio render（Core Audio IO 執行緒） | 即時                                  | `AudioOutput` 向核心的 `AudioRenderSource` 拉樣本；核心讀 `PCMBuffer`（`display-resample` 時經 `PCMResampler` 微調速度）、套用音量與響度增益，把聽到的時間交給 `SyncController`，**禁止上鎖與配置記憶體** |
 | Subtitle（`Flow.Subtitle`）         | userInitiated                         | 只在啟用字幕軌時建立：呼叫 `SubtitleDecoder.decode`，依事件與時鐘預先呼叫 `SubtitleRenderer.render`，寫入 overlay 佇列（見[字幕](subtitles.md#subtitle-執行緒)） |
 | Render（`Flow.Render`）             | userInteractive，`CAMetalDisplayLink` | 選幀與 overlay、呼叫 `DisplayPipeline.render`；無音訊驅動時啟動停住的時鐘                              |
 | Audio control（`Flow.AudioControl`） | userInitiated，序列 `DispatchQueue`    | 控制平面：呼叫 `AudioOutput` 的 `start`、`stop`、`updateFormat`（見下方「音訊裝置控制」）      |
@@ -300,7 +300,7 @@ public struct VideoFrame: @unchecked Sendable {
 
 - `PlaybackClock` 為錨點映射 `(hostTime, mediaTime, rate)`，以原子快照發布，其他執行緒無鎖讀取。
 - **寫入者**：只有 `SyncController`。控制平面的寫入（載入與 seek 時停在目標、暫停、改速率）等進行中的即時寫入完成後一定生效。資料平面先讀時鐘的版本，再讀決策所依的狀態（世代、是否播放）；寫入時版本已變即放棄，下一次 callback 或 vsync 再試，所以過時的寫入不會推翻暫停或 seek。播放中改速率一律寫入（時鐘停住時寫回同一錨點），讀到舊速率的起播因此失敗、以新速率再試；暫停時改速率不寫停住的時鐘，以免首幀的停住失敗。
-- **`ClockDriver`**：有音軌且該世代的音訊尚未播完時為 `audio`，由 Audio render 執行緒依聽到的時間起播與微調；否則為 `host`，依 host time 推進（音訊播完時 Audio render 執行緒把微調中的時鐘改回 `playback.rate`）：`play` 時影像已可起播即由控制平面啟動，否則由 Render 執行緒在發現時鐘停住的 vsync（vsync 停住時為備援 timer）啟動，不靠輪詢。世代第一次起播從起點（往前[逐幀](#逐幀)後的續播點，否則 exact seek 的目標或首幀），之後從暫停處繼續（往前逐幀把停住的時鐘移到該幀）。
+- **`ClockDriver`**：有音軌且該世代的音訊尚未播完時為 `audio`，由 Audio render 執行緒依聽到的時間起播與微調；否則為 `host`，依 host time 推進（音訊播完時 Audio render 執行緒把微調中的時鐘改回 `playback.rate`）：`play` 時影像已可起播即由控制平面啟動，否則由 Render 執行緒在發現時鐘停住的 vsync（vsync 停住時為備援 timer）啟動，不靠輪詢。世代第一次起播從起點（往前[逐幀](#逐幀)後的續播點，否則 exact seek 的目標或首幀），之後從暫停處繼續（往前逐幀把停住的時鐘移到該幀）。`display-resample` 鎖定該世代且時鐘在走時為 `display`：Render 執行緒推進時鐘，音訊只跟隨（見下方同步模式）；時鐘停住時照常由 `audio` 或 `host` 起播。
 - 暫停中世代尚未起播時，首幀入列前（`FrameQueueWriter`）即把時鐘停在起點：Render 執行緒取得該幀、或輪詢看到首幀已入列（未繪製也可能判定起播，見[狀態機與 Seek](#狀態機與-seek)）時，時鐘已在那裡，keyframe seek 的位置因此跟著畫面，不必等繪製。
 - 音訊時間＝`AudioOutput` 回報的 (sample time, host time) 扣除輸出延遲（裝置、串流、safety offset、緩衝、time-stretch）；裝置變更時重新查詢延遲。
 - 音訊起播時把時鐘錨定在首個樣本被聽到的未來時間，之前時鐘最多早一個輸出延遲（藍牙約 200 ms）；回報的位置（`SyncController.position`）因此不早於世代的起點。時鐘本身不夾住（微調依它重新錨定），這段期間暫停時鐘仍停在稍早處。
@@ -309,14 +309,21 @@ public struct VideoFrame: @unchecked Sendable {
 - `AudioOutput` 停止並重啟後，回報的 host time 須與已消耗的樣本一致；核心另保證「聽到的時間」不早於現在，防止輸出的 host time 停住時時鐘倒退。
 - 核心經 `HostClock` 協定取得時間與等待：期限一律為 `HostTime`（monitor 的輪詢、Render 執行緒備援 timer），只在設定 `CFRunLoopTimer` 時換算。測試注入虛擬時鐘（`ManualHostClock`），等待只隨測試推進時間。
 
-**同步策略**：音訊時鐘主導（無音訊時為 host time），視訊依時鐘丟／重複幀，音訊不調整。
+**同步模式**（Property `video.sync`）
 
-**刷新率**：節奏屬核心。`FramePacing` 依實際播放的幀率（顯示來源的幀率 × `playback.rate`；顯示來源的幀率為 `VideoFormat.frameRate`，有 Frame Graph 時為最後一段輸出的 `StreamSpec.frameRate`；`FrameRate` 為有理數，如 24000/1001）與顯示目標的 `refreshRateRange` 算出 `FrameRateRange`（最小、最大、偏好）：最高刷新率在 1% 內為該幀率的整數倍時偏好該幀率，每幀得到相同次數的 refresh、Render 執行緒每幀只醒一次（ProMotion／VRR，如 24p → 120Hz 的 5:5 pacing、30p 在 60Hz、24p 以 1.25 倍速在 120Hz 偏好 30Hz）；否則為整個範圍、偏好最高刷新率。核心以 `Presenter.setFrameRateRange` 交出，presenter 原樣套用（如 `CAMetalDisplayLink.preferredFrameRateRange`）；`refreshRateRange`（如換螢幕）或 `playback.rate` 變化時重新計算，結果不同才再交出，不重建 pipeline。
+- **`display-resample`（預設）**：顯示器主導：每幀固定顯示整數或半整數次刷新（如 24p 在 120Hz 每幀 5 次、119.88 fps 在 120Hz 每幀 1 次、23.976p 在 60Hz 以 3:2 交替），影片速度調整 ≤ 1%，音訊以同樣比例重取樣並修正輸出裝置的漂移（見[重取樣](audio.md#重取樣)）。條件為最高刷新率在 1% 內為實際播放幀率的整數倍或半整數倍（`FramePacing` 求出 `DisplayCadence`），且音訊不是直通。
+- **`audio`**：音訊時鐘主導（無音訊時為 host time），視訊依時鐘丟／重複幀，音訊不調整；`display-resample` 的條件不符時也是如此。
+- **刷新格線**：`DisplaySync`（Render 執行緒）依 vsync 的呈現時間計數最高刷新率的格，週期從 1/R 起以加權最小平方法修正，所以 callback 的速率（24 或 120Hz）與略過的 callback 不影響時鐘。鎖定時第 j 格顯示媒體時間 `media₀ + (j − j₀) × V`（V 為每次刷新的媒體時間）。時鐘從不跳動：以量測的刷新率推進，微調至多 1e-4（偏差超過 2 ms 時至多 5e-4，降到 1 ms 內再回到 1e-4；速率每 100 ms 至多變 1e-4），讓 A/V 偏差收斂到約 0（24Hz callback 鎖定時最多差約 ±20.8 ms，約 40 秒收斂）。格線相對時鐘移動超過 1/4 格（如 display link 以另一個相位重啟）時，從時鐘重建格線，不移動時鐘。
+- **遲滯**：格線收斂且規律、量測的速度在 1% 內、音訊不是直通，且音訊驅動時它與時鐘的誤差小於 2 ms，持續 1 秒才鎖定；速度超過 1.2%、格線不規律或 cadence 改變（換螢幕、Frame Graph 的輸出幀率、`playback.rate`、`video.sync`）即離開。暫停、seek、改速率由控制平面寫入時鐘，鎖定在下一個 vsync 讓出，之後條件仍成立即重新鎖定、不再等待；暫停時 vsync 停住，恢復後沿用原本的格線。
+- **音訊跟隨**：鎖定時 Audio render 執行緒不寫入時鐘，以時鐘速度 ÷ `playback.rate` 重取樣，並以 4 秒的時間常數、至多 0.1% 修正聽到的音訊與時鐘的誤差。音訊不連續、underrun 或誤差超過 20 ms 時為 fault：音訊先記下 fault 再照常寫入時鐘，Render 執行緒離開，10 秒後才再鎖定（每次 fault 加倍，至多 160 秒）；漂移修正停在上限 10 秒時同樣離開。
+- **寫入**：Render 執行緒每次寫入都以自己上次寫入的版本為準，其他寫入者（控制平面、fault 的音訊）寫過即離開，不會蓋回去；只是寫入旗標被占用時保持鎖定，下一個 vsync 再寫。
+
+**刷新率**：節奏屬核心。`FramePacing` 依實際播放的幀率（顯示來源的幀率 × `playback.rate`；顯示來源的幀率為 `VideoFormat.frameRate`，有 Frame Graph 時為最後一段輸出的 `StreamSpec.frameRate`；`FrameRate` 為有理數，如 24000/1001）與顯示目標的 `refreshRateRange` 算出 `FrameRateRange`（最小、最大、偏好）：最高刷新率在 1% 內為該幀率的整數倍時偏好該幀率，每幀得到相同次數的 refresh、Render 執行緒每幀只醒一次（ProMotion／VRR，如 24p → 120Hz 的 5:5 pacing、30p 在 60Hz、24p 以 1.25 倍速在 120Hz 偏好 30Hz）；`display-resample` 時改偏好最高刷新率 ÷ 每幀的刷新數（如 23.976p 在 120Hz 偏好 24Hz，callback 恰在格上）；其他情況（含半整數倍）為整個範圍、偏好最高刷新率。核心以 `Presenter.setFrameRateRange` 交出，presenter 原樣套用（如 `CAMetalDisplayLink.preferredFrameRateRange`）；`refreshRateRange`（如換螢幕）、`playback.rate` 或 `video.sync` 變化時重新計算，結果不同才再交出，不重建 pipeline。
 
 **選幀**（Render 執行緒，每 vsync；`RenderLoop` 的元件見[執行緒與元件](rendering.md#執行緒與元件)）
 
-1. `DisplayTimebase` 每個 vsync 只讀一次時鐘：以 display link 的 `targetPresentationTimestamp` 加上量測到的呈現延遲（`PresentationLatencyEstimator`：實際上屏時間 − `targetPresentationTimestamp` 的指數平均），換算該次繪製實際顯示時的媒體時間；同一次讀取也決定時鐘是否在走。
-2. `FrameScheduler` 以 `FrameSelector` 選 `pts ≤ t` 的最新幀，被略過的幀計為丟幀；邊界加遲滯（refresh interval 的 1/4）避免 cadence 抖動。新世代的首幀即使時鐘已越過（Render 執行緒落後）也先顯示一個 vsync，下一個 vsync 再追上。時鐘停住且有往前逐幀等待時，`FrameStepper` 改取佇列的下一幀（見[逐幀](#逐幀)）。
+1. `DisplayTimebase` 每個 vsync 只讀一次時鐘（`display-resample` 鎖定時改由 `DisplaySync` 依刷新格線給出時間）：以 display link 的 `targetPresentationTimestamp` 加上量測到的呈現延遲（`PresentationLatencyEstimator`：實際上屏時間 − `targetPresentationTimestamp` 的指數平均），換算該次繪製實際顯示時的媒體時間；同一次讀取也決定時鐘是否在走。
+2. `FrameScheduler` 以 `FrameSelector` 選 `pts ≤ t` 的最新幀，被略過的幀計為丟幀；邊界加遲滯（refresh interval 的 1/4）避免 cadence 抖動。新世代的首幀即使時鐘已越過（Render 執行緒落後）也先顯示一個 vsync，下一個 vsync 再追上。`display-resample` 鎖定時改依格線的媒體時間加上鎖定時選定的偏移選幀、不加遲滯：偏移讓幀的邊界落在兩格中間，每幀即得到固定次數的刷新（如 3:2 交替）；誤差以 `pts` 計，VFR 與毫秒時間戳也不失步。時鐘停住且有往前逐幀等待時，`FrameStepper` 改取佇列的下一幀（見[逐幀](#逐幀)）。
 3. 幀、plan 或 overlay 有變時交由 `DisplayPipeline` 繪製；`Presenter` 回報實際顯示時間，用來校正呈現延遲並統計延遲幀：比呈現延遲再晚超過半個 refresh 才算；固定的延遲（如 GPU 負載重的 plan 每幀都晚一個 refresh）已由第 1 步補償，不算。
 4. `VideoProgress` 發布選到的幀（`shownFrame`，[逐幀](#逐幀)的起點）、已顯示、已排空與落後程度：佇列已空時，目前的幀顯示超過名目幀長的時間，以原子變數交給 Video decode 執行緒（`PlaybackAtomics.videoLag(in:)`）。
 5. vsync 停住（如視窗被遮住）時，Render 執行緒以備援 timer 依時鐘消耗到期的幀，避免解碼卡在高水位；這些幀未繪製，計為隱藏幀而非丟幀。
@@ -327,7 +334,7 @@ public struct VideoFrame: @unchecked Sendable {
 - 往前逐幀後恢復播放：音訊重新裁掉續播點前的樣本，聽到的時間把時鐘錨定在續播點（見[逐幀](#逐幀)）。
 - 暫停時 Frame Graph 補滿 `FrameQueue` 即停止。
 - 暫停時 `rate = 0` 並停止 display link，只在畫面需更新（seek、往前逐幀、顯示目標或參數變更）時繪製單幀。`playback.rate` 改變時重新錨定，音訊以保持音高的 time-stretch 播放；`AudioOutput.setRate` 不中斷輸出（見[倍速](audio.md#倍速)）。
-- EOF：音訊先結束改由 `host` 推進；視訊結束時停在最後一幀。
+- EOF：音訊先結束改由 `host` 推進（`display-resample` 鎖定時繼續由顯示器推進，視訊排空時離開並把時鐘改回 `playback.rate`）；視訊結束時停在最後一幀。
 
 ## 狀態機與 Seek
 

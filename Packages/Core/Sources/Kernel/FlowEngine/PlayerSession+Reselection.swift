@@ -159,6 +159,7 @@ extension PlayerSession {
             return
         }
         binding = made
+        applyPacing()
         // Target changes while binding found no binding.
         recompileDisplay()
     }

@@ -55,6 +55,7 @@ let token = player.observe(.playbackPosition) { position in … }
 | `video.contrast` | 可寫 | 對比，−100～100；以黑為支點乘 `1 + contrast/100`（mpv `contrast`） |
 | `video.saturation` | 可寫 | 彩度，−100～100；−100 為灰階（mpv `saturation`） |
 | `video.gamma` | 可寫 | Gamma，−100～100；正值調亮中間調，黑與白不變（mpv `gamma`） |
+| `video.sync` | 可寫 | 同步方式（同 mpv `video-sync`）：`display-resample`（預設）在最高刷新率為實際播放幀率的整數倍或半整數倍（1% 內）時，每幀顯示固定次數的刷新，影片與音訊速度調整至多 1%（音高跟著變，23.976p 為 1.7 cents）；條件不符、音訊直通或設為 `audio` 時依音訊時鐘丟／重複幀（見[同步模式](architecture/engine.md#時鐘與-av-同步)） |
 | `video.display-size` | 唯讀 | 套用像素長寬比與旋轉（含 `video.rotate`）後的影片尺寸（像素），由影片軌的幾何算出，與視窗無關；開檔時（`fileLoaded` 之前）設定，未開啟媒體或沒有影像時為 `nil`。App 依它在開檔時調整視窗大小，`window.keep-aspect` 開啟時並鎖定比例 |
 
 ### 渲染

@@ -1310,6 +1310,23 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
+    /// `video.sync` paces the display: at 0.999x (29.97 fps on 120 Hz) `display-resample` asks for a divisor of the
+    /// refresh rate, 30 Hz, and `audio` for the played rate; a display bound again keeps it.
+    @Test func videoSyncChangesThePacing() async throws {
+        let harness = Harness()
+        try await harness.start(paused: true)
+        #expect(await harness.wait { harness.renders == 1 })
+        let presenter = try #require(harness.presenters.last)
+        try harness.player.set(.playbackRate, to: 0.999)
+        #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 30, maximum: 120, preferred: 30) })
+        try harness.player.set(.videoSync, to: .audio)
+        let played = 30 * 0.999
+        #expect(await harness.wait {
+            presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: played, maximum: 120, preferred: played)
+        })
+        await harness.session.shutdown()
+    }
+
     // MARK: Presenter and runtime pairing
 
     /// The first presenter has no compatible runtime: attach falls back to the next factory instead of failing at load.

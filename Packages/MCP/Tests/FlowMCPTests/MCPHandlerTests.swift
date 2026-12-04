@@ -62,7 +62,7 @@ struct MCPHandlerTests {
         #expect(tools[4]["inputSchema"]?["required"] == ["seconds"])
         #expect(tools[6]["inputSchema"]?["properties"]?["property"]?["enum"] == [
             "playback.paused", "playback.rate", "audio.volume", "audio.mute", "audio.normalize", "audio.passthrough", "video.rotate",
-            "video.brightness", "video.contrast", "video.saturation", "video.gamma", "render.scale", "render.scale-light", "render.tonemap",
+            "video.brightness", "video.contrast", "video.saturation", "video.gamma", "video.sync", "render.scale", "render.scale-light", "render.tonemap",
             "render.dither", "render.frame-nodes", "sub.track", "sub.delay", "sub.scale", "sub.pos", "window.thumbnails", "window.fullscreen",
         ])
         #expect(tools[6]["inputSchema"]?["properties"]?["value"]?["type"] == ["boolean", "number", "integer", "string", "array", "null"])
@@ -96,7 +96,7 @@ struct MCPHandlerTests {
             "video.brightness": 0,
             "video.contrast": 0,
             "video.saturation": 0,
-            "video.gamma": 0,
+            "video.gamma": 0, "video.sync": "display-resample",
             "video.display-size": nil,
             "render.scale": "bilinear",
             "render.scale-light": "auto",
@@ -332,8 +332,8 @@ struct MCPHandlerTests {
             "playback.position",
             3,
             "property must be one of playback.paused, playback.rate, audio.volume, audio.mute, audio.normalize, audio.passthrough, video.rotate, "
-                + "video.brightness, video.contrast, video.saturation, video.gamma, render.scale, render.scale-light, render.tonemap, render.dither, "
-                + "render.frame-nodes, sub.track, sub.delay, sub.scale, sub.pos, window.thumbnails, window.fullscreen"
+                + "video.brightness, video.contrast, video.saturation, video.gamma, video.sync, render.scale, render.scale-light, render.tonemap, "
+                + "render.dither, render.frame-nodes, sub.track, sub.delay, sub.scale, sub.pos, window.thumbnails, window.fullscreen"
         ),
         ("audio.mute", nil, "invalid value for audio.mute"),
     ])
