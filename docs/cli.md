@@ -63,7 +63,7 @@ flow -c "cycle window.fullscreen"   # 也可整行加引號
 - Flow 未開啟時不會啟動 Flow。
 - 結束碼：`0` 已執行、`1` 指令無效或執行失敗（錯誤印到 stderr，同 [MCP](mcp.md#tools) 的訊息）、`64` 引數錯誤、`69` Flow 未開啟、`74` 與 Flow 通訊失敗。
 
-Flow 啟動時在使用者的暫存資料夾（`getconf DARWIN_USER_TEMP_DIR`，僅該使用者可存取）建立 Unix socket `dev.lanstar.flow.sock`，結束時移除，並只接受同一使用者的連線。每個連線送一行指令，Flow 執行後回一行 `ok` 或 `error: <訊息>`；超過 4096 bytes 的行回 `error: command too long`。同時開著兩個 Flow 時，由後啟動的接收 Command。
+Flow 啟動時在使用者的暫存資料夾（`getconf DARWIN_USER_TEMP_DIR`，僅該使用者可存取）建立 Unix socket `dev.lanstar.flow.sock`，結束時移除，並只接受同一使用者的連線。每個連線送一行指令，Flow 執行後回一行 `ok` 或 `error: <訊息>`；超過 4096 bytes 的行回 `error: command too long`。同時開著兩個 Flow 時，由後啟動的接收 Command；它結束時移除 socket，先啟動的不會接手，`flow -c` 回報 Flow 未開啟，結束並重新開啟 Flow 後恢復。
 
 ## Flow.app 的啟動參數
 
