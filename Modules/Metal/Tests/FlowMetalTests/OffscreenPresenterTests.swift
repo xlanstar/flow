@@ -113,12 +113,20 @@ extension Metal4Tests {
                 box.presenter.startVSync()
             }
             try await Task.sleep(for: .milliseconds(500))
-            #expect(client.interval.load(ordering: .relaxed) == 33_333_333)
+            #expect(client.interval.load(ordering: .relaxed) == 2 * 16_666_666, "Two refreshes")
             thread.perform { box.presenter.setFrameRateRange(FrameRateRange(minimum: 60, maximum: 60, preferred: 60)) }
             try await Task.sleep(for: .milliseconds(100))
             #expect(client.interval.load(ordering: .relaxed) == 16_666_666)
             thread.perform { box.presenter.stopVSync() }
             try await Task.sleep(for: .milliseconds(50))
+        }
+
+        @Test(
+            "Calls back every whole number of refreshes nearest the preferred rate, as a display link does",
+            arguments: [(119.88, 120.0, 1), (23.976, 120, 5), (24, 120, 5), (60, 60, 1), (30, 60, 2), (240, 120, 1), (144, 120, 1)]
+        )
+        func snapsToRefreshes(preferred: Double, refreshRate: Double, refreshes: Int) {
+            #expect(OffscreenPresenter.refreshes(per: preferred, refreshRate: refreshRate) == refreshes)
         }
 
         @Test("Renders each vsync into its targets and reports GPU completion as presentation")

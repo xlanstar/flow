@@ -146,6 +146,8 @@ import Synchronization
     /// `nil` without a virtual vsync.
     private let client: (any PresenterClient)?
     private let size: PixelSize
+    /// One refresh of the virtual display.
+    private let refreshNanoseconds: UInt64
     /// Render thread produces at commit; the feedback thread consumes at completion.
     private let pending: SPSCRing<Pending>
     /// Frames whose completion arrived.
@@ -163,7 +165,7 @@ import Synchronization
 
     // Render thread.
     private var timer: CFRunLoopTimer?
-    private var callbackRate: Double
+    /// A whole number of refreshes.
     private var intervalNanoseconds: UInt64
     private var originNanoseconds: UInt64 = 0
     private var lastTick: UInt64 = 0
@@ -208,8 +210,8 @@ import Synchronization
         self.refreshRate = refreshRate
         self.size = size
         self.client = client
-        callbackRate = refreshRate
-        intervalNanoseconds = UInt64(1e9 / refreshRate)
+        refreshNanoseconds = UInt64(1e9 / refreshRate)
+        intervalNanoseconds = refreshNanoseconds
         target = DisplayTarget(size: size, refreshRateRange: refreshRate...refreshRate, headroom: headroom)
         retired.reserveCapacity(Self.bufferCount)
     }
@@ -245,7 +247,7 @@ import Synchronization
         guard client != nil, timer == nil else { return }
         originNanoseconds = Self.now()
         lastTick = 0
-        let interval = 1 / callbackRate
+        let interval = Double(intervalNanoseconds) / 1e9
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + interval, interval, 0, 0) { [weak self] _ in
             self?.fire()
         }
@@ -260,16 +262,22 @@ import Synchronization
         self.timer = nil
     }
 
-    /// Calls back at the range's preferred rate, as a display link does.
+    /// Calls back every `refreshes(per:refreshRate:)` refreshes, as a display link does.
     public func setFrameRateRange(_ range: FrameRateRange) {
-        let rate = range.preferred
-        guard rate > 0, rate != callbackRate else { return }
-        callbackRate = rate
-        intervalNanoseconds = UInt64(1e9 / rate)
+        guard range.preferred > 0 else { return }
+        let interval = refreshNanoseconds * UInt64(Self.refreshes(per: range.preferred, refreshRate: refreshRate))
+        guard interval != intervalNanoseconds else { return }
+        intervalNanoseconds = interval
         if timer != nil {
             stopVSync()
             startVSync()
         }
+    }
+
+    /// Refreshes per callback for a preferred rate: the nearest whole number, at least 1. Callbacks stay on the refresh
+    /// grid, so the audio clock repeats a 119.88 fps frame every ~8 s on 120 Hz, as on a real display.
+    static func refreshes(per preferred: Double, refreshRate: Double) -> Int {
+        max(1, Int((refreshRate / preferred).rounded()))
     }
 
     /// Makes targets in the plan's format here, so the Render thread only swaps them in.

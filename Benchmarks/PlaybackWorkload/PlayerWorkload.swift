@@ -52,8 +52,6 @@ struct StartupTimes {
 /// calls continue the same session. The main actor runs the player's control plane.
 @MainActor
 final class PlayerWorkload {
-    /// Offscreen display at a fixed 60 Hz, independent of the machine's screen; its size is the scenario's.
-    nonisolated static let refreshRate = 60.0
     static let timeout: Duration = .seconds(10)
 
     let recorder: PresentationRecorder
@@ -67,6 +65,7 @@ final class PlayerWorkload {
     private let passthroughSegment: Bool
     private let outputSize: PixelSize
     private let headroom: Double
+    private let refreshRate: Double
     private let clock = SystemHostClock()
     private var player: FlowPlayer?
     private var surface: OffscreenSurface?
@@ -91,6 +90,7 @@ final class PlayerWorkload {
         passthroughSegment = scenario.passthroughSegment
         outputSize = scenario.outputSize
         headroom = scenario.headroom
+        refreshRate = scenario.refreshRate
         let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         self.wakes = wakes
         self.wake = wake
@@ -253,7 +253,7 @@ final class PlayerWorkload {
             try player.api.set(.renderFrameNodes, to: [["type": .string("bench.passthrough")]])
         }
         let recorder = recorder
-        let surface = OffscreenSurface(size: outputSize, refreshRate: Self.refreshRate, headroom: headroom) { recorder.record($0) }
+        let surface = OffscreenSurface(size: outputSize, refreshRate: refreshRate, headroom: headroom) { recorder.record($0) }
         self.surface = surface
         events = player.api.onEvent { [weak self] event in self?.handle(event) }
         // Same work as audible playback without the noise.

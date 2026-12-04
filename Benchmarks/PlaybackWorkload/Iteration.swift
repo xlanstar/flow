@@ -94,7 +94,9 @@ private func run(_ scenario: Scenario) async throws -> [(BenchmarkMetric, Int)] 
         if let first = start.workload.player, let last = end.workload.player {
             presentations = workload.recorder.samples(first.presentations..<last.presentations)
         }
-        values = measurements(from: start, to: end, presentations: presentations, allocations: allocations) + own
+        values = measurements(
+            from: start, to: end, presentations: presentations, allocations: allocations, refreshRate: scenario.refreshRate
+        ) + own
         for operation in scenario.operationsAfter {
             try await workload.perform(operation)
         }

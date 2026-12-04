@@ -13,7 +13,11 @@ export const categories: readonly Category[] = [
     { id: "reselect", label: "模組改選", match: /^reselect\./ },
     { id: "cpu", label: "CPU", match: /^(totalCPU|cpuPercent|cyclesPer|instructionsPer|engineThreadsCPU)/ },
     { id: "memory", label: "記憶體", match: /Footprint|^metalAllocated|^engineThreadsMallocs/ },
-    { id: "frames", label: "影格", match: /^(frames|fps|vsyncs|presentJitter|passCount|surfaceMismatches)/ },
+    {
+        id: "frames",
+        label: "影格",
+        match: /^(frames|fps|vsyncs|presentJitter|cadenceBreaks|passCount|surfaceMismatches)/,
+    },
     { id: "gpu", label: "GPU", match: /^gpuTime/ },
     { id: "power", label: "電力與喚醒", match: /Milliwatts|Wakeups/ },
     { id: "executable", label: "執行檔", match: /^(executable\.|linkMap\.|totalBytes$)/ },

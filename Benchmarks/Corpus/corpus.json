@@ -8,6 +8,12 @@
       "license": "generated"
     },
     {
+      "id": "gen-1080p120-h264",
+      "generated": "bench-1080p120-h264.mp4",
+      "format": "1080p H.264 High 8-bit SDR BT.709 119.88p, 16 Mbps, GOP up to 10 s, 30 s + AAC 48 kHz stereo",
+      "license": "generated"
+    },
+    {
       "id": "gen-2160p60-hevc10-hdr10",
       "generated": "bench-2160p60-hevc10-hdr10.mp4",
       "format": "4K HEVC Main10 HDR10 (BT.2020 PQ) 60p, 25 Mbps, 20 s + AAC 48 kHz stereo",

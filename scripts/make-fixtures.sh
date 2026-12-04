@@ -108,12 +108,14 @@ Y = 60 + row / 2 (integer division); chroma sample column c (in the chroma plane
 when c is even and Cb 176, Cr 80 when odd. No chroma location is signaled (4:2:2 is co-sited).
 
 --bench: Playback benchmark clips (Benchmarks/Corpus/corpus.json `generated` items), testsrc2 with
-temporal noise at a fixed bitrate so decoding costs like real content (~180 MB total)
+temporal noise at a fixed bitrate so decoding costs like real content (~320 MB total)
 
   bench-1080p24-h264.mp4          30 s 1920x1080 23.976 fps H.264 High 8-bit BT.709, 8 Mbps, GOP up to 10 s
                                   + AAC 48 kHz stereo (typical film encode)
   bench-2160p60-hevc10-hdr10.mp4  20 s 3840x2160 60 fps HEVC Main10 BT.2020 PQ with HDR10 SEI, 25 Mbps
                                   + AAC 48 kHz stereo (PERF-01)
+  bench-1080p120-h264.mp4         30 s 1920x1080 119.88 fps H.264 High 8-bit BT.709, 16 Mbps, GOP up to 10 s
+                                  + AAC 48 kHz stereo (frame interpolation's output for 120 Hz)
   bench-1080p24-h264-subtitles.mp4
                                   bench-1080p24-h264.mp4 remuxed with a default mov_text track: a 1.5 s cue
                                   every 2 s from 0.5 s
@@ -545,6 +547,14 @@ bench_1080p24_h264() {
         -b:v 8M -maxrate 10M -bufsize 16M -c:a aac -b:a 128k -ac 2 -movflags +faststart+write_colr "$1"
 }
 
+# 119.88 fps on a 120 Hz display: 1 refresh per frame, where the audio clock repeats one every ~8 s. Generated for its
+# whole length, not looped: loop points jump the audio timestamps, which faults display-resample.
+bench_1080p120_h264() {
+    ff -f lavfi -i "testsrc2=size=1920x1080:rate=120000/1001:duration=30" -f lavfi -i "$(bench_audio 30)" \
+        -vf "$NOISE,$TAG_BT709" -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p -g 1200 -bf 2 \
+        -b:v 16M -maxrate 20M -bufsize 32M -c:a aac -b:a 128k -ac 2 -movflags +faststart+write_colr "$1"
+}
+
 bench_2160p60_hevc10_hdr10() {
     local x265="log-level=error:keyint=120:bframes=3:bitrate=25000:vbv-maxrate=30000:vbv-bufsize=60000"
     x265+=":$X265_HDR10"
@@ -607,6 +617,7 @@ bench_1080p24_prores() {
 if [[ $bench == true ]]; then
     fixture bench-1080p24-h264.mp4 bench_1080p24_h264
     fixture bench-2160p60-hevc10-hdr10.mp4 bench_2160p60_hevc10_hdr10
+    fixture bench-1080p120-h264.mp4 bench_1080p120_h264
     fixture bench-1080p24-h264-subtitles.mp4 bench_1080p24_h264_subtitles
     fixture bench-1080p24-prores.mov bench_1080p24_prores
     fixture bench-1080p24-h264-ass.mkv bench_1080p24_h264_ass

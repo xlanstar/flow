@@ -18,6 +18,7 @@ describe("categoryOf", () => {
         ["framesDropped", "frames"],
         ["fpsX100", "frames"],
         ["presentJitterMicrosecondsP95", "frames"],
+        ["cadenceBreaks", "frames"],
         ["surfaceMismatches", "frames"],
         ["gpuTimeNanosecondsP50", "gpu"],
         ["powerMilliwatts", "power"],

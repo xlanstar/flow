@@ -49,6 +49,8 @@ public struct Scenario: Sendable {
     var outputSize = PixelSize(width: 1920, height: 1080)
     /// The offscreen display's EDR headroom; 1 = SDR.
     var headroom = 1.0
+    /// The offscreen display's fixed refresh rate in Hz, independent of the machine's screen.
+    var refreshRate = 60.0
     var warmup: Duration
     var measure: Measure
     public var runs = 5
@@ -80,6 +82,8 @@ extension Scenario {
 
     /// Common content: a film encode, 3:2 cadence on the 60 Hz offscreen display.
     static let film = "gen-1080p24-h264"
+    /// 119.88 fps, as frame interpolation makes of 23.976p for a 120 Hz display.
+    static let interpolated = "gen-1080p120-h264"
     /// Heaviest content: PERF-01.
     static let hdr = "gen-2160p60-hevc10-hdr10"
     /// `film` with a default subtitle track, a cue every 2 s.
@@ -116,6 +120,15 @@ extension Scenario {
         Scenario(name: "open-2160p60-hevc-hdr10", corpus: hdr, warmup: .zero, measure: .open, runs: 10),
         // Minimal: only the modules playback needs; measures the abstraction tax (docs/benchmark.md#抽象化稅).
         playing("play-1080p24-h264", film, relativeRegression: [Metric.instructionsPerFrame: 2]),
+        // Minimal with the audio clock choosing frames instead of display-resample (video.sync): the control for its cost
+        // (docs/benchmark.md#功能成本).
+        playing("play-1080p24-h264-sync-audio", film, properties: ["video.sync": .string("audio")]),
+        // display-resample on 120 Hz (docs/architecture/engine.md#時鐘與-av-同步): 5 refreshes per frame, the link at
+        // 24 Hz. The warmup covers the 1 s hold before locking; 20 s windows so `cadenceBreaks` sees what the audio clock
+        // would repeat.
+        playing("play-1080p24-h264-120hz", film, refreshRate: 120, duration: .seconds(20)),
+        // Frame interpolation's output: 1 refresh per frame, where the audio clock repeats one every ~8 s.
+        playing("play-1080p120-h264-120hz", interpolated, refreshRate: 120, duration: .seconds(20)),
         // Subtitles drawn by libass and blended in the one pass (SUB-02): same pass count as Minimal. Overlays are drawn on
         // the CPU and their surfaces come and go with cue sizes, so only the video's zero-copy is gated.
         playing(
@@ -228,6 +241,8 @@ extension Scenario {
         passthroughSegment: Bool = false,
         outputSize: PixelSize = PixelSize(width: 1920, height: 1080),
         headroom: Double = 1,
+        refreshRate: Double = 60,
+        duration: Duration = .seconds(10),
         deterministic: [BenchmarkMetric] = playingDeterministic,
         relativeRegression: [BenchmarkMetric: Double] = [:]
     ) -> Scenario {
@@ -240,8 +255,9 @@ extension Scenario {
             passthroughSegment: passthroughSegment,
             outputSize: outputSize,
             headroom: headroom,
+            refreshRate: refreshRate,
             warmup: .seconds(3),
-            measure: .steady(.seconds(10)),
+            measure: .steady(duration),
             deterministic: deterministic,
             relativeRegression: relativeRegression
         )

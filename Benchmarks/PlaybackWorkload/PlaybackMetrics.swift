@@ -62,6 +62,9 @@ public enum PlaybackMetrics {
     /// p95 of how far each display interval is from the PTS interval rounded down or up to whole refreshes, so 3:2
     /// cadence counts 0; a frame shows at its vsync, or a refresh later per refresh it is late.
     static let presentJitterMicrosecondsP95 = metric("presentJitterMicrosecondsP95")
+    /// Frames off the content's cadence on the display (`cadenceBreaks(_:refreshNanoseconds:)`): repeated or skipped
+    /// ones, which `presentJitterMicrosecondsP95` rounds away. A late virtual vsync skips refreshes, so it gets a budget.
+    static let cadenceBreaks = metric("cadenceBreaks")
     /// Presenter vsync callbacks; 0 while paused (PERF-04).
     static let vsyncs = metric("vsyncs")
 
@@ -179,7 +182,7 @@ public enum PlaybackMetrics {
             + [
                 engineThreadsCPUMicroseconds, engineThreadsMallocs, engineThreadsMallocsPerFrame, gpuTimeNanosecondsP50,
                 gpuTimeNanosecondsP95, passCount, passCountMismatch, surfaceMismatches, framesDropped, framesLate,
-                framesOverflowed, presentJitterMicrosecondsP95, vsyncs, decodedSurfaces, decodedSurfaceBytes,
+                framesOverflowed, presentJitterMicrosecondsP95, cadenceBreaks, vsyncs, decodedSurfaces, decodedSurfaceBytes,
                 decodedSurfacesPeak,
             ]
         switch scenario.measure {

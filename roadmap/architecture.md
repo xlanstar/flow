@@ -590,7 +590,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **單元測試**：Governor（以模擬耗時驗證遲滯）。
 - **Golden image**：每個內建節點以參考畫面比對（容許 ΔE／PSNR 閾值）；常見 mpv shader 與 mpv 輸出比對。
 - **一致性測試語料**：涵蓋各容器、編碼、HDR 格式、字幕格式的測試影片集（含邊界案例：VFR、損壞檔、超長 GOP）。
-- **幀時間測試**：播放 benchmark 以 offscreen display link 的時間戳驗證 pacing（24p 與 119.88 fps 在 120Hz 不重複幀，見[單元測試](../docs/architecture.md#測試策略)）；負載不足時依序降級且不在模式間來回切換。
+- **幀時間測試**：負載不足時依序降級且不在模式間來回切換（現況見[測試策略](../docs/architecture.md#測試策略)）。
 - **Fuzzing**：Demux 與字幕解析以 libFuzzer 針對畸形輸入。
 
 ---

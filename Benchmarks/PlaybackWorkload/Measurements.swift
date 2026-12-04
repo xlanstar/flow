@@ -109,7 +109,8 @@ extension ProcessUsage {
 
 /// Reduces two snapshots around a measured window, and the allocation window after it, to custom metric values.
 func measurements(
-    from start: Snapshot, to end: Snapshot, presentations: [PresentationRecorder.Sample], allocations: Allocations
+    from start: Snapshot, to end: Snapshot, presentations: [PresentationRecorder.Sample], allocations: Allocations,
+    refreshRate: Double
 ) -> [(BenchmarkMetric, Int)] {
     typealias Metric = PlaybackMetrics
     let process = end.process.delta(since: start.process)
@@ -151,7 +152,7 @@ func measurements(
         let perFrame = allocations.frames > 0 ? engineMallocs / allocations.frames : 0
         result.append((Metric.engineThreadsCPUMicroseconds, Int(engineCPU / 1000)))
         result += [(Metric.engineThreadsMallocs, Int(engineMallocs)), (Metric.engineThreadsMallocsPerFrame, Int(perFrame))]
-        result += player(from: first, to: last, presentations: presentations)
+        result += player(from: first, to: last, presentations: presentations, refreshRate: refreshRate)
     }
     return result
 }
@@ -232,7 +233,9 @@ func memory(_ snapshot: Snapshot) -> [(BenchmarkMetric, Int)] {
     ]
 }
 
-private func player(from start: PlayerSample, to end: PlayerSample, presentations: [PresentationRecorder.Sample]) -> [(BenchmarkMetric, Int)] {
+private func player(
+    from start: PlayerSample, to end: PlayerSample, presentations: [PresentationRecorder.Sample], refreshRate: Double
+) -> [(BenchmarkMetric, Int)] {
     typealias Metric = PlaybackMetrics
     let submitted = end.display.framesSubmitted &- start.display.framesSubmitted
     let passes = end.display.passesEncoded &- start.display.passesEncoded
@@ -241,7 +244,7 @@ private func player(from start: PlayerSample, to end: PlayerSample, presentation
 
     let gpu = presentations.map(\.gpuNanoseconds).sorted()
     // A display shows a frame at its vsync's presentation time, or at the first refresh after the GPU finishes if late.
-    let refreshNanoseconds = UInt64(1e9 / PlayerWorkload.refreshRate)
+    let refreshNanoseconds = UInt64(1e9 / refreshRate)
     func shown(_ sample: PresentationRecorder.Sample) -> UInt64 {
         guard sample.presentedNanoseconds > sample.expectedNanoseconds else { return sample.expectedNanoseconds }
         let late = sample.presentedNanoseconds - sample.expectedNanoseconds
@@ -259,6 +262,15 @@ private func player(from start: PlayerSample, to end: PlayerSample, presentation
         deviations.append(min((interval - shorter).magnitude, (interval - longer).magnitude))
     }
     deviations.sort()
+    // A redraw, e.g. for a subtitle cue, presents a frame again; the frame shows from its first presentation.
+    let firsts = presentations.reduce(into: [PresentationRecorder.Sample]()) { firsts, sample in
+        if firsts.last.map({ $0.generation != sample.generation || $0.ptsNanoseconds != sample.ptsNanoseconds }) ?? true {
+            firsts.append(sample)
+        }
+    }
+    let intervals = zip(firsts, firsts.dropFirst())
+        .filter { $1.generation == $0.generation && $1.ptsNanoseconds > $0.ptsNanoseconds }
+        .map { DisplayInterval(content: UInt64($1.ptsNanoseconds - $0.ptsNanoseconds), shown: Int64(bitPattern: shown($1) &- shown($0))) }
 
     return [
         (Metric.gpuTimeNanosecondsP50, Int(percentile(gpu, 0.5))),
@@ -270,11 +282,50 @@ private func player(from start: PlayerSample, to end: PlayerSample, presentation
         (Metric.framesLate, Int(end.playback.framesLate &- start.playback.framesLate)),
         (Metric.framesOverflowed, Int(end.playback.framesOverflowed &- start.playback.framesOverflowed)),
         (Metric.presentJitterMicrosecondsP95, Int(percentile(deviations, 0.95) / 1000)),
+        (Metric.cadenceBreaks, cadenceBreaks(intervals, refreshNanoseconds: refreshNanoseconds)),
         (Metric.vsyncs, Int(end.presenter.vsyncs &- start.presenter.vsyncs)),
         (Metric.decodedSurfaces, end.display.decodedSurfaces),
         (Metric.decodedSurfaceBytes, end.display.decodedSurfaceBytes),
         (Metric.decodedSurfacesPeak, end.display.maxDecodedSurfaces),
     ]
+}
+
+/// Consecutive presentations of one generation: how far apart their PTSs are, and how long the first was shown.
+struct DisplayInterval {
+    var content: UInt64
+    var shown: Int64
+}
+
+/// Intervals that break the cadence the content has on the display (docs/benchmark.md#暫停首幀pacing): p/q refreshes
+/// per frame, q ∈ {1, 2}, within 1% of the frame rate, as display-resample plans it. Each frame shows ⌊p/q⌋ or ⌈p/q⌉
+/// refreshes and every q in a row sum to p (3, 2, 3, 2 for 2.5), so a repeated or skipped frame counts, unlike in
+/// `presentJitterMicrosecondsP95`. 0 when no cadence fits.
+func cadenceBreaks(_ intervals: [DisplayInterval], refreshNanoseconds: UInt64) -> Int {
+    let contents = intervals.map(\.content).sorted()
+    guard !contents.isEmpty else { return 0 }
+    let frame = Double(contents[contents.count / 2])
+    let refreshesPerFrame = frame / Double(refreshNanoseconds)
+    let cadence = (1...2).lazy
+        .map { (refreshes: (Double($0) * refreshesPerFrame).rounded(), frames: $0) }
+        .first { $0.refreshes >= Double($0.frames) && abs($0.refreshes / Double($0.frames) / refreshesPerFrame - 1) <= 0.01 }
+    guard let cadence else { return 0 }
+    let refreshes = Int(cadence.refreshes), frames = cadence.frames
+    let allowed = Set([refreshes / frames, (refreshes + frames - 1) / frames])
+
+    var breaks = 0
+    var previous: Int?
+    for interval in intervals {
+        let shown = Int((Double(interval.shown) / Double(refreshNanoseconds)).rounded())
+        // A dropped frame, or a refresh count off the cadence, breaks it; the pair check starts again after either.
+        guard abs(Double(interval.content) / frame - 1) < 0.5, allowed.contains(shown) else {
+            breaks += 1
+            previous = nil
+            continue
+        }
+        if frames == 2, let previous, previous + shown != refreshes { breaks += 1 }
+        previous = shown
+    }
+    return breaks
 }
 
 /// Nearest-rank percentile of sorted values; 0 when empty.
