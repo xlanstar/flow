@@ -448,8 +448,8 @@ struct RefreshGrid {
         case first
         /// On the grid, `slots` after the last.
         case advanced(slots: Int64)
-        /// Off the grid by more than a quarter period, nearest `slots` after the last.
-        case irregular(slots: Int64)
+        /// Off the grid by more than a quarter period; the index advanced by the nearest number of slots.
+        case irregular
         /// Within half a period of the last slot: irregular, no advance.
         case sameSlot
         /// Longer than `DisplaySync.gap` since the last.
@@ -522,7 +522,7 @@ struct RefreshGrid {
         guard slots > 0 else { return .sameSlot }
         index += slots
         slotTime = time
-        guard !isIrregular else { return .irregular(slots: slots) }
+        guard !isIrregular else { return .irregular }
         fit(time)
         return .advanced(slots: slots)
     }

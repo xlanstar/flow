@@ -66,8 +66,8 @@ public import Synchronization
     /// Control plane, at `AudioSourceProxy.install` (output stopped): the renderer plays passthrough bursts, which
     /// cannot follow the display.
     let audioPassthrough = Atomic<Bool>(false)
-    /// Audio render thread, while the display may lock and audio drives the clock: the clock's error against the audio
-    /// heard, in microseconds (low 32 bits), in the generation of the high 32 bits.
+    /// Audio render thread, while the display may lock, as audio drives the clock or follows the display: the clock's
+    /// error against the audio heard, in microseconds (low 32 bits), in the generation of the high 32 bits.
     private let audioClockErrorBits = Atomic<UInt64>(0)
 
     public init(statistics: PlaybackStatistics) {
