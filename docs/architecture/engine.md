@@ -311,7 +311,7 @@ public struct VideoFrame: @unchecked Sendable {
 
 **同步策略**：音訊時鐘主導（無音訊時為 host time），視訊依時鐘丟／重複幀，音訊不調整。
 
-**刷新率**：節奏屬核心。`FramePacing` 依顯示來源的幀率（`VideoFormat.frameRate`，有 Frame Graph 時為最後一段輸出的 `StreamSpec.frameRate`；`FrameRate` 為有理數，如 24000/1001）與顯示目標的 `refreshRateRange` 算出 `FrameRateRange`（最小、最大、偏好）：最高刷新率在 1% 內為幀率的整數倍時偏好幀率，每幀得到相同次數的 refresh、Render 執行緒每幀只醒一次（ProMotion／VRR，如 24p → 120Hz 的 5:5 pacing、30p 在 60Hz）；否則為整個範圍、偏好最高刷新率。核心以 `Presenter.setFrameRateRange` 交出，presenter 原樣套用（如 `CAMetalDisplayLink.preferredFrameRateRange`）；`refreshRateRange` 變化（如換螢幕）時重新計算，結果不同才再交出，不重建 pipeline。
+**刷新率**：節奏屬核心。`FramePacing` 依實際播放的幀率（顯示來源的幀率 × `playback.rate`；顯示來源的幀率為 `VideoFormat.frameRate`，有 Frame Graph 時為最後一段輸出的 `StreamSpec.frameRate`；`FrameRate` 為有理數，如 24000/1001）與顯示目標的 `refreshRateRange` 算出 `FrameRateRange`（最小、最大、偏好）：最高刷新率在 1% 內為該幀率的整數倍時偏好該幀率，每幀得到相同次數的 refresh、Render 執行緒每幀只醒一次（ProMotion／VRR，如 24p → 120Hz 的 5:5 pacing、30p 在 60Hz、24p 以 1.25 倍速在 120Hz 偏好 30Hz）；否則為整個範圍、偏好最高刷新率。核心以 `Presenter.setFrameRateRange` 交出，presenter 原樣套用（如 `CAMetalDisplayLink.preferredFrameRateRange`）；`refreshRateRange`（如換螢幕）或 `playback.rate` 變化時重新計算，結果不同才再交出，不重建 pipeline。
 
 **選幀**（Render 執行緒，每 vsync；`RenderLoop` 的元件見[執行緒與元件](rendering.md#執行緒與元件)）
 

@@ -69,7 +69,9 @@ extension PlayerSession {
     }
 
     func applyRate() {
-        pipeline?.setRate(player.value(of: .playbackRate))
+        let rate = player.value(of: .playbackRate)
+        pipeline?.setRate(rate)
+        binding?.setPacing(rate: rate, sync: .audio)
         applyAudioPassthrough()
     }
 

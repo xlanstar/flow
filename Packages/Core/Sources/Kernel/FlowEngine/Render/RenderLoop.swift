@@ -67,6 +67,8 @@ import Synchronization
     // Unchecked: only the Render thread touches it, and a dynamic check would cost every vsync.
     @exclusivity(unchecked) private var overlays = OverlayLayers()
     private var wake: RunLoopWakeup?
+    /// The pacing's cadence (`FramePacing.Plan.cadence`).
+    private var cadence: DisplayCadence?
 
     /// - Parameter frameRate: The video's; sets the stall interval and a frame's nominal duration.
     public init(
@@ -101,6 +103,11 @@ import Synchronization
         self.pipeline = pipeline
         self.followsHeadroom = followsHeadroom
         redraw.store(true, ordering: .relaxed)
+    }
+
+    /// The cadence the display is paced at; `nil` without one.
+    func setCadence(_ cadence: DisplayCadence?) {
+        self.cadence = cadence
     }
 
     /// Draws subtitle overlays from `queue` from the next vsync; `nil` stops drawing them.

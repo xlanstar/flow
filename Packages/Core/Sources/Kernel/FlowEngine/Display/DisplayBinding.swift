@@ -47,8 +47,11 @@ final class DisplayBinding {
     private let renderThread: RenderThread
     private let bridge: PresenterBridge
     private let loop: RenderLoop
-    /// The range last given to `setFrameRateRange`.
-    private var frameRateRange: FrameRateRange?
+    /// The pacing last given to the presenter and the loop.
+    private var pacing: FramePacing.Plan?
+    /// `playback.rate` and `VideoSync`, which the pacing follows (`setPacing`).
+    private var rate = 1.0
+    private var sync = VideoSync.audio
     /// Lets the Subtitle thread wake the loop; set by `start`.
     private var wake: RunLoopWakeup?
     /// The runtime preparing a candidate plan off the main actor; one at a time.
@@ -109,8 +112,8 @@ final class DisplayBinding {
             }
         }
         let handoff = RenderHandoff((made?.pipeline, presenter, queue))
-        let range = currentFrameRateRange()
-        frameRateRange = range
+        let pacing = currentPacing()
+        self.pacing = pacing
         let followsHeadroom = made?.plan.followsHeadroom ?? false
         bindings.insert(ObjectIdentifier(self))
         let wake = await renderThread.run { [loop, bridge] in
@@ -118,7 +121,8 @@ final class DisplayBinding {
             bridge.loop = loop
             if let display { loop.setPipeline(display, followsHeadroom: followsHeadroom) }
             loop.setOverlays(queue)
-            presenter.setFrameRateRange(range)
+            presenter.setFrameRateRange(pacing.range)
+            loop.setCadence(pacing.cadence)
             loop.activate()
             return loop.makeWake()
         }
@@ -136,13 +140,13 @@ final class DisplayBinding {
         rebuild(overlays: queue != nil)
     }
 
-    /// Display target or `options` changed: recompiles, and updates the presenter's frame rate range if it changed. A
-    /// failure keeps the current pipeline.
+    /// Display target or `options` changed: recompiles, and updates the pacing if it changed. A failure keeps the current
+    /// pipeline.
     func recompile(options: DisplayOptions) {
         // Nodes write what they read in `encode`, so an unchanged plan draws the paused frame again with new values.
         let nodeValuesChanged = options.nodeProperties != compiler.options.nodeProperties
         compiler.options = options
-        updateFrameRateRange()
+        updatePacing()
         rebuild(overlays: compiler.overlays)
         if nodeValuesChanged { renderThread.perform { [loop] in loop.redrawAllPasses() } }
         // The current headroom may have changed while vsync is stopped (paused).
@@ -158,13 +162,20 @@ final class DisplayBinding {
     }
 
     /// The video decoder changed (docs/architecture/engine.md#解碼策略): compiles for its frames, unless only their
-    /// `frameRate` changed, which only the frame rate range follows. Frames of the old format left in the queue are not
+    /// `frameRate` changed, which only the pacing follows. Frames of the old format left in the queue are not
     /// drawn by the new pipeline.
     func setSource(_ source: StreamSpec) {
         let frameRate = compiler.source.frameRate
         let changesPlans = compiler.setSource(source)
-        if source.frameRate != frameRate { updateFrameRateRange() }
+        if source.frameRate != frameRate { updatePacing() }
         if changesPlans { rebuild(overlays: compiler.overlays) }
+    }
+
+    /// `playback.rate` or the `VideoSync` changed: updates the pacing if it changed.
+    func setPacing(rate: Double, sync: VideoSync) {
+        self.rate = rate
+        self.sync = sync
+        updatePacing()
     }
 
     /// While playing, each poll of the playback monitor: bypasses the nodes whose pass ran longer than a frame shows,
@@ -172,7 +183,7 @@ final class DisplayBinding {
     /// them (docs/architecture/rendering.md#編譯). Not at an unknown frame rate, whose frames may show far longer than a
     /// refresh.
     func bypassSlowNodes() {
-        guard !compiler.nodes.isEmpty, let range = frameRateRange, let fps = compiler.source.frameRate?.perSecond else { return }
+        guard !compiler.nodes.isEmpty, let range = pacing?.range, let fps = compiler.source.frameRate?.perSecond else { return }
         let rate = video.shared.rate
         guard rate > 0, range.preferred > 0, fps > 0 else { return }
         let limit = max(1e9 / range.preferred, 1e9 / fps / rate)
@@ -270,16 +281,24 @@ final class DisplayBinding {
         bindings.remove(ObjectIdentifier(self))
     }
 
-    private func currentFrameRateRange() -> FrameRateRange {
-        FramePacing.frameRateRange(for: compiler.source.frameRate, refreshRates: presenter.target.refreshRateRange)
+    private func currentPacing() -> FramePacing.Plan {
+        FramePacing.plan(frameRate: compiler.source.frameRate, rate: rate, refreshRates: presenter.target.refreshRateRange, sync: sync)
     }
 
-    /// Refresh rates are not in the plan, so only the frame rate range follows them (docs/architecture/engine.md#presenter).
-    private func updateFrameRateRange() {
-        let range = currentFrameRateRange()
-        guard range != frameRateRange else { return }
-        frameRateRange = range
+    /// Refresh rates are not in the plan, so only the pacing follows them (docs/architecture/engine.md#presenter); the
+    /// presenter gets the range and the loop the cadence only when changed. Before `start`, which applies the pacing
+    /// current then, nothing.
+    private func updatePacing() {
+        let new = currentPacing()
+        guard let old = pacing, new != old else { return }
+        pacing = new
+        let range = new.range != old.range ? new.range : nil
+        let cadence = new.cadence
+        let cadenceChanged = cadence != old.cadence
         let handoff = RenderHandoff(presenter)
-        renderThread.perform { handoff.value.setFrameRateRange(range) }
+        renderThread.perform { [loop] in
+            if let range { handoff.value.setFrameRateRange(range) }
+            if cadenceChanged { loop.setCadence(cadence) }
+        }
     }
 }

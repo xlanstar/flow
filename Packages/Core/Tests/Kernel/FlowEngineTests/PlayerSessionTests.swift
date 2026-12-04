@@ -1289,6 +1289,27 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
+    /// The range follows the played frame rate: 30p at 2x divides the mock's 120 Hz, at 1.5x (45 fps) it does not, nor at
+    /// 1.25x (37.5 fps), which therefore sets no range.
+    @Test func rateChangeUpdatesTheFrameRateRange() async throws {
+        let harness = Harness()
+        try await harness.start(paused: true)
+        #expect(await harness.wait { harness.renders == 1 })
+        let presenter = try #require(harness.presenters.last)
+        #expect(presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 30, maximum: 120, preferred: 30))
+
+        try harness.player.set(.playbackRate, to: 2)
+        #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 60, maximum: 120, preferred: 60) })
+        try harness.player.set(.playbackRate, to: 1.5)
+        #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 120, maximum: 120, preferred: 120) })
+        let requests = presenter.frameRateRequests.load(ordering: .relaxed)
+        try harness.player.set(.playbackRate, to: 1.25)
+        try harness.player.set(.playbackRate, to: 2)
+        #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 60, maximum: 120, preferred: 60) })
+        #expect(presenter.frameRateRequests.load(ordering: .relaxed) == requests + 1)
+        await harness.session.shutdown()
+    }
+
     // MARK: Presenter and runtime pairing
 
     /// The first presenter has no compatible runtime: attach falls back to the next factory instead of failing at load.

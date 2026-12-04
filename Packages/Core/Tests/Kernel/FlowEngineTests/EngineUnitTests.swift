@@ -198,24 +198,81 @@ struct FrameSelectorTests {
 }
 
 struct FramePacingTests {
-    /// A whole multiple runs at the content rate (one wakeup per frame); otherwise the display's full range.
+    /// `display-resample`: p/q refreshes per frame at video speed c, with the link at the top rate over p for whole
+    /// refreshes (24 Hz for 23.976p, not 23.976 Hz) and the full range for half ones (3:2 for 23.976p on 60 Hz).
     @Test(arguments: [
-        (FrameRate(24), 24.0...120.0, 24.0, 24.0),
-        (FrameRate(24_000, 1001), 24.0...120.0, 24_000.0 / 1001, 24_000.0 / 1001),
-        (FrameRate(60), 24.0...120.0, 60.0, 60.0),
-        (FrameRate(30), 60.0...60.0, 30.0, 30.0),
-        (FrameRate(24), 60.0...60.0, 60.0, 60.0),
-        (FrameRate(25), 60.0...60.0, 60.0, 60.0),
-        (FrameRate(240), 24.0...120.0, 24.0, 120.0),
-    ])
-    func range(frameRate: FrameRate, display: ClosedRange<Double>, minimum: Double, preferred: Double) {
-        let range = FramePacing.frameRateRange(for: frameRate, refreshRates: display)
-        #expect(range == FrameRateRange(minimum: minimum, maximum: display.upperBound, preferred: preferred))
+        (FrameRate(24), 1.0, 24.0...120.0, DisplayCadence(refreshes: 5, frames: 1, speed: 1), FrameRateRange(minimum: 24, maximum: 120, preferred: 24)),
+        (
+            FrameRate(24_000, 1001),
+            1.0,
+            24.0...120.0,
+            DisplayCadence(refreshes: 5, frames: 1, speed: 1.001),
+            FrameRateRange(minimum: 24, maximum: 120, preferred: 24)
+        ),
+        (
+            FrameRate(120_000, 1001),
+            1.0,
+            24.0...120.0,
+            DisplayCadence(refreshes: 1, frames: 1, speed: 1.001),
+            FrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+        ),
+        (
+            FrameRate(24_000, 1001),
+            1.0,
+            48.0...60.0,
+            DisplayCadence(refreshes: 5, frames: 2, speed: 1.001),
+            FrameRateRange(minimum: 48, maximum: 60, preferred: 60)
+        ),
+        (FrameRate(30), 1.0, 60.0...60.0, DisplayCadence(refreshes: 2, frames: 1, speed: 1), FrameRateRange(minimum: 30, maximum: 60, preferred: 30)),
+        (FrameRate(60), 1.0, 60.0...60.0, DisplayCadence(refreshes: 1, frames: 1, speed: 1), FrameRateRange(minimum: 60, maximum: 60, preferred: 60)),
+        (FrameRate(24), 1.25, 24.0...120.0, DisplayCadence(refreshes: 4, frames: 1, speed: 1), FrameRateRange(minimum: 30, maximum: 120, preferred: 30)),
+    ] as [(FrameRate, Double, ClosedRange<Double>, DisplayCadence, FrameRateRange)])
+    func cadence(frameRate: FrameRate, rate: Double, display: ClosedRange<Double>, expected: DisplayCadence, range: FrameRateRange) throws {
+        let plan = FramePacing.plan(frameRate: frameRate, rate: rate, refreshRates: display, sync: .displayResample)
+        let cadence = try #require(plan.cadence)
+        #expect(cadence.refreshes == expected.refreshes && cadence.frames == expected.frames)
+        #expect(abs(cadence.speed - expected.speed) < 1e-9)
+        #expect(plan.range == range)
+    }
+
+    /// No cadence within 1%: 25p on 60 Hz (2.4), 71.93p on 120 Hz (1.67), faster than the display, an unknown rate, or
+    /// `audio`; the range is `audio`'s.
+    @Test(arguments: [
+        (FrameRate(25), VideoSync.displayResample, 60.0...60.0, 60.0, 60.0),
+        (FrameRate(72_000, 1001), VideoSync.displayResample, 24.0...120.0, 24.0, 120.0),
+        (FrameRate(144), VideoSync.displayResample, 24.0...120.0, 24.0, 120.0),
+        (nil, VideoSync.displayResample, 48.0...120.0, 48.0, 120.0),
+        (FrameRate(24), VideoSync.audio, 24.0...120.0, 24.0, 24.0),
+    ] as [(FrameRate?, VideoSync, ClosedRange<Double>, Double, Double)])
+    func noCadence(frameRate: FrameRate?, sync: VideoSync, display: ClosedRange<Double>, minimum: Double, preferred: Double) {
+        let plan = FramePacing.plan(frameRate: frameRate, rate: 1, refreshRates: display, sync: sync)
+        #expect(plan.cadence == nil)
+        #expect(plan.range == FrameRateRange(minimum: minimum, maximum: display.upperBound, preferred: preferred))
+    }
+
+    /// `audio`: a whole multiple runs at the played rate (one wakeup per frame); otherwise the display's full range. At
+    /// rate 1, the content rate as before `playback.rate` counted.
+    @Test(arguments: [
+        (FrameRate(24), 1.0, 24.0...120.0, 24.0, 24.0),
+        (FrameRate(24_000, 1001), 1.0, 24.0...120.0, 24_000.0 / 1001, 24_000.0 / 1001),
+        (FrameRate(60), 1.0, 24.0...120.0, 60.0, 60.0),
+        (FrameRate(30), 1.0, 60.0...60.0, 30.0, 30.0),
+        (FrameRate(24), 1.0, 60.0...60.0, 60.0, 60.0),
+        (FrameRate(25), 1.0, 60.0...60.0, 60.0, 60.0),
+        (FrameRate(240), 1.0, 24.0...120.0, 24.0, 120.0),
+        (FrameRate(24), 1.25, 24.0...120.0, 30.0, 30.0),
+        (FrameRate(30), 2.0, 24.0...120.0, 60.0, 60.0),
+        (FrameRate(30), 1.5, 24.0...120.0, 24.0, 120.0),
+    ] as [(FrameRate, Double, ClosedRange<Double>, Double, Double)])
+    func audioRange(frameRate: FrameRate, rate: Double, display: ClosedRange<Double>, minimum: Double, preferred: Double) {
+        let plan = FramePacing.plan(frameRate: frameRate, rate: rate, refreshRates: display, sync: .audio)
+        #expect(plan.cadence == nil)
+        #expect(plan.range == FrameRateRange(minimum: minimum, maximum: display.upperBound, preferred: preferred))
     }
 
     @Test func unknownRateUsesTheFullRange() {
-        let range = FramePacing.frameRateRange(for: nil, refreshRates: 48...120)
-        #expect(range == FrameRateRange(minimum: 48, maximum: 120, preferred: 120))
+        let plan = FramePacing.plan(frameRate: nil, rate: 1, refreshRates: 48...120, sync: .audio)
+        #expect(plan.range == FrameRateRange(minimum: 48, maximum: 120, preferred: 120))
     }
 }
 

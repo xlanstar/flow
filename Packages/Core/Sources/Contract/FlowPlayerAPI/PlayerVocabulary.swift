@@ -106,6 +106,14 @@ public enum ScaleLight: String, PropertyChoice, Sendable {
     case gamma
 }
 
+/// What paces the video (docs/architecture/engine.md#時鐘與-av-同步).
+public enum VideoSync: String, PropertyChoice, Sendable {
+    /// The display's refreshes, with audio adjusting its speed to follow, when a cadence fits the played frame rate.
+    case displayResample = "display-resample"
+    /// The audio clock; frames are shown at the refresh nearest their time.
+    case audio
+}
+
 extension PropertyKey where Value == [PropertyObject] {
     /// Frame Graph nodes in order, each `{type, bypass, …arguments}`: `type` an id of `render.node-types`, the rest its
     /// parameters. Entries of a type not registered stay, as do keys no parameter takes.
