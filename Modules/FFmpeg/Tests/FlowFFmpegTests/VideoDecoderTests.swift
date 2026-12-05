@@ -115,12 +115,16 @@ struct VideoDecoderTests {
     @Test func declinesWhatItCannotWrite() {
         let every = Self.everyLayout
         #expect(factory.support(for: format(.h264), accepting: [.nv12]) == .none(reason: "no accepted layout for 8-bit 4:2:0"))
-        #expect(factory.support(for: format(.h264, depth: 14), accepting: every) == .none(reason: "no accepted layout for 14-bit 4:2:0"))
+        #expect(factory.support(for: format(.hevc, depth: 14), accepting: every) == .none(reason: "no accepted layout for 14-bit 4:2:0"))
+        // libavcodec writes 12-bit H.264 to the 12-bit layouts, but no sample verifies it.
+        #expect(factory.support(for: format(.h264, depth: 12), accepting: every) == .none(reason: "H.264 above 10-bit is not supported"))
+        #expect(factory.support(for: format(.h264, depth: 12, chroma: nil, matrix: .identity), accepting: every)
+            == .none(reason: "H.264 above 10-bit is not supported"))
         #expect(factory.support(for: format(.hevc, depth: 10, chroma: .monochrome), accepting: [.gray10])
             == .none(reason: "no accepted layout for 10-bit 4:0:0"), "gray10 has its samples in the high bits")
         #expect(factory.support(for: format(.h264, chroma: nil, matrix: .identity), accepting: [.yuv444p])
             == .none(reason: "no accepted layout for 8-bit RGB"))
-        #expect(factory.support(for: format(.h264, depth: 14, chroma: nil, matrix: .identity), accepting: every)
+        #expect(factory.support(for: format(.hevc, depth: 14, chroma: nil, matrix: .identity), accepting: every)
             == .none(reason: "no accepted layout for 14-bit RGB"))
         #expect(factory.support(for: format(.h264, chroma: nil), accepting: every) == .none(reason: "unknown chroma format"))
         #expect(factory.support(for: format(.prores), accepting: every) == .none(reason: "no prores decoder"))

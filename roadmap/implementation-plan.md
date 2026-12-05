@@ -23,6 +23,7 @@
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩以下有需求時再加的項目。
         - alpha 排列（HEVC with alpha、ProRes 4444）：顯示 alpha 須先決定合成背景（黑、棋盤格或透明視窗，見[幀排列](architecture.md#內建步驟)），屬產品決策，未定前暫緩；alpha 一律捨去，畫面視為不透明。
+        - 12-bit H.264：libavcodec 解到既有的 12-bit 排列即可，但 Homebrew 的 x264 只有 8／10-bit，無法產生可重現的樣本，故 `FFmpegVideoDecoder` 先回 `.none`；有樣本來源後開放並加 FormatMatrix 情境。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。卡在樣本：Homebrew ffmpeg 沒有 libtheora 編碼器，`scripts/make-fixtures.sh` 無法在任何機器（含 CI）重現 Theora 樣本；有可重現的來源（如 ffmpeg 內建的編碼器或可下載的固定樣本）後再做。
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)）。剩 `FlowCoreAudio` 的 HAL 獨佔輸出（見 [Passthrough](architecture.md#passthrough)），須在接 HDMI 擴大機或電視的實機實作與驗證；完成後勾選 PLAY-16、記入 `CHANGELOG.md`。
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。

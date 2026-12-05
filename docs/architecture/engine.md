@@ -269,7 +269,7 @@ public struct VideoFrame: @unchecked Sendable {
 - `get_buffer2` 從 `CVPixelBufferPool` 取 IOSurface buffer 並 lock base address，frame 的平面直接指向 buffer 的平面；libavcodec 釋放 `AVBufferRef` 時 unlock 並釋放 `CVPixelBuffer`，回到 pool（列入 `scripts/zero-copy-allowlist`）。
 - buffer 為軌道的畫面尺寸，右、下方以 extended pixels 留出 `avcodec_align_dimensions2` 要求的 coded size 與越界讀取，bytes per row 與平面 64-byte 對齊。畫面尺寸或 pixel format 與軌道不同時為致命錯誤，改用下一個解碼器。
 - pool 以 `kCVPixelBufferPoolAllocationThresholdKey` 限制為參考幀數、frame thread 數與核心的 `heldFrames`（見[幀數預算](#幀數預算)）之和，超過視為錯誤而非再配置。
-- **排列**：libavcodec 的軟解碼器只寫入低位對齊的平面 Y'CbCr，故選對應的三平面排列（如 `yuv420p`、`yuv422p10`），4:0:0 為 `gray`（H.264 填入中性色度，為三平面）；10／12-bit 的 4:0:0 為低位對齊的 `gray10le`、`gray12le`，12-bit 為 `yuv420p12` 等；RGB（H.264 High 4:4:4 Predictive、HEVC RExt、VP9 profile 1／3）為平面 GBR，選 `gbrp`、`gbrp10`、`gbrp12`；不在 `accepting` 或沒有對應排列（如 14-bit）時回 `.none`，不在寫入時轉換。
+- **排列**：libavcodec 的軟解碼器只寫入低位對齊的平面 Y'CbCr，故選對應的三平面排列（如 `yuv420p`、`yuv422p10`），4:0:0 為 `gray`（H.264 填入中性色度，為三平面）；10／12-bit 的 4:0:0 為低位對齊的 `gray10le`、`gray12le`，12-bit 為 `yuv420p12` 等（H.264 只到 10-bit：手邊的編碼器做不出 12-bit 的樣本驗證，回 `.none`）；RGB（H.264 High 4:4:4 Predictive、HEVC RExt、VP9 profile 1／3）為平面 GBR，選 `gbrp`、`gbrp10`、`gbrp12`；不在 `accepting` 或沒有對應排列（如 14-bit）時回 `.none`，不在寫入時轉換。
 - **同步**：`decode`、`drain` 返回前送出所有輸出，`framesInFlight` 為 0。播放開 6 個 frame thread（另開 slice thread）：第一個以外每個延遲一幀並佔一個 buffer；6 個在 M4 Max 解 4K 10-bit HEVC 約 200 fps，已超過 4K60，再多只增加延遲與記憶體；縮圖用 1 個。`outputDelay` 為 frame thread 數減 1 加重排序上限：H.264 為 `MAX_DELAYED_PIC_COUNT`（串流謊報時 libavcodec 會加大重排序 buffer）、HEVC 為 DPB 減目前的幀，皆取 16；MPEG-1／2／4 為一個 B 幀；VP8、VP9 依解碼順序輸出，為 0。
 - **時間**：packet 的序號經 `AVPacket.opaque` 帶到 frame（`AV_CODEC_FLAG_COPY_OPAQUE`），frame 取回該 packet 的 PTS、長度與世代；缺少時用 libavcodec 的 `best_effort_timestamp`，仍不遞增時用前一幀的 PTS 加其長度。
 

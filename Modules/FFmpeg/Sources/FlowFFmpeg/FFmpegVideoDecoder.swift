@@ -135,10 +135,11 @@ final class FFmpegVideoDecoder: VideoDecoder {
 
     /// The layout libavcodec decodes `format` to, if `accepting` has it. libavcodec's software decoders write planar
     /// Y'CbCr with samples in the low bits, and luma alone for 4:0:0, except H.264, which fills neutral chroma; RGB as
-    /// planar G, B, R.
+    /// planar G, B, R. H.264 stops at 10 bits: no encoder at hand makes a 12-bit sample to verify it with.
     static func outputFormat(for format: VideoFormat, accepting: Set<VideoPixelFormat>) throws(FFmpegError) -> VideoPixelFormat {
         guard decoder(for: format.codec) != nil else { throw .unsupported("no \(format.codec) decoder") }
         guard !format.size.isEmpty else { throw .unsupported("unknown picture size") }
+        if format.codec == .h264, format.bitDepth > 10 { throw .unsupported("H.264 above 10-bit is not supported") }
         if format.isRGB {
             guard let layout = VideoPixelFormat(planar: nil, bitDepth: format.bitDepth, colorModel: .rgb), accepting.contains(layout) else {
                 throw .unsupported("no accepted layout for \(format.bitDepth)-bit RGB")
