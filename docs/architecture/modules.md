@@ -251,7 +251,7 @@ try context.components.register(VTVideoDecoderFactory())
   - 色彩與 HDR metadata 以容器為準（colr、Matroska Colour、mdcv／clli），容器未指定的欄位與 range 才取碼流；sRGB 與 identity matrix 為 RGB，色度格式為 `nil`。
   - FFmpeg 的 mpegts demuxer 不認 AV1，MPEG-TS 的 AV1 不支援。
 - **色度格式**（見[核心協定](engine.md#核心協定)）：H.264／HEVC 取自 avcC 的 SPS 與 hvcC 的 `chroma_format_idc`（identity matrix 的 4:4:4 為 RGB，即 `nil`），VP9 取自關鍵幀的 header，AV1 取自 sequence header；VP8、MPEG-1 與 studio 以外的 MPEG-4 Part 2 依規格只有 8-bit 4:2:0；MPEG-2 取自 sequence extension 的 `chroma_format`，`extradata` 沒有時同 VP9 預讀到第一個關鍵幀；MPEG-TS 的尺寸取自 sequence header，容器未指定的色彩取自 sequence display extension。libavformat 有 pixel format 時改用其描述：RGB、調色盤、Bayer、XYZ、硬體格式為 `nil`，扣除 alpha 只剩一個分量為單色，其餘依 `log2_chroma_w`／`log2_chroma_h`。
-- **色度位置**：容器與碼流都未標示時取編碼的預設，同 libavcodec 的解碼器：H.264／HEVC 的 4:2:0 為 left（`chroma_sample_loc_type` 推定為 0），MPEG-2 的 4:2:0 為 left、4:2:2／4:4:4 為 top left，MPEG-1 為 center，MPEG-4 Part 2 為 left；VP8、VP9、AV1 沒有預設，仍為未指定。同一碼流在 MKV 與 MPEG-TS 因此相同。
+- **色度位置**：容器與碼流都未標示時取編碼的預設，同 libavcodec 的解碼器：H.264／HEVC 的 4:2:0 為 left（`chroma_sample_loc_type` 推定為 0），MPEG-2 的 4:2:0 為 left、4:2:2／4:4:4 為 top left，MPEG-1 為 center，MPEG-4 Part 2 為 left；VP8、VP9、AV1 沒有預設，仍為未指定。同一碼流在 MKV 與 MPEG-TS 因此相同。H.264 碼流的標示由 Flow 讀 SPS，不取 CoreMedia 的（它把 top left 讀成 center）。
 - **重排序深度**（見[核心協定](engine.md#核心協定)）：H.264／HEVC 取自 avcC／hvcC 的 SPS，含由參數集合成的記錄；其他編碼為 `nil`。
 - **MPEG-4 Part 2**：mov demuxer 清除畫面尺寸、留給 `avformat_find_stream_info`，故取自 `extradata` 的 video object layer header（rectangular）。
 - **聲道排列**（見[核心協定](engine.md#核心協定)）：取自 `ch_layout`，native order 為 `.positions`，custom order 能無損轉為 native 時亦然，其餘為 `.unknown`；MP4 的 AAC 開檔時只有聲道數，位置由解碼器讀 AudioSpecificConfig 得知。`block_align` 對應 `blockAlign`。

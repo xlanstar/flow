@@ -28,6 +28,58 @@ struct ChromaFormatTests {
         return [1, profile, 0, 30, 0xFF, 0xE1, 0, UInt8(sps.count)] + sps + [0]
     }
 
+    /// avcC with a Main profile SPS (320×192, progressive) whose VUI signals only the chroma siting, and a PPS, so CoreMedia
+    /// reads the VUI too (H.264 §7.3.2.1.1, §7.3.2.2, E.1.1).
+    static func avcC(chromaSampleLocType type: Int) -> [UInt8] {
+        var bits: [Bool] = []
+        func u(_ value: Int, _ width: Int) {
+            bits += (0..<width).reversed().map { value >> $0 & 1 == 1 }
+        }
+        func ue(_ value: Int) {
+            let code = value + 1
+            let width = Int.bitWidth - code.leadingZeroBitCount
+            u(0, width - 1)
+            u(code, width)
+        }
+        func rbsp() -> [UInt8] {
+            u(1, 1) // rbsp_stop_one_bit
+            u(0, (8 - bits.count % 8) % 8)
+            defer { bits = [] }
+            return stride(from: 0, to: bits.count, by: 8).map { start in
+                bits[start..<start + 8].reduce(UInt8(0)) { $0 << 1 | ($1 ? 1 : 0) }
+            }
+        }
+        ue(0) // seq_parameter_set_id
+        ue(0) // log2_max_frame_num_minus4
+        ue(0) // pic_order_cnt_type
+        ue(0) // log2_max_pic_order_cnt_lsb_minus4
+        ue(1) // max_num_ref_frames
+        u(0, 1) // gaps_in_frame_num_value_allowed_flag
+        ue(19) // pic_width_in_mbs_minus1
+        ue(11) // pic_height_in_map_units_minus1
+        u(0b110, 3) // frame_mbs_only_flag, direct_8x8_inference_flag, frame_cropping_flag
+        u(1, 1) // vui_parameters_present_flag
+        u(0, 3) // aspect_ratio_info_present_flag, overscan_info_present_flag, video_signal_type_present_flag
+        u(1, 1) // chroma_loc_info_present_flag
+        ue(type) // chroma_sample_loc_type_top_field
+        ue(type) // chroma_sample_loc_type_bottom_field
+        u(0, 5) // timing_info_present_flag through bitstream_restriction_flag
+        let sps: [UInt8] = [0x67, 77, 0, 30] + rbsp()
+        ue(0) // pic_parameter_set_id
+        ue(0) // seq_parameter_set_id
+        u(0, 2) // entropy_coding_mode_flag, bottom_field_pic_order_in_frame_present_flag
+        ue(0) // num_slice_groups_minus1
+        ue(0) // num_ref_idx_l0_default_active_minus1
+        ue(0) // num_ref_idx_l1_default_active_minus1
+        u(0, 3) // weighted_pred_flag, weighted_bipred_idc
+        ue(0) // pic_init_qp_minus26: se(v) 0 codes as ue(v) 0
+        ue(0) // pic_init_qs_minus26
+        ue(0) // chroma_qp_index_offset
+        u(0, 3) // deblocking_filter_control_present_flag, constrained_intra_pred_flag, redundant_pic_cnt_present_flag
+        let pps: [UInt8] = [0x68] + rbsp()
+        return [1, 77, 0, 30, 0xFF, 0xE1, 0, UInt8(sps.count)] + sps + [1, 0, UInt8(pps.count)] + pps
+    }
+
     /// hvcC header without parameter set arrays (ISO/IEC 14496-15 §8.3.3.1).
     static func hvcC(chromaFormatIDC: UInt8, lumaDepth: UInt8 = 8, chromaDepth: UInt8 = 8) -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: 23)
@@ -113,6 +165,16 @@ struct ChromaFormatTests {
         let chroma = TrackMapping.chroma(descriptor.pointee)
         #expect(chroma.format == expected, "\(String(cString: descriptor.pointee.name))")
         #expect(chroma.bitDepth == chromaDepth)
+    }
+
+    /// The SPS's own siting, including top left, which CoreMedia reads as center.
+    @Test(arguments: [
+        (0, ChromaLocation.left), (1, .center), (2, .topLeft), (3, .top), (4, .bottomLeft), (5, .bottom),
+    ])
+    func h264ChromaSitingFromTheVUI(type: Int, expected: ChromaLocation) throws {
+        let sets = try #require(ParameterSets(codec: .h264, extradata: Self.avcC(chromaSampleLocType: type)))
+        #expect(sets.color.chromaLocation == expected)
+        #expect(sets.size == PixelSize(width: 320, height: 192), "CoreMedia read the parameter sets")
     }
 
     /// Unsignaled chroma siting takes the codec's default, as libavcodec's decoders do; a signaled one stays.

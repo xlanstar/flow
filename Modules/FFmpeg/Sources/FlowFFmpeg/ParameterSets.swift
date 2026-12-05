@@ -79,6 +79,7 @@ struct ParameterSets {
             facts.chromaBitDepth = sps.chromaBitDepth
             facts.frameRate = sps.frameRate
             facts.signalsPictureStructure = sps.signalsPictureStructure
+            facts.color.chromaLocation = sps.chromaLocation
         }
         facts.reorderDepth = spsSets.compactMap(\.reorderDepth).max()
         if !spsSets.isEmpty, spsSets.allSatisfy({ $0.framesOnly == true }) { facts.fieldOrder = .progressive }
@@ -136,7 +137,8 @@ struct ParameterSets {
         if let value = string(kCMFormatDescriptionExtension_YCbCrMatrix) {
             color.matrix = MatrixCoefficients(h273: Int(CVYCbCrMatrixGetIntegerCodePointForString(value)))
         }
-        if let value = string(kCMFormatDescriptionExtension_ChromaLocationTopField) {
+        // CoreMedia reads H.264's top left (2) as center (macOS 27.3), so the H.264 SPS's own comes first.
+        if color.chromaLocation == .unspecified, let value = string(kCMFormatDescriptionExtension_ChromaLocationTopField) {
             color.chromaLocation = Self.chromaLocations[value as String] ?? .unspecified
         }
         if let full = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_FullRangeVideo) as? Bool {
@@ -266,8 +268,8 @@ private struct ByteReader {
     }
 }
 
-/// Chroma format, bit depths, frame coding, timing, and reorder depth from an H.264 SPS (ITU-T H.264 §7.3.2.1.1, E.1.1);
-/// the avcC header lacks them.
+/// Chroma format, bit depths, frame coding, timing, chroma siting, and reorder depth from an H.264 SPS (ITU-T H.264
+/// §7.3.2.1.1, E.1.1); the avcC header lacks them.
 private struct H264SPS {
     /// `nil` when unreadable. Profiles without these fields are 4:2:0 8-bit (§7.4.2.1.1).
     var chromaFormat: ChromaFormat?
@@ -280,6 +282,7 @@ private struct H264SPS {
     /// From the VUI; see `ParameterSets`.
     var frameRate: FrameRate?
     var signalsPictureStructure = false
+    var chromaLocation = ChromaLocation.unspecified
 
     private static let highProfiles: Set<Int> = [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135]
     /// Intra-only with `constraint_set3_flag` (E.2.1).
@@ -334,6 +337,7 @@ private struct H264SPS {
             frameRate = FrameRate(scale, units)
         }
         signalsPictureStructure = vui.hasPictureStructure
+        chromaLocation = vui.chromaLocation
         reorderDepth = if let depth = vui.reorderFrames {
             depth
         } else if constraints & 0x10 != 0, Self.intraProfiles.contains(profile) {
@@ -405,6 +409,8 @@ private struct H264VUI {
     var timing: Timing?
     /// `pic_struct_present_flag`.
     var hasPictureStructure = false
+    /// `chroma_sample_loc_type_top_field`.
+    var chromaLocation = ChromaLocation.unspecified
     /// `max_num_reorder_frames`; `nil` without `bitstream_restriction_flag`.
     var reorderFrames: Int?
 }
@@ -458,7 +464,11 @@ private extension BitReader {
             skip(4)
             if read(1) == 1 { skip(24) }
         }
-        if read(1) == 1 { skipExpGolomb(2) }
+        if read(1) == 1 {
+            vui.chromaLocation = ChromaLocation(h273: unsignedExpGolomb())
+            // chroma_sample_loc_type_bottom_field
+            skipExpGolomb(1)
+        }
         if read(1) == 1, let units = read(32), let scale = read(32) {
             vui.timing = H264VUI.Timing(unitsInTick: units, timeScale: scale)
             // fixed_frame_rate_flag
