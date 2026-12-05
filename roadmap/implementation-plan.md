@@ -38,7 +38,7 @@
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
-    - PLAY-05 網路來源：HTTP(S) 已完成（見 [Network](../docs/architecture/modules.md#network)，來源分兩階段開啟見[中斷](../docs/architecture/engine.md#中斷)）；剩 HLS（見[核心協定](architecture.md#核心協定)）、SMB 與 WebDAV（見[平台整合](architecture.md#平台整合)），全部完成後勾選 PLAY-05。
+    - PLAY-05 網路來源：HTTP(S) 與 HLS 已完成（見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)，來源分兩階段開啟見[中斷](../docs/architecture/engine.md#中斷)，HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)）；剩 SMB 與 WebDAV（見[平台整合](architecture.md#平台整合)），全部完成後勾選 PLAY-05。
         - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB 與各軌的 packet ring，往回超出 256 KiB 即重新請求。
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
@@ -126,6 +126,8 @@
 | Now Playing、「關於」、播放紀錄（PLAT-02、PLAT-04、LIB-01） | `totalBytes` +177 KB；`executable.dylibCount` 52 → 55（MediaPlayer；SwiftData、`libswiftObservation` 為 AppKit 已載入） | 覆寫的 `Codable` 改為 property list（−20 KB） | — |
 | HTTP(S) 來源（PLAY-05：`FlowNetwork`） | `totalBytes` +53 KB；FlowNetwork symbol 40.5 KB；`executable.dylibCount` 不變（CFNetwork 已由 Foundation 載入）；每個播放中的來源至多預讀 16 MiB | — | — |
 | 開啟網址（PLAY-05：`OpenURLView`、⇧⌘O、拖放連結） | `totalBytes` +22 KB（FlowUI symbol +19 KB、FlowMac +4 KB） | — | — |
+| HLS（PLAY-05：hls、webvtt demuxer，`MediaOpenerIO`） | `libavformat.framework` +67.6 KB（含 hls 選入的 ac3、eac3 demuxer）；FlowFFmpeg symbol +16.1 KB；連同下列，`totalBytes` 另 +35.6 KB（主執行檔 `__TEXT`、`__DATA` 各多一頁） | — | 不開 webvtt（有字幕 rendition 的 multivariant playlist 便開不了） |
+| 能否 seek（`playback.seekable`、`MediaOpener.cancel()`） | FlowEngine symbol +4.6 KB（含 HLS 的 `cannotOpen`）、FlowUI +1.2 KB、`FlowPlayerAPI` 的翻譯 +1.7 KB | — | — |
 | Frame Graph 與使用者 shader | `totalBytes` 約 +4.2 MB（SPIRV-Cross 1.59 MB、glslang 1.50 MB）；`executable.dylibCount` 55 → 56（libc++，AppKit 已載入） | CryptoKit 改用 CommonCrypto | 不用 GLSL 前端時延遲載入（改為 dynamic framework）；SPIRV-Cross 只留 MSL 後端 |
 | 第三方模組（MOD-01） | symbol：FlowExternal 125 KB、FlowModuleFormat 59 KB，`totalBytes` 增量未單獨量測；`Security.framework`（AppKit 已載入） | `FlowExternal` 以 `-disable-reflection-metadata`（symbol −10 KB）；`FlowModuleFormat` 以 `-Osize` 只少 2.6 KB、主執行檔不變且違反 link 順序，未採用 | 控制平面另成 `-Osize` 的 target（見[分層](architecture.md#分層)） |
 

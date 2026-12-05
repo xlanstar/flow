@@ -8,7 +8,7 @@ import Testing
 /// Matroska and WebM through `FFmpegDemuxer` (docs/architecture/modules.md#ffmpeg).
 struct MatroskaTests {
     func open(_ fixture: Fixture) throws -> FFmpegDemuxer {
-        try FFmpegDemuxer(source: fixture.source())
+        try FFmpegDemuxer(source: fixture.source(), opener: NoMediaOpener())
     }
 
     func video(_ demuxer: FFmpegDemuxer) throws -> VideoFormat {

@@ -87,7 +87,7 @@ public protocol PlayerAPI: AnyObject {
 
 載入與播放失敗以 `PlayerError` 表達：穩定的 `code`（如 `cannotOpen`、`unsupportedFormat`、`decodeFailed`）加上英文的 `detail`（失敗的元件與原因，供 log 與回報）。`PlayerError` 是 `LocalizedError`，`localizedDescription` 為依 `code` 給使用者的訊息（`PlayerError.Code.message`，依 App 的語言，見[本地化](#本地化)）；`detail` 不翻譯。
 
-- **原因**：`failureReason` 為系統以 App 的語言寫的原因，有才填：來源 `connect` 或讀取時拋出的 `LocalizedError` 的 `errorDescription`（如網路來源的 `URLError`、HTTP 狀態），`FlowFFmpeg` 讀取失敗時轉交來源的；英文的 `detail` 不算。`FlowUI` 的錯誤提示在訊息之後另起一行顯示它（`PlayerModel.alertMessage(for:)`）。
+- **原因**：`failureReason` 為系統以 App 的語言寫的原因，有才填：來源 `connect` 或讀取時拋出的 `LocalizedError` 的 `errorDescription`（如網路來源的 `URLError`、HTTP 狀態），`FlowFFmpeg` 讀取失敗時轉交來源的（含 HLS segment 的）；英文的 `detail` 不算。demuxer 因帶原因的來源錯誤而開不了媒體時，載入以 `cannotOpen` 失敗，而非 `unsupportedFormat`。`FlowUI` 的錯誤提示在訊息之後另起一行顯示它（`PlayerModel.alertMessage(for:)`）。
 
 - Command 失敗時拋 `PlayerError`；被較新的 `load` 或 `stop` 取代的 `load` 拋 `CancellationError`。`play`、`pause`、`seek`、`frame-step`、`playlist-prev`、`playlist-next` 在未開啟媒體時拋 `notLoaded`；`seek` 與往回的 `frame-step` 在無法 seek 的媒體（`playback.seekable` 為 `false`）拋 `notSeekable`，播放繼續；`frame-step` 在 seek 進行中、`ended` 時往前，或沒有影像時（同 mpv，純音訊不逐幀）只暫停，不拋錯（見[逐幀](engine.md#逐幀)）。
 - `FlowPlayer.attach(_:)` 找不到能顯示 view 的 presenter 與 display runtime 時拋 `displayFailed`，`shutdown()` 後拋 `shutDown`。

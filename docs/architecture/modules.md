@@ -221,6 +221,13 @@ try context.components.register(VTVideoDecoderFactory())
   - 時長同 libavformat 的 `estimate_timings_from_bit_rate`：開檔預讀到 256 個 packet，依其位元組數與長度的比例乘上第一幀以後的檔案大小（ID3v2 tag 不計入）；預讀到檔尾時為精確值。VBR 的估算可能與實際長度略有出入，時長開檔後不再更新。
   - **seek**：讀取時每隔至少 1 s 記下一幀的檔案位置與時間；以 byte seek 跳到目標之前最後記下的幀，往後讀到涵蓋目標的幀（同 libavformat 的 `seek_frame_generic`），超出已記錄的範圍時一路讀過去並記下，落點逐幀精確。
   - **MPEG-TS 的 AAC**：FFmpeg 的 muxer 把多個 ADTS 或 LATM 幀放進一個 PES，只有第一個帶 PTS；libavformat 拆開後同樣不計時，故 `AACContinuation` 依幀長從前一幀的結束接續，seek 後從下一個帶 PTS 的幀起算。ADTS 的幀長取自 header；LATM（stream type 0x11，DVB、ISDB-Tb 廣播；不開 loas demuxer，libavformat 即標為 `aac_latm`）的 LOAS 幀不時帶 StreamMuxConfig，其間的幀沿用上一個，幀長為 (`numSubFrames` + 1) × 1024（或 960）樣本、核心的取樣率（`LATMFrame`），seek 後仍沿用。
+- **HLS**：libavformat 的 hls demuxer 讀 playlist，經 `AVFormatContext.io_open` 由 `MediaOpenerIO` 以 `MediaOpener` 開啟 variant playlist 與 segment，各為一個 `MediaSourceIO`，網路 I/O 仍在 `FlowNetwork`（hls demuxer 只開內建 protocol 的 URL，故套用 `scripts/ffmpeg-hls.patch`，見 [C 函式庫](packages.md#c-函式庫)）：
+  - **開啟**：`probe` 同其他格式，依 `#EXTM3U` 與 `.m3u8` 副檔名辨識；libavformat 拿到去掉 query 的完整 URL，據以解析 playlist 中的相對 URL。遠端 playlist 只能開 `http`、`https`，本機 playlist 另可開本機檔案；`EXT-X-BYTERANGE` 以 `offset`、`end_offset` 限定讀取範圍。加密（AES-128 的 `crypto` URL、SAMPLE-AES）不支援。
+  - **variant**：multivariant playlist 的各 variant 皆列為軌，播放頻寬最高者（同 mpv `hls-bitrate=max`）：第一次讀取前捨棄其他 variant 的串流，hls demuxer 便不再抓它們的 playlist 與 segment（開檔時仍各讀第一個 segment），其影音軌標為預設。WebVTT 字幕 rendition 開得起來（需 webvtt demuxer），但 hls demuxer 不送出 cue，故列為非影音軌。
+  - **時間**：媒體時間從第一個 packet 的 DTS 起算（hls demuxer 的 `first_timestamp` 亦然），直播也從 0 開始；segment 多為 MPEG-TS，AAC 同樣由 `AACContinuation` 接續。開檔時預讀到軌道齊全為止，不像 MPEG-TS 檔讀滿上限。
+  - **seek**：時間加回起點、限制在 playlist 結尾之前（超過時 hls demuxer 失敗），hls demuxer 依 `EXTINF` 找到 segment、從其開頭的關鍵幀讀起，之後同 MPEG-TS 讀到目標前最後一個關鍵幀。
+  - **直播**：沒有 `#EXT-X-ENDLIST` 的 playlist 沒有時長，`isSeekable` 為 `false`（見[狀態機與 Seek](engine.md#狀態機與-seek)）；hls demuxer 從倒數第 3 個 segment 開始，依 target duration 重新載入 playlist，等待時輪詢中斷。EVENT playlist 可 seek，時長為開檔時各 segment 的和。
+  - **中斷與錯誤**：`cancel()` 另經 `MediaOpener.cancel()` 中斷連線中的開啟，並取消已開的來源。hls demuxer 略過開不了的 segment；開檔失敗時錯誤帶上最後一個開啟或讀取失敗的來源的原因（如 segment 的 HTTP 404）。
 - **Matroska**（含 WebM）：顯示幾何取自 DisplayWidth／DisplayHeight（像素長寬比）與 projection 的 roll（旋轉），HDR metadata 取自 Colour 元素（MasteringMetadata、MaxCLL／MaxFALL），皆經 libavformat 的 stream 欄位與 side data，與 MP4 同一條路；時間戳為毫秒。
 - **字幕 preroll**：matroska demuxer seek 後從落點關鍵幀所在的 cluster 讀起，更早開始、仍在顯示的字幕 block 不再送出（mov 則重送涵蓋落點的 sample）。故啟用字幕軌時比照 mpv，`FFmpegDemuxer` 改從落點前至少 1 s 的關鍵幀讀起（依 index 取整到更早的關鍵幀）：落點 cluster 之前只送出在落點仍顯示的字幕 block，之後同直接 seek（影音從落點時間後的第一個關鍵幀開始），影音 packet 與不啟用字幕時相同。開始得更早的字幕 block 仍不重送。
 - **VP9**：mov demuxer 只取 `vpcC` 的色彩欄位，Matroska 的 CodecPrivate 沒有 `vpcC`，故由 `FFmpegDemuxer` 合成 `vpcC`（見[核心協定](engine.md#核心協定)的設定記錄）：

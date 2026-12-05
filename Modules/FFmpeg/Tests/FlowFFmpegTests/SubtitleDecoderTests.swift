@@ -9,7 +9,7 @@ import Testing
 /// `FFmpegSubtitleDecoder`.
 struct SubtitleDecoderTests {
     func open() throws -> FFmpegDemuxer {
-        try FFmpegDemuxer(source: Fixture.h264MovText.source())
+        try FFmpegDemuxer(source: Fixture.h264MovText.source(), opener: NoMediaOpener())
     }
 
     func format(_ track: Track) throws -> SubtitleFormat {
@@ -50,7 +50,7 @@ struct SubtitleDecoderTests {
 
     /// MP4 keeps a track's title in its `name` box.
     @Test func titleFromTheNameBox() throws {
-        let demuxer = try FFmpegDemuxer(source: Fixture.h264MovTextTitled.source())
+        let demuxer = try FFmpegDemuxer(source: Fixture.h264MovTextTitled.source(), opener: NoMediaOpener())
         #expect(demuxer.tracks.map(\.title) == [nil, nil, "SDH", nil])
     }
 
@@ -98,7 +98,7 @@ struct SubtitleDecoderTests {
         MatroskaCase(track: 4, texts: ["Premier", "Deuxième"], times: [(0.3, 0.5), (1.1, 0.5)]),
     ])
     func decodesMatroskaTextSubtitles(_ testCase: MatroskaCase) throws {
-        let demuxer = try FFmpegDemuxer(source: Fixture.h264SubtitlesMKV.source())
+        let demuxer = try FFmpegDemuxer(source: Fixture.h264SubtitlesMKV.source(), opener: NoMediaOpener())
         demuxer.setEnabledTracks([testCase.track])
         let decoder = try FFmpegSubtitleDecoder(format: format(demuxer.tracks[testCase.track]))
         #expect(decoder.kind == .ass)

@@ -286,7 +286,23 @@ final class MediaPipelineBuilder: Sendable {
         let demuxers = ComponentSelector.demuxers(factories, for: source)
         guard !demuxers.factories.isEmpty else { throw EngineError.unsupportedContainer }
         var selector = ComponentSelector(.demuxer)
-        let demuxer = try selector.select(demuxers, id: \.id) { try $0.make(source, opener: opener) }
+        var failureReason: String?
+        let demuxer: any Demuxer
+        do {
+            demuxer = try selector.select(demuxers, id: \.id) { factory in
+                do {
+                    return try factory.make(source, opener: opener)
+                } catch {
+                    failureReason = failureReason ?? PlayerError.failureReason(of: error)
+                    throw error
+                }
+            }
+        } catch {
+            // A demuxer that failed on a source's error (a network failure, also of a URL it opened) could not read the
+            // media, whatever its format (docs/architecture/player-api.md#錯誤).
+            guard case .allCandidatesFailed(_, let reasons) = error, let failureReason else { throw error }
+            throw EngineError.cannotOpen(url, reasons: reasons, failureReason: failureReason)
+        }
         cancellation.add(demuxer)
         components.demuxer = selector.chosen
         return OpenedMedia(

@@ -35,13 +35,27 @@ final class MediaSourceIO {
     let source: any MediaSource
     private let interrupt: FFmpegInterrupt
     private(set) var context: UnsafeMutablePointer<AVIOContext>?
-    private var position: Int64 = 0
+    private var position: Int64
+    /// Reads end here, e.g. at the end of an HLS byte range.
+    private let end: Int64?
     /// Last source failure, surfaced in the error that FFmpeg reports as `EIO`.
     private(set) var sourceError: (any Error)?
+    /// Told of each source failure, e.g. by `MediaOpenerIO` for the demuxer's error.
+    private let onFailure: ((any Error) -> Void)?
 
-    init(source: any MediaSource, interrupt: FFmpegInterrupt) throws(FFmpegError) {
+    /// Reads from `start` up to `end`, in the source's offsets.
+    init(
+        source: any MediaSource,
+        interrupt: FFmpegInterrupt,
+        start: Int64 = 0,
+        end: Int64? = nil,
+        onFailure: ((any Error) -> Void)? = nil
+    ) throws(FFmpegError) {
         self.source = source
         self.interrupt = interrupt
+        position = start
+        self.end = end
+        self.onFailure = onFailure
         guard let buffer = av_malloc(Self.bufferSize) else { throw .outOfMemory }
         let opaque = Unmanaged.passUnretained(self).toOpaque()
         // The context only borrows `self`: the owner frees the context in `deinit` before `self` goes away.
@@ -62,17 +76,21 @@ final class MediaSourceIO {
     }
 
     /// Error to report for a failed FFmpeg call: `.cancelled` once interrupted, the source failure if FFmpeg only saw
-    /// `EIO`.
-    func error(_ function: String, _ code: Int32) -> FFmpegError {
+    /// `EIO`, else `otherSource`'s failure (one the demuxer opened, which libavformat reports otherwise).
+    func error(_ function: String, _ code: Int32, otherSource: (any Error)? = nil) -> FFmpegError {
         if code == LibAV.exit || interrupt.isSet { return .cancelled }
-        if code == -EIO, let sourceError {
-            return .source(String(describing: sourceError), localized: (sourceError as? any LocalizedError)?.errorDescription)
-        }
+        if code == -EIO, let sourceError { return .source(sourceError) }
+        if let otherSource { return .source(otherSource) }
         return .call(function, code)
     }
 
     private func read(into buffer: UnsafeMutableRawBufferPointer) -> Int32 {
         if interrupt.isSet { return LibAV.exit }
+        var buffer = buffer
+        if let end {
+            guard position < end else { return LibAV.eof }
+            buffer = UnsafeMutableRawBufferPointer(rebasing: buffer.prefix(Int(clamping: end - position)))
+        }
         do {
             let count = try source.read(into: buffer, at: position)
             guard count > 0 else { return LibAV.eof }
@@ -80,6 +98,7 @@ final class MediaSourceIO {
             return Int32(count)
         } catch {
             sourceError = error
+            onFailure?(error)
             return -EIO
         }
     }

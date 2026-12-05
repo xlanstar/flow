@@ -33,6 +33,11 @@ enum FFmpegError: LocalizedError, Sendable, Equatable, CustomStringConvertible {
         if case .source(_, let localized) = self { localized } else { nil }
     }
 
+    /// A `MediaSource` failure, with its description in the app's language if it has one.
+    static func source(_ error: any Error) -> FFmpegError {
+        .source(String(describing: error), localized: (error as? any LocalizedError)?.errorDescription)
+    }
+
     /// `code` from `function`, with the `av_strerror` text.
     static func call(_ function: String, _ code: Int32) -> FFmpegError {
         let message = withUnsafeTemporaryAllocation(of: CChar.self, capacity: 128) { buffer -> String in
@@ -52,6 +57,8 @@ enum LibAV {
     /// `AVERROR_EXIT`: `-MKTAG('E', 'X', 'I', 'T')`, returned once interrupted.
     static let exit = -Int32(bitPattern: 0x45 | 0x58 << 8 | 0x49 << 16 | 0x54 << 24)
     static let nanoseconds = AVRational(num: 1, den: 1_000_000_000)
+    /// `AV_TIME_BASE_Q`, a macro in C.
+    static let microseconds = AVRational(num: 1, den: AV_TIME_BASE)
 
     /// `value` in time base `base`, exact when possible; `nil` for `AV_NOPTS_VALUE`.
     @inline(__always)

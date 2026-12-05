@@ -7,7 +7,7 @@ import Testing
 /// MPEG-TS, M2TS, AVI, and FLV through `FFmpegDemuxer` (docs/architecture/modules.md#ffmpeg).
 struct AnnexBContainerTests {
     func open(_ fixture: Fixture) throws -> FFmpegDemuxer {
-        try FFmpegDemuxer(source: fixture.source())
+        try FFmpegDemuxer(source: fixture.source(), opener: NoMediaOpener())
     }
 
     func video(_ demuxer: FFmpegDemuxer) throws -> VideoFormat {

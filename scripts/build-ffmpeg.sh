@@ -100,7 +100,7 @@ config=(
     # makes the avcC / hvcC records MPEG-TS and AVI lack (docs/architecture/modules.md#ffmpeg). aac only for mpegts to
     # identify ADTS AAC in a private stream (type 0x06, as FFmpeg's M2TS muxer writes it); FlowFFmpeg opens no .aac file.
     # hls opens playlists and segments through FlowFFmpeg's io_open (scripts/ffmpeg-hls.patch); it selects the ac3 and
-    # eac3 demuxers for raw audio segments, and fails to open a master playlist with subtitles without webvtt.
+    # eac3 demuxers for raw audio segments, and fails to open a multivariant playlist with subtitles without webvtt.
     "--enable-demuxer=mov,matroska,mpegts,avi,flv,ogg,wav,mp3,flac,aac,hls,webvtt"
     # IEC 61937 bursts for passthrough (PLAY-16), written through a custom AVIOContext.
     "--enable-muxer=spdif"

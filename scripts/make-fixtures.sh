@@ -77,6 +77,12 @@ Default: test clips (each <= 2 s) for module and integration tests
                        Three 2 s MPEG-TS segments of H.264 (with noise at 12 Mbps, ~10 MB in all) + AAC,
                        concatenated: the second restarts the clock at 1.4 s, the third starts 0.5 s before the
                        33-bit wrap
+  hls/multivariant.m3u8
+                       HLS of h264-aac.mp4 in 0.5 s segments (one GOP each), VOD: multivariant.m3u8 lists ts.m3u8
+                       (MPEG-TS segments, BANDWIDTH 200000) and high.m3u8 (the clip at 640x360, 800000);
+                       fmp4.m3u8 has fMP4 segments with the init section in EXT-X-MAP
+  hls/multivariant-subtitles.m3u8
+                       ts.m3u8 with a WebVTT subtitle rendition (subs.m3u8): "First" 0.2-0.8 s, "Second" 1.1-1.6 s
   h264-mp3.avi         H.264 High 8-bit (Annex B) + MP3 48 kHz stereo in AVI
   h264-aac.flv         h264-aac.mp4 remuxed to FLV (avcC in the first packet)
   vorbis-audio-only.ogg
@@ -429,6 +435,49 @@ h264_aac_m2ts() { ff -i "$out/h264-aac.mp4" -map 0 -c copy -f mpegts -mpegts_m2t
 h264_aac_latm_ts() { ff -i "$out/h264-aac.mp4" -map 0 -c copy -f mpegts -mpegts_flags latm "$1"; }
 
 # The muxer assigns no PID to a data stream by itself.
+# Writes the variants next to the multivariant playlist $1.
+h264_aac_hls() {
+    local dir
+    dir="$(dirname "$1")"
+    local hls=(-f hls -hls_time 0.5 -hls_playlist_type vod)
+    ff -i "$out/h264-aac.mp4" -map 0 -c copy "${hls[@]}" -hls_segment_filename "$dir/ts%d.ts" "$dir/ts.m3u8"
+    ff -i "$out/h264-aac.mp4" -map 0 -c copy "${hls[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename fmp4-init.mp4 \
+        -hls_segment_filename "$dir/fmp4%d.m4s" "$dir/fmp4.m3u8"
+    ff -f lavfi -i "testsrc2=size=640x360:rate=30:duration=$DURATION" \
+        -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=$DURATION" \
+        -vf "$TAG_BT709" "${X264[@]}" "${AAC[@]}" -ac 2 "${hls[@]}" -hls_segment_filename "$dir/high%d.ts" "$dir/high.m3u8"
+    cat >"$1" <<'M3U8'
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=320x180,CODECS="avc1.64000d,mp4a.40.2"
+ts.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.64001e,mp4a.40.2"
+high.m3u8
+M3U8
+}
+
+h264_aac_hls_subtitles() {
+    local dir
+    dir="$(dirname "$1")"
+    cat >"$dir/subs0.vtt" <<'VTT'
+WEBVTT
+X-TIMESTAMP-MAP=MPEGTS:126000,LOCAL:00:00:00.000
+
+00:00:00.200 --> 00:00:00.800
+First
+
+00:00:01.100 --> 00:00:01.600
+Second
+VTT
+    printf '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:2.0,\nsubs0.vtt\n#EXT-X-ENDLIST\n' >"$dir/subs.m3u8"
+    cat >"$1" <<'M3U8'
+#EXTM3U
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="subs.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=320x180,SUBTITLES="subs"
+ts.m3u8
+M3U8
+}
+
 h264_private_data_m2ts() {
     local data="$1.data.bin"
     printf 'Flow private data. %.0s' {1..2000} >"$data"
@@ -752,6 +801,9 @@ fixture h264-aac-latm.ts h264_aac_latm_ts
 fixture h264-private-data.m2ts h264_private_data_m2ts
 fixture mpeg2.ts mpeg2_ts
 fixture h264-aac-discontinuity.ts h264_aac_discontinuity
+mkdir -p "$out/hls"
+fixture hls/multivariant.m3u8 h264_aac_hls
+fixture hls/multivariant-subtitles.m3u8 h264_aac_hls_subtitles
 fixture h264-mp3.avi h264_mp3_avi
 fixture h264-aac.flv h264_aac_flv
 fixture vorbis-audio-only.ogg vorbis_audio_only

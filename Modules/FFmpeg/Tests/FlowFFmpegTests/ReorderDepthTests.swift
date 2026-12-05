@@ -1,5 +1,6 @@
 @testable import FlowFFmpeg
 import FlowMedia
+import FlowTestSupport
 import Testing
 
 /// `VideoFormat.reorderDepth` from the SPS in avcC / hvcC records (`ParameterSets`).
@@ -9,7 +10,7 @@ struct ReorderDepthTests {
         Fixture.h264AAC, .h264Gray, .hevc10AAC, .hevcYUV444, .hevcBPyramid, .h264AACTS, .h264MP3AVI, .h264AACFLV, .hevc10HDR10M2TS,
     ])
     func demuxedFromTheSPS(_ fixture: Fixture) throws {
-        let demuxer = try FFmpegDemuxer(source: fixture.source())
+        let demuxer = try FFmpegDemuxer(source: fixture.source(), opener: NoMediaOpener())
         let track = try #require(demuxer.tracks.first { if case .video = $0.format { true } else { false } })
         guard case .video(let format) = track.format else { throw UnexpectedTrack() }
         #expect(format.reorderDepth == 2)

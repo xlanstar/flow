@@ -18,8 +18,11 @@
 | MP3 | `.mp3` |
 | AAC（ADTS） | `.aac` |
 | WAV | `.wav` |
+| HLS | `.m3u8` |
 
-可開啟本機檔案與 `http`、`https` 網址；HLS 等串流協定、SMB 與 WebDAV 尚不支援。
+可開啟本機檔案與 `http`、`https` 網址；SMB 與 WebDAV 尚不支援。
+
+- HLS：`http`、`https` 網址或本機的 `.m3u8` playlist，segment 為 MPEG-TS 或 fMP4；有多個畫質時播放頻寬最高者。直播沒有時長，無法改變播放位置。不支援加密（AES-128、SAMPLE-AES）的 HLS，也不顯示其 WebVTT 字幕。
 
 ## 影像
 

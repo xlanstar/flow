@@ -162,7 +162,11 @@ final class SchemeMediaOpener: MediaOpener {
     }
 
     func open(_ url: URL) throws -> any MediaSource {
-        try openSource(url) { try connectCancellably($0) }.source
+        do {
+            return try openSource(url) { try connectCancellably($0) }.source
+        } catch {
+            throw OpenFailure(PlayerError(engine: error))
+        }
     }
 
     func cancel() {
@@ -222,6 +226,18 @@ final class SchemeMediaOpener: MediaOpener {
         guard let serial else { throw CancellationError() }
         defer { _ = connecting.withLock { $0.sources.removeValue(forKey: serial) } }
         try source.connect()
+    }
+
+    /// What `open` throws: the error a demuxer passes on, whose reason in the app's language is the source's
+    /// (`PlayerError.failureReason`), e.g. a segment's HTTP status.
+    struct OpenFailure: LocalizedError, CustomStringConvertible {
+        let description: String
+        let errorDescription: String?
+
+        init(_ error: PlayerError) {
+            description = error.detail
+            errorDescription = error.failureReason
+        }
     }
 
     /// The factories for `url`'s scheme, in the order `openSource` tries them.

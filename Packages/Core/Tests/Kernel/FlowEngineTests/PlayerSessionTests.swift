@@ -641,6 +641,13 @@ struct PlayerSessionTests {
         }
         await unreachable.session.shutdown()
 
+        // A demuxer failing on a source's error, e.g. an HLS segment's: the media cannot be opened, whatever its format.
+        let segment = Harness(demuxer: FailingDemuxerFactory(error: MockError(description: "segment: HTTP 404", errorDescription: "Not found")))
+        await #expect(throws: PlayerError(.cannotOpen, detail: "mock://clip; failing-demuxer: segment: HTTP 404", failureReason: "Not found")) {
+            try await segment.start()
+        }
+        await segment.session.shutdown()
+
         let dropped = Harness(media: MockMedia(duration: 3, readFailsAt: 1, readFailureReason: "Connection lost"))
         try await dropped.start()
         #expect(await dropped.wait { dropped.session.state == .error })
@@ -1593,6 +1600,14 @@ private struct FileSchemeFactory: MediaSourceFactory {
 
 /// Makes `MockDemuxer`s that read their source before every packet, so a `StallingSource` stalls the Demux thread rather
 /// than `make`.
+/// Every `make` throws `error`.
+private struct FailingDemuxerFactory: DemuxerFactory {
+    let error: MockError
+    var id: String { "failing-demuxer" }
+    func probe(_ source: any MediaSource) -> ProbeScore { .certain }
+    func make(_ source: any MediaSource, opener: any MediaOpener) throws -> any Demuxer { throw error }
+}
+
 private final class PacketReadingDemuxerFactory: DemuxerFactory {
     /// Reads that threw.
     let failedReads = Atomic<Int>(0)

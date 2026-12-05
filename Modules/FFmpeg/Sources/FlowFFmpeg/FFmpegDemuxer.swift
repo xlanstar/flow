@@ -40,7 +40,7 @@ struct FFmpegDemuxerFactory: DemuxerFactory {
 
     func make(_ source: any MediaSource, opener: any MediaOpener) throws -> any Demuxer {
         LibAV.installLog
-        return try FFmpegDemuxer(source: source)
+        return try FFmpegDemuxer(source: source, opener: opener)
     }
 }
 
@@ -51,7 +51,14 @@ final class FFmpegDemuxer: Demuxer {
     private(set) var attachments: [Attachment] = []
     private let interrupt = FFmpegInterrupt()
     private let io: MediaSourceIO
+    /// URLs the container names: HLS variant playlists and segments.
+    private let openerIO: MediaOpenerIO
     private let format: UnsafeMutablePointer<AVFormatContext>
+    /// Fixed once `init` returns.
+    let isSeekable: Bool
+    /// HLS (docs/architecture/modules.md#ffmpeg): media time is `hlsTimeline`'s, and seeks go by time only.
+    private let isHLS: Bool
+    @exclusivity(unchecked) private var hlsTimeline = HLSTimeline()
     // Unchecked below: only the Demux thread touches them after `init`, and a dynamic check would cost every packet.
     /// Per stream, like the next two; streams the container announces after `init` are not read.
     @exclusivity(unchecked) private var timeBases: [AVRational] = []
@@ -90,18 +97,20 @@ final class FFmpegDemuxer: Demuxer {
     static let tailBytes: Int64 = 4 << 20
 
     /// Control plane. Opens the container and reads its header; packets are read ahead only for what the header lacks
-    /// (`completeTracks`).
-    init(source: any MediaSource) throws(FFmpegError) {
+    /// (`completeTracks`). `opener` opens the URLs the container names.
+    init(source: any MediaSource, opener: any MediaOpener) throws(FFmpegError) {
         io = try MediaSourceIO(source: source, interrupt: interrupt)
+        openerIO = MediaOpenerIO(opener: opener, interrupt: interrupt, opensFiles: source.url.isFileURL)
         guard var format = avformat_alloc_context() else { throw .outOfMemory }
         format.pointee.pb = io.context
         format.pointee.flags |= AVFMT_FLAG_CUSTOM_IO
-        // Loops inside libavformat poll it besides `MediaSourceIO`; `interrupt` outlives the context.
+        // Loops inside libavformat poll it besides `MediaSourceIO`; `interrupt` outlives the context, as `openerIO` does.
         format.pointee.interrupt_callback = interrupt.callback
+        openerIO.install(on: format)
         var opened: UnsafeMutablePointer<AVFormatContext>? = format
-        let code = source.url.lastPathComponent.withCString { avformat_open_input(&opened, $0, nil, nil) }
+        let code = Self.formatURL(source.url).withCString { avformat_open_input(&opened, $0, nil, nil) }
         // On failure avformat_open_input frees the context; the custom AVIOContext stays ours.
-        guard code >= 0, let opened else { throw io.error("avformat_open_input", code) }
+        guard code >= 0, let opened else { throw io.error("avformat_open_input", code, otherSource: openerIO.failure) }
         // Allocated last of what deinit frees: a throw before every property is set skips deinit.
         guard let packet = av_packet_alloc() else {
             var context: UnsafeMutablePointer<AVFormatContext>? = opened
@@ -116,6 +125,9 @@ final class FFmpegDemuxer: Demuxer {
         hasClockTimestamps = format.pointee.iformat.map { $0.pointee.flags & AVFMT_TS_DISCONT != 0 } ?? false
         let formatName = format.pointee.iformat.map { String(cString: $0.pointee.name) }
         let isTransportStream = formatName == "mpegts"
+        isHLS = formatName == "hls"
+        // A live playlist (`AVFMTCTX_UNSEEKABLE`) cannot seek; the playlist's own source is not read by offset again.
+        isSeekable = isHLS ? format.pointee.ctx_flags & AVFMTCTX_UNSEEKABLE == 0 : source.isSeekable
         if formatName == "aac" {
             // libavformat's `data_offset`, where the first frame starts: `avio_tell`, an inline function in C.
             let start = format.pointee.pb.map { $0.pointee.pos - Int64($0.pointee.buf_end - $0.pointee.buf_ptr) } ?? 0
@@ -123,9 +135,11 @@ final class FFmpegDemuxer: Demuxer {
         }
         preroll = SubtitlePreroll(tracks: [])
         addStreams()
+        let variant = isHLS ? HLSVariants.choose(in: format) : nil
         try completeTracks(probesPrivateStreams: isTransportStream)
-        if isTransportStream {
-            try openTimeline()
+        if isTransportStream { try openTimeline() }
+        // HLS segments are mostly MPEG-TS, whose PES carry several AAC frames.
+        if isTransportStream || isHLS {
             continuations = (0..<enabled.count).map { index in
                 guard index < tracks.count, case .audio(let audio) = tracks[index].format else { return nil }
                 switch audio.codec.avCodecID {
@@ -136,6 +150,11 @@ final class FFmpegDemuxer: Demuxer {
             }
         }
         if adts != nil { try estimateADTSDuration() }
+        if isHLS {
+            // Before any seek, which counts from it.
+            if hlsTimeline.origin == nil { _ = try readAhead(limit: 1) { _ in true } }
+            tracks = HLSVariants.tracks(tracks, variant: variant)
+        }
         opening = false
         attachments = (0..<enabled.count).compactMap { format.pointee.streams[$0].flatMap(TrackMapping.attachment) }
         preroll = SubtitlePreroll(tracks: tracks)
@@ -162,12 +181,11 @@ final class FFmpegDemuxer: Demuxer {
         return try readFromFormat()
     }
 
-    /// Seeks reposition by bytes of the source.
-    var isSeekable: Bool { io.source.isSeekable }
-
-    /// Any thread: `MediaSourceIO` and libavformat stop at their next check, and later calls throw `.cancelled`.
+    /// Any thread: `MediaSourceIO` and libavformat stop at their next check, and later calls throw `.cancelled`; so do
+    /// the opens and reads of the URLs the container names.
     func cancel() {
         interrupt.set()
+        openerIO.cancel()
     }
 
     /// Reads up to `limit` packets ahead of `readPacket` until one satisfies `found`, and returns it; `nil` at the end of
@@ -205,11 +223,12 @@ final class FFmpegDemuxer: Demuxer {
                 return nil
             }
             if code == LibAV.again { continue }
-            guard code >= 0 else { throw io.error("av_read_frame", code) }
+            guard code >= 0 else { throw error("av_read_frame", code) }
             defer { av_packet_unref(packet) }
 
             let index = Int(packet.pointee.stream_index)
             if opening, index >= enabled.count { addStreams() }
+            if isHLS { hlsTimeline.place(packet, stream: index, timeBases: timeBases) }
             guard enabled.indices.contains(index), enabled[index], packet.pointee.size > 0,
                   !preroll.isActive || prerollAdmits(packet, stream: index) else { continue }
             // A no-op for av_read_frame's packets, which are refcounted.
@@ -287,15 +306,14 @@ final class FFmpegDemuxer: Demuxer {
         } else if adts != nil {
             try seekADTS(to: time)
         } else {
-            let timestamp = LibAV.timestamp(time, timeBases[index])
-            var code = av_seek_frame(format, Int32(index), timestamp, AVSEEK_FLAG_BACKWARD)
+            var code = seekFormat(stream: index, to: time, flags: AVSEEK_FLAG_BACKWARD)
             if code < 0 {
                 // Target before the first keyframe: land on the first one.
-                code = av_seek_frame(format, Int32(index), timestamp, 0)
+                code = seekFormat(stream: index, to: time, flags: 0)
             }
-            guard code >= 0 else { throw io.error("av_seek_frame", code) }
+            guard code >= 0 else { throw error("av_seek_frame", code) }
             if prerollsSubtitles, preroll.applies(enabled: enabled) {
-                try seekBackForSubtitles(stream: index, target: timestamp)
+                try seekBackForSubtitles(stream: index, target: LibAV.timestamp(time, timeBases[index]))
             }
         }
         if hasClockTimestamps { try startAtKeyframe(stream: index, before: time) }
@@ -325,11 +343,11 @@ final class FFmpegDemuxer: Demuxer {
                 try seekClock(to: target, stream: index)
                 continue
             }
-            // The search can land past the first packets; the start is a byte position.
-            let code = target <= zero
+            // The search can land past the first packets; the start is a byte position, but in HLS, which seeks by time only.
+            let code = target <= zero && !isHLS
                 ? av_seek_frame(format, -1, 0, AVSEEK_FLAG_BYTE)
-                : av_seek_frame(format, Int32(index), LibAV.timestamp(target, timeBases[index]), AVSEEK_FLAG_BACKWARD)
-            guard code >= 0 else { throw io.error("av_seek_frame", code) }
+                : seekFormat(stream: index, to: target, flags: AVSEEK_FLAG_BACKWARD)
+            guard code >= 0 else { throw error("av_seek_frame", code) }
         }
     }
 
@@ -383,6 +401,19 @@ final class FFmpegDemuxer: Demuxer {
         preroll.start(landingAt: landingAt, position: landingPosition, timeBases: timeBases)
     }
 
+    /// `av_seek_frame` to media time `time` in `stream`.
+    private func seekFormat(stream index: Int, to time: MediaTime, flags: Int32) -> Int32 {
+        let timestamp = isHLS
+            ? hlsTimeline.timestamp(time, stream: index, base: timeBases[index], duration: format.pointee.duration)
+            : LibAV.timestamp(time, timeBases[index])
+        return av_seek_frame(format, Int32(index), timestamp, flags)
+    }
+
+    /// The error for a failed call; a URL the container names may have caused it (`MediaOpenerIO`).
+    private func error(_ function: String, _ code: Int32) -> FFmpegError {
+        io.error(function, code, otherSource: openerIO.failure)
+    }
+
     private func seekStream() -> Int {
         let candidates = tracks.filter { enabled[$0.index] }
         let video = candidates.first { if case .video = $0.format { true } else { false } }
@@ -393,6 +424,15 @@ final class FFmpegDemuxer: Demuxer {
 // MARK: Opening
 
 extension FFmpegDemuxer {
+    /// The URL libavformat gets, against which the hls demuxer resolves those its playlists name. Without the query,
+    /// which relative URLs drop anyway and which would hide the extension from libavformat's probes.
+    static func formatURL(_ url: URL) -> String {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url.lastPathComponent }
+        components.query = nil
+        components.fragment = nil
+        return components.string ?? url.lastPathComponent
+    }
+
     /// Reads ahead while the container may still announce streams (`AVFMTCTX_NOHEADER`: FLV, MPEG-TS) or a track lacks
     /// what only packets carry, to at most `readAheadLimit` packets; a track still lacking it then stays as is:
     /// - VP9: MP4 keeps only the color of `vpcC`, Matroska none of it, so the format comes from the first keyframe's
@@ -410,13 +450,15 @@ extension FFmpegDemuxer {
             while tracks.count < enabled.count, let stream = format.pointee.streams[tracks.count] {
                 let track = TrackMapping.track(stream, container: format)
                 let isProbed = probesPrivateStreams && stream.pointee.codecpar.pointee.codec_id == AV_CODEC_ID_BIN_DATA
-                if Self.lacksPacketFacts(track) || isProbed {
+                // Discarded (another HLS variant's): its packets never come.
+                if Self.lacksPacketFacts(track) || isProbed, stream.pointee.discard != AVDISCARD_ALL {
                     pending.insert(track.index)
                 }
                 tracks.append(track)
             }
         }
-        func announcing() -> Bool { format.pointee.ctx_flags & AVFMTCTX_NOHEADER != 0 }
+        // The hls demuxer read each variant's first segment while opening; it would stay announcing with MPEG-TS segments.
+        func announcing() -> Bool { !isHLS && format.pointee.ctx_flags & AVFMTCTX_NOHEADER != 0 }
         discover()
         guard !pending.isEmpty || announcing() else { return }
         _ = try readAhead(limit: Self.readAheadLimit) { packet in
@@ -558,6 +600,7 @@ extension FFmpegDemuxer {
             let isAnnexB = TrackMapping.isAnnexB(stream.pointee.codecpar.pointee)
             annexB.append(isAnnexB)
             if isAnnexB, converter == nil { converter = AnnexBConverter() }
+            if isHLS { hlsTimeline.addStream(timeBase: stream.pointee.time_base) }
         }
     }
 }

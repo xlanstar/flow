@@ -2,9 +2,9 @@ import Darwin
 public import Foundation
 import Synchronization
 
-/// An HTTP/1.1 server on 127.0.0.1 for network source tests, so they need no network: serves one body, answering range
-/// requests unless told not to, and can answer a status, stall, pause, or drop the connection as a failing server would.
-/// One request per connection.
+/// An HTTP/1.1 server on 127.0.0.1 for network source tests, so they need no network: serves one body, or files by path,
+/// answering range requests unless told not to, and can answer a status, stall, pause, or drop the connection as a
+/// failing server would. One request per connection.
 ///
 /// ```swift
 /// let server = try LoopbackHTTPServer(body: data)
@@ -44,6 +44,8 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
     }
 
     private struct State {
+        /// By request path, without the query; `nil` serves `body` for every path.
+        var files: [String: Data]?
         var behavior = Behavior()
         var requests: [Request] = []
         var connections: Set<Int32> = []
@@ -55,9 +57,19 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
     private let listener: Int32
     private let state = Mutex(State())
 
-    /// Listens on an ephemeral port of 127.0.0.1.
-    public init(body: Data) throws {
+    /// Listens on an ephemeral port of 127.0.0.1 and serves `body` for every path.
+    public convenience init(body: Data) throws {
+        try self.init(body: body, files: nil)
+    }
+
+    /// Serves `files` by path (`/hls/ts0.ts`), 404 for others.
+    public convenience init(files: [String: Data]) throws {
+        try self.init(body: Data(), files: files)
+    }
+
+    private init(body: Data, files: [String: Data]?) throws {
         self.body = body
+        state.withLock { $0.files = files }
         let listener = socket(AF_INET, SOCK_STREAM, 0)
         guard listener >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         var address = sockaddr_in()
@@ -96,6 +108,11 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
 
     public func update(_ behavior: Behavior) {
         state.withLock { $0.behavior = behavior }
+    }
+
+    /// Serves `data` at `path` from the next request on, as a live playlist changes; `nil` removes it.
+    public func setFile(_ path: String, to data: Data?) {
+        state.withLock { $0.files?[path] = data }
     }
 
     /// Ends a stall or pause, for this and later connections.
@@ -153,9 +170,11 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         guard let request = readRequest(connection) else { return }
         state.withLock { $0.requests.append(request) }
         guard wait(while: { $0.stallsBeforeResponse }) else { return }
-        let behavior = behavior
-        if let status = behavior.status {
-            _ = send(connection, "HTTP/1.1 \(status) Status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        let (behavior, files) = state.withLock { ($0.behavior, $0.files) }
+        let path = String(request.path.prefix { $0 != "?" })
+        let body: Data? = if let files { files[path] } else { body }
+        guard let body, behavior.status == nil else {
+            _ = send(connection, "HTTP/1.1 \(behavior.status ?? 404) Status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             return
         }
         let count = Int64(body.count)
@@ -174,10 +193,10 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         if behavior.acceptsRanges { head += "Accept-Ranges: bytes\r\n" }
         head += "Content-Length: \(count - start)\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n"
         guard send(connection, head) else { return }
-        sendBody(connection, from: start)
+        sendBody(body, to: connection, from: start)
     }
 
-    private func sendBody(_ connection: Int32, from start: Int64) {
+    private func sendBody(_ body: Data, to connection: Int32, from start: Int64) {
         var offset = start
         let count = Int64(body.count)
         while offset < count {

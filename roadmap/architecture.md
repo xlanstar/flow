@@ -125,7 +125,7 @@ Flow/
 │   └── UI/                      # 另含操作回饋 OSD
 ├── Modules/
 │   ├── External/                # FlowExternal：載入外部模組、adapter、安裝、復原
-│   ├── FFmpeg/                  # 另含 HLS、點陣字幕解碼與渲染
+│   ├── FFmpeg/                  # 另含點陣字幕解碼與渲染
 │   ├── AudioToolbox/            # AudioToolbox AudioDecoder
 │   ├── Network/                 # 另含 SMB（libsmb2）／WebDAV MediaSource
 │   ├── Metal/                   # 另含 fallback 節點
@@ -163,7 +163,6 @@ public struct VideoFrame: @unchecked Sendable {
 }
 ```
 
-- **HLS**：屬 demux 層，無法以單一 `MediaSource` 的位元組 offset 表達。playlist 以 `MediaSource` 開啟並經 `probe` 辨識，demuxer 再經 `MediaOpener` 開啟 variant playlist 與 segment；網路 I/O 仍由 `FlowNetwork` 的 HTTP `MediaSource` 負責。`FlowFFmpeg` 以 libavformat 的 HLS demuxer 實作，經 `AVFormatContext.io_open` 接上 `MediaOpener`。直播時總時長未知（見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)）。
 - **顯示幾何**：逐幀變化時由 Display Graph 依 `VideoFrame.geometry` 逐幀套用。
 - **生命週期**：
 
@@ -479,6 +478,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 #### FFmpeg
 
 - 另註冊 `FFmpegBitmapSubtitleRendererFactory`；`FFmpegSubtitleDecoderFactory` 另解碼點陣字幕（SUB-07）。
+- **HLS**：現況見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)。其餘：WebVTT 字幕 rendition（FFmpeg 9.0.2 的 hls demuxer 不送出 cue）；加密（AES-128 由 `MediaOpenerIO` 解密 `crypto` URL，SAMPLE-AES）；依頻寬切換 variant；開檔只讀所選 variant 的第一個 segment；`EXT-X-DISCONTINUITY` 的時間戳跳動（同 MPEG-TS 的 `ClockTimeline`）。FFmpeg 上游的 hls demuxer 接受未內建 protocol 的 URL 後拿掉 `scripts/ffmpeg-hls.patch`（2026-12 上游仍只開內建 protocol 的 URL）。
 
 #### VideoToolbox
 
@@ -531,7 +531,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **視窗**：多視窗、浮動視窗、Spaces。
 - **檔案存取**：播放紀錄（含歡迎視窗的最近播放）改以一般 bookmark 跟著移動、改名的檔案（不啟用 App Sandbox）。
 - **最近播放的選單**（PLAT-13）：Dock 選單與「打開最近使用」與歡迎視窗同一來源（`PlaybackHistory.recent(limit:)`，見[平台整合](../docs/architecture/player-api.md#平台整合)），不用 `NSDocumentController` 的最近文件。
-- **網路來源**：HTTP(S) 見 [Network](../docs/architecture/modules.md#network)；SMB、WebDAV 同為 `FlowNetwork` 的 `MediaSource`，在 `connect()` 連線與認證（見[中斷](../docs/architecture/engine.md#中斷)）；HLS 由 demuxer 處理（見[核心協定](#核心協定)）。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。
+- **網路來源**：HTTP(S) 見 [Network](../docs/architecture/modules.md#network)；SMB、WebDAV 同為 `FlowNetwork` 的 `MediaSource`，在 `connect()` 連線與認證（見[中斷](../docs/architecture/engine.md#中斷)）；HLS 見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。
 - **自動化**：App Intents、AppleScript、`flow://` 的其他動作（現有 `flow://open`，見 [`cli.md`](../docs/cli.md#url-scheme)），`flow` 讀取 Property 與等待播放結束；MCP `statistics` 隨 `PlayerStatistics` 補上統計 OSD 的其餘欄位（見[可觀測性](#可觀測性)）。
 - **外接顯示**：多顯示器同時輸出。
 
