@@ -85,6 +85,23 @@ struct ADTSTests {
         #expect(ADTSTimeline(start: 0).duration(size: 1000, readToEnd: true) == nil, "Nothing read")
     }
 
+    /// MPEG-TS: an untimed frame starts where the last ended; a seek forgets that until a timed frame.
+    @Test func continuationTimesFramesAfterTheFirst() {
+        var continuation = ADTSContinuation()
+        let frame: [UInt8] = [0xFF, 0xF1, 0x4C, 0x80, 0x10, 0x1F, 0xFC]
+        let length = MediaTime(value: 1024, timescale: 48_000)
+        let start = MediaTime(value: 126_000, timescale: 90_000)
+        frame.withUnsafeBytes { bytes in
+            #expect(continuation.place(bytes, pts: nil)?.pts == nil, "Nothing timed yet")
+            #expect(continuation.place(bytes, pts: start)?.pts == start)
+            #expect(continuation.place(bytes, pts: nil)?.pts == start + length)
+            #expect(continuation.place(bytes, pts: nil)?.duration == length)
+            continuation.reset()
+            #expect(continuation.place(bytes, pts: nil)?.pts == nil)
+        }
+        #expect([0x21, 0x10, 0x04].withUnsafeBytes { continuation.place($0, pts: start) } == nil, "Not ADTS")
+    }
+
     // MARK: Demuxer
 
     /// Every packet starts where the previous one ends, from 0, and the duration is where the last one ends.

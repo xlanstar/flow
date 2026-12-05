@@ -82,3 +82,25 @@ struct ADTSTimeline {
         return MediaTime(seconds: Double(end) / Double(Self.timescale) * Double(remaining) / Double(read))
     }
 }
+
+/// Times the ADTS frames after the first of an MPEG-TS PES, which alone carries a PTS: libavformat splits them but, as
+/// with raw ADTS, cannot time them without `avformat_find_stream_info` (docs/architecture/modules.md#ffmpeg). One per
+/// AAC stream; the Demux thread.
+struct ADTSContinuation {
+    /// Where the last frame ended; `nil` before a timed frame and after a seek.
+    private(set) var end: MediaTime?
+
+    /// The frame `bytes`' start, `pts` if it has one, else where the last ended, and its length; `nil` if it is no ADTS
+    /// frame.
+    mutating func place(_ bytes: UnsafeRawBufferPointer, pts: MediaTime?) -> (pts: MediaTime?, duration: MediaTime)? {
+        guard let length = ADTSTimeline.length(of: bytes) else { return nil }
+        let duration = MediaTime(value: length, timescale: ADTSTimeline.timescale)
+        let start = pts ?? end
+        end = start.map { $0 + duration }
+        return (start, duration)
+    }
+
+    mutating func reset() {
+        end = nil
+    }
+}

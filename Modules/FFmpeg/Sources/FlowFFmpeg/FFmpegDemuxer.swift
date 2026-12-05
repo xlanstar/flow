@@ -70,6 +70,8 @@ final class FFmpegDemuxer: Demuxer {
     private var clock: ClockReader?
     /// Raw ADTS AAC: times every packet, which libavformat leaves untimed, and indexes frames for seeks.
     @exclusivity(unchecked) private var adts: ADTSTimeline?
+    /// MPEG-TS, per stream: AAC's times the frames of a PES after the first.
+    @exclusivity(unchecked) private var continuations: [ADTSContinuation?] = []
     /// Reused for every read; its data buffer moves to the `Packet` owner.
     private let packet: UnsafeMutablePointer<AVPacket>
     /// Packets `readAhead` read before `readPacket` asked for them, returned first in order from `aheadStart`; a seek
@@ -122,7 +124,13 @@ final class FFmpegDemuxer: Demuxer {
         preroll = SubtitlePreroll(tracks: [])
         addStreams()
         try completeTracks(probesPrivateStreams: isTransportStream)
-        if isTransportStream { try openTimeline() }
+        if isTransportStream {
+            try openTimeline()
+            continuations = (0..<enabled.count).map { index in
+                guard index < tracks.count, case .audio(let audio) = tracks[index].format, audio.codec == .aac else { return nil }
+                return ADTSContinuation()
+            }
+        }
         if adts != nil { try estimateADTSDuration() }
         opening = false
         attachments = (0..<enabled.count).compactMap { format.pointee.streams[$0].flatMap(TrackMapping.attachment) }
@@ -218,6 +226,9 @@ final class FFmpegDemuxer: Demuxer {
         if let frame = adts?.place(bytes, at: packet.pointee.pos) {
             times = (frame.pts, frame.pts)
             duration = frame.duration
+        } else if index < continuations.count, let frame = continuations[index]?.place(bytes, pts: times.pts) {
+            if times.pts == nil { times = (frame.pts, frame.pts) }
+            duration = duration ?? frame.duration
         }
         return Packet(
             trackIndex: index,
@@ -262,6 +273,7 @@ final class FFmpegDemuxer: Demuxer {
         ahead.removeAll(keepingCapacity: true)
         aheadStart = 0
         preroll.stop()
+        for stream in continuations.indices { continuations[stream]?.reset() }
         let index = seekStream()
         if timeline != nil {
             try seekClock(to: time, stream: index)

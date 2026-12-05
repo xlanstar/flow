@@ -91,6 +91,30 @@ struct AnnexBContainerTests {
         #expect(format == reference)
     }
 
+    /// FFmpeg's MPEG-TS muxer packs several ADTS frames into one PES, which times only the first: every frame is timed,
+    /// each starting where the previous ended, also after a seek.
+    @Test(arguments: [Fixture.h264AACTS, .h264AACM2TS, .h264AACDiscontinuityTS])
+    func aacFramesOfAPESAreTimed(_ fixture: Fixture) throws {
+        let demuxer = try open(fixture)
+        demuxer.setEnabledTracks([1])
+        var audio: [Packet] = []
+        while let packet = try demuxer.readPacket() { audio.append(packet) }
+        #expect(audio.allSatisfy { $0.pts != nil && $0.duration == MediaTime(value: 1024, timescale: 48_000) })
+        let jumps = zip(audio, audio.dropFirst()).filter { previous, next in
+            guard let start = previous.pts, let duration = previous.duration else { return true }
+            return next.pts != start + duration
+        }
+        // The discontinuous clip's two restarted segments.
+        #expect(jumps.count == (fixture == .h264AACDiscontinuityTS ? 2 : 0))
+
+        try demuxer.seek(to: MediaTime(seconds: 1), mode: .keyframe)
+        var resumed: [Packet] = []
+        while let packet = try demuxer.readPacket() { resumed.append(packet) }
+        let landing = try #require(resumed.first?.pts)
+        #expect(landing <= MediaTime(seconds: 1) && landing > MediaTime(seconds: 0.5))
+        #expect(resumed.allSatisfy { $0.pts != nil })
+    }
+
     /// MPEG-TS starts at 1.4 s, audio (with AAC priming) before video; the duration comes from the last packets.
     @Test(arguments: [Fixture.h264AACTS, .hevc10HDR10M2TS])
     func timesStartAtTheEarliestPacket(_ fixture: Fixture) throws {
