@@ -61,6 +61,7 @@ scripts/build-ffmpeg.sh       # 建置 FFmpeg XCFramework 到 Vendor/
 scripts/build-libass.sh       # 建置 libass（含 FreeType、HarfBuzz）與 FriBidi XCFramework 到 Vendor/
 scripts/build-dav1d.sh        # 建置 dav1d XCFramework 到 Vendor/
 scripts/build-glslang.sh      # 建置 glslang、SPIRV-Cross XCFramework 到 Vendor/
+scripts/build-libsmb2.sh      # 建置 libsmb2 XCFramework 到 Vendor/
 scripts/build.sh              # 產生 Flow.xcodeproj 並產出 build/release/Flow.app
 scripts/install.sh            # 建置並以發行版的 Cask 經 Homebrew 安裝
 ```

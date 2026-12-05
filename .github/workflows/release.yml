@@ -104,6 +104,24 @@ jobs:
           command -v meson >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet meson ninja
           scripts/build-dav1d.sh
 
+      - name: Cache libsmb2
+        uses: actions/cache@v6
+        with:
+          # Same as FFmpeg: what build-libsmb2.sh checks to skip a rebuild, plus the source for LGPL.
+          path: |
+            Vendor/libsmb2.xcframework
+            Vendor/Licenses/libsmb2
+            Vendor/.work/libsmb2.stamp
+            Vendor/.work/libsmb2-*.tar.gz
+            Vendor/.work/libsmb2-*/BUILD_CONFIG.txt
+          key: libsmb2-${{ hashFiles('scripts/build-libsmb2.sh', 'scripts/lib/vendor.sh') }}
+
+      - name: Build libsmb2
+        run: |
+          command -v cmake >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet cmake
+          command -v ninja >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ninja
+          scripts/build-libsmb2.sh
+
       - name: Cache glslang
         uses: actions/cache@v6
         with:
@@ -170,6 +188,8 @@ jobs:
           cp "Vendor/.work/$ffmpeg/BUILD_CONFIG.txt" "build/release/$ffmpeg-BUILD_CONFIG.txt"
           fribidi="$(basename Vendor/.work/fribidi-*.tar.xz .tar.xz)"
           cp "Vendor/.work/$fribidi/BUILD_CONFIG.txt" "build/release/$fribidi-BUILD_CONFIG.txt"
+          libsmb2="$(basename Vendor/.work/libsmb2-*.tar.gz .tar.gz)"
+          cp "Vendor/.work/$libsmb2/BUILD_CONFIG.txt" "build/release/$libsmb2-BUILD_CONFIG.txt"
           # A backport to an older series must not replace the latest release.
           latest=false
           highest="$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname:short)' 'refs/tags/v[0-9]*')"
@@ -178,7 +198,8 @@ jobs:
           gh release create "$TAG" --verify-tag --title "Flow $version" --notes-file "$RUNNER_TEMP/notes.md" --latest="$latest" \
             "build/release/Flow-$version.dmg" "build/release/flow-module-$version.zip" \
             "Vendor/.work/$ffmpeg.tar.xz" "build/release/$ffmpeg-BUILD_CONFIG.txt" \
-            "Vendor/.work/$fribidi.tar.xz" "build/release/$fribidi-BUILD_CONFIG.txt"
+            "Vendor/.work/$fribidi.tar.xz" "build/release/$fribidi-BUILD_CONFIG.txt" \
+            "Vendor/.work/$libsmb2.tar.gz" "build/release/$libsmb2-BUILD_CONFIG.txt"
 
       - name: Delete keychain
         if: always()

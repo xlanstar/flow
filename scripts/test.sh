@@ -2,8 +2,8 @@
 # Usage: scripts/test.sh [<package dir>...]
 # Runs `swift test` in the given packages (default: every tracked package in the repo that has Tests/), plus again
 # with `--traits Metrics` where the package declares that trait (#if Metrics tests). Run by prek on pre-push and by CI.
-# Needs Vendor/ (scripts/build-ffmpeg.sh, scripts/build-libass.sh, scripts/build-dav1d.sh, scripts/build-glslang.sh)
-# and the test clips (scripts/make-fixtures.sh).
+# Needs Vendor/ (scripts/build-ffmpeg.sh, scripts/build-libass.sh, scripts/build-dav1d.sh, scripts/build-glslang.sh,
+# scripts/build-libsmb2.sh) and the test clips (scripts/make-fixtures.sh).
 # Packages build in parallel, then test in parallel: tests start only after every build so timing tests don't share the CPU with compilers,
 # and at most one test process per two CPUs runs at once, each at most four tests per CPU, so on few cores (CI's virtual
 # machine) timing tests don't starve.

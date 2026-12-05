@@ -52,7 +52,7 @@ Flow/
 │   └── Metal/                   # Metal4DisplayRuntime、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
-├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
+├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
 └── docs/
 ```
 
@@ -154,7 +154,7 @@ Log 與控制平面的 signpost 經 `FlowDiagnostics` 的非 inline 函式發出
 
 ## C 函式庫
 
-- C 型別與指標只留在使用它的模組，跨界只用 `FlowModuleAPI` 型別。FFmpeg 的 xcframework 由 `Vendor/Package.swift` 宣告，`FlowFFmpeg` 與 `FlowVideoToolbox`（只用 H.264／HEVC parser）共用：SwiftPM 不允許兩個 package 宣告同一個 binary target。只有一個模組使用的靜態 xcframework（libass、dav1d、glslang、SPIRV-Cross）由該模組的 `Package.swift` 宣告；SwiftPM 把各靜態 xcframework 的 headers 複製到同一個 `include/`，故 dav1d 的 module map 放在 `dav1d/` 子目錄，不與 libass 的衝突。
+- C 型別與指標只留在使用它的模組，跨界只用 `FlowModuleAPI` 型別。FFmpeg 的 xcframework 由 `Vendor/Package.swift` 宣告，`FlowFFmpeg` 與 `FlowVideoToolbox`（只用 H.264／HEVC parser）共用：SwiftPM 不允許兩個 package 宣告同一個 binary target。只有一個模組使用的 xcframework（libass、FriBidi、dav1d、glslang、SPIRV-Cross、libsmb2）由該模組的 `Package.swift` 宣告；SwiftPM 把各靜態 xcframework 的 headers 複製到同一個 `include/`，故 dav1d 的 module map 放在 `dav1d/` 子目錄，不與 libass 的衝突。
 - 同一模組的元件可辨識自己的 `Packet.owner` 並共用 C 物件（如音訊解碼器借出 demuxer 的 `AVBufferRef`），但只為省配置或拷貝：輸出只依契約欄位。
 - `AVPacket`、`AVFrame` 在 `Factory.make` 或 `init` 配置一次，以 `av_packet_unref`／`av_frame_unref` 重用，於 `deinit` 釋放。FFmpeg 每次呼叫仍配置資料 buffer，故只在吞吐級執行緒處理（見[執行緒分級](engine.md#執行緒分級)）。
 - `withUnsafe*` 的指標不得逃出 closure；長期使用的記憶體自行 `allocate` 並指定擁有者。

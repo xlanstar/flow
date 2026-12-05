@@ -14,12 +14,14 @@ Flow is licensed under [Apache-2.0](LICENSE). The following third-party componen
 | dav1d     | `FlowDav1d`  | BSD-2-Clause                                      | Static  | https://code.videolan.org/videolan/dav1d |
 | glslang   | `FlowGLSL`   | BSD-3-Clause AND BSD-2-Clause AND MIT-Khronos-old AND AML-glslang AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 | Static | https://github.com/KhronosGroup/glslang |
 | SPIRV-Cross | `FlowGLSL` | Apache-2.0 OR MIT (SPIR-V headers: MIT-Khronos-old) | Static  | https://github.com/KhronosGroup/SPIRV-Cross |
+| libsmb2   | `FlowNetwork` | LGPL-2.1-or-later (library only)                 | Dynamic | https://github.com/sahlberg/libsmb2  |
 
 - FFmpeg: `FlowFFmpeg` links libavformat, libavcodec, libavutil, and libswresample, each a dynamic framework; `FlowVideoToolbox` links libavcodec (for its H.264 / HEVC parsers) and the libraries it needs. `Vendor/Package.swift` declares the frameworks for both. `scripts/build-ffmpeg.sh` pins the version and keeps the source tarball and `BUILD_CONFIG.txt` in `Vendor/.work/`; license texts go to `Vendor/Licenses/FFmpeg/`. Each library exports only the symbols Flow (`scripts/ffmpeg-symbols.txt`) and the other FFmpeg libraries use; a replacement with FFmpeg's default exports is a superset and still loads. The LGPL grants no codec patent license; the AC-3, E-AC-3, DTS, and TrueHD decoders are FFmpeg's own. `scripts/build-ffmpeg.sh` applies `scripts/ffmpeg-hls.patch` to `libavformat/hls.c` (so its hls demuxer accepts `http`, `https`, and `file` URLs that FlowFFmpeg opens itself); the patched file carries a notice of the change and its date, and the patch ships in the source at each release's tag.
 - libass, FreeType, HarfBuzz, FriBidi: `scripts/build-libass.sh` pins the versions and SHA-256 of each source tarball, kept in `Vendor/.work/`. libass, FreeType, and HarfBuzz are merged into one static library; FriBidi is a dynamic framework with its `BUILD_CONFIG.txt`. License texts go to `Vendor/Licenses/<library>/`.
 - dav1d: `scripts/build-dav1d.sh` pins the version and SHA-256 of the source tarball, kept in `Vendor/.work/`, and builds a static library; the license text goes to `Vendor/Licenses/dav1d/`. Its BSD license grants no codec patent license; AV1 is offered royalty-free under the Alliance for Open Media Patent License.
 - glslang: compiled sources are BSD-3-Clause except the C interface (BSD-2-Clause), the preprocessor (also the NVIDIA 2002 license, AML-glslang), the SPIR-V headers (MIT-Khronos-old), `hex_float.h` and `bitutils.h` (Apache-2.0), and the Bison-generated parser `glslang_tab.cpp` (GPL-3.0-or-later WITH Bison-exception-2.2), which is always built. The Bison exception permits distributing it under any terms in a work that is not a parser generator. Built without HLSL, SPIRV-Tools (`ENABLE_OPT=OFF`), binaries, or tests; upstream `LICENSE.txt` and `LICENSES/` go to `Vendor/Licenses/glslang/`.
 - SPIRV-Cross: core, GLSL and MSL backends, and C API only; upstream `LICENSE` and `LICENSES/` go to `Vendor/Licenses/SPIRV-Cross/`. Neither project has a NOTICE file.
+- libsmb2: `scripts/build-libsmb2.sh` pins the version and SHA-256 of the source tarball and keeps it and `BUILD_CONFIG.txt` in `Vendor/.work/`, and builds the library (`lib/`, `include/`; LGPL-2.1-or-later) as the dynamic framework `smb2.framework`, without Kerberos, utilities, or examples; the libdcerpc directory (BSD-2-Clause) is not built. `COPYING` and `LICENCE-LGPL-2.1.txt` go to `Vendor/Licenses/libsmb2/`.
 - glslang, SPIRV-Cross: `scripts/build-glslang.sh` pins the versions and SHA-256 of each source tarball, kept in `Vendor/.work/`, and builds each as a static library with hidden symbols (Homebrew's VapourSynth plugins may load another glslang into the process). `FlowUserShaders` links them into the app through `FlowGLSL`.
 
 Full license texts and this file are bundled in `Contents/Resources/Licenses/`, checked against their sources by `scripts/check-licenses.sh` in every `scripts/build.sh`, and shown in Flow › About Flow, which links to the release with the LGPL source.
@@ -30,7 +32,6 @@ Listed so their terms are settled before adoption; none ships today.
 
 | Component   | Module            | License                                             | Linking | Upstream                                    |
 | ----------- | ----------------- | --------------------------------------------------- | ------- | ------------------------------------------- |
-| libsmb2     | `FlowNetwork`     | LGPL-2.1-or-later (library only)                    | Dynamic | https://github.com/sahlberg/libsmb2         |
 | libdovi     | `FlowDolbyVision` | MIT (Rust dependencies: MIT/Apache-2.0)             | Static  | https://github.com/quietvoid/dovi_tool      |
 
 ## Not Bundled
@@ -78,15 +79,15 @@ Build and test tools only, not served: Vite, oxlint, oxfmt (MIT); Wrangler (MIT 
 
 ## LGPL Compliance
 
-Applies to FFmpeg and FriBidi, the bundled LGPL components:
+Applies to FFmpeg, FriBidi, and libsmb2, the bundled LGPL components:
 
 - Shipped as dynamic frameworks in `Contents/Frameworks/`; users may replace them (see below).
 - FFmpeg must not be built with `--enable-gpl`, `--enable-nonfree`, or `--enable-version3`.
-- Each GitHub Release attaches the DMG, and for FFmpeg and FriBidi the source tarball and its `BUILD_CONFIG.txt`; the build scripts `scripts/build-ffmpeg.sh` and `scripts/build-libass.sh` and FFmpeg's patch `scripts/ffmpeg-hls.patch` are in the source at that release's tag.
+- Each GitHub Release attaches the DMG, and for FFmpeg, FriBidi, and libsmb2 the source tarball and its `BUILD_CONFIG.txt`; the build scripts `scripts/build-ffmpeg.sh`, `scripts/build-libass.sh`, and `scripts/build-libsmb2.sh` and FFmpeg's patch `scripts/ffmpeg-hls.patch` are in the source at that release's tag.
 
 To replace a library:
 
-1. Build it with `scripts/build-ffmpeg.sh` or `scripts/build-libass.sh` (or the configuration in `BUILD_CONFIG.txt`) and overwrite the framework in `Contents/Frameworks/`.
+1. Build it with `scripts/build-ffmpeg.sh`, `scripts/build-libass.sh`, or `scripts/build-libsmb2.sh` (or the configuration in `BUILD_CONFIG.txt`) and overwrite the framework in `Contents/Frameworks/`.
 2. Re-sign the app ad hoc: `codesign --force --deep --sign - Flow.app`.
 
 The re-signed app is no longer notarized; Gatekeeper may require approval in System Settings › Privacy & Security.

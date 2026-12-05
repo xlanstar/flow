@@ -10,7 +10,8 @@ Usage: scripts/check-licenses.sh <App.app>
 Compares <App.app>/Contents/Resources/Licenses/ with its sources, file list and contents:
   LICENSE, NOTICE, THIRD_PARTY_NOTICES.md  from the repository root
   <library>/...                            from Vendor/Licenses/ (scripts/build-ffmpeg.sh, scripts/build-libass.sh,
-                                           scripts/build-dav1d.sh)
+                                           scripts/build-dav1d.sh, scripts/build-glslang.sh,
+                                           scripts/build-libsmb2.sh)
 USAGE
 }
 
@@ -34,6 +35,7 @@ vendor="$root/Vendor/Licenses"
 [[ -d $vendor/FriBidi ]] || die "$vendor/FriBidi not found (scripts/build-libass.sh)"
 [[ -d $vendor/dav1d ]] || die "$vendor/dav1d not found (scripts/build-dav1d.sh)"
 [[ -d $vendor/glslang ]] || die "$vendor/glslang not found (scripts/build-glslang.sh)"
+[[ -d $vendor/libsmb2 ]] || die "$vendor/libsmb2 not found (scripts/build-libsmb2.sh)"
 
 own=(LICENSE NOTICE THIRD_PARTY_NOTICES.md)
 # Xcode skips .DS_Store when copying.

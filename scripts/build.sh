@@ -14,7 +14,7 @@ authors' tool flow-module (Release, arm64) into build/release/:
   flow-module     the tool, released with the same version as Flow.app; scripts/sign.sh signs it
 Fails when the app's license texts differ from their sources (scripts/check-licenses.sh).
 Requires the XCFrameworks and license texts from scripts/build-ffmpeg.sh, scripts/build-libass.sh,
-scripts/build-dav1d.sh, and scripts/build-glslang.sh.
+scripts/build-dav1d.sh, scripts/build-glslang.sh, and scripts/build-libsmb2.sh.
 USAGE
 }
 
@@ -37,6 +37,7 @@ for lib in libass fribidi; do
     [[ -d Vendor/$lib.xcframework ]] || die "Vendor/$lib.xcframework not found (scripts/build-libass.sh)"
 done
 [[ -d Vendor/dav1d.xcframework ]] || die "Vendor/dav1d.xcframework not found (scripts/build-dav1d.sh)"
+[[ -d Vendor/libsmb2.xcframework ]] || die "Vendor/libsmb2.xcframework not found (scripts/build-libsmb2.sh)"
 # project.yml lists every package, so the project resolves FlowGLSL's binary targets too.
 for lib in glslang SPIRV-Cross; do
     [[ -d Vendor/$lib.xcframework ]] || die "Vendor/$lib.xcframework not found (scripts/build-glslang.sh)"

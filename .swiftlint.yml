@@ -89,13 +89,13 @@ custom_rules:
     included: /Packages/Core/
     excluded: /Package\.swift$
     excluded_match_kinds: [comment, doccomment, string]
-    regex: '^\s*(@\w+(\([^)]*\))?\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|FFmpeg|libav\w+|libsw\w+|[Dd]av1d|libass|libdovi|[Ff]ri[Bb]idi|[Ff]ree[Tt]ype|[Hh]arf[Bb]uzz|glslang|SPIRV_?Cross)\b'
+    regex: '^\s*(@\w+(\([^)]*\))?\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|FFmpeg|libav\w+|libsw\w+|[Dd]av1d|libass|libdovi|[Ff]ri[Bb]idi|[Ff]ree[Tt]ype|[Hh]arf[Bb]uzz|glslang|SPIRV_?Cross|smb2)\b'
     severity: error
   core_banned_link:
     name: Core Banned Link
     message: "Packages/Core 不可連結 UI、網路、GPU、解碼、音訊 framework 或 vendored C 函式庫（docs/architecture/packages.md#邊界規則）"
     included: /Packages/Core/Package\.swift$
-    regex: '(linkedFramework|linkedLibrary)\(\s*"(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|av\w+|sw\w+|dav1d|ass|dovi|fribidi|freetype|harfbuzz|glslang|spirv-cross\w*)"'
+    regex: '(linkedFramework|linkedLibrary)\(\s*"(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|av\w+|sw\w+|dav1d|ass|dovi|smb2|fribidi|freetype|harfbuzz|glslang|spirv-cross\w*)"'
     severity: error
   frontend_contract_banned_import:
     name: Frontend Contract Banned Import

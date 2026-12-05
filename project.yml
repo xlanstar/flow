@@ -152,6 +152,12 @@ targets:
           copyFiles:
             destination: resources
             subpath: Licenses
+      - path: Vendor/Licenses/libsmb2
+        type: folder
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Licenses
     dependencies:
       # Composition is the only dependency that knows the modules (docs/architecture/modules.md#模組模型).
       - package: Composition
