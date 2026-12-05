@@ -159,6 +159,8 @@ extension PlayerSession {
             return
         }
         binding = made
+        // Bound as for a load, whose restart may be over.
+        made.setRestarting(state == .seeking)
         applyPacing()
         // Target changes while binding found no binding.
         recompileDisplay()

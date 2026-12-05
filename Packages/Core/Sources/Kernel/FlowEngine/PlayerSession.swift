@@ -375,6 +375,7 @@ public final class PlayerSession {
     private func didSeek(_ pipeline: MediaPipeline, to clamped: MediaTime, paused: Bool) {
         seekTarget = clamped
         if !paused { startPlayback(pipeline) }
+        binding?.setRestarting(true)
         binding?.activate()
 
         transition(.seek(paused: paused))
@@ -640,9 +641,8 @@ extension PlayerSession {
     private func restarted(_ pipeline: MediaPipeline) {
         if state == .seeking { transition(.seekCompleted) }
         seekTarget = nil
-        let position = pipeline.position.seconds
-        let state = state.rawValue
-        FlowLog.engine.publish(.default, "playback restart at \(position) s, state \(state)")
+        binding?.setRestarting(false)
+        FlowLog.engine.publish(.default, "playback restart at \(pipeline.position.seconds) s, state \(state.rawValue)")
         player.emit(.playbackRestart)
     }
 

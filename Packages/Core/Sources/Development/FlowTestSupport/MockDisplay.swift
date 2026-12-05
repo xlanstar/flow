@@ -61,6 +61,8 @@ public final class MockPresenter: Presenter, @unchecked Sendable {
     public let frameRateRange = Mutex<FrameRateRange?>(nil)
     /// `setFrameRateRange` calls.
     public let frameRateRequests = Atomic<Int>(0)
+    /// Every `setFrameRateRange`, in order.
+    public let frameRateRanges = Mutex<[FrameRateRange]>([])
     /// Every `apply`, in order.
     public let appliedOutputs = Mutex<[DisplayPlan.Output]>([])
     /// Holds the Render thread at each vsync before the client gets it, until opened; `nil` lets vsync through.
@@ -107,6 +109,7 @@ public final class MockPresenter: Presenter, @unchecked Sendable {
 
     public func setFrameRateRange(_ range: FrameRateRange) {
         frameRateRange.withLock { $0 = range }
+        frameRateRanges.withLock { $0.append(range) }
         frameRateRequests.wrappingAdd(1, ordering: .relaxed)
         if frameRateRequestDelay > 0 { Thread.sleep(forTimeInterval: frameRateRequestDelay) }
         frameRateGate?.pass()

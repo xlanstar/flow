@@ -36,6 +36,9 @@ enum FramePacing {
         let range: FrameRateRange
         /// `nil` for `VideoSync.audio`, an unknown frame rate, or content no cadence fits within 1%.
         let cadence: DisplayCadence?
+        /// Until a load or seek restarts playback: the display's full range at its top rate, so the first frame waits
+        /// less for a vsync and reaches the screen sooner (PERF-02).
+        let restartRange: FrameRateRange
     }
 
     /// Paces the played frame rate, `frameRate` × `rate`. With `VideoSync.displayResample`, a cadence of whole or half
@@ -44,15 +47,16 @@ enum FramePacing {
     /// rate. Without a cadence, `audioRange`.
     static func plan(frameRate: FrameRate?, rate: Double, refreshRates: ClosedRange<Double>, sync: VideoSync) -> Plan {
         let top = refreshRates.upperBound
+        let full = FrameRateRange(minimum: refreshRates.lowerBound, maximum: top, preferred: top)
         let played = frameRate.map { $0.perSecond * rate }
         guard sync == .displayResample, let frameRate, let cadence = cadence(for: frameRate, rate: rate, refreshRate: top) else {
-            return Plan(range: audioRange(for: played, refreshRates: refreshRates), cadence: nil)
+            return Plan(range: audioRange(for: played, refreshRates: refreshRates), cadence: nil, restartRange: full)
         }
         guard cadence.frames == 1 else {
-            return Plan(range: FrameRateRange(minimum: refreshRates.lowerBound, maximum: top, preferred: top), cadence: cadence)
+            return Plan(range: full, cadence: cadence, restartRange: full)
         }
         let paced = top / Double(cadence.refreshes)
-        return Plan(range: FrameRateRange(minimum: paced, maximum: top, preferred: paced), cadence: cadence)
+        return Plan(range: FrameRateRange(minimum: paced, maximum: top, preferred: paced), cadence: cadence, restartRange: full)
     }
 
     private static func cadence(for frameRate: FrameRate, rate: Double, refreshRate: Double) -> DisplayCadence? {

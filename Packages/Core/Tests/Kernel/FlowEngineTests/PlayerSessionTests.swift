@@ -1270,7 +1270,7 @@ struct PlayerSessionTests {
     @Test func refreshRateChangeOnlyUpdatesTheFrameRateRange() async throws {
         let harness = Harness()
         try await harness.start(paused: true)
-        #expect(await harness.wait { harness.renders == 1 })
+        #expect(await harness.wait { harness.renders == 1 && harness.restarts == 1 })
         let presenter = try #require(harness.presenters.last)
         let requests = presenter.frameRateRequests.load(ordering: .relaxed)
         let pipelines = harness.runtime.plans.withLock { $0.count }
@@ -1295,7 +1295,7 @@ struct PlayerSessionTests {
     @Test func rateChangeUpdatesTheFrameRateRange() async throws {
         let harness = Harness()
         try await harness.start(paused: true)
-        #expect(await harness.wait { harness.renders == 1 })
+        #expect(await harness.wait { harness.renders == 1 && harness.restarts == 1 })
         let presenter = try #require(harness.presenters.last)
         #expect(presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 30, maximum: 120, preferred: 30))
 
@@ -1328,18 +1328,34 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// A load paces the display for `playback.rate` and `video.sync` from the start: one range, not one for rate 1 and
-    /// `audio` first (which would restart a display link at a new interval).
+    /// A load paces the display for `playback.rate` and `video.sync` from its restart: the full range until then, and one
+    /// range after, not one for rate 1 and `audio` first (which would restart a display link at a new interval).
     @Test(arguments: [(2.0, VideoSync.displayResample, 60.0), (0.999, .audio, 30 * 0.999)])
     func aLoadSetsTheFrameRateRangeOnce(rate: Double, sync: VideoSync, preferred: Double) async throws {
         let harness = Harness()
         try harness.player.set(.playbackRate, to: rate)
         try harness.player.set(.videoSync, to: sync)
         try await harness.start(paused: true)
-        #expect(await harness.wait { harness.renders == 1 })
         let presenter = try #require(harness.presenters.last)
-        #expect(presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: preferred, maximum: 120, preferred: preferred))
-        #expect(presenter.frameRateRequests.load(ordering: .relaxed) == 1)
+        let paced = FrameRateRange(minimum: preferred, maximum: 120, preferred: preferred)
+        #expect(await harness.wait { harness.restarts == 1 && presenter.frameRateRange.withLock { $0 } == paced })
+        #expect(presenter.frameRateRanges.withLock { $0 } == [FrameRateRange(minimum: 120, maximum: 120, preferred: 120), paced])
+        await harness.session.shutdown()
+    }
+
+    /// Until a load or seek restarts playback, the display runs at its top rate, so the first frame waits less for a
+    /// vsync (PERF-02); then at the pacing's rate.
+    @Test func restartsAtTheTopRefreshRate() async throws {
+        let harness = Harness()
+        try await harness.start(paused: true)
+        let presenter = try #require(harness.presenters.last)
+        let top = FrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+        let paced = FrameRateRange(minimum: 30, maximum: 120, preferred: 30)
+        #expect(await harness.wait { harness.restarts == 1 && presenter.frameRateRange.withLock { $0 } == paced })
+
+        try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 0.5), mode: .exact))
+        #expect(await harness.wait { harness.restarts == 2 && presenter.frameRateRange.withLock { $0 } == paced })
+        #expect(presenter.frameRateRanges.withLock { $0 } == [top, paced, top, paced])
         await harness.session.shutdown()
     }
 

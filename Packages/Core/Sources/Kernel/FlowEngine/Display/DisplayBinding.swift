@@ -63,6 +63,8 @@ final class DisplayBinding {
     private let loop: RenderLoop
     /// The pacing last given to the presenter and the loop.
     private var pacing: FramePacing.Plan?
+    /// From the load or a seek until `playbackRestart`: the presenter has `FramePacing.Plan.restartRange`.
+    private var isRestarting = true
     /// What the pacing follows (`setPacing`).
     private var pacingOptions: PacingOptions
     /// Lets the Subtitle thread wake the loop; set by `start`.
@@ -129,6 +131,7 @@ final class DisplayBinding {
         let handoff = RenderHandoff((made?.pipeline, presenter, queue))
         let pacing = currentPacing()
         self.pacing = pacing
+        let range = presentedRange(of: pacing)
         let followsHeadroom = made?.plan.followsHeadroom ?? false
         bindings.insert(ObjectIdentifier(self))
         let wake = await renderThread.run { [loop, bridge] in
@@ -136,7 +139,7 @@ final class DisplayBinding {
             bridge.loop = loop
             if let display { loop.setPipeline(display, followsHeadroom: followsHeadroom) }
             loop.setOverlays(queue)
-            presenter.setFrameRateRange(pacing.range)
+            presenter.setFrameRateRange(range)
             loop.setCadence(pacing.cadence)
             loop.activate()
             return loop.makeWake()
@@ -184,6 +187,17 @@ final class DisplayBinding {
         let changesPlans = compiler.setSource(source)
         if source.frameRate != frameRate { updatePacing() }
         if changesPlans { rebuild(overlays: compiler.overlays) }
+    }
+
+    /// A seek began (`true`) or playback restarted (`false`): the presenter gets `FramePacing.Plan.restartRange` until
+    /// the restart, then the pacing's range.
+    func setRestarting(_ restarting: Bool) {
+        guard restarting != isRestarting else { return }
+        isRestarting = restarting
+        guard let pacing, pacing.restartRange != pacing.range else { return }
+        let range = presentedRange(of: pacing)
+        let handoff = RenderHandoff(presenter)
+        renderThread.perform { handoff.value.setFrameRateRange(range) }
     }
 
     /// `playback.rate` or `video.sync` changed: updates the pacing if it changed.
@@ -295,6 +309,10 @@ final class DisplayBinding {
         bindings.remove(ObjectIdentifier(self))
     }
 
+    private func presentedRange(of pacing: FramePacing.Plan) -> FrameRateRange {
+        isRestarting ? pacing.restartRange : pacing.range
+    }
+
     private func currentPacing() -> FramePacing.Plan {
         FramePacing.plan(
             frameRate: compiler.source.frameRate, rate: pacingOptions.rate, refreshRates: presenter.target.refreshRateRange,
@@ -309,7 +327,7 @@ final class DisplayBinding {
         let new = currentPacing()
         guard let old = pacing, new != old else { return }
         pacing = new
-        let range = new.range != old.range ? new.range : nil
+        let range = presentedRange(of: new) != presentedRange(of: old) ? presentedRange(of: new) : nil
         let cadence = new.cadence
         let cadenceChanged = cadence != old.cadence
         let handoff = RenderHandoff(presenter)
