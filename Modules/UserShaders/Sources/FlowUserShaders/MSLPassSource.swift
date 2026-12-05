@@ -1,16 +1,30 @@
+import Metal
+
 /// The MSL of one `.metal` pass at one hook (docs/architecture/modules.md#usershaders): the Shader ABI's text, then a
 /// struct holding what the pass reads, with the mpv preamble and the body inside it, so `hook()` and its helpers see
 /// `HOOKED_tex`, `frame`, and the parameters by name as in GLSL; then a kernel that fills the struct and runs `hook()`.
-/// Bindings are fixed: the uniforms at buffer 0, binding `i` at texture `i`, the output after them.
+/// Bindings are fixed: the uniforms at buffer 0, binding `i` at texture `i` (and a constant `//!TEXTURE`'s sampler at
+/// sampler `i`), the output after them. `//!BUFFER` has no MSL layout yet.
 enum MSLPassSource {
-    static func program(_ context: UserShaderPassContext, abi: String) throws(UserShaderBuildError) -> UserShaderProgram {
+    static func program(
+        _ context: UserShaderPassContext,
+        abi: String,
+        device: any MTLDevice
+    ) throws(UserShaderBuildError) -> UserShaderProgram {
         let layout = context.layout
         let bindings = context.bindings
-        for binding in bindings {
+        // A constant `//!TEXTURE` or a storage one, which MSL declares `read_write`.
+        var userTextures: [Int: UserShaderTexture] = [:]
+        for (index, binding) in bindings.enumerated() {
             switch binding {
             case .hooked, .texture: continue
-            case .userTexture(let name): throw .unsupported("//!TEXTURE \(name)")
-            case .buffer(let name): throw .unsupported("//!BUFFER \(name)")
+            case .userTexture(let name):
+                guard let texture = context.shader.textures.first(where: { $0.name == name }) else { continue }
+                if texture.isStorage, !UserShaderResources.canReadAndWrite(texture.format, device: device) {
+                    throw .unsupported("//!TEXTURE \(name) in \(texture.format.glslImageFormat ?? "its format") with //!STORAGE in .metal")
+                }
+                userTextures[index] = texture
+            case .buffer(let name): throw .unsupported("//!BUFFER \(name) in .metal")
             }
         }
         var lines = [abi, glslNames, "struct FlowPassUniforms {", "    flow::FlowFrameInfo flow_info;"]
@@ -18,28 +32,42 @@ enum MSLPassSource {
             GLSLPassSource.scalar(of: context.shader, parameter: name)
         }.map { "    " + $0 }
         lines.append("};")
-        lines += passMembers(context)
+        lines += passMembers(context, userTextures: userTextures)
         lines.append(context.preamble)
         lines.append("#line \(context.pass.bodyLine)")
         lines.append(context.pass.body)
         lines.append("#line 1000000")
         lines.append("};")
-        lines += kernel(bindings: bindings.count, compute: context.pass.compute != nil)
+        lines += kernel(bindings: bindings.count, userTextures: userTextures, compute: context.pass.compute != nil)
         let output = bindings.count
         return UserShaderProgram(
             source: lines.joined(separator: "\n") + "\n",
             entryPoint: UserShaderProgram.entryPoint,
             uniformBuffer: 0,
-            textures: bindings.indices.map { UserShaderProgram.Texture(texture: $0, sampler: nil) },
+            textures: bindings.indices.map { index in
+                let sampled = userTextures[index].map { !$0.isStorage } ?? false
+                return UserShaderProgram.Texture(texture: index, sampler: sampled ? index : nil)
+            },
+            buffers: bindings.map { _ in nil },
             output: output,
             layout: layout,
             compute: context.compute
         )
     }
 
+    /// The MSL type of a `//!TEXTURE`, by its dimensions and kind; `read_write` for a storage one.
+    private static func textureType(of texture: UserShaderTexture) -> String {
+        let scalar = switch texture.format.kind {
+        case .uint: "uint"
+        case .sint: "int"
+        case .unorm, .snorm, .float: "float"
+        }
+        return "texture\(texture.size.count)d<\(scalar)\(texture.isStorage ? ", access::read_write" : "")>"
+    }
+
     /// What `hook()` reads, as members of `FlowPass`: the uniforms, the textures with mpv's helpers, and the frame
     /// constants under the preamble's names.
-    private static func passMembers(_ context: UserShaderPassContext) -> [String] {
+    private static func passMembers(_ context: UserShaderPassContext, userTextures: [Int: UserShaderTexture]) -> [String] {
         let layout = context.layout
         var lines: [String] = []
         lines.append("struct FlowPass {")
@@ -50,6 +78,11 @@ enum MSLPassSource {
         lines.append("    uint2 thread_position_in_threadgroup;")
         lines.append("    uint2 threadgroup_position_in_grid;")
         for index in context.bindings.indices {
+            if let texture = userTextures[index] {
+                lines.append("    \(textureType(of: texture)) flow_tex\(index);")
+                if !texture.isStorage { lines.append("    sampler flow_smp\(index);") }
+                continue
+            }
             let shift = layout.shift(index, prefix: "flow_u->")
             lines += [
                 "    texture2d<float> flow_tex\(index);",
@@ -78,9 +111,13 @@ enum MSLPassSource {
         return lines
     }
 
-    private static func kernel(bindings: Int, compute: Bool) -> [String] {
+    private static func kernel(bindings: Int, userTextures: [Int: UserShaderTexture], compute: Bool) -> [String] {
         var parameters = ["constant FlowPassUniforms &flow_u [[buffer(0)]]"]
-        parameters += (0..<bindings).map { "texture2d<float> flow_tex\($0) [[texture(\($0))]]" }
+        for index in 0..<bindings {
+            let type = userTextures[index].map(textureType) ?? "texture2d<float>"
+            parameters.append("\(type) flow_tex\(index) [[texture(\(index))]]")
+            if let texture = userTextures[index], !texture.isStorage { parameters.append("sampler flow_smp\(index) [[sampler(\(index))]]") }
+        }
         parameters += [
             "texture2d<float, access::write> flow_out_image [[texture(\(bindings))]]",
             "uint2 grid [[thread_position_in_grid]]",
@@ -99,7 +136,11 @@ enum MSLPassSource {
         ]
         for index in 0..<bindings {
             lines.append("    pass.flow_tex\(index) = flow_tex\(index);")
-            lines.append("    pass.flow_pos\(index) = pass.flow_map\(index)(int2(grid));")
+            if let texture = userTextures[index] {
+                if !texture.isStorage { lines.append("    pass.flow_smp\(index) = flow_smp\(index);") }
+            } else {
+                lines.append("    pass.flow_pos\(index) = pass.flow_map\(index)(int2(grid));")
+            }
         }
         if compute {
             lines.append("    pass.hook();")

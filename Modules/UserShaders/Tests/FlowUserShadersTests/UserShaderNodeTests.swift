@@ -115,9 +115,10 @@ struct UserShaderNodeTests {
         #expect(nodes.map(\.descriptor.readsInput) == [true, true, false])
     }
 
-    @Test("TEXTUREs sample with their FILTER and BORDER, 16f from 32-bit floats, 3 components with alpha one")
-    func constantTextures() async throws {
-        let node = try await #require(runner.nodes("""
+    @Test("TEXTUREs sample with their FILTER and BORDER, 16f from 32-bit floats, 3 components with alpha one", arguments: UserShaderLanguage.allCases)
+    func constantTextures(language: UserShaderLanguage) async throws {
+        let flow = language == .metal ? "//!FLOW \(Metal4ShaderABI.major)\n" : ""
+        let node = try await #require(runner.nodes(flow + """
         //!TEXTURE RAMP
         //!SIZE 2
         //!FORMAT r8
@@ -141,9 +142,9 @@ struct UserShaderNodeTests {
         //!BIND TILE
         //!BIND COLOR
         vec4 hook() {
-            return vec4(RAMP_tex(0.5).x, texture(TILE, vec2(1.25, 0.5)).x, texture(TILE, vec2(-0.25, 0.5)).x, COLOR_tex(vec3(0.5)).a);
+            return vec4(RAMP_tex(0.5).x, TILE_tex(vec2(1.25, 0.5)).x, TILE_tex(vec2(-0.25, 0.5)).x, COLOR_tex(vec3(0.5)).a);
         }
-        """).first)
+        """, language).first)
         #expect(node.descriptor.bindings.isEmpty, "TEXTUREs are the shader's own")
         #expect(node.residencySet != nil)
         let image = try runner.run(node, input: runner.texture(width: 2, height: 2))

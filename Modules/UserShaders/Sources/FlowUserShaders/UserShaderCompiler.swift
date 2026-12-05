@@ -40,7 +40,7 @@ final class UserShaderCompiler: Sendable {
     func program(_ context: UserShaderPassContext) throws(UserShaderBuildError) -> UserShaderProgram {
         let program: UserShaderProgram = switch context.shader.language {
         case .metal:
-            try MSLPassSource.program(context, abi: abi)
+            try MSLPassSource.program(context, abi: abi, device: device)
         case .glsl:
             try glslProgram(context)
         }
@@ -136,6 +136,7 @@ final class UserShaderCompiler: Sendable {
         let entryPoint: String
         let uniformBuffer: Int?
         let textures: [UserShaderProgram.Texture?]
+        let buffers: [Int?]
         let output: Int
     }
 
@@ -144,7 +145,7 @@ final class UserShaderCompiler: Sendable {
         let url = cacheDirectory?.appending(path: Self.key("\(GLSLCompiler.translatorVersion)/\(glsl)") + ".json")
         var translation = url.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Translation.self, from: $0) }
         if translation == nil {
-            let made = try translate(glsl, bindings: context.bindings.count)
+            let made = try translate(glsl, context: context)
             if let url, makeCacheDirectory(), let data = try? JSONEncoder().encode(made) {
                 try? data.write(to: url, options: .atomic)
             }
@@ -156,31 +157,38 @@ final class UserShaderCompiler: Sendable {
             entryPoint: translation.entryPoint,
             uniformBuffer: translation.uniformBuffer,
             textures: translation.textures,
+            buffers: translation.buffers,
             output: translation.output,
             layout: context.layout,
             compute: context.compute
         )
     }
 
-    private func translate(_ glsl: String, bindings: Int) throws(UserShaderBuildError) -> Translation {
+    private func translate(_ glsl: String, context: UserShaderPassContext) throws(UserShaderBuildError) -> Translation {
         let shader: MSLShader
         do {
             shader = try GLSLCompiler.compile(glsl, stage: .compute, entryPoint: UserShaderProgram.entryPoint)
         } catch {
             throw .compile(error.description)
         }
-        guard let output = shader.textures.first(where: { $0.name == "flow_out_image" }) else {
+        guard let output = shader.textures.first(where: { $0.name == UserShaderGLSL.Identifier.outputImage }) else {
             throw .compile("The pass writes no output")
+        }
+        let bindings = context.bindings
+        let textures = bindings.indices.map { index in shader.textures.first { $0.name == UserShaderGLSL.Identifier.texture(index) } }
+        for (binding, texture) in zip(bindings, textures) {
+            guard case .userTexture(let name) = binding, texture?.access == .readWrite,
+                  let declared = context.shader.textures.first(where: { $0.name == name }),
+                  !UserShaderResources.canReadAndWrite(declared.format, device: device)
+            else { continue }
+            throw .unsupported("//!TEXTURE \(name) in \(declared.format.glslImageFormat ?? "its format"), loaded and stored in one pass,")
         }
         return Translation(
             source: shader.source,
             entryPoint: shader.entryPoint,
             uniformBuffer: shader.buffers.first { $0.name == "FlowPassUniforms" }?.index,
-            textures: (0..<bindings).map { index in
-                shader.textures.first { $0.name == "flow_tex\(index)" }.map {
-                    UserShaderProgram.Texture(texture: $0.textureIndex, sampler: $0.samplerIndex)
-                }
-            },
+            textures: textures.map { $0.map { UserShaderProgram.Texture(texture: $0.textureIndex, sampler: $0.samplerIndex) } },
+            buffers: bindings.indices.map { index in shader.buffers.first { $0.name == GLSLPassSource.bufferBlock(index) }?.index },
             output: output.textureIndex
         )
     }

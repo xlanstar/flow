@@ -17,15 +17,19 @@ enum GLSLPassSource {
         lines += layout.members(vector: "vec4") { name in Self.scalar(of: context.shader, parameter: name) }.map { "    " + $0 }
         lines.append("};")
         lines.append("vec2 flow_out_size;")
+        var declaredBuffers: Set<String> = []
         for (index, binding) in bindings.enumerated() {
             switch binding {
             case .hooked, .texture: lines += textureDeclarations(index, layout: layout)
             case .userTexture(let name):
-                guard let texture = context.shader.textures.first(where: { $0.name == name }), !texture.isStorage else {
-                    throw .unsupported("//!TEXTURE \(name) with //!STORAGE")
+                guard let texture = context.shader.textures.first(where: { $0.name == name }) else { continue }
+                try lines.append(userTextureDeclaration(texture, index: index))
+            case .buffer(let name):
+                // Its variables are global names: a second binding of it declares nothing.
+                guard let buffer = context.shader.buffers.first(where: { $0.name == name }), declaredBuffers.insert(name).inserted else {
+                    continue
                 }
-                lines.append("uniform \(samplerType(of: texture)) \(UserShaderGLSL.Identifier.texture(index));")
-            case .buffer(let name): throw .unsupported("//!BUFFER \(name)")
+                lines += bufferDeclaration(buffer, index: index)
             }
         }
         lines += [
@@ -65,14 +69,31 @@ enum GLSLPassSource {
         shader.parameters.first { $0.name == name }?.type.rawValue ?? "float"
     }
 
-    /// `sampler2D` and the like for a constant `//!TEXTURE`, by its dimensions and kind.
-    private static func samplerType(of texture: UserShaderTexture) -> String {
+    /// The uniform block of binding `index`, for `MSLShader.Buffer.name`.
+    static func bufferBlock(_ index: Int) -> String {
+        "flow_buf\(index)"
+    }
+
+    /// A constant `//!TEXTURE` as a `sampler2D` and the like, a storage one as an image with its format, as libplacebo
+    /// declares them; by dimensions and kind.
+    private static func userTextureDeclaration(_ texture: UserShaderTexture, index: Int) throws(UserShaderBuildError) -> String {
         let prefix = switch texture.format.kind {
         case .uint: "u"
         case .sint: "i"
         case .unorm, .snorm, .float: ""
         }
-        return "\(prefix)sampler\(texture.size.count)D"
+        let identifier = UserShaderGLSL.Identifier.texture(index)
+        guard texture.isStorage else { return "uniform \(prefix)sampler\(texture.size.count)D \(identifier);" }
+        guard let format = texture.format.glslImageFormat else {
+            throw .unsupported("//!TEXTURE \(texture.name) with 3 components and //!STORAGE")
+        }
+        return "layout(\(format)) uniform restrict \(prefix)image\(texture.size.count)D \(identifier);"
+    }
+
+    /// A `//!BUFFER` as libplacebo declares it: an unnamed uniform block in std140, or a storage block in std430.
+    private static func bufferDeclaration(_ buffer: UserShaderBuffer, index: Int) -> [String] {
+        let qualifiers = buffer.isStorage ? "layout(std430) coherent restrict buffer" : "layout(std140) uniform"
+        return ["\(qualifiers) \(bufferBlock(index)) {"] + buffer.memberDeclarations.map { "    " + $0 } + ["};"]
     }
 
     private static func textureDeclarations(_ index: Int, layout: UserShaderUniformLayout) -> [String] {
@@ -127,4 +148,20 @@ enum GLSLPassSource {
         return vec4(rgb, color.a);
     }
     """
+}
+
+extension UserShaderTextureFormat {
+    /// The GLSL image format qualifier, such as `rgba16f` or `r32ui`; `nil` for 3 components, which have none.
+    var glslImageFormat: String? {
+        guard components != 3 else { return nil }
+        let channels = "rgba".prefix(components)
+        let suffix = switch kind {
+        case .unorm: ""
+        case .snorm: "_snorm"
+        case .uint: "ui"
+        case .sint: "i"
+        case .float: "f"
+        }
+        return "\(channels)\(bitsPerComponent)\(suffix)"
+    }
 }

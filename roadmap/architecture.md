@@ -487,12 +487,12 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 現況（匯入、`render.user-shaders`、`render.user-shader-opts`、兩種語言的編譯、快取、節點化與求值）見 [UserShaders](../docs/architecture/modules.md#usershaders)；`FlowGLSL` 只做語言前端（見 [GLSL](../docs/architecture/modules.md#glsl)），新增語言（如 Slang）只需新增對應的前端模組。以下為其餘：
 
-- **`//!BUFFER` 與 storage 紋理**：uniform／storage block、`//!STORAGE` 的 `//!TEXTURE`，與 `.metal` 的 `//!TEXTURE`；上線前使用者略過該 shader。
+- **`.metal` 的 `//!BUFFER`**：MSL 的 struct 無法重現 std140（`float` 陣列元素間隔 16 bytes、`mat2` 的欄距 16 bytes）而不改變使用者看到的型別，須另訂 `.metal` 的配置規則（如資料依 MSL 的 struct 配置）；上線前略過該 shader。
 - **相容性**：`input_size`、`NATIVE_CROPPED` 等在裁切上線後帶入裁切。固定的 `//!OFFSET` 由 `scale` 依輸出的 offset 補償；libplacebo 在 1:1 時不重取樣 luma、改移其他平面（實測），差異待查。運算式為了尺寸綁定未 `//!BIND` 的 `NATIVE` 等會多出合併的 pass，若成本可觀改由 `NodeContext` 帶各紋理的尺寸（契約變更）。
 - **`.metal`**：放進產生的 struct 故不能宣告 threadgroup 記憶體與 program scope 常數；需要時改為由 kernel 傳入。
 - **Pipeline**：首幀不等待：以 `Metal4DisplayRuntime` 的 pipeline cache 背景編譯。
 - **與 mpv 的差異**：只掛在 Display Graph；`MAINPRESUB` 等同 `MAIN`（字幕於 `overlay` 合成）；`OUTPUT` 在 `overlay` 之前，不作用於字幕與 OSD（同 vo_gpu；libplacebo 在之後）。
-- **參考實作**：除上列差異外，語意以 libplacebo 的 mpv shader 解析為準（只比對行為，不移植程式碼）。解析較嚴格處：區塊只在行首的 `//!` 結束、名稱須為 GLSL 識別字、`//!COMPONENTS` 為 1～4、`//!SIZE` 每維至多 65536、名稱重複即報錯；較寬鬆處：RPN 接受負數常數、`.metal` 的 `//!FLOW` 與第一個區塊之間可有其他文字（忽略）。未檢查、留給 runtime：`//!BUFFER` 資料長度與 std140／std430 配置是否相符、紋理尺寸的 GPU 上限。`float` 參數未給 `//!MINIMUM`／`//!MAXIMUM` 時範圍為 `Float` 的有限極值，參數值一律先正規化（夾在範圍內、整數型別取整）再用於前置定義與運算式。
+- **參考實作**：除上列差異外，語意以 libplacebo 的 mpv shader 解析為準（只比對行為，不移植程式碼）。解析較嚴格處：區塊只在行首的 `//!` 結束、名稱須為 GLSL 識別字、`//!COMPONENTS` 為 1～4、`//!SIZE` 每維至多 65536、名稱重複即報錯；較寬鬆處：RPN 接受負數常數、`.metal` 的 `//!FLOW` 與第一個區塊之間可有其他文字（忽略）。未檢查、留給 runtime：紋理尺寸的 GPU 上限；`//!BUFFER` 資料長度與 std140／std430 配置是否相符在建置時檢查。`float` 參數未給 `//!MINIMUM`／`//!MAXIMUM` 時範圍為 `Float` 的有限極值，參數值一律先正規化（夾在範圍內、整數型別取整）再用於前置定義與運算式。
 
 #### VapourSynth
 

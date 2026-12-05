@@ -166,7 +166,7 @@ final class UserShaderNodes {
         // A superseded build returns nil before it applies; skip the compile.
         guard !Task.isCancelled else { return [] }
         let states = try await compiler.pipelineStates(programs)
-        let textures = try UserShaderTextures(shader, device: compiler.device)
+        let resources = try UserShaderResources(shader, device: compiler.device)
         let compiled = compiledValues(shader, options: options)
         return try zip(places, zip(programs, states)).map { place, compiledPass in
             try UserShaderNode(
@@ -179,7 +179,7 @@ final class UserShaderNodes {
                 compiledValues: compiled,
                 program: compiledPass.0,
                 state: compiledPass.1,
-                textures: textures
+                resources: resources
             )
         }
     }

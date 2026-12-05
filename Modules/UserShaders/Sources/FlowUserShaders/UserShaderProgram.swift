@@ -3,10 +3,11 @@ import FlowModuleAPI
 /// One pass of a user shader at one hook, as MSL with a single kernel and where its resources bind
 /// (docs/architecture/modules.md#usershaders). What the compiler caches by source.
 struct UserShaderProgram: Sendable, Equatable, Codable {
-    /// Where one binding of `UserShader.bindings(of:)` goes in the argument table.
+    /// Where a texture binding of `UserShader.bindings(of:)` goes in the argument table.
     struct Texture: Sendable, Equatable, Codable {
         let texture: Int
-        /// For a sampled texture; `nil` when the shader samples it with its own sampler, or not at all.
+        /// For a sampled texture; `nil` for a storage texture, or when the shader samples it with its own sampler, or
+        /// not at all.
         let sampler: Int?
     }
 
@@ -22,8 +23,10 @@ struct UserShaderProgram: Sendable, Equatable, Codable {
     let entryPoint: String
     /// The block of `layout`; `nil` if the kernel reads none of it.
     let uniformBuffer: Int?
-    /// One per binding, in order; `nil` for one the kernel never reads.
+    /// One per binding, in order; `nil` for a `//!BUFFER` or one the kernel never reads.
     let textures: [Texture?]
+    /// One per binding, in order: the buffer index of a `//!BUFFER` the kernel reads, else `nil`.
+    let buffers: [Int?]
     let output: Int
     let layout: UserShaderUniformLayout
     /// `nil`: one thread per output pixel.

@@ -1,39 +1,90 @@
 import Metal
 
-/// The constant `//!TEXTURE`s of one shader on one device, filled from the file once and shared by its passes, each
-/// with its `//!FILTER` and `//!BORDER` (docs/architecture/modules.md#usershaders).
-// @unchecked Sendable: immutable; Metal objects that only the GPU reads after `init`.
-final class UserShaderTextures: @unchecked Sendable {
-    struct Entry {
+/// The `//!TEXTURE`s and `//!BUFFER`s of one shader on one device, made once per build and shared by its passes
+/// (docs/architecture/modules.md#usershaders): constant textures with their `//!FILTER` and `//!BORDER`, and storage
+/// textures and buffers, whose contents passes carry to later passes and frames until the next build.
+// @unchecked Sendable: immutable; Metal objects that only the GPU uses after `init`.
+final class UserShaderResources: @unchecked Sendable {
+    struct Texture {
         let texture: any MTLTexture
-        let sampler: any MTLSamplerState
+        /// `nil` for a storage texture, which passes load and store.
+        let sampler: (any MTLSamplerState)?
     }
 
     /// By `//!TEXTURE` name.
-    let entries: [String: Entry]
-    /// Their memory, for each frame that runs a pass binding them; `nil` without textures.
+    let textures: [String: Texture]
+    /// By `//!BUFFER` name.
+    let buffers: [String: any MTLBuffer]
+    /// Their memory, for each frame that runs a pass binding them; `nil` without any.
     let residencySet: (any MTLResidencySet)?
 
-    /// Leaves out `//!STORAGE` textures, which passes would write.
     init(_ shader: UserShader, device: any MTLDevice) throws(UserShaderBuildError) {
-        var entries: [String: Entry] = [:]
-        for texture in shader.textures where !texture.isStorage {
-            guard let made = Self.texture(texture, device: device), let sampler = Self.sampler(texture, device: device) else {
-                throw .unsupported("//!TEXTURE \(texture.name) of \(texture.size.map(String.init).joined(separator: "×"))")
-            }
-            entries[texture.name] = Entry(texture: made, sampler: sampler)
-        }
-        self.entries = entries
-        guard !entries.isEmpty else {
+        textures = try Self.textures(shader, device: device)
+        buffers = try Self.buffers(shader, device: device)
+        guard !textures.isEmpty || !buffers.isEmpty else {
             residencySet = nil
             return
         }
         guard let set = try? device.makeResidencySet(descriptor: MTLResidencySetDescriptor()) else { throw .noDevice }
-        for entry in entries.values {
-            set.addAllocation(entry.texture)
+        for texture in textures.values {
+            set.addAllocation(texture.texture)
+        }
+        for buffer in buffers.values {
+            set.addAllocation(buffer)
         }
         set.commit()
         residencySet = set
+    }
+
+    private static func textures(_ shader: UserShader, device: any MTLDevice) throws(UserShaderBuildError) -> [String: Texture] {
+        var textures: [String: Texture] = [:]
+        for texture in shader.textures {
+            // Metal has no 3-component formats to store to, as libplacebo's GPUs.
+            if texture.isStorage, texture.format.components == 3 {
+                throw .unsupported("//!TEXTURE \(texture.name) with 3 components and //!STORAGE")
+            }
+            guard let made = Self.texture(texture, device: device) else {
+                let size = texture.size.map(String.init).joined(separator: "×")
+                throw .unsupported("//!TEXTURE \(texture.name) of \(size)\(texture.isStorage ? " with //!STORAGE" : "")")
+            }
+            if texture.isStorage {
+                textures[texture.name] = Texture(texture: made, sampler: nil)
+            } else {
+                guard let sampler = Self.sampler(texture, device: device) else { throw .noDevice }
+                textures[texture.name] = Texture(texture: made, sampler: sampler)
+            }
+        }
+        return textures
+    }
+
+    private static func buffers(_ shader: UserShader, device: any MTLDevice) throws(UserShaderBuildError) -> [String: any MTLBuffer] {
+        var buffers: [String: any MTLBuffer] = [:]
+        for buffer in shader.buffers {
+            let length = buffer.length
+            guard buffer.data.isEmpty || buffer.data.count == length else {
+                throw .bufferDataSize(buffer.name, expected: length, actual: buffer.data.count)
+            }
+            // Filled once from the CPU, then only the GPU writes it: shared memory needs no upload. New buffers are
+            // zeros; one without variables still needs a length.
+            let made = buffer.data.isEmpty
+                ? device.makeBuffer(length: max(length, 16), options: .storageModeShared)
+                : device.makeBuffer(bytes: buffer.data, length: length, options: .storageModeShared)
+            guard let made else { throw .noDevice }
+            buffers[buffer.name] = made
+        }
+        return buffers
+    }
+
+    /// Whether a pass can both load and store a storage texture of `format` (`MTLReadWriteTextureTier`); one it only
+    /// loads or only stores can have any format.
+    static func canReadAndWrite(_ format: UserShaderTextureFormat, device: any MTLDevice) -> Bool {
+        guard let pixelFormat = pixelFormat(format, components: format.components) else { return false }
+        let tier1: Set<MTLPixelFormat> = [.r32Float, .r32Uint, .r32Sint]
+        let tier2: Set<MTLPixelFormat> = [
+            .rgba32Float, .rgba32Uint, .rgba32Sint, .rgba16Float, .rgba16Uint, .rgba16Sint, .rgba8Unorm, .rgba8Uint, .rgba8Sint,
+            .r16Float, .r16Uint, .r16Sint, .r8Unorm, .r8Uint, .r8Sint,
+        ]
+        return tier1.contains(pixelFormat) || device.readWriteTextureSupport == .tier2 && tier2.contains(pixelFormat)
     }
 
     private static func texture(_ texture: UserShaderTexture, device: any MTLDevice) -> (any MTLTexture)? {
@@ -51,11 +102,14 @@ final class UserShaderTextures: @unchecked Sendable {
         descriptor.width = texture.size[0]
         descriptor.height = texture.size.count > 1 ? texture.size[1] : 1
         descriptor.depth = texture.size.count > 2 ? texture.size[2] : 1
-        descriptor.usage = .shaderRead
+        descriptor.usage = texture.isStorage ? [.shaderRead, .shaderWrite] : .shaderRead
         // Filled once from the CPU and small: not worth a blit to private memory.
         descriptor.storageMode = .shared
         guard let made = device.makeTexture(descriptor: descriptor) else { return nil }
-        let data = texels(texture.data, format: format, components: components)
+        // A storage texture without data starts as zeros, as a new buffer does.
+        let data = texture.data.isEmpty
+            ? [UInt8](repeating: 0, count: texture.size.reduce(components * format.bitsPerComponent / 8, *))
+            : texels(texture.data, format: format, components: components)
         let bytesPerRow = descriptor.width * components * format.bitsPerComponent / 8
         data.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress else { return }

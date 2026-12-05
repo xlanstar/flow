@@ -37,6 +37,7 @@ let package = Package(
                 .product(name: "FlowPlayerAPI", package: "Core"),
                 .product(name: "FlowModuleUI", package: "ModuleUI"),
                 .product(name: "FlowMetal", package: "Metal"),
+                .product(name: "FlowGLSL", package: "GLSL"),
                 .product(name: "FlowTestSupport", package: "Core"),
             ]
         ),

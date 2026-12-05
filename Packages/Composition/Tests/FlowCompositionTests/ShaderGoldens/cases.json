@@ -20,6 +20,8 @@
   {"id": "param", "shaders": ["param.glsl"], "options": {"strength": 0.25, "taps": 3, "tint": "blue"}},
   {"id": "compute", "shaders": ["compute.glsl"]},
   {"id": "texture", "shaders": ["texture.glsl"]},
+  {"id": "buffer", "shaders": ["buffer.glsl"]},
+  {"id": "storage", "shaders": ["storage.glsl"]},
   {"id": "chain", "shaders": ["luma.glsl", "chroma.glsl", "main.glsl", "output.glsl"]},
   {"id": "none-mitchell", "shaders": [], "output": [320, 192], "scale": "mitchell"},
   {"id": "none-sigmoid", "shaders": [], "output": [320, 192], "scale": "mitchell", "light": "sigmoid"},

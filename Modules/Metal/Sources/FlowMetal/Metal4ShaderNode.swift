@@ -14,9 +14,9 @@ public protocol Metal4ShaderNode: ShaderNode {
     /// `encoder` and dispatches, reading `pass.input` (only with `NodeDescriptor.readsInput`) and writing all of
     /// `pass.output`; the runtime orders it only after the passes before that write what it reads, or read or write what
     /// it writes, and rebinds its own state after. Other passes may run meanwhile, so resources of its own that it
-    /// writes are its alone.
+    /// writes are its alone, or it waits for the passes before with a dispatch barrier of its own.
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass)
-    /// Buffers and textures of its own the GPU reads, made resident for each frame that runs it; `nil` if none.
+    /// Buffers and textures of its own the GPU reads or writes, made resident for each frame that runs it; `nil` if none.
     var residencySet: (any MTLResidencySet)? { get }
 }
 

@@ -23,6 +23,7 @@
 - 音訊直通（實驗性，尚未在擴大機上驗證）：在 `settings.json` 設 `audio.passthrough` 為 `true` 後，若系統輸出裝置（如 HDMI）支援，AC-3、E-AC-3、DTS、TrueHD 不解碼，獨佔該裝置原樣送到擴大機或電視；暫停與結束時還原裝置
 - 設定視窗的 VapourSynth 頁面可直接編輯已匯入的腳本（⌘S 儲存）；播放中的影片到節點清單改變或開啟其他影片時才套用
 - 設定視窗的 VapourSynth 頁面可列出 VapourSynth 載入的 plugin（名稱、版本與檔案）；按下「List Plugins」時才載入 VapourSynth
+- 使用者 shader 支援 `//!BUFFER`（uniform block 與 `//!STORAGE` 的 storage block）與 `//!STORAGE` 的 `//!TEXTURE`，與 mpv 的輸出一致：storage 的內容跨 pass 與幀保留（如逐幀累積的統計），到 shader 清單或 `CONSTANT`／`DEFINE` 參數改變時重設；`.metal` 也可使用 `//!TEXTURE`（`.metal` 的 `//!BUFFER` 尚不支援，含它的 shader 略過）
 
 ### Improvement
 

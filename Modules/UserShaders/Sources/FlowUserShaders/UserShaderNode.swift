@@ -17,8 +17,10 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         case input
         /// `Metal4NodePass.bindings[index]`.
         case bound(Int)
-        /// A `//!TEXTURE` of the shader: `constants[index]`.
-        case constant(Int)
+        /// A `//!TEXTURE` of the shader: `userTextures[index]`.
+        case userTexture(Int)
+        /// A `//!BUFFER` of the shader: `buffers[index]`.
+        case buffer(Int)
     }
 
     /// Why `configure` leaves the node out.
@@ -33,8 +35,12 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     private let sources: [Source]
     /// `//!OFFSET ALIGN`.
     private let aligns: Bool
-    private let constants: [UserShaderTextures.Entry]
-    private let textures: UserShaderTextures
+    private let userTextures: [UserShaderResources.Texture]
+    private let buffers: [any MTLBuffer]
+    private let resources: UserShaderResources
+    /// Binds a storage `//!TEXTURE` or `//!BUFFER` that other passes of the shader, or this one in other frames, also
+    /// read and write.
+    let bindsStorage: Bool
     let program: UserShaderProgram
     private let state: any MTLComputePipelineState
     private let table: any MTL4ArgumentTable
@@ -48,7 +54,7 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     private let parameterBits: UnsafeMutablePointer<Atomic<UInt32>>
 
     /// `id`: unique among the module's nodes; `userOrder`, `userShader`: the shader's place in `render.user-shaders` and
-    /// its name there; `textures`: the shader's, on `state`'s device.
+    /// its name there; `resources`: the shader's, on `state`'s device.
     init(
         id: String,
         userOrder: Int,
@@ -59,49 +65,18 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         compiledValues: [String: Double],
         program: UserShaderProgram,
         state: any MTLComputePipelineState,
-        textures: UserShaderTextures
+        resources: UserShaderResources
     ) throws(UserShaderBuildError) {
         guard let hook = UserShaderStage.hook(stage) else { throw .unsupported("//!HOOK \(stage)") }
-        var sources: [Source] = []
-        var bound: [DisplayTextureName] = []
-        var constants: [UserShaderTextures.Entry] = []
-        for binding in shader.bindings(of: pass) {
-            switch binding {
-            case .hooked:
-                sources.append(.input)
-            case .texture(let name) where UserShaderStage.isHooked(name, stage: stage):
-                sources.append(.input)
-            case .texture(let name):
-                sources.append(.bound(bound.count))
-                bound.append(UserShaderStage.texture(name))
-            case .userTexture(let name):
-                guard let entry = textures.entries[name] else { throw .unsupported("//!TEXTURE \(name) with //!STORAGE") }
-                sources.append(.constant(constants.count))
-                constants.append(entry)
-            case .buffer(let name):
-                throw .unsupported("//!BUFFER \(name)")
-            }
-        }
-        // libplacebo's expressions read any texture's size: bind those the pass does not, for the graph to give their
-        // sizes; the shader never samples them.
-        let sized = Set(pass.references.compactMap { reference -> String? in
-            switch reference {
-            case .width(let name), .height(let name): name
-            case .variable: nil
-            }
-        })
-        for name in sized.sorted() where !UserShaderStage.isHooked(name, stage: stage) && name != "OUTPUT"
-            && !shader.textures.contains(where: { $0.name == name }) && !bound.contains(UserShaderStage.texture(name)) {
-            bound.append(UserShaderStage.texture(name))
-        }
+        let resolved = try Self.resolve(shader: shader, pass: pass, stage: stage, program: program, resources: resources)
         // mpv's SAVE of the hooked stage replaces it.
         let saved = pass.savedTexture.flatMap { UserShaderStage.isHooked($0, stage: stage) ? nil : UserShaderStage.texture($0) }
         descriptor = NodeDescriptor(
             id: id,
             placement: .display(hook),
-            readsInput: sources.contains(.input),
+            readsInput: resolved.sources.contains(.input),
             properties: [PropertyKey<PropertyObject>.renderUserShaderOpts.name],
-            bindings: bound,
+            bindings: resolved.bound,
             savedTexture: saved,
             userOrder: userOrder,
             userShader: userShader
@@ -109,10 +84,12 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         self.shader = shader
         self.pass = pass
         self.stage = stage
-        self.sources = sources
+        sources = resolved.sources
         aligns = pass.offset == .align
-        self.constants = constants
-        self.textures = textures
+        userTextures = resolved.userTextures
+        buffers = resolved.buffers
+        self.resources = resources
+        bindsStorage = resolved.bindsStorage
         self.program = program
         self.state = state
         self.compiledValues = compiledValues
@@ -125,6 +102,63 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         }
     }
 
+    /// Where a pass's bindings come from: the input, the graph, or the shader's own resources.
+    private struct ResolvedBindings {
+        /// One per binding of `UserShader.bindings(of:)`.
+        var sources: [Source] = []
+        /// `NodeDescriptor.bindings`.
+        var bound: [DisplayTextureName] = []
+        var userTextures: [UserShaderResources.Texture] = []
+        var buffers: [any MTLBuffer] = []
+        var bindsStorage = false
+    }
+
+    private static func resolve(
+        shader: UserShader,
+        pass: UserShaderPass,
+        stage: String,
+        program: UserShaderProgram,
+        resources: UserShaderResources
+    ) throws(UserShaderBuildError) -> ResolvedBindings {
+        var resolved = ResolvedBindings()
+        for (index, binding) in shader.bindings(of: pass).enumerated() {
+            // What the kernel never reads needs no barrier.
+            let used = program.textures[index] != nil || program.buffers[index] != nil
+            switch binding {
+            case .hooked:
+                resolved.sources.append(.input)
+            case .texture(let name) where UserShaderStage.isHooked(name, stage: stage):
+                resolved.sources.append(.input)
+            case .texture(let name):
+                resolved.sources.append(.bound(resolved.bound.count))
+                resolved.bound.append(UserShaderStage.texture(name))
+            case .userTexture(let name):
+                guard let texture = resources.textures[name] else { throw .unsupported("//!TEXTURE \(name)") }
+                resolved.sources.append(.userTexture(resolved.userTextures.count))
+                resolved.userTextures.append(texture)
+                resolved.bindsStorage = resolved.bindsStorage || used && shader.textures.contains { $0.name == name && $0.isStorage }
+            case .buffer(let name):
+                guard let buffer = resources.buffers[name] else { throw .unsupported("//!BUFFER \(name)") }
+                resolved.sources.append(.buffer(resolved.buffers.count))
+                resolved.buffers.append(buffer)
+                resolved.bindsStorage = resolved.bindsStorage || used && shader.buffers.contains { $0.name == name && $0.isStorage }
+            }
+        }
+        // libplacebo's expressions read any texture's size: bind those the pass does not, for the graph to give their
+        // sizes; the shader never samples them.
+        let sized = Set(pass.references.compactMap { reference -> String? in
+            switch reference {
+            case .width(let name), .height(let name): name
+            case .variable: nil
+            }
+        })
+        for name in sized.sorted() where !UserShaderStage.isHooked(name, stage: stage) && name != "OUTPUT"
+            && !shader.textures.contains(where: { $0.name == name }) && !resolved.bound.contains(UserShaderStage.texture(name)) {
+            resolved.bound.append(UserShaderStage.texture(name))
+        }
+        return resolved
+    }
+
     /// An argument table with room for `program`'s bindings, and the sampler of hook and namespace textures.
     private static func makeTable(
         for program: UserShaderProgram,
@@ -134,7 +168,7 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         let textureIndices = program.textures.compactMap { $0?.texture } + [program.output]
         tableDescriptor.maxTextureBindCount = (textureIndices.max() ?? 0) + 1
         tableDescriptor.maxSamplerStateBindCount = (program.textures.compactMap { $0?.sampler }.max() ?? -1) + 1
-        tableDescriptor.maxBufferBindCount = (program.uniformBuffer ?? -1) + 1
+        tableDescriptor.maxBufferBindCount = ([program.uniformBuffer] + program.buffers).compactMap(\.self).map { $0 + 1 }.max() ?? 0
         let samplerDescriptor = MTLSamplerDescriptor()
         samplerDescriptor.minFilter = .linear
         samplerDescriptor.magFilter = .linear
@@ -154,7 +188,7 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
 
     func setQuality(_ level: Int) {}
 
-    var residencySet: (any MTLResidencySet)? { textures.residencySet }
+    var residencySet: (any MTLResidencySet)? { resources.residencySet }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
         let options = context.properties[PropertyKey<PropertyObject>.renderUserShaderOpts.name].flatMap(PropertyObject.init(propertyValue:))
@@ -208,11 +242,15 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
             case .bound(let binding):
                 let bound = pass.bindings[binding]
                 (texture, transform, multiplier) = (bound.texture, bound.transform, bound.multiplier)
-            case .constant(let constant):
-                // Sampled with its own sampler at the shader's coordinates: no shift or multiplier.
+            case .userTexture(let userTexture):
+                // Sampled with its own sampler, or loaded and stored, at the shader's coordinates: no shift or multiplier.
                 guard let slot = program.textures[index] else { continue }
-                table.setTexture(constants[constant].texture.gpuResourceID, index: slot.texture)
-                if let samplerIndex = slot.sampler { table.setSamplerState(constants[constant].sampler.gpuResourceID, index: samplerIndex) }
+                let own = userTextures[userTexture]
+                table.setTexture(own.texture.gpuResourceID, index: slot.texture)
+                if let samplerIndex = slot.sampler, let sampler = own.sampler { table.setSamplerState(sampler.gpuResourceID, index: samplerIndex) }
+                continue
+            case .buffer(let buffer):
+                if let slot = program.buffers[index] { table.setAddress(buffers[buffer].gpuAddress, index: slot) }
                 continue
             }
             // libplacebo maps each texture's whole picture onto the output's, whatever their offsets; ALIGN aligns
@@ -232,6 +270,11 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         table.setTexture(output.gpuResourceID, index: program.output)
         encoder.setComputePipelineState(state)
         encoder.setArgumentTable(table)
+        // The runtime orders passes by the plan's textures only; storage of the shader's own may be written by a pass
+        // before this one in the frame (docs/architecture/rendering.md#displayruntime).
+        if bindsStorage {
+            encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)
+        }
         if let compute = program.compute {
             encoder.dispatchThreadgroups(
                 threadgroupsPerGrid: MTLSize(

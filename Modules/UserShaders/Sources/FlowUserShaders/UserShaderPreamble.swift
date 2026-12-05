@@ -5,6 +5,8 @@ public enum UserShaderGLSL {
     public enum Identifier {
         /// The bound texture: `sampler1D`／`sampler2D`／`sampler3D`, or an image for a storage `//!TEXTURE`.
         public static func texture(_ binding: Int) -> String { "flow_tex\(binding)" }
+        /// `.metal`: the sampler of a constant `//!TEXTURE`, with its `//!FILTER` and `//!BORDER`.
+        public static func sampler(_ binding: Int) -> String { "flow_smp\(binding)" }
         /// `vec2`: the texture coordinate of this invocation's output pixel in the bound texture (mpv `NAME_pos`).
         public static func position(_ binding: Int) -> String { "flow_pos\(binding)" }
         /// `vec2 (ivec2 id)`: a function from an output pixel to the bound texture's coordinate (mpv `NAME_map`).
@@ -66,9 +68,8 @@ public enum UserShaderGLSL {
             case .hooked: names = ["HOOKED"] + aliases(of: stage)
             case .texture(let name): names = aliases(of: name)
             case .userTexture(let name):
-                if defined.insert(name).inserted {
-                    lines.append("#define \(name) \(Identifier.texture(index))")
-                    lines.append("#define \(name)_tex(pos) textureLod(\(name), pos, 0.0)")
+                if let texture = shader.textures.first(where: { $0.name == name }), defined.insert(name).inserted {
+                    lines += helpers(of: texture, binding: index, language: shader.language)
                 }
                 continue
             // Its variables are in scope by name.
@@ -84,6 +85,23 @@ public enum UserShaderGLSL {
     /// libplacebo treats `MAIN` and `MAINPRESUB` as one texture.
     private static func aliases(of name: String) -> [String] {
         ["MAIN", "MAINPRESUB"].contains(name) ? ["MAIN", "MAINPRESUB"] : [name]
+    }
+
+    /// `NAME` for a `//!TEXTURE`; for a constant one also `NAME_tex(pos)`, which samples with its `//!FILTER` and
+    /// `//!BORDER`. A storage one is an image in GLSL and a `read_write` texture in MSL.
+    private static func helpers(of texture: UserShaderTexture, binding: Int, language: UserShaderLanguage) -> [String] {
+        let name = texture.name
+        var lines = ["#define \(name) \(Identifier.texture(binding))"]
+        guard !texture.isStorage else { return lines }
+        switch language {
+        case .glsl:
+            lines.append("#define \(name)_tex(pos) textureLod(\(name), pos, 0.0)")
+        case .metal:
+            // MSL's 1D textures have no mipmaps, so no level.
+            let level = texture.size.count == 1 ? "" : ", level(0)"
+            lines.append("#define \(name)_tex(pos) \(name).sample(\(Identifier.sampler(binding)), pos\(level))")
+        }
+        return lines
     }
 
     /// mpv's `NAME_*` for a bound hook or `//!SAVE` texture; sampling ignores rotation, as libplacebo.
