@@ -110,11 +110,13 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 
 #### 中斷
 
-讀取可能卡在 I/O（如網路斷線），停止與換檔不能等它返回。`MediaSource.cancel()` 與 `Demuxer.cancel()` 可在任何執行緒呼叫，使進行中的 `read`、`readPacket`、`seek` 盡快返回、之後的呼叫一律拋錯，且不可復原；預設不做任何事，供不會長時間阻塞者使用。兩者都取消時先取消 demuxer：來源中斷的讀取才不會被當成串流結尾。
+讀取可能卡在 I/O（如網路斷線），停止與換檔不能等它返回。`MediaSource.cancel()` 與 `Demuxer.cancel()` 可在任何執行緒呼叫，使進行中的 `connect`、`read`、`readPacket`、`seek` 盡快返回、之後的呼叫一律拋錯，且不可復原；預設不做任何事，供不會長時間阻塞者使用。兩者都取消時先取消 demuxer：來源中斷的讀取才不會被當成串流結尾。
+
+- **開啟來源**：分兩階段。`MediaSourceFactory.open` 不做會卡住的 I/O（如網路請求），核心（`SchemeMediaOpener`）先把來源交給該次的 `MediaCancellation`，再呼叫 `MediaSource.connect()`：卡住的 I/O 從這裡開始，取消即返回；`connect` 失敗時換下一個 factory。`isSeekable`、`length` 在 `connect` 之後才有效；不需連線的來源（`FileSource`）沿用預設、不做任何事。
 
 - **Demux**：`DemuxWorker` 分為 `PacketSource`（demuxer 與其來源）與 `PacketRouter`（軌道到 ring、結束標記、字幕槽、重讀的過濾）；`DemuxStage.requestStop` 取消 `PacketSource`，之後讀取拋出的錯誤不回報。
-- **載入**：`OpenedMedia` 保留來源與 demuxer；每次 `load` 的 `MediaCancellation` 記下正在開啟的來源與 demuxer（在取消之後才加入者立即取消），opening、building 中被較新的 `load` 或 `stop` 取代時取消；建好的 pipeline 改由 `requestStop` 取消。
-- **縮圖**：`ThumbnailWorker.cancel()` 取消其來源與 demuxer，釋放 worker 前呼叫。
+- **載入**：`OpenedMedia` 保留來源與 demuxer；每次 `load` 的 `MediaCancellation` 記下正在開啟（含連線中）的來源與 demuxer（在取消之後才加入者立即取消），opening、building 中被較新的 `load` 或 `stop` 取代時取消；建好的 pipeline 改由 `requestStop` 取消。
+- **縮圖**：`ThumbnailWorker.cancel()` 取消其來源（含連線中）與 demuxer，釋放 worker 前呼叫。
 - **實作**：`FFmpegDemuxer` 設 `AVIOInterruptCB`，`MediaSourceIO` 在每次讀取前檢查，取消後 libavformat 回報的結尾改拋錯；`FileSource` 進行中的 `pread` 無法中斷，之後的讀取拋錯。
 
 ### SPSC ring buffer
@@ -134,8 +136,10 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 ```swift
 public protocol MediaSource: Sendable {
     var url: URL { get }
-    var isSeekable: Bool { get }
-    var length: Int64? { get }
+    var isSeekable: Bool { get }   // connect 之後有效
+    var length: Int64? { get }     // connect 之後有效
+    /// 控制平面，讀取前一次；會卡住的 I/O（如網路請求）從這裡開始，見「中斷」
+    func connect() throws
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int
     /// 任何執行緒；見「中斷」
     func cancel()
@@ -148,7 +152,7 @@ public protocol DemuxerFactory: Sendable {
     func make(_ source: any MediaSource, opener: any MediaOpener) throws -> any Demuxer
 }
 
-/// 核心實作；依 URL scheme 選用已註冊的 `MediaSourceFactory`
+/// 核心實作；依 URL scheme 選用已註冊的 `MediaSourceFactory`，回傳已 connect 的來源
 public protocol MediaOpener: Sendable {
     func open(_ url: URL) throws -> any MediaSource
 }

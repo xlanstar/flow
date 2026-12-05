@@ -142,21 +142,27 @@ extension ComponentSelector {
     }
 }
 
-/// The core's `MediaOpener`: first registered factory for the URL scheme that opens it.
+/// The core's `MediaOpener`: first registered factory for the URL scheme that opens and connects it.
 struct SchemeMediaOpener: MediaOpener {
     let factories: [any MediaSourceFactory]
 
     func open(_ url: URL) throws -> any MediaSource {
-        try openSource(url).source
+        try openSource(url, cancellation: nil).source
     }
 
-    /// The source and the ID of the factory that opened it.
-    func openSource(_ url: URL) throws(EngineError) -> (source: any MediaSource, id: String) {
+    /// The connected source and the ID of the factory that opened it. `cancellation` gets each source before it connects,
+    /// so a connect stalled on the network returns once cancelled (docs/architecture/engine.md#中斷).
+    func openSource(_ url: URL, cancellation: MediaCancellation?) throws(EngineError) -> (source: any MediaSource, id: String) {
         let candidates = Self.candidates(factories, for: url)
         guard !candidates.isEmpty else { throw .cannotOpen(url, reasons: ["no media source for \(Self.scheme(of: url)) URLs"]) }
         var selector = ComponentSelector(.mediaSource)
         do {
-            let source = try selector.select(Candidates(candidates), id: \.id) { try $0.open(url) }
+            let source = try selector.select(Candidates(candidates), id: \.id) { factory in
+                let source = try factory.open(url)
+                cancellation?.add(source)
+                try source.connect()
+                return source
+            }
             return (source, selector.chosen ?? "")
         } catch {
             guard case .allCandidatesFailed(_, let reasons) = error else { throw error }

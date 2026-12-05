@@ -305,22 +305,40 @@ public final class MockDemuxer: Demuxer {
     }
 }
 
-/// A source whose reads block, like a stalled network share, until `cancel()`; then they throw.
+/// A source whose reads, or its connect, block like a stalled network share until `cancel()`; then they throw.
 public final class StallingSource: MediaSource {
+    /// Where the source blocks.
+    public enum Stall: Sendable {
+        /// `connect()`, as a server that never answers.
+        case connect
+        /// Every read, as a share that stops answering once open.
+        case read
+    }
+
     public let url: URL
+    public let stall: Stall
     public var isSeekable: Bool { true }
     public var length: Int64? { nil }
-    /// A read is blocked.
+    /// A connect or read is blocked.
     public let isBlocked = Atomic<Bool>(false)
     private let cancelled = Atomic<Bool>(false)
 
     public var isCancelled: Bool { cancelled.load(ordering: .acquiring) }
 
-    public init(url: URL = URL(filePath: "/stalling.mock")) {
+    public init(url: URL = URL(filePath: "/stalling.mock"), stall: Stall = .read) {
         self.url = url
+        self.stall = stall
+    }
+
+    public func connect() throws {
+        if stall == .connect { try block() }
     }
 
     public func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int {
+        try block()
+    }
+
+    private func block() throws -> Never {
         while !cancelled.load(ordering: .acquiring) {
             isBlocked.store(true, ordering: .releasing)
             Thread.sleep(forTimeInterval: 0.001)

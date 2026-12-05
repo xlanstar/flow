@@ -268,8 +268,8 @@ final class MediaPipelineBuilder: Sendable {
         try await offPool { try openMedia(url, mediaSources: mediaSources, demuxers: demuxers, cancellation: cancellation) }
     }
 
-    /// `cancellation` cancels the source as soon as it is open, so a demuxer stalled on reading its header returns, and
-    /// the demuxer once made.
+    /// `cancellation` cancels the source as soon as it is open, so a connect stalled on the network or a demuxer stalled
+    /// on reading its header returns, and the demuxer once made.
     static func openMedia(
         _ url: URL,
         mediaSources: [any MediaSourceFactory],
@@ -279,8 +279,7 @@ final class MediaPipelineBuilder: Sendable {
         var components = ActiveComponents()
         let opener = SchemeMediaOpener(factories: mediaSources)
         let source: any MediaSource
-        (source, components.mediaSource) = try opener.openSource(url)
-        cancellation.add(source)
+        (source, components.mediaSource) = try opener.openSource(url, cancellation: cancellation)
 
         let demuxers = ComponentSelector.demuxers(factories, for: source)
         guard !demuxers.factories.isEmpty else { throw EngineError.unsupportedContainer }

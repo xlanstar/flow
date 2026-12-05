@@ -789,11 +789,18 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: a stop or a newer load cancels a load stalled opening its media, whether a first
-    /// load (opened inside `build`) or one replacing the media loaded (opened before unloading it).
-    @Test(arguments: [false, true], [false, true])
-    func supersedingCancelsAStalledOpen(replacing: Bool, byStop: Bool) async throws {
-        let stalling = StallingSourceFactory()
+    /// docs/architecture/engine.md#中斷: a stop or a newer load cancels a load stalled opening its media, in the source's
+    /// connect or the demuxer's first read, whether a first load (opened inside `build`) or one replacing the media loaded
+    /// (opened before unloading it).
+    @Test(arguments: [StallingSource.Stall.connect, .read], [false, true])
+    func supersedingCancelsAStalledOpen(stall: StallingSource.Stall, replacing: Bool) async throws {
+        for byStop in [false, true] {
+            try await supersedeStalledOpen(stall: stall, replacing: replacing, byStop: byStop)
+        }
+    }
+
+    private func supersedeStalledOpen(stall: StallingSource.Stall, replacing: Bool, byStop: Bool) async throws {
+        let stalling = StallingSourceFactory(source: StallingSource(stall: stall))
         // `mock:` URLs open with the mock source, registered first; `file:` URLs stall.
         let harness = Harness(
             mediaSources: [MockSourceFactory(), stalling],
@@ -1272,6 +1279,8 @@ struct PlayerSessionTests {
         try await harness.start(paused: true)
         #expect(await harness.wait { harness.renders == 1 && harness.restarts == 1 })
         let presenter = try #require(harness.presenters.last)
+        // The Render thread hands over the range after the restart (`DisplayBinding.setRestarting`).
+        #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 30, maximum: 120, preferred: 30) })
         let requests = presenter.frameRateRequests.load(ordering: .relaxed)
         let pipelines = harness.runtime.plans.withLock { $0.count }
 
@@ -1297,7 +1306,8 @@ struct PlayerSessionTests {
         try await harness.start(paused: true)
         #expect(await harness.wait { harness.renders == 1 && harness.restarts == 1 })
         let presenter = try #require(harness.presenters.last)
-        #expect(presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 30, maximum: 120, preferred: 30))
+        // The Render thread hands over the range after the restart (`DisplayBinding.setRestarting`).
+        #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 30, maximum: 120, preferred: 30) })
 
         try harness.player.set(.playbackRate, to: 2)
         #expect(await harness.wait { presenter.frameRateRange.withLock { $0 } == FrameRateRange(minimum: 60, maximum: 120, preferred: 60) })

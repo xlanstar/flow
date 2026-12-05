@@ -140,6 +140,23 @@ struct ThumbnailTests {
         await harness.session.shutdown()
     }
 
+    @Test("Unloading cancels a thumbnail source stalled connecting (docs/architecture/engine.md#中斷)")
+    func unloadCancelsAStalledConnect() async throws {
+        let stalling = StallingSource(url: URL(filePath: "/stalling.mock"), stall: .connect)
+        let harness = Harness(media: MockMedia(duration: 2), mediaSources: [StallingAfterFirstSourceFactory(stalling: stalling)])
+        try await harness.start(paused: true)
+        #expect(await harness.wait { harness.player.value(of: .playbackState) == .ready })
+        let request = Task { try await thumbnail(harness, at: 0.5) }
+        try #require(await harness.wait { stalling.isBlocked.load(ordering: .acquiring) })
+
+        try await harness.player.execute(.stop)
+        #expect(await harness.wait { stalling.isCancelled })
+        // Ends the stall if the session did not, so the test fails rather than hangs.
+        stalling.cancel()
+        #expect(await (try? request.value) == nil)
+        await harness.session.shutdown()
+    }
+
     @Test("Released when idle; playback keeps its decoder")
     func releasedWhenIdle() async throws {
         let harness = try await loaded { $0.thumbnailIdleTimeout = 0.05 }
@@ -211,4 +228,22 @@ private final class CancelRecordingSourceFactory: MediaSourceFactory {
     var schemes: Set<String> { base.schemes }
 
     func open(_ url: URL) throws -> any MediaSource { try Source(base: base.open(url), factory: self) }
+}
+
+/// Opens the first URL like `MockSourceFactory`, for playback, and every later one, the thumbnails', as `stalling`.
+private final class StallingAfterFirstSourceFactory: MediaSourceFactory {
+    private let base = MockSourceFactory()
+    private let stalling: StallingSource
+    private let opens = Atomic<Int>(0)
+
+    init(stalling: StallingSource) {
+        self.stalling = stalling
+    }
+
+    var id: String { base.id }
+    var schemes: Set<String> { base.schemes }
+
+    func open(_ url: URL) throws -> any MediaSource {
+        opens.add(1, ordering: .relaxed).oldValue == 0 ? try base.open(url) : stalling
+    }
 }

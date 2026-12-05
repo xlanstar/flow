@@ -3,20 +3,29 @@ public import Foundation
 
 /// Random-access byte source (local file, network share).
 ///
-/// Called on the Demux thread; may block on I/O.
+/// Opened in two phases: the factory's `open`, then `connect()`, where I/O that can stall starts. Reads run on the Demux
+/// thread and may block on I/O.
 public protocol MediaSource: Sendable {
     var url: URL { get }
+    /// Valid after `connect()`.
     var isSeekable: Bool { get }
-    /// Total size; `nil` if unknown (live).
+    /// Total size; `nil` if unknown (live). Valid after `connect()`.
     var length: Int64? { get }
+    /// Control plane, once, before any other call but `cancel()`: blocks until the media can be read, e.g. on a network
+    /// request, which `cancel()` from another thread interrupts (docs/architecture/engine.md#中斷). Throws if the media
+    /// cannot be opened, so the next factory tries.
+    func connect() throws
     /// Reads up to `buffer.count` bytes at `offset`; returns the count, 0 at end of file.
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int
-    /// Any thread: makes a `read` blocked on I/O return soon and every later one throw, so stopping or replacing the
-    /// media never waits for a stalled network (docs/architecture/engine.md#中斷). Cannot be undone.
+    /// Any thread: makes a `connect` or `read` blocked on I/O return soon and every later one throw, so stopping or
+    /// replacing the media never waits for a stalled network (docs/architecture/engine.md#中斷). Cannot be undone.
     func cancel()
 }
 
 extension MediaSource {
+    /// Does nothing: for sources that `open` makes ready, e.g. a local file.
+    public func connect() {}
+
     /// Does nothing: for sources whose reads never block for long.
     public func cancel() {}
 }
@@ -26,12 +35,14 @@ public protocol MediaSourceFactory: Sendable {
     var id: String { get }
     /// Lowercased URL schemes, e.g. `["file"]`.
     var schemes: Set<String> { get }
-    /// Control plane; may block on I/O. Throw to let the next factory try.
+    /// Control plane. Leaves I/O that can stall, such as a network request, to `MediaSource.connect()`, which the core
+    /// can interrupt. Throw to let the next factory try.
     func open(_ url: URL) throws -> any MediaSource
 }
 
 /// Implemented by the core; picks a registered `MediaSourceFactory` by URL scheme.
 public protocol MediaOpener: Sendable {
+    /// A connected source.
     func open(_ url: URL) throws -> any MediaSource
 }
 

@@ -408,6 +408,7 @@ flowchart LR
 - **ObjC 型別**（`id<MTLDevice>`、`NSView *`）：在 `__OBJC__` 下為 `__unsafe_unretained id<…>`，否則為 `void *`。
 - **資料表示**：資料平面（`Packet`、`VideoFrame`、PCM、overlay、vsync、`DisplayTarget`、`DisplayCounters`）與媒體描述（`VideoFormat`、`AudioFormat`、`Track`、`ColorInfo`）為 struct，不配置。控制平面為 UTF-8 JSON：Property／Command 的值（同 `settings.json` 與 MCP 的 `PropertyValue` 編碼）、vocabulary 的描述、`NodeType` 的參數、`NodeDescriptor`、`NodeContext`、`DisplayPlan`、`player` 的 get、set、observe 與 event。JSON 只增加 key，讀取端忽略不認得的 key，語意的變更以 capability 區分。`FlowExternal` 以 `JSONSerialization` 手寫對應，`FlowModuleAPI` 不加 `Codable`（size）。
 - **執行緒**：`async` 方法（`preparePipeline`、`FrameSource.next`）改為 completion，恰好呼叫一次、可在任何執行緒，adapter 以 continuation 接回。
+- **兩階段開啟**：`FlowMediaSource` 加 `connect`（同 `MediaSource.connect()`，見[中斷](../docs/architecture/engine.md#中斷)）；ABI 0 的來源在 `open` 內完成連線，連線中無法取消。
 - **涵蓋**：其餘元件：字幕 renderer、audio output、presenter、display、image 與 frame runtime、節點與 `NodeType`；另有 vocabulary、`player`、UI（`NSView *` 交給 `register(_:name:title:nsView:)`）與計數器。presenter 與 display、frame runtime 先以 `x-` capability 提供。
 - **Metal 4 節點**：`flow_module.h` 定義 `metal4` 的節點介面（`prepare(device)`、`encode(id<MTL4ComputeCommandEncoder>, const FlowMetal4NodePass *)`、residency set、sampler 函式）；SDK 附 Shader ABI 的標頭（`FLOW_SHADER_ABI_MAJOR` 另行版控，見 [Metal](../docs/architecture/modules.md#metal)）。
 
