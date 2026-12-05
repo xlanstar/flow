@@ -83,17 +83,30 @@ struct ADTSTimeline {
     }
 }
 
-/// Times the ADTS frames after the first of an MPEG-TS PES, which alone carries a PTS: libavformat splits them but, as
+/// Times the AAC frames after the first of an MPEG-TS PES, which alone carries a PTS: libavformat splits them but, as
 /// with raw ADTS, cannot time them without `avformat_find_stream_info` (docs/architecture/modules.md#ffmpeg). One per
-/// AAC stream; the Demux thread.
-struct ADTSContinuation {
+/// AAC stream, ADTS or LOAS / LATM; the Demux thread.
+struct AACContinuation {
+    enum Framing {
+        case adts
+        /// Stream type 0x11; each frame's length comes from the last StreamMuxConfig (`LATMFrame`).
+        case latm
+    }
+
+    let framing: Framing
     /// Where the last frame ended; `nil` before a timed frame and after a seek.
     private(set) var end: MediaTime?
+    /// LATM: the length of the last StreamMuxConfig's frames, which holds across seeks.
+    private var latmLength: Int64?
 
-    /// The frame `bytes`' start, `pts` if it has one, else where the last ended, and its length; `nil` if it is no ADTS
-    /// frame.
+    init(_ framing: Framing) {
+        self.framing = framing
+    }
+
+    /// The frame `bytes`' start, `pts` if it has one, else where the last ended, and its length; `nil` if it is no frame
+    /// of `framing`, or a LATM one before any StreamMuxConfig.
     mutating func place(_ bytes: UnsafeRawBufferPointer, pts: MediaTime?) -> (pts: MediaTime?, duration: MediaTime)? {
-        guard let length = ADTSTimeline.length(of: bytes) else { return nil }
+        guard let length = length(of: bytes) else { return nil }
         let duration = MediaTime(value: length, timescale: ADTSTimeline.timescale)
         let start = pts ?? end
         end = start.map { $0 + duration }
@@ -102,5 +115,19 @@ struct ADTSContinuation {
 
     mutating func reset() {
         end = nil
+    }
+
+    private mutating func length(of bytes: UnsafeRawBufferPointer) -> Int64? {
+        switch framing {
+        case .adts:
+            return ADTSTimeline.length(of: bytes)
+        case .latm:
+            switch LATMFrame(bytes) {
+            case .length(let length): latmLength = length
+            case .sameConfig: break
+            case nil: return nil
+            }
+            return latmLength
+        }
     }
 }

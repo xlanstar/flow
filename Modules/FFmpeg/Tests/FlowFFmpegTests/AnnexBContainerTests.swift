@@ -59,6 +59,14 @@ struct AnnexBContainerTests {
         #expect(aac.codec == .aac && aac.sampleRate == 48_000 && aac.channelLayout.channelCount == 2)
     }
 
+    /// LATM (stream type 0x11), as in DVB and ISDB-Tb broadcasts: no loas demuxer, so libavformat names it `aac_latm`;
+    /// decoding the first frame gives the rest.
+    @Test func latmFromTheFirstFrame() throws {
+        let latm = try audio(open(.h264AACLATMTS))
+        #expect(latm.codec == CodecID("aac_latm") && latm.codecTag == 0x11)
+        #expect(latm.sampleRate == 48_000 && latm.channelLayout.channelCount == 2)
+    }
+
     /// A private stream no probe identifies stays `.other`, and the file still opens.
     @Test func unidentifiedPrivateStreamStaysOther() throws {
         let demuxer = try open(.h264PrivateDataM2TS)
@@ -91,9 +99,9 @@ struct AnnexBContainerTests {
         #expect(format == reference)
     }
 
-    /// FFmpeg's MPEG-TS muxer packs several ADTS frames into one PES, which times only the first: every frame is timed,
-    /// each starting where the previous ended, also after a seek.
-    @Test(arguments: [Fixture.h264AACTS, .h264AACM2TS, .h264AACDiscontinuityTS])
+    /// FFmpeg's MPEG-TS muxer packs several ADTS or LATM frames into one PES, which times only the first: every frame is
+    /// timed, each starting where the previous ended, also after a seek.
+    @Test(arguments: [Fixture.h264AACTS, .h264AACM2TS, .h264AACDiscontinuityTS, .h264AACLATMTS])
     func aacFramesOfAPESAreTimed(_ fixture: Fixture) throws {
         let demuxer = try open(fixture)
         demuxer.setEnabledTracks([1])

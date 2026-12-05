@@ -47,7 +47,7 @@
 
 | 編碼 | 說明 |
 | --- | --- |
-| AAC | 最常見的影片音訊 |
+| AAC | 最常見的影片音訊；含 MPEG-TS 中的 LATM（部分 DVB、ISDB-Tb 廣播） |
 | ALAC | Apple 無損 |
 | MP3 | |
 | FLAC | 無損 |

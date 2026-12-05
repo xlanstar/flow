@@ -70,8 +70,8 @@ final class FFmpegDemuxer: Demuxer {
     private var clock: ClockReader?
     /// Raw ADTS AAC: times every packet, which libavformat leaves untimed, and indexes frames for seeks.
     @exclusivity(unchecked) private var adts: ADTSTimeline?
-    /// MPEG-TS, per stream: AAC's times the frames of a PES after the first.
-    @exclusivity(unchecked) private var continuations: [ADTSContinuation?] = []
+    /// MPEG-TS, per stream: AAC's (ADTS or LATM) times the frames of a PES after the first.
+    @exclusivity(unchecked) private var continuations: [AACContinuation?] = []
     /// Reused for every read; its data buffer moves to the `Packet` owner.
     private let packet: UnsafeMutablePointer<AVPacket>
     /// Packets `readAhead` read before `readPacket` asked for them, returned first in order from `aheadStart`; a seek
@@ -127,8 +127,12 @@ final class FFmpegDemuxer: Demuxer {
         if isTransportStream {
             try openTimeline()
             continuations = (0..<enabled.count).map { index in
-                guard index < tracks.count, case .audio(let audio) = tracks[index].format, audio.codec == .aac else { return nil }
-                return ADTSContinuation()
+                guard index < tracks.count, case .audio(let audio) = tracks[index].format else { return nil }
+                switch audio.codec.avCodecID {
+                case AV_CODEC_ID_AAC: return AACContinuation(.adts)
+                case AV_CODEC_ID_AAC_LATM: return AACContinuation(.latm)
+                default: return nil
+                }
             }
         }
         if adts != nil { try estimateADTSDuration() }

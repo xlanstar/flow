@@ -104,8 +104,10 @@ config=(
     # Video in software, behind VideoToolbox (docs/codecs.md#影像): what it lacks (VP8, MPEG-1/2, MPEG-4 Part 2, H.264
     # High 10 and 4:2:2 / 4:4:4, VP9 profiles 1 and 3) and a fallback when it fails. The vp9 decoder pulls in its parser.
     "--enable-decoder=h264,hevc,vp9,vp8,mpeg1video,mpeg2video,mpeg4"
-    # Float decoders (aac, mp3float) match AVAudioEngine.
-    "--enable-decoder=aac,alac,mp3float,flac,opus,vorbis"
+    # Float decoders (aac, mp3float) match AVAudioEngine. aac_latm for MPEG-TS stream type 0x11 (DVB, ISDB-Tb): without
+    # the loas demuxer libavformat names it so, and without its parser a packet is a whole PES, which the decoder reads
+    # frame by frame.
+    "--enable-decoder=aac,aac_latm,alac,mp3float,flac,opus,vorbis"
     # Surround formats, decoded to PCM (also the fallback when passthrough is off or unavailable). Codec patents are not
     # covered by the LGPL (THIRD_PARTY_NOTICES.md).
     "--enable-decoder=ac3,eac3,dca,truehd"

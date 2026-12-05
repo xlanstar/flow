@@ -53,7 +53,7 @@ struct ContainerTests {
     /// FLV has no edit list: the video starts at its B-frame delay.
     @Test(arguments: [
         ("h264-aac.ts", VideoPixelFormat.nv12, 0.021), ("hevc10-hdr10.m2ts", .p010, 0), ("h264-mp3.avi", .nv12, 0),
-        ("h264-aac.flv", .nv12, 0.067), ("h264-aac.m2ts", .nv12, 0.021),
+        ("h264-aac.flv", .nv12, 0.067), ("h264-aac.m2ts", .nv12, 0.021), ("h264-aac-latm.ts", .nv12, 0.021),
     ])
     func annexBPlaysAndSeeks(_ fixture: String, _ layout: VideoPixelFormat, _ start: Double) async throws {
         let harness = Harness()

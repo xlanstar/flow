@@ -68,6 +68,8 @@ Default: test clips (each <= 2 s) for module and integration tests
   h264-aac.ts          h264-aac.mp4 remuxed to MPEG-TS (Annex B, AAC in ADTS)
   hevc10-hdr10.m2ts    hevc10-hdr10.mp4 remuxed to M2TS (Annex B, HDR10 SEI in band)
   h264-aac.m2ts        h264-aac.mp4 remuxed to M2TS: FFmpeg writes the ADTS AAC as a private stream (type 0x06)
+  h264-aac-latm.ts     h264-aac.mp4 remuxed to MPEG-TS with the AAC in LATM (LOAS, stream type 0x11), as DVB and
+                       ISDB-Tb broadcasts carry it
   h264-private-data.m2ts
                        h264-aac.mp4's video + a private stream (type 0x06) of repeated text no probe identifies
   mpeg2.ts             mpeg2.mkv remuxed to MPEG-TS
@@ -424,6 +426,7 @@ h264_rotate90_mkv() { ff -i "$out/h264-rotate90.mp4" -map 0 -c copy "$1"; }
 h264_aac_ts() { ff -i "$out/h264-aac.mp4" -map 0 -c copy -f mpegts "$1"; }
 hevc10_hdr10_m2ts() { ff -i "$out/hevc10-hdr10.mp4" -map 0 -c copy -f mpegts -mpegts_m2ts_mode 1 "$1"; }
 h264_aac_m2ts() { ff -i "$out/h264-aac.mp4" -map 0 -c copy -f mpegts -mpegts_m2ts_mode 1 "$1"; }
+h264_aac_latm_ts() { ff -i "$out/h264-aac.mp4" -map 0 -c copy -f mpegts -mpegts_flags latm "$1"; }
 
 # The muxer assigns no PID to a data stream by itself.
 h264_private_data_m2ts() {
@@ -745,6 +748,7 @@ fixture h264-subtitles.mkv h264_subtitles_mkv
 fixture h264-aac.ts h264_aac_ts
 fixture hevc10-hdr10.m2ts hevc10_hdr10_m2ts
 fixture h264-aac.m2ts h264_aac_m2ts
+fixture h264-aac-latm.ts h264_aac_latm_ts
 fixture h264-private-data.m2ts h264_private_data_m2ts
 fixture mpeg2.ts mpeg2_ts
 fixture h264-aac-discontinuity.ts h264_aac_discontinuity

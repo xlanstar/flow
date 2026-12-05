@@ -24,7 +24,6 @@
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩以下有需求時再加的項目。
         - alpha 排列（HEVC with alpha、ProRes 4444）：顯示 alpha 須先決定合成背景（黑、棋盤格或透明視窗，見[幀排列](architecture.md#內建步驟)），屬產品決策，未定前暫緩；alpha 一律捨去，畫面視為不透明。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。
-        - LATM AAC（MPEG-TS type 0x11，部分 DVB、ISDB-Tb 廣播）：loas demuxer 未開時 mpegts 直接標為 `aac_latm`，其解碼器未啟用，列為不支援的音訊；有樣本時再開。
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)）。剩 `FlowCoreAudio` 的 HAL 獨佔輸出（見 [Passthrough](architecture.md#passthrough)），須在接 HDMI 擴大機或電視的實機實作與驗證；完成後勾選 PLAY-16、記入 `CHANGELOG.md`。
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
@@ -109,6 +108,7 @@
 | ADTS `.aac`（PLAY-04） | FlowFFmpeg symbol +5.3 KB；`totalBytes` +16 KB（`__TEXT` 多一頁） | — | — |
 | RGB 排列（PLAY-04：`gbrp`、`gbrp10`、identity matrix） | `totalBytes` +0.8 KB；symbol +3.0 KB（FlowModuleAPI +2.1 KB） | — | — |
 | 12／16-bit 與低位對齊的單色排列（PLAY-04） | `totalBytes` +16 B；symbol +3.2 KB（FlowModuleAPI +1.9 KB） | — | — |
+| LATM AAC（PLAY-04：`aac_latm` 解碼器與 parser） | `libavcodec.framework` +16 KB；FlowFFmpeg symbol +2.1 KB | — | — |
 | 縮圖（PLAY-06） | `totalBytes` +108 KB | 快取改用陣列、元件選擇改為迴圈、含 existential 的 struct 改為 class（−17 KB） | 拿掉設定視窗的開關（約 4 KB） |
 | 環繞音訊解碼（PLAY-16 fallback） | `libavcodec.framework` +354 KB（DTS 約 300 KB） | — | AC-3、E-AC-3 改由 `FlowAudioToolbox` 交給系統（見[技術選型](architecture.md#技術選型)） |
 | AV1（`FlowDav1d`） | `totalBytes` +712 KB | `-Os` 與 `trim_dsp`（−82 KB） | 只開 8-bit（約減半，沒有 AV1 硬解的晶片無法播放 10-bit AV1） |

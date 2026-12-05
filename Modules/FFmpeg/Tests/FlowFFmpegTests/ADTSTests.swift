@@ -87,7 +87,7 @@ struct ADTSTests {
 
     /// MPEG-TS: an untimed frame starts where the last ended; a seek forgets that until a timed frame.
     @Test func continuationTimesFramesAfterTheFirst() {
-        var continuation = ADTSContinuation()
+        var continuation = AACContinuation(.adts)
         let frame: [UInt8] = [0xFF, 0xF1, 0x4C, 0x80, 0x10, 0x1F, 0xFC]
         let length = MediaTime(value: 1024, timescale: 48_000)
         let start = MediaTime(value: 126_000, timescale: 90_000)

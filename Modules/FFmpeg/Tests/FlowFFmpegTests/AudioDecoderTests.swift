@@ -68,6 +68,15 @@ struct AudioDecoderTests {
         #expect(abs(first.pts.seconds - start) < 0.002, "Priming must be trimmed; first pts \(first.pts)")
     }
 
+    /// LATM in MPEG-TS signals no priming: every frame of 1024 samples comes out, timed from the first.
+    @Test func latmDecodesEveryFrame() throws {
+        let decoded = try decode(.h264AACLATMTS, output: PCMFormat(sampleRate: 48_000, channelCount: 2))
+        #expect(decoded.format.codec == CodecID("aac_latm"))
+        #expect(decoded.sink.frameCount == 95 * 1024, "2 s and the priming, in whole frames")
+        #expect(decoded.sink.timestamps.first?.frame == 0)
+        #expect(decoded.sink.timestamps.allSatisfy { abs($0.pts.seconds - Double($0.frame) / 48_000) < 0.0001 }, "Timed on")
+    }
+
     @Test func interleavedFloatSine() throws {
         let decoded = try decode(.alacAudioOnly, output: PCMFormat(sampleRate: 48_000, channelCount: 2))
         let samples = decoded.sink.samples
