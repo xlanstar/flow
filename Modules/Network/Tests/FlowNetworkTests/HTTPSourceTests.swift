@@ -300,7 +300,7 @@ struct HTTPSourceTests {
     @Test func moduleRegistersNetworkSchemes() throws {
         let registrar = RecordingComponentRegistrar()
         try NetworkModule().activate(registrar.context)
-        #expect(registrar.mediaSources.map(\.schemes) == [["http", "https"], ["dav", "davs"]])
+        #expect(registrar.mediaSources.map(\.schemes) == [["http", "https"], ["dav", "davs"], ["smb"]])
     }
 
     /// Runs `body` while another thread cancels `source` once `ready` holds; `body` must return within a second of it.

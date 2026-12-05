@@ -25,7 +25,19 @@ struct WebDAVSourceFactory: MediaSourceFactory {
     }
 }
 
-/// Registers network `MediaSource`s: HTTP(S) and WebDAV (docs/architecture/modules.md#network).
+/// `MediaSourceFactory` for `smb` URLs; `open` sends nothing, `SMBSource.connect()` does.
+struct SMBSourceFactory: MediaSourceFactory {
+    var configuration = SMBSource.Configuration()
+
+    var id: String { "smb" }
+    var schemes: Set<String> { ["smb"] }
+
+    func open(_ url: URL) throws -> any MediaSource {
+        try SMBSource(url: url, configuration: configuration)
+    }
+}
+
+/// Registers network `MediaSource`s: HTTP(S), WebDAV, and SMB (docs/architecture/modules.md#network).
 public final class NetworkModule: FlowModule {
     public static let id = "dev.lanstar.flow.network"
     public static let name = "Network"
@@ -36,6 +48,7 @@ public final class NetworkModule: FlowModule {
     public func activate(_ context: ModuleContext) throws {
         try context.components.register(HTTPSourceFactory())
         try context.components.register(WebDAVSourceFactory())
+        try context.components.register(SMBSourceFactory())
     }
 
     @MainActor

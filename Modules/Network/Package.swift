@@ -16,11 +16,16 @@ let package = Package(
             dependencies: [
                 .product(name: "FlowDiagnostics", package: "Core"),
                 .product(name: "FlowModuleAPI", package: "Core"),
+                "libsmb2",
             ]
         ),
+        // Built by scripts/build-libsmb2.sh (THIRD_PARTY_NOTICES.md): LGPL, so a dynamic framework.
+        .binaryTarget(name: "libsmb2", path: "../../Vendor/libsmb2.xcframework"),
         .testTarget(
             name: "FlowNetworkTests",
-            dependencies: ["FlowNetwork", .product(name: "FlowTestSupport", package: "Core")]
+            dependencies: ["FlowNetwork", "libsmb2", .product(name: "FlowTestSupport", package: "Core")],
+            // SwiftPM copies the framework next to the products; test bundles (Contents/MacOS) need three levels up.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../.."])]
         ),
     ],
     swiftLanguageModes: [.v6]

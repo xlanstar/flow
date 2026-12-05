@@ -20,7 +20,7 @@
 | WAV | `.wav` |
 | HLS | `.m3u8` |
 
-可開啟本機檔案與 `http`、`https`、WebDAV（`dav`、`davs`）網址；網址可含使用者與密碼（如 `davs://user:pass@nas.local/movies/movie.mkv`）。SMB 尚不支援。
+可開啟本機檔案與 `http`、`https`、WebDAV（`dav`、`davs`）、SMB（`smb`）網址；網址可含使用者與密碼（如 `smb://user:pass@nas.local/share/movie.mkv`）。
 
 - HLS：`http`、`https` 網址或本機的 `.m3u8` playlist，segment 為 MPEG-TS 或 fMP4；有多個畫質時播放頻寬最高者。直播沒有時長，無法改變播放位置。不支援加密（AES-128、SAMPLE-AES）的 HLS，也不顯示其 WebVTT 字幕。
 

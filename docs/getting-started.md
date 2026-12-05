@@ -10,7 +10,7 @@
 
 - 把檔案或網頁上的影片連結拖到視窗
 - `File › Open…`（⌘O）
-- `File › Open URL…`（⇧⌘O）：輸入 `http`、`https`、`dav`、`davs` 網址（見[支援格式](codecs.md#檔案格式)）
+- `File › Open URL…`（⇧⌘O）：輸入 `http`、`https`、`dav`、`davs`、`smb` 網址（見[支援格式](codecs.md#檔案格式)）
 - 在 Finder 對檔案按右鍵，選「打開檔案的應用程式 › Flow」
 - 在終端機執行 `flow <檔案或網址>`（見 [`cli.md`](cli.md)）
 

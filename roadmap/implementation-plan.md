@@ -38,8 +38,8 @@
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
-    - PLAY-05 網路來源：HTTP(S) 與 HLS 已完成（見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)，來源分兩階段開啟見[中斷](../docs/architecture/engine.md#中斷)，HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)）；WebDAV 已完成；剩 SMB（見[平台整合](architecture.md#平台整合)），完成後勾選 PLAY-05。
-        - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB 與各軌的 packet ring，往回超出 256 KiB 即重新請求。
+    - 網路來源的後續（PLAY-05 已勾選，見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)；HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)，帳號見[平台整合](architecture.md#平台整合)，SMB 與 WebDAV 的實機驗證見[待實機驗證](#待實機驗證)）：
+        - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB、`SMBSource` 的 3 個區塊與各軌的 packet ring，往回超出保留的範圍即重新請求。
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - `Metal4FrameRuntime` 實作 `FrameRuntime`，以第二個 runtime 驗證介面（見[主要風險](architecture.md#主要風險)）。
@@ -71,7 +71,7 @@
 - **MPEG-TS 開檔漏掉的時鐘跳動**：開檔取樣漏掉的跳動（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)）不計入 `Track.duration`，讀到之前 seek 到其後的段，落點差該跳動的量；二分的位置用完後不再取樣（大檔案約只能找出 4 個跳動）。取樣上限與多節目皆無樣本，未以真實廣播錄影驗證；可改為契約允許開檔後更新時長，或背景完整掃描。
 - **倍速切換的音畫過渡**：音畫差約 `|Δ速率| ×（輸出延遲 + 到下一次 IO callback 的等待 + time-stretch 的過渡）`。低於 `hardResyncThreshold`（50 ms）時時鐘以至多 0.5% 的速率修正，差距持續數秒；超過時一次跳過整個誤差（藍牙達數百 ms、多幀），加速時畫面停住、減速時跳幀。由程式推得、未實測；改法見[時鐘與 A/V 同步](architecture.md#時鐘與-av-同步)的倍速的時鐘過渡。
 - **起播後首段音訊前暫停，時鐘停得略早**：起播後到第一段音訊播出前，時鐘最多早一個輸出延遲（藍牙約 200 ms）；回報的位置已不早於起點，但這時暫停，時鐘停在起點前。改法見[時鐘與 A/V 同步](architecture.md#時鐘與-av-同步)的倍速的時鐘過渡。
-- **平行測試下仍會 flaky 的測試**：全部 package 同時跑 `scripts/test.sh` 時偶發、單獨跑通過，各見一次：`SubtitleTests.libassDrawsTheCues`，及一次重負載下 `PlayerSessionTests` 五個 audio fallback 測試同時失敗（其中兩個以 1 s clip 等 `.playing` 的已改為 3 s，未確認即為原因；其等待失敗時已附 state、位置、audio decoder 與 events）。先找根因、不放寬斷言（已查的 flaky 測試中多個實為產品的 race 或 bug）。
+- **平行測試下仍會 flaky 的測試**：全部 package 同時跑 `scripts/test.sh` 時偶發、單獨跑通過，各見一次：`SubtitleTests.libassDrawsTheCues`、`HTTPSourceTests.backlogSuspendsTheRequest`（暫停的 task 被取走一個 chunk、仍高於低水位時 `state` 不是 `.suspended`），及一次重負載下 `PlayerSessionTests` 五個 audio fallback 測試同時失敗（其中兩個以 1 s clip 等 `.playing` 的已改為 3 s，未確認即為原因；其等待失敗時已附 state、位置、audio decoder 與 events）。先找根因、不放寬斷言（已查的 flaky 測試中多個實為產品的 race 或 bug）。
 - **Metal shader validation 延後擷取待回報 Apple**：`MTL_SHADER_VALIDATION=1` 時 `MTL4PipelineDataSetSerializer` 在同步編譯返回後 7～11 ms 才收到 pipeline，Metal 無 API 可等待，故 `serializeAsArchiveAndFlush` 可能寫不出 archive（`cachesBySource` 跑整個 UserShaders 測試 150 次有 13 次；不開 validation 100 次 0 次；單獨跑 150 次 0 次），`cachesBySource` 以 `withKnownIssue` 標記。validation 下 `makeArchive` 本就載入不了寫出的 archive，故不影響產品。已排除兩個假設：同時編譯相同原始碼（8 個並行擷取 × 20 輪皆有 archive）、擷取用的 compiler 提早釋放（`withExtendedLifetime` 仍 100 次 19 次缺）。以 Feedback Assistant 回報，附量測與重現步驟。
 - **Metal shader validation 的 heap 問題待回報 Apple**：`MTL_SHADER_VALIDATION=1` 時重用的 `MTL4CommandBuffer` 保留已釋放 heap 的未 retain 參照，再次 commit 即存取已釋放的物件；Flow 以 pass memory 改變時換新的 command buffer 避開（見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)）。以 Feedback Assistant 回報，附約 40 行的重現程式（不在 repo 內，須重寫）。第三方節點的 residency set 若含 heap 會遇到相同問題（換 pipeline 而 pass memory 沿用時）；可先以 residency set 含 heap 的測試節點確認，再於 slot 的 `DisplayResources` 改變時也換新 command buffer。
 - **Metal 非同步編譯的崩潰待回報 Apple**：經 LaunchServices 啟動時，`MTL4Compiler` 的 `completionHandler:` API 讀到已返回堆疊上的 hash key，在 `MTLHashKey::getHashTools` 崩潰；Flow 改用同步 API 避開（見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime) 的編譯執行緒）。以 Feedback Assistant 回報，附崩潰堆疊與 lldb 的觀察（該位址在已返回的 worker 堆疊，由 AGX 非同步建立 pipeline 的 dispatch 區塊建立）；最小的 `.app` 未能重現，觸發條件未明。第三方模組用該 API 會遇到相同問題。
@@ -100,6 +100,12 @@
     5. 還原：暫停後與結束 Flow 後，「音訊 MIDI 設定」的格式回到原本的 PCM，其他 App 可出聲；播放中拔掉 HDMI 或改選內建喇叭，Flow 改以 PCM 從喇叭出聲。另以 `kill -9` 結束播放中的 Flow，記錄裝置是否仍停在 AC-3 格式（獨佔應由系統釋放）。
     6. 通過後依「下一步」的 PLAY-16 收尾，結果寫入 [Passthrough](architecture.md#passthrough)。
 - **Graph tone mapping 未在實機校準**：compositor 與 Graph 兩條路徑的亮度未以 ScreenCaptureKit HDR 擷取校準（見[內建步驟](architecture.md#內建步驟)的亮度基準），只以 offscreen 輸出對參考值驗證；非 EDR 外接螢幕與亮度調整時 `contentsHeadroom` 的跟隨亦未目視確認。
+- **SMB 與 WebDAV 只在本機的容器驗證**：單元測試以 libsmb2 的 server 與 loopback HTTP server 執行；另以 Docker 在本機對 Samba 4.23（`smbd`，guest 與帳號密碼）與 Apache 2.4 的 `mod_dav`（Basic、Digest）經引擎播放、seek，帳號錯誤與檔案不存在的錯誤也確認過。未在區網的 NAS 或 Windows、Wi-Fi 與 VPN 上驗證。步驟：
+    1. 在 NAS（Synology、QNAP 等）與 Windows 的共用資料夾放 `bench-2160p60-hevc10-hdr10.mp4` 與 `bench-1080p24-h264.ts`，以 `flow 'smb://user:pass@<主機>/<共用>/<檔案>'` 播放：開檔、seek、播完，統計 OSD 無因 I/O 的丟幀；以有線與 Wi-Fi 各一次，並試 `<主機>.local`、IP 與 `DOMAIN;user`。
+    2. 要求簽章與要求加密（Windows 的 `Set-SmbServerConfiguration -EncryptData $true`、Samba 的 `server smb encrypt = required`）的共用資料夾可播放；只開 Kerberos 的網域會失敗（未含 Kerberos），記下訊息。
+    3. 暫停 20 分鐘以上再播放、播放中拔網路線或關 Wi-Fi 數秒再接回：應自動重新連線、從原處接著播；一直斷線時，逾時與重試用完後提示錯誤，期間介面不卡住，停止播放立即返回。
+    4. WebDAV：對 NAS 的 WebDAV、Nextcloud（`davs://…/remote.php/dav/files/<user>/…`）以 `davs` 與帳號密碼播放與 seek；自簽憑證的伺服器應以系統的 TLS 錯誤失敗。
+    5. 結果與差異（含 NetBIOS 名稱等無法解析的主機）寫入 [Network](../docs/architecture/modules.md#network)，修正後移除本項。
 - **發行 CI 未驗證**：v0.1.0 的 DMG 與 `flow-module-0.1.0.zip` 已 notarize，Cask 與 formula 以 Homebrew 安裝通過，`module-sdk.yml` 以 deploy key 同步成功；`release.yml` 的憑證匯入、建置、發布與以 deploy key 寫入 tap 的 `tap` job、`website` job 尚未在 CI 跑過（見「下一步」的發行 CI）。
 
 ### 功能成本
@@ -126,6 +132,7 @@
 | Now Playing、「關於」、播放紀錄（PLAT-02、PLAT-04、LIB-01） | `totalBytes` +177 KB；`executable.dylibCount` 52 → 55（MediaPlayer；SwiftData、`libswiftObservation` 為 AppKit 已載入） | 覆寫的 `Codable` 改為 property list（−20 KB） | — |
 | HTTP(S) 來源（PLAY-05：`FlowNetwork`） | `totalBytes` +53 KB；FlowNetwork symbol 40.5 KB；`executable.dylibCount` 不變（CFNetwork 已由 Foundation 載入）；每個播放中的來源至多預讀 16 MiB | — | — |
 | 開啟網址（PLAY-05：`OpenURLView`、⇧⌘O、拖放連結） | `totalBytes` +22 KB（FlowUI symbol +19 KB、FlowMac +4 KB） | — | — |
+| SMB 與 WebDAV 來源（PLAY-05：libsmb2、`SMBSource`、`WebDAVSourceFactory`） | `totalBytes` +318 KB（`smb2.framework` 281 KB、主執行檔 +36 KB）；FlowNetwork symbol 40.7 → 83.7 KB；`executable.dylibCount` 59 → 60（`smb2.framework` 隨啟動載入）；每個播放中的 SMB 來源 5 MiB 的區塊 | libsmb2 以 `-Os`、`-dead_strip` 建置；不含 Kerberos，啟動不另載 GSS、Kerberos framework | 第一次開 `smb` 網址時才 `dlopen` libsmb2（啟動不載入）；libsmb2 只匯出 Flow 用到的符號（server API 只供測試的 `LoopbackSMBServer`，須另尋測試用的 server） |
 | HLS（PLAY-05：hls、webvtt demuxer，`MediaOpenerIO`） | `libavformat.framework` +67.6 KB（含 hls 選入的 ac3、eac3 demuxer）；FlowFFmpeg symbol +16.1 KB；連同下列，`totalBytes` 另 +35.6 KB（主執行檔 `__TEXT`、`__DATA` 各多一頁） | — | 不開 webvtt（有字幕 rendition 的 multivariant playlist 便開不了） |
 | 能否 seek（`playback.seekable`、`MediaOpener.cancel()`） | FlowEngine symbol +4.6 KB（含 HLS 的 `cannotOpen`）、FlowUI +1.2 KB、`FlowPlayerAPI` 的翻譯 +1.7 KB | — | — |
 | Frame Graph 與使用者 shader | `totalBytes` 約 +4.2 MB（SPIRV-Cross 1.59 MB、glslang 1.50 MB）；`executable.dylibCount` 55 → 56（libc++，AppKit 已載入） | CryptoKit 改用 CommonCrypto | 不用 GLSL 前端時延遲載入（改為 dynamic framework）；SPIRV-Cross 只留 MSL 後端 |

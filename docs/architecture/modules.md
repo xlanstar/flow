@@ -175,7 +175,7 @@ try context.components.register(VTVideoDecoderFactory())
 | 模組 | 註冊 | 說明 |
 | --- | --- | --- |
 | `FlowFile` | `FileSourceFactory`（`file`） | 本機檔案 `MediaSource` |
-| `FlowNetwork` | `HTTPSourceFactory`（`http`、`https`）、`WebDAVSourceFactory`（`dav`、`davs`） | 見 [Network](#network) |
+| `FlowNetwork` | `HTTPSourceFactory`（`http`、`https`）、`WebDAVSourceFactory`（`dav`、`davs`）、`SMBSourceFactory`（`smb`） | 見 [Network](#network) |
 | `FlowFFmpeg` | `FFmpegDemuxerFactory`、`FFmpegVideoDecoderFactory`（`.software`）、`FFmpegAudioDecoderFactory`、`FFmpegSubtitleDecoderFactory` | 見 [FFmpeg](#ffmpeg) |
 | `FlowVideoToolbox` | `VTVideoDecoderFactory`（`.hardware`） | 硬解（格式見 [`codecs.md`](../codecs.md#影像)；VP9 經 supplemental decoder，見 [VP9](engine.md#解碼策略)；AV1 限有 AV1 硬解的晶片，見 [AV1](engine.md#解碼策略)），IOSurface-backed 輸出，`FrameReorder` 依 POC 重排並修正 PTS；啟用時背景預熱；縮圖的 session 不標 realtime |
 | `FlowDav1d` | `Dav1dVideoDecoderFactory`（`.software`） | 見 [Dav1d](#dav1d) |
@@ -200,6 +200,15 @@ try context.components.register(VTVideoDecoderFactory())
 - **WebDAV**：`WebDAVSourceFactory`（id `webdav`）以 `HTTPSource` 把 `dav`、`davs` 網址讀成 `http`、`https`（GNOME、Kodi 的寫法）：讀檔只需 range 請求，不用 `PROPFIND`。`url` 仍為原網址，相對網址據此解析。
 - **認證**：網址的使用者與密碼（`dav://user:pass@host/…`，`http`、`https` 亦同）不放進請求，在伺服器要求時（Basic、Digest、NTLM）回應一次；錯誤或沒有時，伺服器的 401 使開啟失敗。
 
+#### SMB
+
+- `SMBSourceFactory`（id `smb`）：`smb://[domain;][user[:password]@]host[:port]/share/path`，以 libsmb2 在行程內讀 SMB 2／3，不掛載（`NetFS` 掛載後核心中的讀取無法中斷），不用 `libsmbclient`（GPLv3）。libsmb2 為 LGPL，以 `scripts/build-libsmb2.sh` 建成動態的 `smb2.framework`（見 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)），只用 NTLMSSP 登入，不含 Kerberos（否則每次啟動另載 GSS、Kerberos framework）。網址沒有使用者時以 `Guest` 登入。網址不是共用資料夾中的檔案時 `open` 即失敗，否則不連線。
+- **連線**：`connect()` 先在另一條執行緒解析主機名稱（libsmb2 以阻塞的 `getaddrinfo` 解析，無法中斷；取消時任它完成，libsmb2 之後的解析由系統快取回答），再連線、登入、開檔並讀取大小，`isSeekable`。
+- **讀取**：libsmb2 的非同步 API 跑在讀取的執行緒，`run(until:)` 以 `poll` 同時等它的 socket 與取消用的 pipe（`PollLatch`），不另開執行緒、不上鎖。檔案以 1 MiB 的區塊（不超過伺服器的上限）讀進 `connect` 時配置的 5 個緩衝：讀取所在的區塊與其後 3 個同時請求，往前保留 1 個，探測與容器檔頭的回讀不再連線；讀到別處時請求該處，不再需要的請求任它完成後丟棄。讀取端不讀時不再請求，暫停播放不會下載整個檔案；穩定讀取時 Flow 的程式碼不配置記憶體。
+- **重試**：連線中斷或 30 秒沒有回應時換新的連線，從讀取的位置再請求，間隔與次數同 HTTP；`connect` 不重試。
+- **中斷**：`cancel()` 寫入 pipe，等待中的 `connect`、讀取與重試的間隔即返回並拋錯（見[中斷](engine.md#中斷)）。
+- **錯誤**：`SMBSourceError` 的 `errorDescription` 為 POSIX 錯誤的系統說明：libsmb2 由伺服器狀態對應（如找不到檔案或共用資料夾為 `ENOENT`），帳號或密碼錯誤為 `EAUTH`，連線錯誤為 socket 的 errno；`description` 為 libsmb2 的英文訊息。
+- **測試**：`LoopbackSMBServer` 以 libsmb2 自己的 server API 在本機提供檔案，可停住讀取或中斷連線。
 
 ### FFmpeg
 

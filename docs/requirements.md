@@ -8,7 +8,7 @@
 - [x] PLAY-02 開啟本機檔案（選單、拖放）
 - [x] PLAY-03 播放、暫停、seek、音量、速度
 - [x] PLAY-04 MKV 等其他容器與軟解編碼（dav1d、libavcodec）
-- [ ] PLAY-05 網路來源（SMB／WebDAV／HTTP／HLS）
+- [x] PLAY-05 網路來源（SMB／WebDAV／HTTP／HLS）
 - [x] PLAY-06 進度列縮圖預覽
 - [x] PLAY-07 音訊響度正規化
 - [ ] PLAY-08 播放清單：自動接續同資料夾的下一集、上一個／下一個 — 待規劃
