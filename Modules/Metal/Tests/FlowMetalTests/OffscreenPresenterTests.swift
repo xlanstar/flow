@@ -143,7 +143,9 @@ extension Metal4Tests {
             thread.perform { box.presenter.startVSync() }
             try await Task.sleep(for: .milliseconds(100))
             thread.perform { box.presenter.stopVSync() }
-            let delay = client.firstCallback.load(ordering: .relaxed) - started
+            let firstCallback = client.firstCallback.load(ordering: .relaxed)
+            try #require(firstCallback > started, "No vsync within 100 ms")
+            let delay = firstCallback - started
             // On the grid, the first callback comes at least one interval after the next refresh.
             #expect(delay < refresh, "\(delay) ns")
             let first = client.target.load(ordering: .relaxed)
