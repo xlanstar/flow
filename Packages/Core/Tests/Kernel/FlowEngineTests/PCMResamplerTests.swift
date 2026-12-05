@@ -120,6 +120,41 @@ struct PCMResamplerTests {
         #expect(abs(b) < 1e-4, "No time offset: heard where `position` says")
     }
 
+    /// The least that everything but the tone stays below it in `sweepStaysClean`, by frequency: measured at both ratios
+    /// within 0.01 dB of each other, 105.8, 93.5, 92.7, 93.0, 91.4 and 86.8 dB, limited by the passband ripple and, at
+    /// the top, by the images.
+    static let sweepFloors: [Double: Double] = [100: 105, 1000: 93, 5000: 92, 10_000: 92.5, 15_000: 91, 19_000: 86.5]
+
+    /// Stereo sines across the band at ratios near 1 (23.976p on 60 Hz plays 0.1% fast, drift correction moves it):
+    /// everything but the tone at `ratio` times its frequency (noise, distortion, images) stays below it by
+    /// `sweepFloors`.
+    @Test(arguments: [0.999, 1.001], [100.0, 1000, 5000, 10_000, 15_000, 19_000])
+    func sweepStaysClean(ratio: Double, frequency: Double) throws {
+        let source = Self.sine(frequency)
+        _ = render(source, frames: 1024, ratio: nil)
+        let start = resampler.position
+        var output: [Float] = []
+        for _ in 0..<4 {
+            output += render(source, frames: 1024, ratio: ratio).left
+        }
+        let omega = 2 * .pi * frequency / Self.sampleRate
+        let basis = output.indices.map { index in
+            let phase = omega * (start + Double(index) * ratio)
+            return [sin(phase), cos(phase)]
+        }
+        let fit = Self.leastSquares(basis, output.map(Double.init))
+        var signal = 0.0
+        var noise = 0.0
+        for (value, row) in zip(output, basis) {
+            let fitted = fit[0] * row[0] + fit[1] * row[1]
+            signal += fitted * fitted
+            noise += (Double(value) - fitted) * (Double(value) - fitted)
+        }
+        let clean = 10 * log10(signal / noise)
+        let floor = try #require(Self.sweepFloors[frequency])
+        #expect(clean >= floor, "\(clean) dB")
+    }
+
     /// Ramp in, follow, slew out, drain, and continue direct: every output frame advances the source by the ratio in use,
     /// and the source frames consumed are exactly the output frames plus the whole frames the ratio gained.
     /// Ratios exact in binary, so the frames gained are exact: following frames × (ratio − 1), rounded to the nearest frame.
