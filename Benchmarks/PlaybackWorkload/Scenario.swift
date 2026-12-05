@@ -66,8 +66,14 @@ public struct Scenario: Sendable {
     /// `PlaybackMetrics.gated` metrics not compared with the baseline, e.g. CPU near 0 where any change is a large
     /// percentage; `Thresholds/` budgets still apply.
     var ungated: [BenchmarkMetric] = []
-    /// Why the scenario cannot run yet.
-    public var skipReason: String?
+    /// Plays AV1 in hardware, so it is skipped without an AV1 decoder.
+    var needsAV1Hardware = false
+
+    /// Why the scenario cannot run on this machine. Computed for the benchmark side only: a worker finds its scenario in
+    /// `all` and must not start VideoToolbox before its measured start.
+    public var skipReason: String? {
+        needsAV1Hardware && !VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) ? "no AV1 hardware decoder" : nil
+    }
 }
 
 extension Scenario {
@@ -273,7 +279,7 @@ extension Scenario {
     static var av1Hardware: Scenario {
         let pool = [FlowMetrics.Counter.poolMiss, .surfaceAlloc].map(Metric.counter)
         var scenario = playing("play-1080p24-av1", av1, deterministic: playingDeterministic.filter { !pool.contains($0) })
-        if !VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) { scenario.skipReason = "no AV1 hardware decoder" }
+        scenario.needsAV1Hardware = true
         return scenario
     }
 
