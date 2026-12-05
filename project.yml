@@ -52,6 +52,8 @@ packages:
     path: Modules/VideoToolbox
   AVAudio:
     path: Modules/AVAudio
+  CoreAudio:
+    path: Modules/CoreAudio
   Metal:
     path: Modules/Metal
   Libass:
@@ -270,6 +272,7 @@ schemes:
         - package: FFmpeg/FlowFFmpegTests
         - package: VideoToolbox/FlowVideoToolboxTests
         - package: AVAudio/FlowAVAudioTests
+        - package: CoreAudio/FlowCoreAudioTests
         - package: Metal/FlowMetalTests
         - package: Libass/FlowLibassTests
         - package: Dav1d/FlowDav1dTests

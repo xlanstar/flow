@@ -1,4 +1,5 @@
 import FlowAVAudio
+import FlowCoreAudio
 import FlowDav1d
 import FlowEffects
 import FlowExternal
@@ -26,6 +27,8 @@ import Foundation
         ModuleEntry(VideoToolboxModule.self),
         ModuleEntry(Dav1dModule.self),
         ModuleEntry(AVAudioModule.self),
+        // After AVAudio: decoded audio goes to the first output that opens; this one takes only passthrough bursts.
+        ModuleEntry(CoreAudioModule.self),
         ModuleEntry(MetalModule.self),
         ModuleEntry(EffectsModule.self),
         ModuleEntry(UserShadersModule.self),

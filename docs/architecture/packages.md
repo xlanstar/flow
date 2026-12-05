@@ -41,6 +41,7 @@ Flow/
 │   ├── VideoToolbox/            # VTVideoDecoder
 │   ├── Dav1d/                   # Dav1dVideoDecoder：AV1 軟解
 │   ├── AVAudio/                 # AVAudioEngine AudioOutput
+│   ├── CoreAudio/               # ExclusiveOutput：passthrough 的 Core Audio HAL 獨佔 AudioOutput
 │   ├── Libass/                  # LibassRenderer：ASS 字幕渲染
 │   ├── Effects/                 # Display Graph 節點：縮放器（依賴 Metal）
 │   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
@@ -144,7 +145,7 @@ Release 預設 `-O`。不在資料平面（見[執行緒分級](engine.md#執行
 
 Xcode 把每個 package target 預連結成一個 `.o`，預設把 hidden 的 weak symbol 轉為 local，各模組相同的泛型特化便各留一份。`scripts/build.sh` 與 `scripts/bench.sh size` 以 `KEEP_PRIVATE_EXTERNS=YES` 建置讓它們合併，主執行檔小約 0.1 MB。Linker 保留 link 順序中的第一份，故 `FlowComposition` 先列 `-O` 的依賴，依賴 `-Osize` target 的（如 `FlowEngine`）會把它一併帶入、列在 `-O` 的最後，資料平面不會呼叫到 `-Osize` 編出的版本；`bench.sh size` 以 `scripts/check-link-order.sh` 檢查 link map。
 
-`FlowFFmpeg`、`FlowVideoToolbox`、`FlowDav1d`、`FlowLibass`、`FlowExternal` 在 release 以 `-disable-reflection-metadata` 編譯：欄位指向 C struct 的型別會把整串 C 型別的反射資訊與 metadata 拉進主執行檔，拿掉後小約 92 KB，函式的機器碼不變。這些模組的型別在 `String(describing:)`、`Mirror` 與 release 的除錯器中只剩型別名，錯誤型別須實作 `CustomStringConvertible`。`FlowVapourSynth` 不加：SwiftUI 以反射資訊找 view 的 `@State`、`@Environment`，它有設定頁面（約 16 KB）。
+`FlowFFmpeg`、`FlowVideoToolbox`、`FlowDav1d`、`FlowLibass`、`FlowExternal`、`FlowCoreAudio` 在 release 以 `-disable-reflection-metadata` 編譯：欄位指向 C struct 的型別會把整串 C 型別的反射資訊與 metadata 拉進主執行檔，拿掉後小約 92 KB，函式的機器碼不變。這些模組的型別在 `String(describing:)`、`Mirror` 與 release 的除錯器中只剩型別名，錯誤型別須實作 `CustomStringConvertible`。`FlowVapourSynth` 不加：SwiftUI 以反射資訊找 view 的 `@State`、`@Environment`，它有設定頁面（約 16 KB）。
 
 契約與值型別預設只有 `Equatable`；要當 `Set`、`Dictionary` 的 key 或 SwiftUI 的 identity 時才加 `Hashable`，每個型別的雜湊約 0.5～1.6 KB。
 

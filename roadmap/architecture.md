@@ -541,15 +541,10 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 ### Passthrough
 
-核心、契約與 FFmpeg 的封裝已實作（見 [Passthrough](../docs/architecture/audio.md#passthrough)），缺可直通的音訊輸出（PLAY-16）：
+核心、契約、FFmpeg 的封裝與 `FlowCoreAudio` 的 HAL 獨佔輸出已實作（見 [Passthrough](../docs/architecture/audio.md#passthrough)），未在實機驗證（PLAY-16）：
 
-- **需要另一個 `AudioOutput`**：AVAudioEngine 只輸出可混音的 PCM。macOS 上可行的做法是 Core Audio HAL 的獨佔模式（同 mpv 的 `coreaudio_exclusive`）：以 `kAudioDevicePropertyHogMode` 獨佔裝置、關閉混音（`kAudioDevicePropertySupportsMixing`），把 output stream 的 `kAudioStreamPropertyPhysicalFormat` 設為裝置在 `kAudioStreamPropertyAvailablePhysicalFormats` 列出的 `kAudioFormat60958AC3`，再以 `AudioDeviceIOProc` 寫入 16-bit 的 burst（樣本 × 32768）。`AVSampleBufferAudioRenderer` 收 AC-3／E-AC-3 但由系統解碼，macOS 上是否位元流輸出未經證實，不採用。
-- **無法驗證**：須接上能顯示輸入編碼的擴大機或電視，確認位元流逐位元送達；開發機（MacBook Pro 內建喇叭、AirPods）沒有列出 `kAudioFormat60958AC3` 的裝置。Apple Silicon Mac 沒有內建光纖輸出，HDMI 驅動回報的格式（E-AC-3 需 192 kHz、TrueHD 需 8 聲道 192 kHz 的 HBR）也須實機確認。
-
-設計方向（實作前在實機驗證後定案）：
-
-- `FlowCoreAudio` 模組實作 HAL 獨佔的 `AudioOutput`：`supportsPassthrough` 依目前裝置的 physical formats 回報，`make` 只接受 burst 格式（PCM 交給 `FlowAVAudio`）；時間戳與不連續沿用 `FlowModuleAPI` 的 `OutputTimeline`；暫停時停止 IOProc、釋放獨佔並還原裝置格式；裝置不再接受時以 `outputFormatDidChange()` 通知核心換回 PCM。
-- 在設定視窗加入 `audio.passthrough` 的開關。
+- **無法驗證**：須接上能顯示輸入編碼的擴大機或電視，確認位元流逐位元送達；開發機（MacBook Pro 內建喇叭、AirPods）沒有列出 non-mixable 格式的裝置。Apple Silicon Mac 沒有內建光纖輸出，HDMI 驅動回報的格式（E-AC-3 需 192 kHz、TrueHD 需 8 聲道 192 kHz 的 HBR）、IOProc 的緩衝是否即 physical format 的 16-bit word，以及異常結束（崩潰、強制結束）後裝置的格式是否還原也須實機確認。步驟見[待實機驗證](implementation-plan.md#待實機驗證)。
+- 驗證後在設定視窗加回 `audio.passthrough` 的開關。
 - DTS-HD MA、TrueHD 以外的 HD 格式：spdif muxer 的 `dtshd_rate` 可送完整的 DTS-HD（HBR），目前只送核心。
 - 接收端的解碼延遲無法查詢，待有 `audio.delay` 時由使用者補償。
 

@@ -35,7 +35,7 @@
 | 字幕解碼          | `libavcodec`，文字字幕轉為 ASS 事件；格式見 [`codecs.md`](codecs.md#字幕)        | `FlowFFmpeg`                 | 涵蓋多數字幕格式並統一為 ASS，renderer 只需處理一種文字格式  |
 | 字幕渲染          | libass（含 FreeType、HarfBuzz，靜態；FriBidi 動態），字型經 Core Text            | `FlowLibass`                 | ASS 渲染的事實標準，完整支援特效與內嵌字型                   |
 | 持久化            | SwiftData，store 位置明確指定                                                | `FlowLibrary`                | 播放紀錄；store 在 App 自己的資料夾，不與其他 App 共用        |
-| 音訊輸出          | AVAudioEngine（`AVAudioSourceNode`），最多雙聲道                             | `FlowAVAudio`                | 系統整合（裝置切換、保持音高的變速）                         |
+| 音訊輸出          | AVAudioEngine（`AVAudioSourceNode`），最多雙聲道；passthrough 為 Core Audio HAL 獨佔（hog mode） | `FlowAVAudio`、`FlowCoreAudio` | 系統整合（裝置切換、保持音高的變速）；burst 須不經混音原樣送出 |
 | GPU               | Metal 4（`MTL4CommandQueue`、Argument Table）                                | `FlowMetal`                  | 低開銷提交                                                   |
 | UI                | SwiftUI；影片顯示層由 App 以 `NSViewRepresentable` 包 `CAMetalLayer` view    | `FlowUI`、`FlowMetal`、App   | 顯示層需要精準控制                                           |
 | Shader            | 內建 MSL，建置期編譯為 metallib                                              | `FlowMetal`                  | 執行期零編譯成本                                             |

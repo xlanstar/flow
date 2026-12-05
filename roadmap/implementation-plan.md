@@ -25,7 +25,7 @@
         - alpha 排列（HEVC with alpha、ProRes 4444）：顯示 alpha 須先決定合成背景（黑、棋盤格或透明視窗，見[幀排列](architecture.md#內建步驟)），屬產品決策，未定前暫緩；alpha 一律捨去，畫面視為不透明。
         - 12-bit H.264：libavcodec 解到既有的 12-bit 排列即可，但 Homebrew 的 x264 只有 8／10-bit，無法產生可重現的樣本，故 `FFmpegVideoDecoder` 先回 `.none`；有樣本來源後開放並加 FormatMatrix 情境。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。卡在樣本：Homebrew ffmpeg 沒有 libtheora 編碼器，`scripts/make-fixtures.sh` 無法在任何機器（含 CI）重現 Theora 樣本；有可重現的來源（如 ffmpeg 內建的編碼器或可下載的固定樣本）後再做。
-    - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)）。剩 `FlowCoreAudio` 的 HAL 獨佔輸出（見 [Passthrough](architecture.md#passthrough)），須在接 HDMI 擴大機或電視的實機實作與驗證；完成後勾選 PLAY-16、記入 `CHANGELOG.md`。
+    - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝與 `FlowCoreAudio` 的 HAL 獨佔輸出已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)），剩實機驗證（見[待實機驗證](#待實機驗證)）；通過後勾選 PLAY-16、在設定視窗加回開關並記入 `CHANGELOG.md`。
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
         2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
@@ -90,7 +90,13 @@
 
 ### 待實機驗證
 
-- **Passthrough 沒有內建輸出**：`FlowCoreAudio` 的 HAL 獨佔輸出未經實機可能使裝置停在獨佔或非 PCM 格式，故 `audio.passthrough` 只對支援直通的外部輸出模組作用，設定視窗不列出（見「下一步」的 PLAY-16）。`FlowAVAudio` 只在取樣率或聲道數改變時回報格式變更，換到同格式的 HDMI 裝置要到下次載入或切換 `audio.passthrough`、`playback.rate` 才改為直通。
+- **Passthrough 未經實機**：`FlowCoreAudio` 的獨佔與還原只以假的 HAL 測試，並在內建喇叭上確認 hog mode 的取得與釋放、IOProc 的啟停；開發機沒有列出 non-mixable 格式的裝置，故設定視窗不列出 `audio.passthrough`，只能在 `settings.json` 開啟（見「下一步」的 PLAY-16）。`FlowAVAudio` 只在取樣率或聲道數改變時回報格式變更，換到同格式的 HDMI 裝置要到下次載入或切換 `audio.passthrough`、`playback.rate` 才改為直通。驗證步驟：
+    1. 以 HDMI 接上能顯示輸入編碼的擴大機或電視，在「系統設定 › 聲音」選為輸出；「音訊 MIDI 設定」中該裝置的格式選單須列出 AC-3（encoded digital）等格式，否則換接收端。
+    2. `scripts/make-fixtures.sh` 產生 `Benchmarks/Corpus/Generated/` 的 `ac3-51.mp4`、`eac3-51.mkv`、`dts-51.mkv`、`truehd-51.mkv`；`settings.json` 設 `"audio.passthrough": true` 後啟動 Flow，以 `log stream --predicate 'subsystem == "Flow"' --info` 看 `passthrough:` 與 `FlowCoreAudio` 的 `claimed device` 訊息。
+    3. 逐一播放：接收端顯示 Dolby Digital、Dolby Digital Plus、DTS、Dolby TrueHD 且中置有正弦音；不支援的格式應回到 PCM 照常出聲。記下各格式選到的 physical format（`'cac3'` 或 `'lpcm'`）。
+    4. 暫停、seek、改 `playback.rate`（回到 PCM 再回直通）、切換 `audio.mute`（靜音）後皆正常；`audio.volume` 不影響音量。
+    5. 還原：暫停後與結束 Flow 後，「音訊 MIDI 設定」的格式回到原本的 PCM，其他 App 可出聲；播放中拔掉 HDMI 或改選內建喇叭，Flow 改以 PCM 從喇叭出聲。另以 `kill -9` 結束播放中的 Flow，記錄裝置是否仍停在 AC-3 格式（獨佔應由系統釋放）。
+    6. 通過後依「下一步」的 PLAY-16 收尾，結果寫入 [Passthrough](architecture.md#passthrough)。
 - **Graph tone mapping 未在實機校準**：compositor 與 Graph 兩條路徑的亮度未以 ScreenCaptureKit HDR 擷取校準（見[內建步驟](architecture.md#內建步驟)的亮度基準），只以 offscreen 輸出對參考值驗證；非 EDR 外接螢幕與亮度調整時 `contentsHeadroom` 的跟隨亦未目視確認。
 - **發行 CI 未驗證**：v0.1.0 的 DMG 與 `flow-module-0.1.0.zip` 已 notarize，Cask 與 formula 以 Homebrew 安裝通過，`module-sdk.yml` 以 deploy key 同步成功；`release.yml` 的憑證匯入、建置、發布與以 deploy key 寫入 tap 的 `tap` job、`website` job 尚未在 CI 跑過（見「下一步」的發行 CI）。
 
@@ -112,6 +118,7 @@
 | LATM AAC（PLAY-04：`aac_latm` 解碼器與 parser） | `libavcodec.framework` +16 KB；FlowFFmpeg symbol +2.1 KB | — | — |
 | 縮圖（PLAY-06） | `totalBytes` +108 KB | 快取改用陣列、元件選擇改為迴圈、含 existential 的 struct 改為 class（−17 KB） | 拿掉設定視窗的開關（約 4 KB） |
 | 環繞音訊解碼（PLAY-16 fallback） | `libavcodec.framework` +354 KB（DTS 約 300 KB） | — | AC-3、E-AC-3 改由 `FlowAudioToolbox` 交給系統（見[技術選型](architecture.md#技術選型)） |
+| Passthrough 輸出（PLAY-16：`FlowCoreAudio`） | `totalBytes` +34 KB；FlowCoreAudio symbol 39.8 KB；`executable.dylibCount` 不變（CoreAudio 已由 `FlowAVAudio` 載入） | `-disable-reflection-metadata`（−16 KB） | — |
 | AV1（`FlowDav1d`） | `totalBytes` +712 KB | `-Os` 與 `trim_dsp`（−82 KB） | 只開 8-bit（約減半，沒有 AV1 硬解的晶片無法播放 10-bit AV1） |
 | AV1 硬解（`FlowVideoToolbox`） | FlowVideoToolbox symbol +0.6 KB；`totalBytes` 不變 | — | — |
 | Now Playing、「關於」、播放紀錄（PLAT-02、PLAT-04、LIB-01） | `totalBytes` +177 KB；`executable.dylibCount` 52 → 55（MediaPlayer；SwiftData、`libswiftObservation` 為 AppKit 已載入） | 覆寫的 `Codable` 改為 property list（−20 KB） | — |

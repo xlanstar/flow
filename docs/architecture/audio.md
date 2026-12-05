@@ -2,7 +2,7 @@
 
 > 音訊輸出的實作。時鐘與同步見 [`engine.md`](engine.md#時鐘與-av-同步)，格式見 [`codecs.md`](../codecs.md#音訊)。
 
-`FlowAVAudio` 以 `AVAudioEngineOutputFactory` 註冊 `AudioOutput`，由 AVAudioEngine 實作。
+`FlowAVAudio` 以 `AVAudioEngineOutputFactory` 註冊 `AudioOutput`，由 AVAudioEngine 實作；passthrough 的 burst 由 `FlowCoreAudio` 的 `ExclusiveOutputFactory` 以 Core Audio HAL 輸出（見 [Passthrough](#passthrough)）。
 
 ## 音訊圖
 
@@ -52,13 +52,18 @@ Property `audio.normalize`（預設關、可保存）把節目響度調到 −18
 
 ## Passthrough
 
-Property `audio.passthrough`（預設關、可保存）開啟、`playback.rate` 為 1，且有音訊輸出的裝置接受該軌的 burst 時，AC-3、E-AC-3、DTS、TrueHD 不解碼，以 IEC 61937 封裝原樣送到擴大機或電視（PLAY-16）。`FlowAVAudio` 只輸出 PCM，`supportsPassthrough` 為 false。
+Property `audio.passthrough`（預設關、可保存）開啟、`playback.rate` 為 1，且有音訊輸出的裝置接受該軌的 burst 時，AC-3、E-AC-3、DTS、TrueHD 不解碼，以 IEC 61937 封裝原樣送到擴大機或電視（PLAY-16）。`FlowAVAudio` 只輸出 PCM，`supportsPassthrough` 為 false；burst 由 `FlowCoreAudio` 獨佔裝置輸出。
 
 - **承載**：沿用 PCM ring 與 `AudioRenderSource`，不另設位元組的 ring。`PCMFormat.passthrough` 標示樣本為 burst：每個 16-bit word 是一個 Float32 樣本（`word / 32768`，可逐位元還原），格式為 IEC 61937 的承載（如 E-AC-3 為四倍取樣率）。封裝由 decoder factory 負責（`passthroughFormat(for:)`、`make` 收到該格式），如 [FFmpeg](modules.md#ffmpeg) 的 spdif muxer。
 - **不改動樣本**：renderer 不套用音量與響度正規化，音量交給擴大機；音量為 0 或靜音時送出靜音（burst 之間本就是 0）。`AudioPCMSink` 不量測響度，輸出不做 time-stretch。
 - **選擇**：`AudioChain` 以第一個回報 burst 格式的 decoder factory 為準，依序 `make` 接受該格式的輸出（`AudioOutputFactory.supportsPassthrough`），輸出須採用該格式，再以回報同一格式的 factory 建立封裝器；任一步失敗即改為解碼成 PCM，給第一個開得了的輸出。
 - **切換**：`audio.passthrough` 或 `playback.rate` 使是否允許直通改變，或輸出回報格式變更（裝置不再或開始接受 burst）時，在 `PipelineCommandQueue` 換輸出：停住舊輸出，建立新的輸出、PCM ring 與解碼器或封裝器，從播放位置以 `.exact` 重新解碼（同[格式變更](#音訊圖)）；暫停時保持暫停。封裝器失敗時該軌之後只解碼。換好之前，直通中的輸出不理會 `setRate`。
 - **同步**：burst 不能重取樣，直通時不使用 `display-resample`，以 `audio` 同步（見[同步模式](engine.md#時鐘與-av-同步)）。
+- **輸出**：AVAudioEngine 只輸出可混音的 PCM，burst 改經 Core Audio HAL 獨佔裝置（同 mpv 的 `coreaudio_exclusive`）。`FlowCoreAudio` 的 `ExclusiveOutputFactory` 只接受 burst，PCM 交給 `FlowAVAudio`：模組排在它之後，解碼的音訊先由它開啟。系統預設輸出裝置有該 burst 的格式、且沒有其他行程獨佔時，`supportsPassthrough` 為 true。
+- **格式**：在裝置各 output stream 的 `kAudioStreamPropertyAvailablePhysicalFormats` 中，找取樣率與聲道數相同的 16-bit native-endian 格式，`kAudioFormat60958AC3` 優先於 non-mixable 的整數 PCM；可混音的格式不採用，HAL 可能改動其樣本。
+- **獨佔**：`start` 依序以 `kAudioDevicePropertyHogMode` 獨佔預設輸出裝置、可設時關閉混音（`kAudioDevicePropertySupportsMixing`）、把 stream 的 physical format 設為選定的格式並等裝置換好，再啟動 `AudioDeviceIOProc`。IOProc 經不保活的指標找到 `ExclusiveRenderState`，以 2048 frames 為一段拉取，把樣本 × 32768 寫回 16-bit word，其他 stream 寫靜音；限制同 [Render](#render)。延遲同 `FlowAVAudio` 計入裝置、stream、safety offset 與 IO 緩衝。
+- **還原**：只還原自己改過的，依原格式、混音、獨佔的順序逐項嘗試，失敗只記 log：`stop`（含暫停）、`start` 中途失敗與輸出釋放時都還原。`ExclusiveClaims` 記錄行程內各輸出獨佔的裝置，一個裝置只給一個輸出；模組停用時（含結束 App 的最後一步）停止全部並還原。本行程先前未還原的獨佔，下次 `start` 接手並在停止時釋放。
+- **裝置變更**：播放中監看預設輸出裝置、裝置的存活與獨佔、stream 的 physical format，不再如 `start` 所設時以 `outputFormatDidChange()` 通知核心，核心依上方「切換」換回 PCM，或在仍接受 burst 的新裝置重新 `start`；自己的變更不通知。停止期間換了裝置時，`start` 發現不接受即通知並失敗。
 - **時間**：時鐘照常依輸出的 sample time（`OutputTimeline`）；burst 的長度等於它所含音訊的長度（AC-3 每 1536 frames）。起播與 seek 時修剪到目標時間、往前逐幀後恢復播放時修剪到續播點（見[逐幀](engine.md#逐幀)），第一個 burst 可能不完整，接收端略過沒有前導碼的資料；接收端的解碼延遲無法查詢，不補償。
 
 ## 裝置與延遲

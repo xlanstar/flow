@@ -179,6 +179,7 @@ try context.components.register(VTVideoDecoderFactory())
 | `FlowVideoToolbox` | `VTVideoDecoderFactory`（`.hardware`） | 硬解（格式見 [`codecs.md`](../codecs.md#影像)；VP9 經 supplemental decoder，見 [VP9](engine.md#解碼策略)；AV1 限有 AV1 硬解的晶片，見 [AV1](engine.md#解碼策略)），IOSurface-backed 輸出，`FrameReorder` 依 POC 重排並修正 PTS；啟用時背景預熱；縮圖的 session 不標 realtime |
 | `FlowDav1d` | `Dav1dVideoDecoderFactory`（`.software`） | 見 [Dav1d](#dav1d) |
 | `FlowAVAudio` | `AVAudioEngineOutputFactory` | 見 [`audio.md`](audio.md) |
+| `FlowCoreAudio` | `ExclusiveOutputFactory` | passthrough 的 Core Audio HAL 獨佔輸出，見 [Passthrough](audio.md#passthrough) |
 | `FlowMetal` | `Metal4DisplayRuntime`、`MetalLayerPresenterFactory` | 見 [Metal 4](#metal) |
 | `FlowLibass` | `LibassRendererFactory`（`libass`） | 見 [Libass](#libass) |
 | `FlowEffects` | `ScalerNode`（`scale` 節點）、`SharpenNode`（`scaled` 節點）、`render.sharpen` | 見 [Effects](#effects) |
