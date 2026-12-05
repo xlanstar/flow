@@ -182,6 +182,35 @@ struct RenderLoopTests {
         #expect(loop.fallbackDeadline == nil)
     }
 
+    /// docs/architecture/rendering.md#frame-graph: a Frame Graph's output frame rate may change during playback.
+    @Test func aNewFrameRateSetsTheStallIntervalAndTheLag() {
+        defer { loop.detach() }
+        loop.activate()
+        #expect(loop.stallInterval == 83_333_333)
+        host.advance(milliseconds: 10)
+        loop.setFrameRate(60)
+        #expect(loop.stallInterval == 41_666_666)
+        #expect(loop.fallbackDeadline == host.now().advanced(by: 41_666_666), "Armed again from now")
+
+        loop.setFrameRate(nil)
+        #expect(loop.stallInterval == 83_333_333, "30 fps when unknown")
+        loop.setFrameRate(60)
+        // The last frame (pts 29/30 s) is due 1/60 s, not 1/30 s, before the next one is late.
+        vsync()
+        host.advance(milliseconds: 1500)
+        vsync()
+        #expect(queue.isEmpty)
+        let expected: Int64 = 1_510_000_000 - 966_666_666 - 16_666_666
+        #expect(abs(shared.videoLag(in: 1) - expected) < 1_000_000)
+
+        // Paused with the frame chosen: catch-up disarms the fallback.
+        shared.playing.store(false, ordering: .relaxed)
+        loop.catchUp()
+        #expect(loop.fallbackDeadline == nil)
+        loop.setFrameRate(24)
+        #expect(loop.fallbackDeadline == nil, "A disarmed fallback stays disarmed")
+    }
+
     @Test func catchUpConsumesFramesDueOnTheHostClock() {
         defer { loop.detach() }
         loop.activate()

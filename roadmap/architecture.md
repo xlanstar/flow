@@ -239,7 +239,6 @@ flowchart LR
 - **格式**：段間一律傳 IOSurface-backed `VideoFrame`；預設維持原生 YUV（4K `rgba16Float` 一幀約 66 MB，不利預讀），節點可宣告需要線性 RGB，由下游 runtime 轉換。
 - **格式協商**：顯示 runtime 改變時解碼器仍依第一段協商、`heldFrames` 取較大者，但最後一段的輸出仍依載入時的顯示 runtime 檢查，改為重新建立。bypass 後的第一段不接受解碼器的排列時，目前略過該段，改為換用解碼器。
 - **預算**：段數或 `heldInputFrames` 增加使 `decoderHeldFrames` 變大時目前換用解碼器（VideoToolbox 自管 pool、不使用 `heldFrames`），改為只在有固定 pool 的解碼器時換用。
-- **幀率改變**：最後一段的 `frameRate` 播放中改變時 `FrameRateRange` 跟著更新，`RenderLoop` 的停頓間隔與名目幀長仍為載入時的值，改為一併更新。
 - **顯示資訊**：框架不因顯示參數變化重新編譯 Frame Graph；節點若要依顯示參數決定輸出，自行訂閱唯讀 Property 並更新設定，走一般重新編譯流程。補幀等依刷新率決定輸出幀率的節點見[時間](#時間)。
 - **即時性**：前以根佇列、後以 `FrameQueue` 隔離；預讀深度目前同 `FrameQueue` 的高水位。改以預讀深度（預設約 0.5 s，並受記憶體上限約束）吸收延遲抖動；高輸出幀率下記憶體上限使預讀低於約 0.2 s 時，改觸發落後降級而非繼續縮短。根佇列的高水位暫同 `FrameQueue`。
 - **GPU 爭用**：GPU 段與 display pass 共用 GPU，單一 command buffer 過長會延遲 display pass 而掉幀；GPU 段依計時限制每個 command buffer 的工作量，上限實測後決定。

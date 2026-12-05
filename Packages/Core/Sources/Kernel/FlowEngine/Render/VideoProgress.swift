@@ -7,7 +7,7 @@ import FlowModuleAPI
 final class VideoProgress {
     private let shared: PlaybackAtomics
     /// A frame's nominal duration (nanoseconds): a next frame due later than this after the current one is late.
-    private let frameInterval: Int64
+    private var frameInterval: Int64
     /// Last published lag, so an unchanged one is not stored again.
     private var lag: Int64 = 0
     private var lagGeneration: Generation = 0
@@ -15,6 +15,10 @@ final class VideoProgress {
     init(shared: PlaybackAtomics, frameInterval: Int64) {
         self.shared = shared
         self.frameInterval = frameInterval
+    }
+
+    func setFrameInterval(_ interval: Int64) {
+        frameInterval = interval
     }
 
     @inline(__always)

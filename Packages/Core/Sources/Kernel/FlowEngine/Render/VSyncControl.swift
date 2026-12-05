@@ -9,7 +9,7 @@ final class VSyncControl {
     /// Every deadline is a `HostTime` on it, converted only to set the run loop timer.
     let hostClock: any HostClock
     /// Nanoseconds without vsync after which the fallback fires.
-    let stallInterval: Int64
+    private(set) var stallInterval: Int64
     private(set) var isActive = false
     private var fallback: CFRunLoopTimer?
     /// When the fallback fires next; `nil` while disarmed.
@@ -21,12 +21,17 @@ final class VSyncControl {
         self.stallInterval = stallInterval
     }
 
-    /// Starts vsync if stopped and arms the fallback, made on first use to call `loop.catchUp()`.
+    /// Starts vsync if stopped and arms the fallback.
     func activate(_ loop: RenderLoop) {
         if !isActive {
             isActive = true
             presenter.startVSync()
         }
+        armFallback(loop)
+    }
+
+    /// Arms the fallback unless it is, made on first use to call `loop.catchUp()`.
+    private func armFallback(_ loop: RenderLoop) {
         let now = hostClock.now()
         let deadline = now.advanced(by: stallInterval)
         if let fallback {
@@ -41,6 +46,19 @@ final class VSyncControl {
             fallback = timer
         }
         fallbackDeadline = deadline
+    }
+
+    /// The video's frame rate changed. The fallback repeats at the interval it was made with, so it is made again, armed
+    /// from now if it was.
+    func setStallInterval(_ interval: Int64, loop: RenderLoop) {
+        guard interval != stallInterval else { return }
+        stallInterval = interval
+        guard let fallback else { return }
+        CFRunLoopTimerInvalidate(fallback)
+        self.fallback = nil
+        guard fallbackDeadline != nil else { return }
+        fallbackDeadline = nil
+        armFallback(loop)
     }
 
     func deactivate() {

@@ -180,12 +180,16 @@ final class DisplayBinding {
     }
 
     /// The video decoder changed (docs/architecture/engine.md#解碼策略): compiles for its frames, unless only their
-    /// `frameRate` changed, which only the pacing follows. Frames of the old format left in the queue are not
-    /// drawn by the new pipeline.
+    /// `frameRate` changed, which only the pacing and the loop's timing follow. Frames of the old format left in the
+    /// queue are not drawn by the new pipeline.
     func setSource(_ source: StreamSpec) {
         let frameRate = compiler.source.frameRate
         let changesPlans = compiler.setSource(source)
-        if source.frameRate != frameRate { updatePacing() }
+        if source.frameRate != frameRate {
+            updatePacing()
+            let perSecond = source.frameRate?.perSecond
+            renderThread.perform { [loop] in loop.setFrameRate(perSecond) }
+        }
         if changesPlans { rebuild(overlays: compiler.overlays) }
     }
 

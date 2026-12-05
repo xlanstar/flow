@@ -81,15 +81,28 @@ import Synchronization
         frameRate: Double?
     ) {
         self.shared = shared
-        let fps = frameRate.flatMap { $0 > 0 ? $0 : nil } ?? 30
+        let timing = FrameTiming(frameRate)
         timebase = DisplayTimebase(sync: sync, latency: latency)
         display = DisplaySync(sync: sync, shared: shared, latency: latency)
         frames = FrameScheduler(queue: queue, statistics: shared.statistics)
-        progress = VideoProgress(shared: shared, frameInterval: Int64(1e9 / fps))
+        progress = VideoProgress(shared: shared, frameInterval: timing.frameInterval)
         steps = FrameStepper(shared: shared, sync: sync)
-        // 2.5 frame durations: longer than a vsync interval at the content rate and short enough that the decoder,
-        // `highWater` frames ahead, keeps up.
-        vsyncs = VSyncControl(presenter: presenter, hostClock: sync.clock.hostClock, stallInterval: max(Int64(2.5e9 / fps), 20_000_000))
+        vsyncs = VSyncControl(presenter: presenter, hostClock: sync.clock.hostClock, stallInterval: timing.stallInterval)
+    }
+
+    /// What a frame rate sets: a frame's nominal duration and the stall interval, in nanoseconds.
+    private struct FrameTiming {
+        var frameInterval: Int64
+        var stallInterval: Int64
+
+        /// `frameRate`: per second; 30 if unknown.
+        init(_ frameRate: Double?) {
+            let fps = frameRate.flatMap { $0 > 0 ? $0 : nil } ?? 30
+            frameInterval = Int64(1e9 / fps)
+            // 2.5 frame durations: longer than a vsync interval at the content rate and short enough that the decoder,
+            // `highWater` frames ahead, keeps up.
+            stallInterval = max(Int64(2.5e9 / fps), 20_000_000)
+        }
     }
 
     /// Nanoseconds without vsync after which `catchUp` consumes due frames instead.
@@ -105,6 +118,14 @@ import Synchronization
         self.pipeline = pipeline
         self.followsHeadroom = followsHeadroom
         redraw.store(true, ordering: .relaxed)
+    }
+
+    /// Render thread. The video's frame rate changed (a Frame Graph's output, docs/architecture/rendering.md#frame-graph):
+    /// the stall interval and a frame's nominal duration follow it.
+    func setFrameRate(_ frameRate: Double?) {
+        let timing = FrameTiming(frameRate)
+        progress.setFrameInterval(timing.frameInterval)
+        vsyncs.setStallInterval(timing.stallInterval, loop: self)
     }
 
     /// The cadence the display is paced at (`FramePacing.Plan.cadence`); `nil` without one.
