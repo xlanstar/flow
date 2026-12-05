@@ -115,7 +115,7 @@ func evaluate(_ cases: [Case], options: Options) async -> [Evaluation] {
         let evaluation = Evaluation(testCase, fixture: fixture, capture: capture, frame: frame)
         evaluations.append(evaluation)
         let deltaE = evaluation.metrics.map { String(format: "ΔE %4.1f ", $0.maxDeltaE) + $0.worstPatch } ?? ""
-        print("\(padded(evaluation.status.rawValue, 11)) \(padded(deltaE, 20)) \(padded(testCase.id, 20)) \(evaluation.problems.joined(separator: "; "))")
+        print("\(padded(evaluation.status.rawValue, 12)) \(padded(deltaE, 20)) \(padded(testCase.id, 20)) \(evaluation.problems.joined(separator: "; "))")
     }
     return evaluations
 }

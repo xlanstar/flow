@@ -34,6 +34,7 @@ enum Sheet {
         case .fail, .regression: rgb(0xF8, 0x51, 0x49)
         case .unsupported: rgb(0x6E, 0x76, 0x81)
         case .fixture: rgb(0xA3, 0x71, 0xF7)
+        case .approximated: rgb(0x2B, 0xB3, 0xA8)
         }
     }
 
@@ -103,7 +104,7 @@ enum Sheet {
     private static func drawLegend(_ canvas: Canvas, evaluations: [Evaluation], at origin: CGPoint, width _: CGFloat) {
         let entries: [(Status, String)] = [
             (.pass, "通過"), (.warn, "渲染有偏差"), (.fail, "解析或渲染錯誤"), (.regression, "文件說支援卻無法播放"),
-            (.unsupported, "不支援（符合文件）"), (.fixture, "測試影片本身不符，未評判"),
+            (.unsupported, "不支援（符合文件）"), (.fixture, "測試影片本身不符，未評判"), (.approximated, "依文件近似色彩"),
         ]
         var x = origin.x
         for (status, label) in entries {

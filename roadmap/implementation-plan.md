@@ -58,6 +58,7 @@
     - **`CALayer.contents` 放 Y'CbCr IOSurface**：以探針確認能否直接疊合（含 HDR）；可行時評估由 Display Graph 寫入它，取代 drawable。
     - **縮小合成範圍**：layer 只涵蓋影片區域，黑邊交給背景，減少 pass 寫入與合成的像素；視窗大於來源解析度時，比較以來源解析度輸出、由合成端縮放。
     - **視窗結構**：FlowMac 的 SwiftUI 視窗（`AppKitWindowHostingView`）、標題列與疊加層對合成的額外成本；直接疊合研究中它使影片無法直接疊合。
+    - **無名稱色彩空間的 SDR 標記**：BT.470M（含 γ2.2）與 DCI-P3（白點不同）現依近似表標為 SMPTE C、Display P3（見[輸出色彩](../docs/architecture/rendering.md#輸出色彩)），FormatMatrix 的 `bt470m` 紅色 ΔE 11.3、`dci-p3` 100% 灰 ΔE 12.4（標為 `approximated`）。可改以這些 primaries、白點與曲線建的 `CGColorSpace` 精確標記 layer，由 ColorSync 轉換；探針確認 `WindowServer` GPU 不增加、直接疊合不受影響才採用。
     - **Graph tone mapping 的 drawable**：headroom > 1 時為 `rgba16Float` 的 extended linear Display P3（每像素 8 bytes，drawable 4～5 個，16 吋 MacBook Pro 全螢幕約 309 MB）。改為 `rgb10a2Unorm` + PQ、`toneMapMode` 為 `never`（compositor 照原值顯示，見[輸出色彩](../docs/architecture/rendering.md#輸出色彩)），drawable 記憶體、寫入與 `WindowServer` 讀取減半。須與[亮度基準](architecture.md#內建步驟)的實機校準一起做，並量 `WindowServer` GPU，確認不走 10-bit 的慢路徑。
 
 ---

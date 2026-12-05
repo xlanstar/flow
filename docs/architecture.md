@@ -157,7 +157,7 @@ flowchart LR
 - **Golden**：`DisplayPlan` 與 `DisplayCost` 以 JSON 快照比對（`FLOW_UPDATE_GOLDEN=1` 更新），含 HDR 的輸出色彩；JSON 編碼在測試內，契約不含編碼；色彩轉換以 GPU 輸出對照參考值。
 - **Fixture**：`scripts/make-fixtures.sh` 產生測試影片。
 - **使用者 shader**：手寫 shader 經出貨的 player 畫出的幀與 mpv 的截圖比對（`scripts/make-shader-goldens.py` 產生，見 [UserShaders](architecture/modules.md#usershaders)）。
-- **格式矩陣**：`Benchmarks/FormatMatrix` 以 ffmpeg 從同一張測試圖編出各編碼、像素格式、色彩空間、範圍、chroma 位置與容器的短片，經出貨的 player 在 offscreen 畫出同一幀，與由編碼前訊號算出的參考比較，合成一張總覽圖；每格標出是否支援（對照 [`codecs.md`](codecs.md)）、解析出的格式與色彩是否正確、渲染色差（CIEDE2000）與幀號。只報告，用法見 `main.swift` 開頭。
+- **格式矩陣**：`Benchmarks/FormatMatrix` 以 ffmpeg 從同一張測試圖編出各編碼、像素格式、色彩空間、範圍、chroma 位置與容器的短片，經出貨的 player 在 offscreen 畫出同一幀，與由編碼前訊號算出的參考比較，合成一張總覽圖；每格標出是否支援（對照 [`codecs.md`](codecs.md)）、解析出的格式與色彩是否正確、渲染色差（CIEDE2000）與幀號。依近似表顯示的色彩（見[輸出色彩](architecture/rendering.md#輸出色彩)）標為 `approximated`，不算失敗。只報告，用法見 `main.swift` 開頭。
 - **幀時間測試**：Playback 情境以 offscreen 虛擬 display link 的時間戳驗證 pacing：24p 與 119.88 fps 在 120 Hz 不重複幀（見[暫停、首幀、pacing](benchmark.md#暫停首幀pacing)）。
 - **效能測試**：見 [`benchmark.md`](benchmark.md)。
 

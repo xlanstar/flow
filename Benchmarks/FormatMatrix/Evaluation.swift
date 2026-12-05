@@ -22,6 +22,8 @@ enum Status: String, Encodable, CaseIterable {
     case unsupported
     /// The clip is not what the case describes; Flow is not judged.
     case fixture
+    /// Parsed right and drawn by the documented approximation (`Expectation.approximated`); the notes keep its ΔE.
+    case approximated
 }
 
 struct Check: Encodable {
@@ -117,6 +119,9 @@ struct Evaluation: Encodable {
             case .fail: .fail
             case .warn: .warn
             default: .pass
+            }
+            if testCase.expectation == .approximated, status != .pass, parse.level == .pass, metrics?.frame == frame {
+                status = .approximated
             }
         }
     }

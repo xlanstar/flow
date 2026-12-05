@@ -8,6 +8,9 @@ enum Expectation: String, Encodable {
     case hardware
     /// `docs/codecs.md` says nothing either way.
     case undocumented
+    /// Drawn by the documented approximation (docs/architecture/rendering.md#輸出色彩,
+    /// `Packages/Core/Tests/Kernel/FlowGraphTests/Golden/color-approximation.json`), so its ΔE is by design.
+    case approximated
 }
 
 enum Group: String, CaseIterable, Encodable {
@@ -257,7 +260,7 @@ extension Case {
             color: ColorSpec(primaries: .smpte240m, transfer: .smpte240m, matrix: .smpte240m)
         ),
         make(
-            "bt470m", .color, "BT.470M γ2.2 (FCC)", .x264, "yuv420p", .undocumented,
+            "bt470m", .color, "BT.470M γ2.2 (FCC)", .x264, "yuv420p", .approximated,
             color: ColorSpec(primaries: .bt470m, transfer: .gamma22, matrix: .fcc)
         ),
         make(
@@ -269,7 +272,7 @@ extension Case {
             color: ColorSpec(primaries: .smpte432, transfer: .bt709, matrix: .bt709)
         ),
         make(
-            "dci-p3", .color, "DCI-P3 primaries (approximated)", hvc1, "yuv420p10le", .undocumented,
+            "dci-p3", .color, "DCI-P3 primaries (approximated)", hvc1, "yuv420p10le", .approximated,
             color: ColorSpec(primaries: .smpte431, transfer: .bt709, matrix: .bt709)
         ),
         make("bt2020", .color, "BT.2020 SDR", hvc1, "yuv420p10le", .supported, color: .bt2020),
