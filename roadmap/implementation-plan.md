@@ -43,7 +43,7 @@
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - Metal 4 的 Frame Graph 節點（現況見 [Metal](../docs/architecture/modules.md#metal)）：時間窗與改幀率（見 [Metal](architecture.md#metal)），隨第一個需要前後幀的 GPU 節點（如 AI-02）做；出貨的節點上線時加 Metal 段的 playback 情境，與 `play-1080p24-h264-frame-node` 對照。
-        - Frame Graph：參數變更沿用實例、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
+        - Frame Graph（見 [Frame Graph](architecture.md#frame-graph)）：參數變更沿用實例，待第一個不必重新求值即可換參數的節點類型；GPU 段的工作量上限，待第一個出貨的昂貴 Metal 節點（AI-02）實測；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
         - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
         - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、RGB 與浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。
         - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
@@ -148,6 +148,6 @@
 - `AudioFormat` 另缺 `bits_per_coded_sample` 與 bit rate（ADPCM IMA WAV、WMA 等的解碼需要）；PLAY-04 啟用這些編碼時補上。
 - `PlayerStatistics` 提供各啟動階段時間戳（行程內讀不到 signpost）。
 - 不依時鐘的播放模式（presenter 驅動的虛擬 `HostClock`），供 throughput benchmark。
-- **拖動預覽**：拖動 seek 時 bypass 昂貴的 Frame Graph 段（VID-08 時）。
+- **拖動預覽**：拖動 seek 時 bypass 昂貴的 Frame Graph 段；設計待定：何謂昂貴（如段的每幀耗時超過幀長）、核心如何得知正在拖動（連續的 `.keyframe` seek，或另設 Property）、放開後的 `.exact` seek 是否等段重建。
 - **能力恢復時保留字幕軌**：見[字幕](architecture.md#字幕)的軌道意圖；第三方模組的 Display 階段或模組改選需要時做。
 - **單檔覆寫**：`sub.delay`、`sub.track` 不可保存，故無法單檔記住（mpv 會），須在 `PropertyDescriptor` 區分「可寫在設定檔」與「可單檔覆寫」；MCP 的 `load` 可加 `start` 參數以續播；關閉續播的設定（mpv `resume-playback=no`）、清除紀錄的介面與紀錄上限隨 LIB-02 媒體庫設計。

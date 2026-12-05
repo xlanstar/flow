@@ -233,13 +233,13 @@ flowchart LR
 
 ### Frame Graph
 
-現況（接上設定、加入與移除節點、根佇列、stage、generation 與 `reset`、落點、時間驗證、預算、bypass 與期限、沒有節點時、統計）見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)。
+現況（接上設定、加入與移除節點、根佇列、stage、generation 與 `reset`、落點、時間驗證、預讀、預算、bypass 與期限、沒有節點時、統計）見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)。
 
-- **參數變更**：目前參數改變即以新的實例重建段；類型與位置不變時改為沿用實例、交給它新參數（見[節點類型與參數](#節點類型與參數)），段能就地套用時不重建。
+- **參數變更**：目前參數改變即以新的實例重建段。待第一個不必重新求值即可換參數的節點類型再做（VapourSynth、SVP 的參數是腳本，換了就要重新求值），設計：`NodeType.update(_ nodes:with arguments:) -> Bool`（`FlowModuleAPI`，預設 `false`）；編譯時同一索引、同一類型的項目改呼叫它而非 `make`，回傳 `true` 即保證 descriptor、`SegmentRequirements` 與輸出規格不變，故不重建 chain，只以新 generation 從播放位置重新處理，段在 `reset()` 時讀新參數（見[節點類型與參數](#節點類型與參數)）。
 - **格式**：段間一律傳 IOSurface-backed `VideoFrame`；預設維持原生 YUV（4K `rgba16Float` 一幀約 66 MB，不利預讀），節點可宣告需要線性 RGB，由下游 runtime 轉換。
 - **顯示資訊**：框架不因顯示參數變化重新編譯 Frame Graph；節點若要依顯示參數決定輸出，自行訂閱唯讀 Property 並更新設定，走一般重新編譯流程。補幀等依刷新率決定輸出幀率的節點見[時間](#時間)。
 - **預讀不足**：預讀深度見 [Frame Graph](../docs/architecture/rendering.md#frame-graph) 的預讀；高輸出幀率下記憶體上限使預讀低於約 0.2 s 時，改觸發落後降級（見 [Governor](#governor)）而非繼續縮短，目前只以 `videoFrameHighWater` 為下限。
-- **GPU 爭用**：GPU 段與 display pass 共用 GPU，單一 command buffer 過長會延遲 display pass 而掉幀；GPU 段依計時限制每個 command buffer 的工作量，上限實測後決定。
+- **GPU 爭用**：GPU 段與 display pass 共用 GPU，單一 command buffer 過長會延遲 display pass 而掉幀。待第一個出貨的昂貴 Metal 節點（如 AI-02）再做，設計：`Metal4FrameSegment` 從 commit 的 feedback 讀每幀的 GPU 時間，超過上限時之後的幀在節點之間切成多個 command buffer 依序 commit，display pass 可排在其間；單一節點超過上限時段無法再切。上限以該節點與 ShaderBench 實測 display pass 的延遲後決定，不先寫死。
 
 ### 時間
 
