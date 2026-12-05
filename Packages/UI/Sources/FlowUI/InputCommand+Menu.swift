@@ -47,6 +47,11 @@ extension InputCommand {
         return LocalizedStringResource(String.LocalizationValue(description))
     }
 
+    /// `seek` or a backward `frame-step`: unavailable in unseekable media (`playback.seekable`).
+    var changesPosition: Bool {
+        arguments(of: .seek) != nil || (arguments(of: .frameStep)?.frames ?? 0) < 0
+    }
+
     /// Changes only `window.*` properties: listed in the View menu and available without media.
     var isWindowCommand: Bool { changedProperty?.hasPrefix("window.") ?? false }
 

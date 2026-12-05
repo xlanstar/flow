@@ -270,6 +270,42 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
+    /// docs/architecture/engine.md#狀態機與-seek: in unseekable media (a live stream), seeks and backward frame steps fail
+    /// as commands while playback goes on, and a load starts where the demuxer does.
+    @Test func unseekableMediaRefusesSeeks() async throws {
+        let harness = Harness(media: MockMedia(duration: 3, isSeekable: false))
+        let player = harness.player
+        let session = harness.session
+        #expect(!player.value(of: .playbackSeekable))
+        try await session.attach(PresentationSurface(NSObject()))
+        try await player.execute(.load, LoadRequest(#require(URL(string: "mock://clip")), start: MediaTime(seconds: 1)))
+        #expect(await harness.wait { session.state == .playing && harness.position > 0.1 }, harness.waitContext)
+        #expect(!player.value(of: .playbackSeekable))
+        #expect(harness.position < 1, "The start is ignored")
+
+        for line in ["seek 1", "seek 1 absolute", "frame-step -1"] {
+            await #expect(throws: PlayerError(.notSeekable)) { try await player.execute(line: line) }
+        }
+        #expect(session.state == .playing && !player.value(of: .playbackPaused))
+        let position = harness.position
+        #expect(await harness.wait { harness.position > position + 0.1 }, "Playback goes on")
+        try await player.execute(line: "frame-step")
+        #expect(session.state == .paused)
+
+        try await player.execute(.stop)
+        #expect(!player.value(of: .playbackSeekable))
+        #expect(harness.events.last == .endFile(.stopped))
+        await session.shutdown()
+    }
+
+    @Test func seekableMediaPublishesIt() async throws {
+        let harness = Harness()
+        try await harness.start(paused: true)
+        #expect(await harness.wait { harness.session.state == .ready })
+        #expect(harness.player.value(of: .playbackSeekable))
+        await harness.session.shutdown()
+    }
+
     /// `playback.schemes` follows the media sources registered, also after the session starts.
     @Test func schemesFollowTheStore() async throws {
         let harness = Harness()

@@ -114,6 +114,7 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 
 - **開啟來源**：分兩階段。`MediaSourceFactory.open` 不做會卡住的 I/O（如網路請求），核心（`SchemeMediaOpener`）先把來源交給該次的 `MediaCancellation`，再呼叫 `MediaSource.connect()`：卡住的 I/O 從這裡開始，取消即返回；`connect` 失敗時換下一個 factory。`isSeekable`、`length` 在 `connect` 之後才有效；不需連線的來源（`FileSource`）沿用預設、不做任何事。
 
+- **另開的來源**：demuxer 經 `MediaOpener` 開啟的來源由核心的 `SchemeMediaOpener` 連線，連線中的來源由 `MediaOpener.cancel()` 中斷、之後的開啟拋錯；demuxer 在 `cancel()` 中呼叫它，並取消已開啟的來源。
 - **Demux**：`DemuxWorker` 分為 `PacketSource`（demuxer 與其來源）與 `PacketRouter`（軌道到 ring、結束標記、字幕槽、重讀的過濾）；`DemuxStage.requestStop` 取消 `PacketSource`，之後讀取拋出的錯誤不回報。
 - **載入**：`OpenedMedia` 保留來源與 demuxer；每次 `load` 的 `MediaCancellation` 記下正在開啟（含連線中）的來源與 demuxer（在取消之後才加入者立即取消），opening、building 中被較新的 `load` 或 `stop` 取代時取消；建好的 pipeline 改由 `requestStop` 取消。
 - **縮圖**：`ThumbnailWorker.cancel()` 取消其來源（含連線中）與 demuxer，釋放 worker 前呼叫。
@@ -154,13 +155,17 @@ public protocol DemuxerFactory: Sendable {
 
 /// 核心實作；依 URL scheme 選用已註冊的 `MediaSourceFactory`，回傳已 connect 的來源
 public protocol MediaOpener: Sendable {
-    func open(_ url: URL) throws -> any MediaSource
+    func open(_ url: URL) throws -> any MediaSource   // 可在 Demux 執行緒阻塞於 I/O
+    /// 任何執行緒；見「中斷」
+    func cancel()
 }
 
 public protocol Demuxer: AnyObject {
     var tracks: [Track] { get }
     /// 內嵌檔案（字幕字型）；make 後固定，預設為空
     var attachments: [Attachment] { get }
+    /// make 後固定，預設為 true；直播或來源不可 seek 時為 false，見「狀態機與 Seek」
+    var isSeekable: Bool { get }
     /// 第一次 readPacket 前呼叫；切換字幕軌時在 Demux 執行緒再次呼叫，新啟用的軌自下一次 seek 起送出 packet
     func setEnabledTracks(_ indices: Set<Int>)
     func readPacket() throws -> Packet?            // nil = EOF
@@ -365,6 +370,7 @@ playing → ended
 - 完成後的狀態依 `playback.paused`：未暫停為 `playing`；暫停時為 `paused`，seek 前為 `ready` 則仍為 `ready`。從 `ended` seek 也依此規則。
 - `SeekMode`：`.keyframe`（拖動時即時預覽）與 `.exact`（放開後精準定位，從前一關鍵幀解碼至目標）。
 - 相對 seek 以進行中 seek 的目標為基準（到 `playbackRestart` 為止），否則以目前位置；連按方向鍵因此累加（同 mpv）。目標一律 clamp 到 0 與長度之間。
+- **無法 seek**：`Demuxer.isSeekable` 為 `false`（直播，或以位元組讀取、來源不可 seek，如不支援 range 的伺服器）時 `playback.seekable` 為 `false`：`seek` 與往回逐幀拋 `notSeekable`、播放繼續，往前逐幀只取佇列中的幀；`load` 的起點與播完後 `play` 的從頭播放不作用。
 - `Demuxer` 拋錯（`readPacket`、`seek`）不當作 EOF：Demux 執行緒停止，控制平面以 `demuxFailed` 進入 `error` 並發出 `endFile(.error)`；解碼器錯誤見[解碼策略](#解碼策略)。
 
 ### 逐幀

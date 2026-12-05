@@ -81,6 +81,7 @@ struct MCPHandlerTests {
             "playback.error": nil,
             "playback.position": 12.346,
             "playback.duration": nil,
+            "playback.seekable": false,
             "playback.tracks": [],
             "playback.schemes": ["file"],
             "playback.paused": false,

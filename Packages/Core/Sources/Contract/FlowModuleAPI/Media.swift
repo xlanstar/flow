@@ -42,8 +42,16 @@ public protocol MediaSourceFactory: Sendable {
 
 /// Implemented by the core; picks a registered `MediaSourceFactory` by URL scheme.
 public protocol MediaOpener: Sendable {
-    /// A connected source.
+    /// A connected source. May block on I/O, e.g. on the Demux thread for an HLS segment.
     func open(_ url: URL) throws -> any MediaSource
+    /// Any thread: makes an `open` blocked on I/O return soon and every later one throw; a demuxer calls it from
+    /// `Demuxer.cancel()` (docs/architecture/engine.md#中斷). Cannot be undone.
+    func cancel()
+}
+
+extension MediaOpener {
+    /// Does nothing: for openers whose opens never block for long.
+    public func cancel() {}
 }
 
 /// Confidence that a demuxer handles a source; higher wins, ties keep registration order.
@@ -77,6 +85,9 @@ public protocol Demuxer: AnyObject {
     var tracks: [Track] { get }
     /// Embedded files (fonts for subtitles); stable after `make`.
     var attachments: [Attachment] { get }
+    /// Stable after `make`. `false` if `seek` cannot reposition: a live stream, or a source read by offset that is not
+    /// seekable (`MediaSource.isSeekable`); the core then refuses seeks (docs/architecture/engine.md#狀態機與-seek).
+    var isSeekable: Bool { get }
     /// Called before the first `readPacket`, and again on the Demux thread when the subtitle track changes; packets of
     /// other tracks need not be read or returned. A track enabled later delivers packets from the next `seek` on.
     func setEnabledTracks(_ indices: Set<Int>)
@@ -88,12 +99,14 @@ public protocol Demuxer: AnyObject {
     func seek(to time: MediaTime, mode: SeekMode) throws
     /// Any thread, also while the Demux thread is in `readPacket` or `seek`: makes them return soon and every later call
     /// throw. The core then cancels the demuxer's `MediaSource`, so a read it cuts short finds the demuxer cancelled; a
-    /// demuxer cancels the sources it opened itself (`MediaOpener`). Cannot be undone.
+    /// demuxer cancels the sources it opened itself and its `MediaOpener`. Cannot be undone.
     func cancel()
 }
 
 extension Demuxer {
     public var attachments: [Attachment] { [] }
+    /// `true`: for demuxers of seekable sources.
+    public var isSeekable: Bool { true }
     /// Does nothing: for demuxers that block only in their `MediaSource`, which the core cancels.
     public func cancel() {}
 }

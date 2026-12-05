@@ -15,7 +15,7 @@ final class StubEngine {
     private(set) var frameSteps: [FrameStepRequest] = []
     var loadError: (any Error)?
 
-    init(duration: MediaTime? = MediaTime(seconds: 100)) {
+    init(duration: MediaTime? = MediaTime(seconds: 100), isSeekable: Bool = true) {
         player.register(.load) { [unowned self] request in
             let url = request.url
             commands.append("load")
@@ -23,11 +23,13 @@ final class StubEngine {
             player.publish(.playbackPaused, request.paused)
             player.publish(.playbackPath, url.path(percentEncoded: false))
             player.publish(.playbackDuration, duration)
+            player.publish(.playbackSeekable, isSeekable)
             player.publish(.playbackPosition, .zero)
             player.publish(.playbackState, .ready)
             player.emit(.fileLoaded(url))
         }
         player.register(.seek) { [unowned self] request in
+            guard isSeekable else { throw PlayerError(.notSeekable) }
             seeks.append(request)
             // Like `PlayerSession`: relative to the position, clamped to the media.
             var target = switch request.target {
@@ -57,6 +59,7 @@ final class StubEngine {
     /// Unloads like `PlayerSession`: properties first, then the event.
     func stop() {
         player.publish(.playbackPath, nil)
+        player.publish(.playbackSeekable, false)
         player.publish(.playbackState, .idle)
         player.emit(.endFile(.stopped))
     }

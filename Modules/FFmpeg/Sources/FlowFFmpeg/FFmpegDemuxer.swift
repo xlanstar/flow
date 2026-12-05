@@ -162,6 +162,9 @@ final class FFmpegDemuxer: Demuxer {
         return try readFromFormat()
     }
 
+    /// Seeks reposition by bytes of the source.
+    var isSeekable: Bool { io.source.isSeekable }
+
     /// Any thread: `MediaSourceIO` and libavformat stop at their next check, and later calls throw `.cancelled`.
     func cancel() {
         interrupt.set()

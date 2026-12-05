@@ -2,9 +2,9 @@ public import FlowPlayerAPI
 
 // Key bindings (`PlayerAPI.bindings`) run their command lines through the player.
 extension PlayerModel {
-    /// Window commands always; the rest only with media, like the Playback menu.
+    /// Window commands always; the rest only with media, like the Playback menu, and seeks only in seekable media.
     public func canPerform(_ command: InputCommand) -> Bool {
-        command.isWindowCommand || hasMedia
+        command.isWindowCommand || hasMedia && (isSeekable || !command.changesPosition)
     }
 
     /// Runs a key binding's command.

@@ -88,6 +88,21 @@ struct SeekingTests {
         #expect(PlayerModel(player: StubEngine(duration: nil).player).seekTime(at: 50, width: 220) == nil)
     }
 
+    /// `playback.seekable` false (a live stream): no seek bar time, and seek bindings are off; forward frame steps stay.
+    @Test func unseekableMediaOffersNoSeeking() async {
+        let engine = StubEngine(isSeekable: false)
+        let model = await engine.loadedModel()
+        #expect(!model.isSeekable)
+        #expect(model.seekTime(at: 50, width: 220) == nil)
+        #expect(!model.canPerform(InputCommand("seek", ["5"])))
+        #expect(!model.canPerform(InputCommand("frame-step", ["-1"])))
+        #expect(model.canPerform(InputCommand("frame-step")))
+        #expect(model.canPerform(InputCommand("cycle", ["playback.paused"])))
+        model.perform(InputCommand("seek", ["5"]))
+        await settle()
+        #expect(engine.seeks.isEmpty)
+    }
+
     @Test func thumbnailsAskTheEngineAtTheDisplayScale() async throws {
         let engine = StubEngine()
         let model = await engine.loadedModel()

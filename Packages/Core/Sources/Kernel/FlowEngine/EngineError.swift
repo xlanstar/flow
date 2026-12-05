@@ -12,6 +12,8 @@ enum EngineError: Error, Sendable, Equatable {
     /// Neither a playable video nor audio track; `reasons` lists why each track has no decoder (`"kind: id: reason"`).
     case noPlayableTrack(reasons: [String])
     case notLoaded
+    /// A seek in media whose demuxer cannot reposition (`Demuxer.isSeekable`).
+    case notSeekable
     /// The demuxer failed while reading or seeking; `failureReason` as in `cannotOpen`.
     case demuxFailed(String, failureReason: String?)
     /// `PlayerSession.shutdown()` was called.

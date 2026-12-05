@@ -79,6 +79,8 @@ public final class PlayerModel {
     }
     public var isPaused: Bool { player.value(of: .playbackPaused) }
     public var duration: MediaTime? { player.value(of: .playbackDuration) }
+    /// `playback.seekable`: the seek bar and seek commands need it.
+    public var isSeekable: Bool { player.value(of: .playbackSeekable) }
 
     /// Position for the seek bar and time label.
     public var shownPosition: MediaTime {

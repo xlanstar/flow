@@ -50,7 +50,8 @@ struct PlayerControllerTests {
     @Test func catalogListsBuiltinsInOrder() {
         let player = PlayerController()
         #expect(player.properties.map(\.name) == [
-            "playback.state", "playback.path", "playback.error", "playback.position", "playback.duration", "playback.tracks",
+            "playback.state", "playback.path", "playback.error", "playback.position", "playback.duration", "playback.seekable",
+            "playback.tracks",
             "playback.schemes", "playback.paused", "playback.rate", "audio.volume", "audio.mute", "audio.normalize", "audio.passthrough",
             "video.rotate", "video.brightness", "video.contrast", "video.saturation", "video.gamma", "video.sync", "video.display-size",
             "render.scale", "render.scale-light", "render.scalers", "render.tonemap", "render.tonemappers", "render.dither",
@@ -58,7 +59,8 @@ struct PlayerControllerTests {
             "window.thumbnails",
         ])
         #expect(player.properties.filter(\.isReadOnly).map(\.name) == [
-            "playback.state", "playback.path", "playback.error", "playback.position", "playback.duration", "playback.tracks",
+            "playback.state", "playback.path", "playback.error", "playback.position", "playback.duration", "playback.seekable",
+            "playback.tracks",
             "playback.schemes", "video.display-size", "render.scalers", "render.tonemappers",
             "render.ditherers", "render.node-types",
         ])
@@ -69,14 +71,15 @@ struct PlayerControllerTests {
             "window.thumbnails",
         ])
         #expect(player.properties.map(\.type) == [
-            .choice(PlaybackState.allCases.map(\.rawValue)), .optional(.string), .optional(.error), .time, .optional(.time), .array(.track),
+            .choice(PlaybackState.allCases.map(\.rawValue)), .optional(.string), .optional(.error), .time, .optional(.time), .bool, .array(.track),
             .array(.string), .bool, .double, .double, .bool, .bool, .bool, .int, .int, .int, .int, .int,
             .choice(VideoSync.allCases.map(\.rawValue)), .optional(.size), .string,
             .choice(ScaleLight.allCases.map(\.rawValue)), .array(.string), .string, .array(.string), .string, .array(.string),
             .array(.object), .array(.nodeType), .optional(.int), .double, .double, .int, .bool,
         ])
         #expect(player.properties.map(\.defaultValue.propertyValue) == [
-            .string("idle"), .null, .null, .time(.zero), .null, .array([]), .array([]), .bool(false), .double(1), .double(100), .bool(false), .bool(false),
+            .string("idle"), .null, .null, .time(.zero), .null, .bool(false), .array([]), .array([]), .bool(false), .double(1), .double(100),
+            .bool(false), .bool(false),
             .bool(false), .int(0), .int(0), .int(0), .int(0), .int(0), .string("display-resample"), .null, .string("bilinear"), .string("auto"), .array([]),
             .string("auto"),
             .array([]), .string("auto"), .array([]), .array([]), .array([]), .null, .double(0),

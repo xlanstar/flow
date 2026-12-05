@@ -377,6 +377,53 @@
         }
       }
     },
+    "The playback position of this file can’t be changed." : {
+      "comment" : "A seek in a live stream or on a server without range requests.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wiedergabeposition dieser Datei kann nicht geändert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede cambiar la posición de reproducción de este archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La position de lecture de ce fichier ne peut pas être modifiée."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルの再生位置は変更できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일의 재생 위치는 변경할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更改此文件的播放位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法改變此檔案的播放位置。"
+          }
+        }
+      }
+    },
     "The video can’t be displayed." : {
       "comment" : "The video cannot be presented on screen.",
       "localizations" : {

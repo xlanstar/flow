@@ -26,6 +26,8 @@ extension PlayerError {
             self.init(.noPlayableTrack, detail: reasons.joined(separator: "; "))
         case .notLoaded:
             self.init(.notLoaded)
+        case .notSeekable:
+            self.init(.notSeekable)
         case .demuxFailed(let message, let failureReason):
             self.init(.readFailed, detail: message, failureReason: failureReason)
         case .shutDown:

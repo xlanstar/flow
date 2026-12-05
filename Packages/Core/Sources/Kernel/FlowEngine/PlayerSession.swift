@@ -239,12 +239,10 @@ public final class PlayerSession {
         applyRate()
         applyAudioGain()
 
-        player.publish(.playbackDuration, built.duration)
+        publishMediaProperties(built)
         // The clock holds at the clamped `request.start`, the base of relative seeks until `playbackRestart`.
         if request.start != nil { seekTarget = built.position }
         player.publish(.playbackPosition, built.position)
-        player.publish(.subTrack, built.subtitles.number)
-        player.publish(.playbackTracks, built.trackList)
         publishDisplaySize()
         transition(.loaded)
         monitor.beginRestart()
@@ -318,6 +316,7 @@ public final class PlayerSession {
     /// Old frames and samples are dropped by generation, without waiting.
     private func seek(to target: MediaTime, mode: SeekMode = .exact) throws {
         guard let pipeline = seekablePipeline else { throw EngineError.notLoaded }
+        guard pipeline.isSeekable else { throw EngineError.notSeekable }
         let paused = pauseBeforeSeek(pipeline)
         let clamped = pipeline.seek(to: target, mode: mode)
         didSeek(pipeline, to: clamped, paused: paused)
@@ -329,7 +328,6 @@ public final class PlayerSession {
     /// end, or without video.
     func stepFrame(_ request: FrameStepRequest) throws {
         guard let pipeline = seekablePipeline else { throw EngineError.notLoaded }
-        try player.set(.playbackPaused, to: true)
         let forward: Bool
         switch request.frames {
         case 1: forward = true
@@ -338,6 +336,9 @@ public final class PlayerSession {
             assertionFailure("Unhandled frame-step \(request.frames)")
             return
         }
+        // Backward always seeks; forward takes queued frames.
+        guard forward || pipeline.isSeekable else { throw EngineError.notSeekable }
+        try player.set(.playbackPaused, to: true)
         guard state != .seeking, !(forward && state == .ended) else { return }
         // Not a seek: no `seeking` state and no `seek` or `playbackRestart` event (mpv); the monitor publishes the position.
         if forward, let binding {

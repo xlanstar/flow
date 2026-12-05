@@ -18,6 +18,8 @@ struct NowPlayingInfo: Equatable {
     var state: State
     /// No video track: shown as audio.
     var isAudio: Bool
+    /// `playback.seekable`: the skip and position commands need it.
+    var isSeekable: Bool
 }
 
 @MainActor
@@ -33,6 +35,7 @@ extension NowPlayingInfo {
         state = playing ? .playing : .paused
         let tracks = player.value(of: .playbackTracks)
         isAudio = !tracks.isEmpty && !tracks.contains { $0.kind == .video }
+        isSeekable = player.value(of: .playbackSeekable)
     }
 }
 

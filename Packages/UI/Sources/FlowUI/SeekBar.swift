@@ -15,7 +15,7 @@ struct SeekBar: View {
             Text("Playback Position", bundle: #bundle)
         }
         .labelsHidden()
-        .disabled(model.duration == nil)
+        .disabled(!model.isSeekable)
         .accessibilityValue(Text("\(position) of \(duration)", bundle: #bundle))
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
         .onContinuousHover(perform: hoverChanged)

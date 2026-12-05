@@ -29,6 +29,7 @@ struct NowPlayingTests {
         engine.player.publish(.playbackState, .playing)
         let playing = try #require(center.latest)
         #expect(playing.title == "clip.mp4" && playing.duration == 100 && playing.state == .playing && playing.rate == 1)
+        #expect(playing.isSeekable)
 
         // Playing: the system advances the elapsed time itself.
         let count = center.shown.count
@@ -144,6 +145,17 @@ struct NowPlayingTests {
             SeekRequest(by: MediaTime(seconds: -10)),
         ])
         #expect(engine.targets.map(\.seconds) == [30, 40, 30])
+        _ = nowPlaying
+    }
+
+    /// A live stream: the system's skip and position commands are off.
+    @Test func unseekableMediaShowsItself() async throws {
+        let engine = StubEngine(duration: nil, isSeekable: false)
+        let center = RecordingNowPlayingCenter()
+        let nowPlaying = NowPlaying(player: engine.player, center: center)
+        try await engine.player.execute(.load, LoadRequest(#require(URL(string: "https://example.com/live.m3u8"))))
+        let shown = try #require(center.latest)
+        #expect(!shown.isSeekable && shown.duration == nil)
         _ = nowPlaying
     }
 }

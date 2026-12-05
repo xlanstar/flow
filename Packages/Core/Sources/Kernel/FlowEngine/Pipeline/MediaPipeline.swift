@@ -10,6 +10,8 @@ import Synchronization
 final class MediaPipeline {
     let url: URL
     let duration: MediaTime?
+    /// `Demuxer.isSeekable`: otherwise the session refuses seeks.
+    let isSeekable: Bool
     /// The demuxer's tracks, for `playback.tracks`.
     let tracks: [Track]
     /// `Track.index` of the video and audio tracks playing.
@@ -40,6 +42,7 @@ final class MediaPipeline {
 
     init(
         url: URL,
+        isSeekable: Bool,
         audioPassthrough: Bool,
         tracks: [Track],
         opened: ActiveComponents,
@@ -52,6 +55,7 @@ final class MediaPipeline {
         subtitles: SubtitlePlayback
     ) {
         self.url = url
+        self.isSeekable = isSeekable
         self.audioPassthrough = audioPassthrough
         self.tracks = tracks
         self.opened = opened
@@ -194,10 +198,10 @@ extension MediaPipeline {
     }
 
     /// docs/architecture/engine.md#逐幀: a seek to the frame after (`forward`) or before the one on screen, paused; the
-    /// clock holds at that frame. Returns the target, the frame on screen, or `nil` if there is none or, forward, it is
-    /// the last.
+    /// clock holds at that frame. Returns the target, the frame on screen, or `nil` if there is none, forward it is the
+    /// last, or the media is unseekable: then forward steps only take queued frames, and a stalled one just pauses.
     func stepFrame(forward: Bool) -> MediaTime? {
-        guard let shown = shownFrame else { return nil }
+        guard isSeekable, let shown = shownFrame else { return nil }
         if forward {
             guard !showsLastFrame else { return nil }
             return seek(to: shown, landing: .frameAfter)

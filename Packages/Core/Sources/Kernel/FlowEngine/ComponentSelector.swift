@@ -5,6 +5,7 @@ import FlowModuleAPI
 import FlowPlayerAPI
 import Foundation
 import os
+import Synchronization
 
 /// Factories in the order to try them, and why the others declined.
 struct Candidates<Factory> {
@@ -143,17 +144,49 @@ extension ComponentSelector {
     }
 }
 
-/// The core's `MediaOpener`: first registered factory for the URL scheme that opens and connects it.
-struct SchemeMediaOpener: MediaOpener {
+/// The core's `MediaOpener`: first registered factory for the URL scheme that opens and connects it. One per demuxer,
+/// whose `cancel()` interrupts the connects of its opens (docs/architecture/engine.md#中斷).
+final class SchemeMediaOpener: MediaOpener {
+    /// Sources `open` is connecting, by serial.
+    private struct Connecting {
+        var isCancelled = false
+        var sources: [Int: any MediaSource] = [:]
+        var serial = 0
+    }
+
     let factories: [any MediaSourceFactory]
+    private let connecting = Mutex(Connecting())
+
+    init(factories: [any MediaSourceFactory]) {
+        self.factories = factories
+    }
 
     func open(_ url: URL) throws -> any MediaSource {
-        try openSource(url, cancellation: nil).source
+        try openSource(url) { try connectCancellably($0) }.source
+    }
+
+    func cancel() {
+        let sources = connecting.withLock { state in
+            state.isCancelled = true
+            defer { state.sources = [:] }
+            return Array(state.sources.values)
+        }
+        for source in sources { source.cancel() }
     }
 
     /// The connected source and the ID of the factory that opened it. `cancellation` gets each source before it connects,
     /// so a connect stalled on the network returns once cancelled (docs/architecture/engine.md#中斷).
     func openSource(_ url: URL, cancellation: MediaCancellation?) throws(EngineError) -> (source: any MediaSource, id: String) {
+        try openSource(url) { source in
+            cancellation?.add(source)
+            try source.connect()
+        }
+    }
+
+    private func openSource(
+        _ url: URL,
+        connect: (any MediaSource) throws -> Void
+    ) throws(EngineError) -> (source: any MediaSource, id: String) {
         let candidates = Self.candidates(factories, for: url)
         guard !candidates.isEmpty else {
             throw .cannotOpen(url, reasons: ["no media source for \(Self.scheme(of: url)) URLs"], failureReason: nil)
@@ -164,8 +197,7 @@ struct SchemeMediaOpener: MediaOpener {
             let source = try selector.select(Candidates(candidates), id: \.id) { factory in
                 do {
                     let source = try factory.open(url)
-                    cancellation?.add(source)
-                    try source.connect()
+                    try connect(source)
                     return source
                 } catch {
                     failureReason = failureReason ?? PlayerError.failureReason(of: error)
@@ -177,6 +209,19 @@ struct SchemeMediaOpener: MediaOpener {
             guard case .allCandidatesFailed(_, let reasons) = error else { throw error }
             throw .cannotOpen(url, reasons: reasons, failureReason: failureReason)
         }
+    }
+
+    /// Connects `source` unless cancelled, so that `cancel()` interrupts the connect.
+    private func connectCancellably(_ source: any MediaSource) throws {
+        let serial = connecting.withLock { state -> Int? in
+            guard !state.isCancelled else { return nil }
+            state.serial += 1
+            state.sources[state.serial] = source
+            return state.serial
+        }
+        guard let serial else { throw CancellationError() }
+        defer { _ = connecting.withLock { $0.sources.removeValue(forKey: serial) } }
+        try source.connect()
     }
 
     /// The factories for `url`'s scheme, in the order `openSource` tries them.

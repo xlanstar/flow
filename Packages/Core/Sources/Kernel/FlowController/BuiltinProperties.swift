@@ -38,6 +38,12 @@ extension PropertyDescriptor {
             summary: "Media duration in seconds; null if unknown or nothing is loaded."
         ),
         PropertyDescriptor(
+            .playbackSeekable,
+            default: false,
+            readOnly: true,
+            summary: "Whether seek can change the position; false without media, for a live stream, or a server without range requests."
+        ),
+        PropertyDescriptor(
             .playbackTracks,
             default: [],
             readOnly: true,

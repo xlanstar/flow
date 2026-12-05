@@ -33,6 +33,7 @@ public final class NowPlaying {
             player.observe(.playbackPath) { [weak self] _ in self?.update() },
             player.observe(.playbackState) { [weak self] _ in self?.update() },
             player.observe(.playbackDuration) { [weak self] _ in self?.update() },
+            player.observe(.playbackSeekable) { [weak self] _ in self?.update() },
             player.observe(.playbackRate) { [weak self] _ in self?.update() },
             player.observe(.playbackTracks) { [weak self] _ in self?.update() },
             player.observe(.playbackPosition) { [weak self] _ in

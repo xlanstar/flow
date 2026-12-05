@@ -21,6 +21,8 @@ public struct PlayerError: Error, Sendable, Equatable {
         case displayFailed
         /// The command needs loaded media.
         case notLoaded
+        /// A seek or a backward frame step in media whose position cannot change (`playback.seekable`).
+        case notSeekable
         /// The player is shutting down.
         case shutDown
         /// Anything else; see `detail`.
@@ -54,6 +56,7 @@ extension PlayerError.Code {
         case .decodeFailed: LocalizedStringResource("Decoding the file failed.", bundle: #bundle)
         case .displayFailed: LocalizedStringResource("The video can’t be displayed.", bundle: #bundle)
         case .notLoaded: LocalizedStringResource("No file is open.", bundle: #bundle)
+        case .notSeekable: LocalizedStringResource("The playback position of this file can’t be changed.", bundle: #bundle)
         case .shutDown: LocalizedStringResource("Flow is quitting.", bundle: #bundle)
         case .internal: LocalizedStringResource("An internal error occurred.", bundle: #bundle)
         }

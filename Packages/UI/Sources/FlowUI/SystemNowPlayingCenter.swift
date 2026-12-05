@@ -7,6 +7,8 @@ import MediaPlayer
 final class SystemNowPlayingCenter: NowPlayingCenter {
     var onCommand: (@MainActor (RemoteCommand) async -> Void)?
     private var commands: [MPRemoteCommand] = []
+    /// Skip and position, which change the position.
+    private var seekCommands: [MPRemoteCommand] = []
 
     func show(_ info: NowPlayingInfo?) {
         let center = MPNowPlayingInfoCenter.default()
@@ -29,6 +31,7 @@ final class SystemNowPlayingCenter: NowPlayingCenter {
         // macOS does not infer it from the rate.
         center.playbackState = info.state == .playing ? .playing : .paused
         setCommandsEnabled(true)
+        for command in seekCommands { command.isEnabled = info.isSeekable }
     }
 
     private func setCommandsEnabled(_ enabled: Bool) {
@@ -48,6 +51,7 @@ final class SystemNowPlayingCenter: NowPlayingCenter {
         add(center.changePlaybackPositionCommand) { event in
             (event as? MPChangePlaybackPositionCommandEvent).map { .seek($0.positionTime) }
         }
+        seekCommands = [center.skipForwardCommand, center.skipBackwardCommand, center.changePlaybackPositionCommand]
     }
 
     /// The handler may run off the main actor: it reads the event there and hops for the command.

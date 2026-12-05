@@ -31,6 +31,9 @@ extension PropertyKey where Value == MediaTime? {
 }
 
 extension PropertyKey where Value == Bool {
+    /// Whether `seek` can change the position: `false` without media, for a live stream, or a server without range
+    /// requests.
+    public static var playbackSeekable: Self { Self("playback.seekable") }
     /// User intent to pause, not the playback state.
     public static var playbackPaused: Self { Self("playback.paused") }
     public static var audioMute: Self { Self("audio.mute") }

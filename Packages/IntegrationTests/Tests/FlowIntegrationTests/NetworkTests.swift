@@ -39,6 +39,7 @@ struct NetworkTests {
         #expect(harness.session.activeComponents.mediaSource == "http")
         #expect(harness.player.value(of: .playbackPath) == server.url("h264-aac.mp4").absoluteString)
         #expect(harness.player.value(of: .playbackDuration) == MediaTime(seconds: 2))
+        #expect(harness.player.value(of: .playbackSeekable))
         #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.3 })
 
         let generation = harness.rendered.last?.generation
@@ -50,6 +51,27 @@ struct NetworkTests {
         #expect(await harness.wait { harness.session.state == .ended })
         #expect(harness.events.last == .endFile(.endOfFile))
         #expect(harness.rendered.last?.pts == MediaTime(value: 59, timescale: 30))
+        await harness.session.shutdown()
+    }
+
+    /// docs/architecture/engine.md#狀態機與-seek: without range requests the position cannot change; playback still runs
+    /// to the end.
+    @Test func serverWithoutRangesIsUnseekable() async throws {
+        let server = try serving("h264-aac.mp4")
+        defer { server.stop() }
+        var behavior = LoopbackHTTPServer.Behavior()
+        behavior.acceptsRanges = false
+        server.update(behavior)
+        let harness = harness()
+        try await load(harness, server.url("h264-aac.mp4"))
+        #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.2 })
+        #expect(!harness.player.value(of: .playbackSeekable))
+        #expect(harness.player.value(of: .playbackDuration) == MediaTime(seconds: 2))
+        await #expect(throws: PlayerError(.notSeekable)) {
+            try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 1.5)))
+        }
+        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(harness.events.last == .endFile(.endOfFile))
         await harness.session.shutdown()
     }
 

@@ -94,7 +94,8 @@ final class MediaPipelineBuilder: Sendable {
         }
         let pipeline = await builder.assemble(media, video: video, audio: audio)
         // Demux and decode start now, so the first frame is decoding while the control plane sets up the display (PERF-02).
-        pipeline.start(at: request.start)
+        // Unseekable media starts where the demuxer does (a live stream at its live edge).
+        pipeline.start(at: pipeline.isSeekable ? request.start : .zero)
         return pipeline
     }
 
@@ -138,6 +139,7 @@ final class MediaPipelineBuilder: Sendable {
         ))
         return MediaPipeline(
             url: request.url,
+            isSeekable: demuxer.isSeekable,
             audioPassthrough: request.audioPassthrough,
             tracks: tracks,
             opened: media.components,

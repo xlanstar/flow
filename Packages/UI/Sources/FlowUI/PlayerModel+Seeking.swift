@@ -14,11 +14,11 @@ extension PlayerModel {
         set { scrub(to: MediaTime(seconds: newValue)) }
     }
 
-    /// Media time under the pointer at `location` points along a seek bar `width` wide; `nil` without a duration. Whole
-    /// points, so moving within one asks for no new thumbnail.
+    /// Media time under the pointer at `location` points along a seek bar `width` wide; `nil` without a duration or in
+    /// unseekable media. Whole points, so moving within one asks for no new thumbnail.
     public func seekTime(at location: Double, width: Double) -> MediaTime? {
         let inset = PlayerDesign.seekBarTrackInset
-        guard let duration, duration > .zero, width > 2 * inset else { return nil }
+        guard isSeekable, let duration, duration > .zero, width > 2 * inset else { return nil }
         let fraction = min(max((location.rounded() - inset) / (width - 2 * inset), 0), 1)
         return MediaTime(seconds: duration.seconds * fraction)
     }

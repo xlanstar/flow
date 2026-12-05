@@ -4,7 +4,9 @@ import FlowComponents
 import FlowMedia
 import FlowModuleAPI
 import FlowPlayerAPI
+import FlowTestSupport
 import Foundation
+import Synchronization
 import Testing
 
 struct PlaybackStateMachineTests {
@@ -464,6 +466,19 @@ struct ComponentSelectorTests {
 
     struct Reason: Error, CustomStringConvertible {
         var description: String { "x" }
+    }
+
+    /// docs/architecture/engine.md#中斷: a demuxer's `cancel()` interrupts the connect of a URL it opens (an HLS segment)
+    /// through the opener, and every later open fails.
+    @Test func openerCancelInterruptsAConnect() async throws {
+        let stalling = StallingSource(stall: .connect)
+        let opener = SchemeMediaOpener(factories: [StallingSourceFactory(source: stalling)])
+        let opening = Task.detached { try opener.open(URL(filePath: "/segment.ts")) }
+        while !stalling.isBlocked.load(ordering: .acquiring) { try await Task.sleep(for: .milliseconds(1)) }
+        opener.cancel()
+        await #expect(throws: (any Error).self) { try await opening.value }
+        #expect(stalling.isCancelled)
+        #expect(throws: (any Error).self) { try opener.open(URL(filePath: "/next.ts")) }
     }
 }
 

@@ -31,6 +31,8 @@ public struct MockMedia: Sendable {
     public var readFailureReason: String?
     /// The video track's color, e.g. PQ for HDR.
     public var videoColor: ColorInfo
+    /// `Demuxer.isSeekable`; `false`, like a live stream, `seek` throws.
+    public var isSeekable: Bool
 
     public static let frameRate: Int64 = 30
     public static let sampleRate = 48_000
@@ -45,7 +47,8 @@ public struct MockMedia: Sendable {
         readFailsAt: Double? = nil,
         readFailureReason: String? = nil,
         subtitles: [MockSubtitleTrack] = [],
-        videoColor: ColorInfo = .bt709
+        videoColor: ColorInfo = .bt709,
+        isSeekable: Bool = true
     ) {
         self.duration = duration
         self.hasVideo = hasVideo
@@ -55,6 +58,7 @@ public struct MockMedia: Sendable {
         self.readFailsAt = readFailsAt
         self.readFailureReason = readFailureReason
         self.videoColor = videoColor
+        self.isSeekable = isSeekable
     }
 
     public var videoFrameCount: Int64 { Int64((videoDuration ?? duration) * Double(Self.frameRate)) }
@@ -310,7 +314,10 @@ public final class MockDemuxer: Demuxer {
         return nil
     }
 
+    public var isSeekable: Bool { media.isSeekable }
+
     public func seek(to time: MediaTime, mode: SeekMode) throws {
+        guard media.isSeekable else { throw MockError(description: "mock media is not seekable") }
         seekGate?.pass()
         seeks?.targets.withLock { $0.append(time) }
         let frame = min(time.converted(to: Int32(MockMedia.frameRate), rounding: .down).value, media.videoFrameCount)

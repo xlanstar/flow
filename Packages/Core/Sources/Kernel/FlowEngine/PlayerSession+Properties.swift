@@ -50,6 +50,14 @@ extension PlayerSession {
         player.publish(.videoDisplaySize, size)
     }
 
+    /// The loaded media's, but the position.
+    func publishMediaProperties(_ pipeline: MediaPipeline) {
+        player.publish(.playbackDuration, pipeline.duration)
+        player.publish(.playbackSeekable, pipeline.isSeekable)
+        player.publish(.subTrack, pipeline.subtitles.number)
+        player.publish(.playbackTracks, pipeline.trackList)
+    }
+
     /// No media: before a load opens `path`, after `stop` or a failure (`error`). Called with the media unloaded or
     /// detached, so `sub.track`'s observer finds no subtitles to switch.
     func resetMediaProperties(path: String?, error: PlayerError? = nil) {
@@ -57,6 +65,7 @@ extension PlayerSession {
         player.publish(.playbackError, error)
         player.publish(.playbackPosition, .zero)
         player.publish(.playbackDuration, nil)
+        player.publish(.playbackSeekable, false)
         player.publish(.videoDisplaySize, nil)
         player.publish(.subTrack, nil)
         player.publish(.playbackTracks, [])
