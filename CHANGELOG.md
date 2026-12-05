@@ -15,6 +15,7 @@
 - 播放 12-bit 的 HEVC、VP9 與 AV1，以軟體解碼；沒有對應硬體解碼器時，10-bit 單色的 HEVC 與 AV1 改以軟體解碼
 - 播放 MPEG-TS 中以 LATM 封裝的 AAC 音訊（stream type 0x11，部分 DVB、ISDB-Tb 廣播），原本只有畫面
 - `set <property> <值>` Command（同 mpv）：在 `input.conf`、`flow -c` 與 MCP `command` 以文字設定 Property，如 `set sub.track no` 關閉字幕；指令的參數可加引號，含空白或以 `#` 開頭（見 `docs/architecture/player-api.md#按鍵綁定`）
+- 音訊直通（實驗性，尚未在擴大機上驗證）：在 `settings.json` 設 `audio.passthrough` 為 `true` 後，若系統輸出裝置（如 HDMI）支援，AC-3、E-AC-3、DTS、TrueHD 不解碼，獨佔該裝置原樣送到擴大機或電視；暫停與結束時還原裝置
 
 ### Improvement
 
@@ -27,7 +28,7 @@
 
 ### Fixed
 
-- 設定視窗「音訊」頁面不再列出「音訊直通」：內建的音訊輸出不支援直通，開啟它沒有作用；`audio.passthrough` 仍可在 `settings.json` 設定
+- 設定視窗「音訊」頁面不再列出「音訊直通」：v0.1.0 開啟它沒有作用，直通尚未在擴大機上驗證；`audio.passthrough` 仍可在 `settings.json` 設定
 - RGB 編碼的 HEVC（4:4:4、matrix identity）在有 HEVC 4:4:4 硬體解碼器的晶片（如 M4 Max）上色彩錯誤，原被當成 Y'CbCr 以 BT.709 轉換；改為直接以 G、B、R 顯示
 - 一個 PES 含多個 AAC 幀的 MPEG-TS 檔（如新版 FFmpeg 的輸出），PES 第一個以外的音訊幀沒有時間；改依幀長接續計時
 - MPEG-1 影片未標示色度位置時改依規格置中（原為靠左），色彩邊緣不再偏移半個色度樣本
