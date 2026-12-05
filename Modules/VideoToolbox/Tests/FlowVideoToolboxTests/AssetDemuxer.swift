@@ -13,19 +13,28 @@ final class AssetDemuxer: Demuxer {
     private var next = 0
 
     /// Packet bytes; also the `Packet.owner`.
-    private final class Stored: Sendable {
-        let bytes: Data
+    // @unchecked: `bytes` is written once in `init`, then only read.
+    private final class Stored: @unchecked Sendable {
+        /// Its own allocation: `Data.withUnsafeBytes` may hand out a temporary copy of small (inline) data, which would
+        /// not outlive the packet.
+        let bytes: UnsafeMutableRawBufferPointer
         let pts: MediaTime
         let dts: MediaTime?
         let duration: MediaTime?
         let isKeyframe: Bool
 
-        init(bytes: Data, pts: MediaTime, dts: MediaTime?, duration: MediaTime?, isKeyframe: Bool) {
-            self.bytes = bytes
+        init(bytes: [UInt8], pts: MediaTime, dts: MediaTime?, duration: MediaTime?, isKeyframe: Bool) {
+            let copy = UnsafeMutableRawBufferPointer.allocate(byteCount: bytes.count, alignment: 16)
+            bytes.withUnsafeBytes { copy.copyMemory(from: $0) }
+            self.bytes = copy
             self.pts = pts
             self.dts = dts
             self.duration = duration
             self.isKeyframe = isKeyframe
+        }
+
+        deinit {
+            bytes.deallocate()
         }
     }
 
@@ -66,7 +75,7 @@ final class AssetDemuxer: Demuxer {
             let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
             let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
             packets.append(Stored(
-                bytes: Data(bytes),
+                bytes: bytes,
                 pts: Self.time(CMSampleBufferGetPresentationTimeStamp(sample), minus: offset) ?? .zero,
                 dts: Self.time(CMSampleBufferGetDecodeTimeStamp(sample), minus: offset),
                 duration: Self.time(CMSampleBufferGetDuration(sample)),
@@ -83,13 +92,11 @@ final class AssetDemuxer: Demuxer {
         guard next < packets.count else { return nil }
         let stored = packets[next]
         next += 1
-        return stored.bytes.withUnsafeBytes { bytes in
-            // `Stored` owns `bytes` and never mutates it, so the buffer stays valid while the packet lives.
-            Packet(
-                trackIndex: 0, pts: stored.pts, dts: stored.dts, duration: stored.duration,
-                isKeyframe: stored.isKeyframe, bytes: bytes, owner: stored
-            )
-        }
+        // `Stored` owns `bytes` and never mutates it, so the buffer stays valid while the packet lives.
+        return Packet(
+            trackIndex: 0, pts: stored.pts, dts: stored.dts, duration: stored.duration,
+            isKeyframe: stored.isKeyframe, bytes: UnsafeRawBufferPointer(stored.bytes), owner: stored
+        )
     }
 
     /// To the keyframe at or before `time`, in decode order.
