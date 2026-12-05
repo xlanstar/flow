@@ -137,6 +137,7 @@
 | 能否 seek（`playback.seekable`、`MediaOpener.cancel()`） | FlowEngine symbol +4.6 KB（含 HLS 的 `cannotOpen`）、FlowUI +1.2 KB、`FlowPlayerAPI` 的翻譯 +1.7 KB | — | — |
 | Frame Graph 與使用者 shader | `totalBytes` 約 +4.2 MB（SPIRV-Cross 1.59 MB、glslang 1.50 MB）；`executable.dylibCount` 55 → 56（libc++，AppKit 已載入） | CryptoKit 改用 CommonCrypto | 不用 GLSL 前端時延遲載入（改為 dynamic framework）；SPIRV-Cross 只留 MSL 後端 |
 | 第三方模組（MOD-01） | symbol：FlowExternal 125 KB、FlowModuleFormat 59 KB，`totalBytes` 增量未單獨量測；`Security.framework`（AppKit 已載入） | `FlowExternal` 以 `-disable-reflection-metadata`（symbol −10 KB）；`FlowModuleFormat` 以 `-Osize` 只少 2.6 KB、主執行檔不變且違反 link 順序，未採用 | 控制平面另成 `-Osize` 的 target（見[分層](architecture.md#分層)） |
+| Metal 4 的 Frame Graph 段（`Metal4FrameSegment`、`Metal4FilterNode`） | `totalBytes` +16 KB（`__TEXT` 多一頁）；FlowMetal symbol +25 KB（段 15 KB、測試用的 `InvertFilterNode` 3.2 KB）；`executable.dylibCount` 不變 | 輸出平面與輸入共用 `SurfaceTextureCache<SourceTextures>` 的特化（−3.7 KB） | `InvertFilterNode`、`InvertNode` 移到只供測試與 Benchmarks 的 target |
 
 ---
 

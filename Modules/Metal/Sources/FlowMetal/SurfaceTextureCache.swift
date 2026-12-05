@@ -118,31 +118,6 @@ extension SourceTextures {
     }
 }
 
-/// Plane textures of a picture a Frame Graph segment writes: `SourceTextures` the GPU may also write.
-struct TargetPlaneTextures: SurfaceTextures {
-    /// Above the outputs a segment holds (`FrameRuntime.makeSegment`'s `maxHeldFrames`).
-    static let cacheCapacity = SourceTextures.cacheCapacity
-    static let staleAfter = SourceTextures.staleAfter
-
-    let planes: SourceTextures
-
-    var count: Int { planes.count }
-
-    func forEach(_ body: (any MTLTexture) -> Void) {
-        planes.forEach(body)
-    }
-
-    static func makeDescriptor() -> MTLTextureDescriptor {
-        let descriptor = SourceTextures.makeDescriptor()
-        descriptor.usage = [.shaderRead, .shaderWrite]
-        return descriptor
-    }
-
-    static func make(_ surface: IOSurfaceRef, of pixelBuffer: CVPixelBuffer, device: any MTLDevice, descriptor: MTLTextureDescriptor) -> Self? {
-        SourceTextures.make(surface, of: pixelBuffer, device: device, descriptor: descriptor).map(Self.init)
-    }
-}
-
 /// The texture of an overlay image (`OverlayFrame.image`, BGRA).
 struct OverlayTexture: SurfaceTextures {
     /// Above the overlays alive at once: the overlay queue, the one shown, and those in flight.
@@ -216,11 +191,13 @@ final class SurfaceTextureCache<Textures: SurfaceTextures> {
     private let entries: UnsafeMutableBufferPointer<Entry>
     private let descriptor: MTLTextureDescriptor
 
-    init(device: any MTLDevice) {
+    /// `usage`: of the textures it makes, in place of `Textures.makeDescriptor()`'s, e.g. for planes the GPU writes.
+    init(device: any MTLDevice, usage: MTLTextureUsage? = nil) {
         self.device = device
         entries = .allocate(capacity: Textures.cacheCapacity)
         entries.initialize(repeating: Entry())
         descriptor = Textures.makeDescriptor()
+        if let usage { descriptor.usage = usage }
     }
 
     deinit {

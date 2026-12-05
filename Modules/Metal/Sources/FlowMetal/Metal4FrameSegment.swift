@@ -25,7 +25,8 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
     /// At most `maxHeldFrames` outputs alive at once.
     private let pool: PixelBufferPool
     private let inputs: SurfaceTextureCache<SourceTextures>
-    private let outputs: SurfaceTextureCache<TargetPlaneTextures>
+    /// Of the pool's buffers, which the GPU writes.
+    private let outputs: SurfaceTextureCache<SourceTextures>
     /// Commits so far, each finished by the GPU before `next()` returned.
     private var submitted: UInt64 = 0
     private var residencyChanged = false
@@ -61,8 +62,7 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
         queueDescriptor.label = "Flow Frame Graph"
         let residencyDescriptor = MTLResidencySetDescriptor()
         residencyDescriptor.label = "Flow Frame Graph"
-        residencyDescriptor.initialCapacity = (SourceTextures.cacheCapacity + TargetPlaneTextures.cacheCapacity + filters.count)
-            * SourceTextures.capacity
+        residencyDescriptor.initialCapacity = (2 * SourceTextures.cacheCapacity + filters.count) * SourceTextures.capacity
         guard let queue = try? device.makeMTL4CommandQueue(descriptor: queueDescriptor),
               let allocator = device.makeCommandAllocator(),
               let commandBuffer = device.makeCommandBuffer(),
@@ -87,7 +87,7 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
         self.commandBuffer = commandBuffer
         self.residency = residency
         inputs = SurfaceTextureCache(device: device)
-        outputs = SurfaceTextureCache(device: device)
+        outputs = SurfaceTextureCache(device: device, usage: [.shaderRead, .shaderWrite])
     }
 
     /// The next input frame through the nodes; `nil` at the end of the generation.
@@ -102,7 +102,7 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
         let target = try await outputBuffer()
         var transient: [any MTLTexture] = []
         guard let planes = textures(source, in: inputs, transient: &transient),
-              let output = textures(target, in: outputs, transient: &transient)?.planes
+              let output = textures(target, in: outputs, transient: &transient)
         else { throw MetalError.surfaceCreation }
         try encode(planes, into: output)
         try await commit()
@@ -139,11 +139,11 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
 
     /// `buffer`'s planes from `cache`, used by the next commit; textures not cached go in `transient`, to leave the
     /// residency set once it finishes. Every earlier commit finished, so textures the cache drops leave it now.
-    private func textures<Textures: SurfaceTextures>(
+    private func textures(
         _ buffer: CVPixelBuffer,
-        in cache: SurfaceTextureCache<Textures>,
+        in cache: SurfaceTextureCache<SourceTextures>,
         transient: inout [any MTLTexture]
-    ) -> Textures? {
+    ) -> SourceTextures? {
         let found = cache.textures(
             for: buffer,
             frame: submitted + 1,
