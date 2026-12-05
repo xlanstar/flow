@@ -108,6 +108,19 @@ final class VapourSynthTests {
         await harness.session.shutdown()
     }
 
+    /// RGB reaches the display as G, B, R planes, every frame.
+    @Test func showsRGBAsGBR() async throws {
+        let harness = try await harness(["rgb.vpy"])
+        try await harness.load("h264-aac.mp4")
+        #expect(await harness.wait { harness.session.state == .ended })
+        let rendered = harness.rendered
+        #expect(rendered.count >= 55)
+        #expect(rendered.allSatisfy { $0.pixelFormat == VideoPixelFormat.gbrp.cvPixelFormat(range: .full) && $0.codeLuma == 200 })
+        #expect(rendered.last?.pts == Self.lastFrame)
+        #expect(harness.player.statistics.frameSegments.first?.bypassReason == nil)
+        await harness.session.shutdown()
+    }
+
     /// Keyframe and exact seeks land on the script's output, a frame step shows its next and previous outputs, and the
     /// generation plays to the end of the file.
     @Test func seeksStepsAndEnds() async throws {
@@ -346,6 +359,8 @@ final class VapourSynthTests {
 extension VapourSynthTests {
     static let scripts = [
         "invert.vpy": "video_in.std.Invert().set_output()",
+        // G is 200: plane 0 at the display.
+        "rgb.vpy": "import vapoursynth as vs\nvideo_in.std.BlankClip(format=vs.RGB24, color=[10, 200, 30]).set_output()",
         "half-rate.vpy": "video_in.std.SelectEvery(cycle=2, offsets=0).set_output()",
         "double-rate.vpy": "import vapoursynth as vs\nvs.core.std.Interleave([video_in, video_in]).set_output()",
         "assume-24.vpy": "video_in.std.AssumeFPS(fpsnum=24, fpsden=1).set_output()",

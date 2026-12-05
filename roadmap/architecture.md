@@ -500,7 +500,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 - **Seek 成本**：QTGMC 等重腳本的求值時間未量（本機沒有 plugin）；簡單腳本的量測與不沿用 VS 圖的理由見[成本](../docs/architecture/modules.md#vapoursynth)。若重腳本的求值超出 seek 的預算，改沿用 VS 圖（序號跨 generation 延續，來源 filter 在 generation 起點補邊界幀），前提是能確認舊 generation 的快取幀不會被取用。
 - **全域狀態**：未量的項目：VS plugin（ffms2、bestsource 等）連結 Homebrew 的 FFmpeg，與 Flow 隨附的 FFmpeg 同時載入（install name 不同，two-level namespace 下符號不衝突，但多佔一份記憶體，`av_log` 等全域設定各自獨立）；QTGMC 等常見 plugin 的相容性。
-- **輸出排列**：RGB 改輸出 GBR 排列（`gbrp`、`gbrp10`），浮點[幀排列](#內建步驟)上線後一併開放，不再轉換為三平面 Y'CbCr。
+- **輸出排列**：浮點[幀排列](#內建步驟)上線後開放浮點輸出，不再轉換為整數（現況見[排列](../docs/architecture/modules.md#vapoursynth)）。
 - **節點**：選配預設節點（QTGMC 等，宣告參數，以 `VapourSynthScript.arguments` 傳入腳本）。
 - **UI**：設定頁面另加腳本編輯、VS plugin 管理。
 

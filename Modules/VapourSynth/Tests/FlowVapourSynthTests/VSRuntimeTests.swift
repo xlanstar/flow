@@ -70,10 +70,38 @@ struct VSRuntimeTests {
         #expect(try samples(of: frames[0].pixelBuffer, plane: 0)[0][0] == 200)
     }
 
+    /// VapourSynth's R, G, B planes go to G, B, R; the output is full range with the identity matrix.
+    @Test(arguments: [("RGB24", VideoPixelFormat.gbrp, [10, 20, 30]), ("RGB30", .gbrp10, [100, 600, 1000])])
+    func outputsRGBAsGBR(format: String, layout: VideoPixelFormat, color: [Int]) async throws {
+        let source = try makeSource(.nv12, count: 2)
+        let script = "import vapoursynth as vs\nvideo_in.std.BlankClip(format=vs.\(format), color=\(color)).set_output()"
+        let segment = try runtime.makeSegment([scriptNode(script)], input: source, maxHeldFrames: 2)
+        var expectedColor = ColorInfo.bt709
+        expectedColor.matrix = .identity
+        expectedColor.range = .full
+        #expect(segment.spec == StreamSpec(
+            size: source.spec.size, pixelFormat: layout, color: expectedColor, geometry: .identity, frameRate: FrameRate(30)
+        ))
+        let frames = try await drain(segment)
+        #expect(frames.count == 2)
+        let (red, green, blue) = (color[0], color[1], color[2])
+        for (plane, value) in [green, blue, red].enumerated() {
+            let planeSamples = try samples(of: frames[0].pixelBuffer, plane: plane)
+            #expect(planeSamples.allSatisfy { $0.allSatisfy { $0 == value } }, "plane \(plane)")
+        }
+        #expect(frames.allSatisfy { $0.color == expectedColor })
+    }
+
     @Test func convertsOtherOutputFormats() async throws {
         let source = try makeSource(.nv12, count: 1)
-        let toRGB = scriptNode("import vapoursynth as vs\nvideo_in.resize.Bicubic(format=vs.RGB24, matrix_in_s='709').set_output()")
-        #expect(try runtime.makeSegment([toRGB], input: source, maxHeldFrames: 1).spec.pixelFormat == .yuv444p)
+        let toRGB = scriptNode("import vapoursynth as vs\nvideo_in.resize.Bicubic(format=vs.RGB27, matrix_in_s='709').set_output()")
+        #expect(try runtime.makeSegment([toRGB], input: source, maxHeldFrames: 1).spec.pixelFormat == .gbrp10)
+        // Floats until Flow has a float layout: white R, black G and B, as 12-bit.
+        let floatRGB = scriptNode("import vapoursynth as vs\nvideo_in.std.BlankClip(format=vs.RGBS, color=[1.0, 0.0, 0.0]).set_output()")
+        let float = try runtime.makeSegment([floatRGB], input: makeSource(.nv12, count: 1), maxHeldFrames: 1)
+        #expect(float.spec.pixelFormat == .gbrp12)
+        let frame = try #require(try await float.next())
+        #expect(try [0, 1, 2].map { try samples(of: frame.pixelBuffer, plane: $0)[0][0] } == [0, 0, 4095])
         let toGray = scriptNode("import vapoursynth as vs\nvideo_in.std.ShufflePlanes(0, vs.GRAY).set_output()")
         let gray = try runtime.makeSegment([toGray], input: source, maxHeldFrames: 1)
         #expect(gray.spec.pixelFormat == .yuv420p)

@@ -32,6 +32,7 @@
 - 不支援 range 請求的伺服器上的影片無法改變播放位置：進度列、seek 快捷鍵與系統的跳轉控制停用，`seek` 回 `notSeekable` 錯誤、播放不中斷，不再每次 seek 都從頭下載；唯讀的 `playback.seekable` Property 標示能否 seek
 - Frame Graph 的節點（如 SVP 補幀、VapourSynth 腳本）改為預先處理約 0.5 秒的畫面（原為 5 幀；4K 至多約 10 幀、256 MiB），吸收處理時間的起伏，減少掉幀
 - 設定視窗側邊欄的圖示改為單色的符號，不再是各頁不同顏色的方塊；頁面重新分為「播放器」「影音」「控制」「擴充功能」四組並加上標題
+- VapourSynth 腳本輸出 RGB 時改以 G、B、R 平面直接顯示（8、10、12-bit），不再轉為 Y'CbCr；浮點 RGB 轉為 12-bit
 
 ### Fixed
 

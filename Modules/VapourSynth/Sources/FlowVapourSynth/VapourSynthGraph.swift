@@ -55,13 +55,18 @@ final class VapourSynthGraph: @unchecked Sendable {
             for source in scripts {
                 clip = try Self.evaluate(source, input: clip, containerFPS: input.frameRate?.perSecond ?? 0, in: script, library: library)
             }
-            var color = input.color
-            clip = try Self.convertForDisplay(clip, color: &color, size: input.size, api: api, core: core)
+            clip = try Self.convertForDisplay(clip, range: input.color.range, api: api, core: core)
             output = clip
             let info = try Self.videoInfo(of: clip, api: api)
             guard let layout = VapourSynthFormat.layout(of: info.format) else {
                 api.pointee.freeNode(clip)
                 throw VapourSynthError.call("the output was not converted")
+            }
+            var color = input.color
+            if layout.colorModel == .rgb {
+                // VapourSynth's RGB is full range, as resize makes it.
+                color.matrix = .identity
+                color.range = .full
             }
             guard info.fpsNum > 0, info.fpsDen > 0 else {
                 api.pointee.freeNode(clip)
@@ -358,10 +363,11 @@ extension VapourSynthGraph {
         return node
     }
 
-    /// `clip`, converted to a three-plane Y'CbCr layout with `resize.Bicubic` if it is not one. Consumes `clip`'s
-    /// reference.
+    /// `clip`, converted with `resize.Bicubic` to an output layout if it is not one (`VapourSynthFormat.conversion`):
+    /// Y'CbCr to `range`, the input's, as the output is labeled with the input's color; RGB to full range. Consumes
+    /// `clip`'s reference.
     static func convertForDisplay(
-        _ clip: OpaquePointer, color: inout ColorInfo, size: PixelSize, api: UnsafePointer<VSAPI>, core: OpaquePointer
+        _ clip: OpaquePointer, range: ColorRange, api: UnsafePointer<VSAPI>, core: OpaquePointer
     ) throws(VapourSynthError) -> OpaquePointer {
         let info = try videoInfo(of: clip, api: api)
         let failure: String? = if info.format.colorFamily == Int32(cfUndefined.rawValue) {
@@ -379,21 +385,17 @@ extension VapourSynthGraph {
         let target = VapourSynthFormat.conversion(of: info.format)
         let subsampling = target.chromaSubsampling ?? .yuv444
         let id = api.pointee.queryVideoFormatID(
-            Int32(cfYUV.rawValue), Int32(stInteger.rawValue), Int32(target.bitDepth),
+            VapourSynthFormat.colorFamily(of: target), Int32(stInteger.rawValue), Int32(target.bitDepth),
             Int32(subsampling.horizontalFactor.trailingZeroBitCount), Int32(subsampling.verticalFactor.trailingZeroBitCount), core
         )
         let arguments = api.pointee.createMap()
         defer { api.pointee.freeMap(arguments) }
         _ = api.pointee.mapConsumeNode(arguments, "clip", clip, Int32(maReplace.rawValue))
         _ = api.pointee.mapSetInt(arguments, "format", Int64(id), Int32(maReplace.rawValue))
-        // The output is labeled with the input's color, so convert to its range, and from RGB to its matrix.
-        let range = color.range == .full ? "full" : "limited"
-        _ = api.pointee.mapSetData(arguments, "range_s", range, Int32(range.utf8.count), Int32(dtUtf8.rawValue), Int32(maReplace.rawValue))
-        if info.format.colorFamily == Int32(cfRGB.rawValue) {
-            let matrix = color.resolved(for: size).matrix
-            color.matrix = matrix == .identity || matrix == .unspecified ? .bt709 : matrix
-            _ = api.pointee.mapSetInt(arguments, "matrix", Int64(color.matrix.h273), Int32(maReplace.rawValue))
-        }
+        let rangeName = target.colorModel == .rgb || range == .full ? "full" : "limited"
+        _ = api.pointee.mapSetData(
+            arguments, "range_s", rangeName, Int32(rangeName.utf8.count), Int32(dtUtf8.rawValue), Int32(maReplace.rawValue)
+        )
         guard let resize = api.pointee.getPluginByID("com.vapoursynth.resize", core),
               let result = api.pointee.invoke(resize, "Bicubic", arguments) else {
             throw .call("no resize plugin to convert the output to \(target)")

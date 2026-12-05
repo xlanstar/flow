@@ -45,7 +45,8 @@ enum PlaneCopy {
         }
     }
 
-    /// Copies `frame` into `buffer`, both three-plane `layout` of `size`.
+    /// Copies `frame` into `buffer`, both three-plane `layout` of `size`: VapourSynth's R, G, B planes into G, B, R for
+    /// an RGB layout.
     static func copy(
         _ frame: OpaquePointer, into buffer: CVPixelBuffer, layout: VideoPixelFormat, size: PixelSize, api: UnsafePointer<VSAPI>
     ) throws(VapourSynthError) {
@@ -53,13 +54,14 @@ enum PlaneCopy {
         guard CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else { throw .call("cannot write the output frame") }
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         for plane in 0..<3 {
+            let sourcePlane = layout.colorModel == .rgb ? (plane + 1) % 3 : plane
             let planeSize = layout.planeSize(plane, for: size)
             guard let target = CVPixelBufferGetBaseAddressOfPlane(buffer, plane),
-                  let source = api.pointee.getReadPtr(frame, Int32(plane)) else {
-                throw .call("the output has no plane \(plane)")
+                  let source = api.pointee.getReadPtr(frame, Int32(sourcePlane)) else {
+                throw .call("the output has no plane \(sourcePlane)")
             }
             copyRows(
-                from: source, stride: api.pointee.getStride(frame, Int32(plane)),
+                from: source, stride: api.pointee.getStride(frame, Int32(sourcePlane)),
                 to: target, stride: CVPixelBufferGetBytesPerRowOfPlane(buffer, plane),
                 rows: (planeSize.height, bytes: planeSize.width * layout.bytesPerSample)
             )
