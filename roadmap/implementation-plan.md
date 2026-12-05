@@ -139,6 +139,7 @@
 | 第三方模組（MOD-01） | symbol：FlowExternal 125 KB、FlowModuleFormat 59 KB，`totalBytes` 增量未單獨量測；`Security.framework`（AppKit 已載入） | `FlowExternal` 以 `-disable-reflection-metadata`（symbol −10 KB）；`FlowModuleFormat` 以 `-Osize` 只少 2.6 KB、主執行檔不變且違反 link 順序，未採用 | 控制平面另成 `-Osize` 的 target（見[分層](architecture.md#分層)） |
 | Frame Graph 的預讀（0.5 s、至多 256 MiB）、換用解碼器的條件與幀率改變 | `totalBytes` +16 KB（`__TEXT` 多一頁）；FlowEngine symbol +8.9 KB；`executable.dylibCount` 不變。轉送輸入的段（VideoToolbox 的 surface 屬 `VTDecoderXPCService`）：1080p24 預讀 5 → 12 幀，解碼 surface 13 → 20 個（40.8 → 62.7 MB）；4K60 HDR10 預讀 5 → 10 幀，13 → 18 個（323.6 → 448.1 MB）；本行程 footprint 不變（±2 MB） | — | 調低 `EngineConfiguration.frameGraphPrereadSeconds`、`frameGraphPrereadBytes` |
 | Metal 4 的 Frame Graph 段（`Metal4FrameSegment`、`Metal4FilterNode`） | `totalBytes` +16 KB（`__TEXT` 多一頁）；FlowMetal symbol +25 KB（段 15 KB、測試用的 `InvertFilterNode` 3.2 KB）；`executable.dylibCount` 不變 | 輸出平面與輸入共用 `SurfaceTextureCache<SourceTextures>` 的特化（−3.7 KB） | `InvertFilterNode`、`InvertNode` 移到只供測試與 Benchmarks 的 target |
+| VapourSynth 的 GBR 輸出、腳本編輯與 plugin 清單 | `totalBytes` +80.7 KB（主執行檔 +66.7 KB、翻譯 +14 KB）；FlowVapourSynth symbol 267 → 326 KB，多為兩個設定頁面的 SwiftUI view；`executable.dylibCount` 不變；列出 plugin 時才載入 VapourSynth | — | — |
 
 ---
 
