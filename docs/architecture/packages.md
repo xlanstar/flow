@@ -160,3 +160,4 @@ Log 與控制平面的 signpost 經 `FlowDiagnostics` 的非 inline 函式發出
 - `withUnsafe*` 的指標不得逃出 closure；長期使用的記憶體自行 `allocate` 並指定擁有者。
 - C callback 用 `@convention(c)`，以 `Unmanaged.passUnretained(self).toOpaque()` 傳 context；擁有者可能比 C 端先死時用 `passRetained`，拆除時 `release()`。
 - C callback 跑在函式庫自己的執行緒：依其分級，不得阻塞，不碰 actor 狀態。
+- 第三方原始碼除了 `scripts/ffmpeg-hls.patch` 不修改：libavformat 的 hls demuxer 只開內建 protocol 的 URL，Flow 不內建 protocol（I/O 皆經模組），故讓它在呼叫端自訂 I/O（`AVFMT_FLAG_CUSTOM_IO`）時接受 `http`、`https`、`file` URL。`scripts/build-ffmpeg.sh` 套用，升級 FFmpeg 後套不上即停止；修改的檔案標有說明（見 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)）。

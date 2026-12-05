@@ -1,0 +1,31 @@
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -4,6 +4,10 @@
+  * Copyright (c) 2013 Anssi Hannula
+  * Copyright (c) 2021 Nachiket Tarate
+  *
++ * Modified for Flow on 2026-12-05: open_url() accepts http, https, and file
++ * URLs whose protocol is not built in when the caller does the I/O
++ * (AVFMT_FLAG_CUSTOM_IO with its own io_open).
++ *
+  * This file is part of FFmpeg.
+  *
+  * FFmpeg is free software; you can redistribute it and/or
+@@ -699,6 +703,17 @@
+     if (!proto_name)
+         proto_name = avio_find_protocol_name(url);
+ 
++    /* A caller doing the I/O opens URLs through its io_open, so their
++     * protocols need not be built in. */
++    if (!proto_name && (s->flags & AVFMT_FLAG_CUSTOM_IO)) {
++        if (av_strstart(url, "http:", NULL))
++            proto_name = "http";
++        else if (av_strstart(url, "https:", NULL))
++            proto_name = "https";
++        else if (av_strstart(url, "file:", NULL))
++            proto_name = "file";
++    }
++
+     if (!proto_name)
+         return AVERROR_INVALIDDATA;
+ 

@@ -12,9 +12,10 @@ Builds pinned FFmpeg (LGPL-2.1-or-later, arm64, macOS 26+) as dynamic frameworks
   Vendor/.work/ffmpeg-<ver>.tar.xz              verified source tarball
   Vendor/.work/ffmpeg-<ver>/BUILD_CONFIG.txt    configure arguments and toolchain
 
-Exports only the symbols in scripts/ffmpeg-symbols.txt and those the libraries import from each other.
+Applies scripts/ffmpeg-hls.patch to the source. Exports only the symbols in scripts/ffmpeg-symbols.txt and those the
+libraries import from each other.
 
-Skips the build when outputs match this script, the symbol list, and toolchain.
+Skips the build when outputs match this script, the patch, the symbol list, and toolchain.
 
 Options:
   --clean     Remove previous outputs and rebuild
@@ -50,7 +51,9 @@ frameworks="$work/ffmpeg-$FFMPEG_VERSION-frameworks"
 licenses="$vendor/Licenses/FFmpeg"
 stamp="$work/ffmpeg.stamp"
 symbols="$root/scripts/ffmpeg-symbols.txt"
-key="$(stamp_key cat "$symbols")"
+# hls.c accepts URLs whose protocol is not built in when FlowFFmpeg's io_open opens them (THIRD_PARTY_NOTICES.md).
+hls_patch="$root/scripts/ffmpeg-hls.patch"
+key="$(stamp_key cat "$symbols" "$hls_patch")"
 
 outputs_exist() {
     local lib
@@ -66,6 +69,8 @@ skip_if_built "FFmpeg $FFMPEG_VERSION is" "${clean_paths[@]}"
 
 # Source: kept in Vendor/.work/ for LGPL source distribution.
 fetch "ffmpeg-$FFMPEG_VERSION.tar.xz" "$FFMPEG_URL" "$FFMPEG_SHA256"
+patch -d "$src" -p1 --forward --batch --silent <"$hls_patch" \
+    || die "scripts/ffmpeg-hls.patch does not apply to FFmpeg $FFMPEG_VERSION; update it for the new hls.c"
 rm -rf "$build" "$stage" "$frameworks"
 
 flags="-arch $ARCH -mmacosx-version-min=$MACOS_MIN"
@@ -94,7 +99,9 @@ config=(
     # MP4/MOV, Matroska (also WebM), MPEG-TS (also M2TS), AVI, FLV, and audio files (docs/codecs.md#檔案格式). FlowFFmpeg
     # makes the avcC / hvcC records MPEG-TS and AVI lack (docs/architecture/modules.md#ffmpeg). aac only for mpegts to
     # identify ADTS AAC in a private stream (type 0x06, as FFmpeg's M2TS muxer writes it); FlowFFmpeg opens no .aac file.
-    "--enable-demuxer=mov,matroska,mpegts,avi,flv,ogg,wav,mp3,flac,aac"
+    # hls opens playlists and segments through FlowFFmpeg's io_open (scripts/ffmpeg-hls.patch); it selects the ac3 and
+    # eac3 demuxers for raw audio segments, and fails to open a master playlist with subtitles without webvtt.
+    "--enable-demuxer=mov,matroska,mpegts,avi,flv,ogg,wav,mp3,flac,aac,hls,webvtt"
     # IEC 61937 bursts for passthrough (PLAY-16), written through a custom AVIOContext.
     "--enable-muxer=spdif"
     # Access unit splitting, keyframes, and packet durations: MPEG-TS splits every elementary stream, AVI and FLV parse
@@ -238,6 +245,7 @@ copy_licenses FFmpeg "$src/COPYING.LGPLv2.1" "$src/LICENSE.md"
     echo "Source: $FFMPEG_URL"
     echo "SHA-256: $FFMPEG_SHA256"
     echo "Script: scripts/build-ffmpeg.sh"
+    echo "Patch: scripts/ffmpeg-hls.patch (libavformat/hls.c)"
     echo "Toolchain: $(xcrun clang --version | head -n 1); macOS SDK $(xcrun --sdk macosx --show-sdk-version)"
     echo
     echo "Configure:"
