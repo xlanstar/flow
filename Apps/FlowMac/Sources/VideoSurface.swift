@@ -10,6 +10,11 @@ struct VideoSurface: NSViewRepresentable {
         let window = app.window
         host.windowDidChange = { window.attach($0) }
         host.doubleClicked = { [weak app] in app?.playerModel?.toggleFullScreen() }
+        host.rightClicked = { [weak app] in
+            guard let model = app?.playerModel else { return }
+            model.togglePause()
+            model.noteActivity()
+        }
         return host
     }
 

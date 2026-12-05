@@ -9,6 +9,7 @@
 - 統計 OSD 與 MCP `statistics` 列出同步模式、每幀 vsync 數與速度修正；設定視窗「影像」頁面可切換同步方式
 - 歡迎視窗：未開啟影片時顯示 `Open…` 與最近播放的檔案；點最近一個或按 Return 續播，其餘依日期分段並附剩餘時間，可從最近播放移除或清除全部；從 Finder 或 `flow` 開檔啟動時不出現
 - 拖放檔案到播放視窗時顯示放開即播放的提示
+- 在影片上按右鍵播放、暫停（控制列與控制面板上不會）
 - `set <property> <值>` Command（同 mpv）：在 `input.conf`、`flow -c` 與 MCP `command` 以文字設定 Property，如 `set sub.track no` 關閉字幕；指令的參數可加引號，含空白或以 `#` 開頭（見 `docs/architecture/player-api.md#按鍵綁定`）
 
 ### Improvement

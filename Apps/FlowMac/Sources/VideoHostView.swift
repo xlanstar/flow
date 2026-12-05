@@ -2,11 +2,12 @@ import AppKit
 import FlowDiagnostics
 
 /// Hosts the engine's video view and reports the window it lands in.
-/// Drags on the video move the window; double-clicks call `doubleClicked`.
+/// Drags on the video move the window; double-clicks call `doubleClicked`, right-clicks `rightClicked`.
 final class VideoHostView: NSView {
     let videoView: NSView
     var windowDidChange: ((NSWindow?) -> Void)?
     var doubleClicked: (() -> Void)?
+    var rightClicked: (() -> Void)?
 
     init(videoView: NSView) {
         self.videoView = videoView
@@ -34,6 +35,11 @@ final class VideoHostView: NSView {
         } else if !window.styleMask.contains(.fullScreen) {
             window.performDrag(with: event)
         }
+    }
+
+    // The control bar and control panel are SwiftUI views above this one, so their right-clicks never reach here.
+    override func rightMouseDown(with _: NSEvent) {
+        rightClicked?()
     }
 
     override func viewDidMoveToWindow() {
