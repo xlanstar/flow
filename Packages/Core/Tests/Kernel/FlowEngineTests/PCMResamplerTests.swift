@@ -386,6 +386,35 @@ struct PCMResamplerTests {
         #expect(left == (0..<64).map(Float.init) && !rendered.faulted)
     }
 
+    /// Stereo has its own loops; three channels take the general ones. The same two channels come out bit for bit alike,
+    /// entering, following a changing ratio, and leaving.
+    @Test func stereoMatchesTheGeneralPath() {
+        func run(channels: Int) -> [Float] {
+            let resampler = PCMResampler(channelCount: channels)
+            var pulled = 0
+            let pull: (UnsafeMutablePointer<Float>, Int) -> Int = { buffer, count in
+                for index in 0..<count {
+                    let time = Double(pulled + index) / Self.sampleRate
+                    let frame = [sin(2 * .pi * 997 * time), sin(2 * .pi * 15_013 * time), 0.25]
+                    for channel in 0..<channels {
+                        buffer[index * channels + channel] = Float(frame[channel])
+                    }
+                }
+                pulled += count
+                return count
+            }
+            var output: [Float] = []
+            for (call, ratio) in [nil, 1.001, 0.9991, 1.0123, 1.0004, nil, nil].enumerated() {
+                var chunk = [Float](repeating: .nan, count: (500 + call) * channels)
+                // swiftlint:disable:next force_unwrapping - Non-empty array.
+                chunk.withUnsafeMutableBufferPointer { _ = resampler.render(into: $0.baseAddress!, frameCount: 500 + call, ratio: ratio, pull: pull) }
+                output += stride(from: 0, to: chunk.count, by: channels).flatMap { chunk[$0..<$0 + 2] }
+            }
+            return output
+        }
+        #expect(run(channels: 2) == run(channels: 3))
+    }
+
     /// One channel: the sine at the ratio's frequency, heard where `position` says.
     @Test func mono() {
         let mono = PCMResampler(channelCount: 1)

@@ -217,7 +217,16 @@ import Darwin
     /// `historyFrames` before `frame`.
     @inline(__always)
     private func filter(into output: UnsafeMutablePointer<Float>, frames: Int, delta: Int64) {
-        let channels = channelCount
+        // Stereo as a constant, so its channel loop unrolls.
+        if channelCount == 2 {
+            filter(into: output, frames: frames, delta: delta, channels: 2)
+        } else {
+            filter(into: output, frames: frames, delta: delta, channels: channelCount)
+        }
+    }
+
+    @inline(__always)
+    private func filter(into output: UnsafeMutablePointer<Float>, frames: Int, delta: Int64, channels: Int) {
         let windowFrames = windowFrames
         let window = window
         let sums = sums
