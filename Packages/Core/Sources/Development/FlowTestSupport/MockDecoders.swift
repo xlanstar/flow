@@ -20,6 +20,8 @@ public struct MockVideoDecoderFactory: VideoDecoderFactory {
     public var ignoresAccepting: Bool
     /// Frames each decoder holds back (`VideoDecoder.outputDelay`), all pushed at once by `drain`.
     public var outputDelay: Int
+    /// `VideoDecoder.usesHeldFrames` of its decoders.
+    public var usesHeldFrames: Bool
     /// `decode` of the packet with this 1-based count (per decoder) waits for the gate before it outputs.
     public var decodeGate: (packet: Int, gate: MockGate)?
     public let counters = Counters()
@@ -48,6 +50,7 @@ public struct MockVideoDecoderFactory: VideoDecoderFactory {
         outputIsNative: Bool = true,
         ignoresAccepting: Bool = false,
         outputDelay: Int = 0,
+        usesHeldFrames: Bool = true,
         decodeGate: (packet: Int, gate: MockGate)? = nil
     ) {
         self.id = id
@@ -59,6 +62,7 @@ public struct MockVideoDecoderFactory: VideoDecoderFactory {
         self.outputIsNative = outputIsNative
         self.ignoresAccepting = ignoresAccepting
         self.outputDelay = outputDelay
+        self.usesHeldFrames = usesHeldFrames
         self.decodeGate = decodeGate
     }
 
@@ -73,8 +77,8 @@ public struct MockVideoDecoderFactory: VideoDecoderFactory {
         counters.heldFrames.store(heldFrames, ordering: .relaxed)
         counters.makes.wrappingAdd(1, ordering: .relaxed)
         return try MockVideoDecoder(
-            sink: sink, outputFormat: outputFormat, outputIsNative: outputIsNative, outputDelay: outputDelay, failsAfterPackets: failsAfterPackets,
-            resetsAtPackets: resetsAtPackets, decodeGate: decodeGate, counters: counters
+            sink: sink, outputFormat: outputFormat, outputIsNative: outputIsNative, outputDelay: outputDelay, usesHeldFrames: usesHeldFrames,
+            failsAfterPackets: failsAfterPackets, resetsAtPackets: resetsAtPackets, decodeGate: decodeGate, counters: counters
         )
     }
 
@@ -94,6 +98,7 @@ final class MockVideoDecoder: VideoDecoder {
     let outputFormat: VideoPixelFormat
     let outputIsNative: Bool
     let outputDelay: Int
+    let usesHeldFrames: Bool
     private let sink: any FrameSink
     /// Frames held back, oldest first; capacity `outputDelay`.
     private var delayed: [VideoFrame] = []
@@ -109,6 +114,7 @@ final class MockVideoDecoder: VideoDecoder {
         outputFormat: VideoPixelFormat,
         outputIsNative: Bool,
         outputDelay: Int,
+        usesHeldFrames: Bool,
         failsAfterPackets: Int?,
         resetsAtPackets: Set<Int>,
         decodeGate: (packet: Int, gate: MockGate)?,
@@ -118,6 +124,7 @@ final class MockVideoDecoder: VideoDecoder {
         self.outputFormat = outputFormat
         self.outputIsNative = outputIsNative
         self.outputDelay = outputDelay
+        self.usesHeldFrames = usesHeldFrames
         delayed.reserveCapacity(outputDelay + 1)
         self.failsAfterPackets = failsAfterPackets
         self.resetsAtPackets = resetsAtPackets

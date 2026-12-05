@@ -6,8 +6,9 @@ import os
 /// playback (docs/architecture/engine.md#狀態機與-seek); a decoder error switches to the next decoder and a reset keeps
 /// it; an audio output format change renews the audio decoder's output (docs/architecture/audio.md#音訊圖), and with a
 /// passthrough change may replace the output (docs/architecture/audio.md#passthrough); a Frame Graph built again (a
-/// bypass) has frames to start over, unless a seek since starts on it. Each but the demuxer error then decodes again
-/// from the position. Also replaces decoders and the audio output when the registered components change (`reselect`).
+/// bypass) has frames to start over, unless a seek since starts on it, or takes another decoder for its first segment.
+/// Each but the demuxer error then decodes again from the position. Also replaces decoders and the audio output when
+/// the registered components change (`reselect`).
 /// Run in the pipeline's `PipelineCommandQueue`.
 @MainActor
 final class PipelineEventPolicy {
@@ -70,8 +71,15 @@ final class PipelineEventPolicy {
             turnSubtitlesOff()
             return
         case .frameGraphRebuilt(let rebuild):
-            frameGraphRebuilt(pipeline, rebuild)
-            return
+            defer { rebuild.applied() }
+            guard rebuild.needsDecoder else {
+                frameGraphRebuilt(pipeline, rebuild)
+                return
+            }
+            FlowLog.engine.publish(.default, "frame graph rebuilt (\(rebuild.reason)); its first segment takes another decoder")
+            guard let video = pipeline.video, try await video.replaceDecoder(for: rebuild.stage, factories: store.videoDecoderFactories) else {
+                return
+            }
         }
         // With the new decoder or the kept one (flushed by the new generation); after a format change, audio too.
         restartDecoding(pipeline)
@@ -112,7 +120,6 @@ final class PipelineEventPolicy {
             FlowLog.engine.publish(.default, "frame graph rebuilt (\(rebuild.reason)); a newer generation starts on it")
             setSource(pipeline)
         }
-        rebuild.applied()
     }
 
     private func replaceVideoDecoder(_ pipeline: MediaPipeline, reason: String) async throws -> Bool {

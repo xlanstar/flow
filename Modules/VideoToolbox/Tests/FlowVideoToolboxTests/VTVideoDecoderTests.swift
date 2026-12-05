@@ -93,6 +93,7 @@ struct VTVideoDecoderTests {
         let decoder = try factory.make(clip.format, sink: sink)
         #expect(decoder.outputFormat == layout)
         #expect(decoder.outputIsNative == native, "10-bit but monochrome is converted from packed p420 / p422 / p444, ProRes 4444 maybe from y416")
+        #expect(!decoder.usesHeldFrames, "VideoToolbox sizes its own pool")
         try feed(clip, to: decoder, generation: 7)
         try decoder.drain()
 

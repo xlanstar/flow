@@ -95,6 +95,9 @@ final class FrameGraphStage: PipelineStage, Sendable {
     /// The plan running, with what was left out and why.
     var plan: FramePlan { state.withLock { $0.chain.plan } }
 
+    /// What the chain is built from, and the entries left out of it with why.
+    var setup: (setup: FrameGraphSetup, excluded: [Int: String]) { state.withLock { ($0.setup, $0.excluded) } }
+
     /// Control plane: the decoder's output changed (a fallback); the chain is built again before the next generation.
     func setInput(_ spec: StreamSpec) {
         root.setSpec(spec)
@@ -110,6 +113,17 @@ final class FrameGraphStage: PipelineStage, Sendable {
             state.version += 1
             state.carried = [:]
             state.bypassed = []
+        }
+    }
+
+    /// Control plane, before `start()`: this stage replaces `previous` for the same `render.frame-nodes` (a decoder
+    /// replaced for its first segment), so its statistics go on from `previous`'s.
+    func carryStatistics(from previous: FrameGraphStage) {
+        let old = previous.state.withLock { $0 }
+        state.withLock { state in
+            state.carried = old.carried
+            state.carry(old.chain)
+            state.bypassed = old.bypassed
         }
     }
 
@@ -304,14 +318,22 @@ final class FrameGraphStage: PipelineStage, Sendable {
         // Replaced meanwhile: the control plane starts the new chain's generation itself.
         let applied = state.withLock { state in
             guard state.version == current.version, !state.stopping else { return false }
-            state.carry(state.chain)
-            state.chain = built.chain
-            state.excluded = built.excluded
+            switch built {
+            case .chain(let chain, let excluded):
+                state.carry(state.chain)
+                state.chain = chain
+                state.excluded = excluded
+            case .needsDecoder(let excluded):
+                // The old chain stays, never pulled again: the control plane replaces this stage.
+                state.excluded = excluded
+            }
             state.unappliedRebuilds += 1
             return true
         }
         guard applied else { return }
-        onRebuilt(FrameGraphRebuild(generation: generation, reason: reason) { [weak self] in self?.rebuildApplied() })
+        let needsDecoder = if case .needsDecoder = built { true } else { false }
+        let done: @Sendable () -> Void = { [weak self] in self?.rebuildApplied() }
+        onRebuilt(FrameGraphRebuild(generation: generation, reason: reason, needsDecoder: needsDecoder, stage: ObjectIdentifier(self), applied: done))
     }
 
     /// The control plane applied an `onRebuilt` call: the display follows `output`, and a newer generation is pulled.
@@ -329,6 +351,11 @@ final class FrameGraphStage: PipelineStage, Sendable {
 struct FrameGraphRebuild: Sendable {
     let generation: Generation
     let reason: String
+    /// The new first segment does not take the decoder's layout: the stage is to be replaced by a path whose decoder
+    /// outputs what it takes.
+    let needsDecoder: Bool
+    /// The stage that built it.
+    let stage: ObjectIdentifier
     /// Call once the display follows the new output; until then the stage pulls no newer generation.
     let applied: @Sendable () -> Void
 }

@@ -47,6 +47,9 @@
 - `flow -c` 的指令超過 4096 bytes 時回報 `no reply from Flow`（結束碼 74）；改為引數錯誤（結束碼 64），其他經 socket 送來的過長指令收到 `error: command too long`
 - MCP `command` tool 的說明漏列 `playlist-prev`、`playlist-next` 與模組登記的 Command；改由播放器的 Command 目錄產生
 - 未開啟媒體時，`playlist-prev`、`playlist-next`（⌘←／⌘→、`flow -c`、MCP `command`）不做事卻回報成功；改為與 `play`、`pause` 一樣回 `notLoaded`
+- Frame Graph 的第一個節點出錯而略過、或載入時無法建立時，下一個節點若不接受目前解碼器的輸出排列也一併略過；改為換用輸出其排列的解碼器，繼續套用該節點
+- 以硬體解碼時，改用前後幀較多的 Frame Graph 節點會重建解碼器；VideoToolbox 自行管理緩衝，改為沿用
+- 有 Frame Graph 時換用顯示模組，節點的輸出仍依原本的顯示端檢查；改為依新的顯示端重建
 - 有程式連上 `flow -c` 的 socket 卻不送完指令時，之後的 `flow -c` 都要等它逾時，零星送出位元組可拖延更久；同時等待的 `flow -c` 超過 8 個時誤報 Flow 未開啟。改為各連線分開讀取，連線後 2 秒內未送完一行即關閉
 
 ## [0.1.0] - 2026-12-03

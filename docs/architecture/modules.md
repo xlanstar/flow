@@ -52,7 +52,7 @@ import FlowVideoToolbox
 - **設定視窗**：「模組」頁面依 `modules.list` 列出開關，經 `UserSettings` 寫入 `settings.json` 的 `modules.disabled`；`onlyProviderOf` 不為空且未停用的模組開關停用並顯示原因，`needsRestart` 的模組開關停用；有這類模組時頁面上方顯示「重新啟動」按鈕，App 結束後由背景的 shell 等原程序結束再開啟 Flow，不會同時有兩個 Flow 爭用引擎的裝置與 MCP port。
 - **播放中**：`PlayerSession` 觀察 `ComponentStore`，每次變更（註冊、撤銷、偏好順序）後在已載入媒體的 `PipelineCommandQueue` 排入一次改選，與換用、格式變更、字幕切換依序執行，輪到前的變更一併處理；載入中的變更在載入完成後處理。改選使各元件成為此時載入會選的實作：依同樣的排序，略過對該媒體失敗過的；factory 以 id、runtime 以實例對照。停用使用中的模組時改用其他模組；重新啟用或調整順序使偏好的模組補上時改回，結果與重新載入相同。沒有變的種類不重建。各種類的換用：
     - media source 與 demuxer：沒有原地換用的方式。可能選出其他實作時（media source 依偏好順序嘗試，只看使用中的及其前者；demuxer 先依 probe 分數排序，看全部），在背景重新開啟；選出的與使用中的相同時沿用，否則從播放位置（seek 中為其目標；`ended` 時同 `play` 從頭）重新載入：保留 `sub.track`、`playback.paused` 與媒體的 Property，狀態同載入經 `loading`，並發出 `fileLoaded`。無法重新開啟時，使用中的仍註冊則沿用，否則播放失敗；重新開啟期間又有變更時捨棄結果，由下一次改選處理。
-    - presenter 與 display runtime：同載入時的 `DisplayOutput.prepare`，以保留的 surface 重新建立 presenter，或以同一 presenter 重新配對（見 [Runtime 介面](rendering.md#runtime-介面)）；先解除原本的繫結，影片繫結到新的配對並從播放位置重新解碼（暫停時亦顯示該位置的幀）。新的 runtime 不接受影像解碼器的輸出排列、或需要的幀數較多時，一併改選影像解碼器。
+    - presenter 與 display runtime：同載入時的 `DisplayOutput.prepare`，以保留的 surface 重新建立 presenter，或以同一 presenter 重新配對（見 [Runtime 介面](rendering.md#runtime-介面)）；先解除原本的繫結，影片繫結到新的配對並從播放位置重新解碼（暫停時亦顯示該位置的幀）。新的 runtime 不接受影像解碼器的輸出排列、或需要的幀數較多（且解碼器以 `heldFrames` 為 pool 上限）時，一併改選影像解碼器；有 Frame Graph 時依新的 runtime 重建（見 [Frame Graph](rendering.md#frame-graph)）。
     - 影像與音訊解碼器：沿用 fallback 的換用（見[解碼策略](engine.md#解碼策略)），原本的不記為失敗。
     - 音訊輸出：沿用格式變更的換用，建立新的輸出、PCM ring 與解碼器（見[音訊圖](audio.md#音訊圖)）；只有解碼器不同時只換解碼器。
     - 字幕解碼器與 renderer：沿用字幕軌切換，以此時註冊的 factory 重新播放同一軌（見[軌道選擇](subtitles.md#軌道選擇)）；重新配對的 runtime 沒有 `overlay` 步驟時同沒有 renderer（見 [Runtime 介面](rendering.md#runtime-介面)）。

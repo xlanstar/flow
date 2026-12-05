@@ -139,7 +139,7 @@ public final class MockDisplayRuntime: DisplayRuntime {
     public let id: RuntimeID
     public let acceptedPixelFormats: Set<VideoPixelFormat>
     public let supportedSteps: Set<DisplayStep.Kind>
-    public let maxFramesInFlight = 2
+    public let maxFramesInFlight: Int
     /// Factory ids of the `MockPresenter`s it accepts; `nil` accepts all.
     public let presenterIDs: Set<String>?
     /// Every plan a pipeline was made for, across connections.
@@ -189,6 +189,7 @@ public final class MockDisplayRuntime: DisplayRuntime {
         presenterIDs: Set<String>? = nil,
         acceptedPixelFormats: Set<VideoPixelFormat> = Set(VideoPixelFormat.allCases),
         supportedSteps: Set<DisplayStep.Kind> = Set(DisplayStep.Kind.allCases),
+        maxFramesInFlight: Int = 2,
         resizesTarget: PixelSize? = nil,
         rejectsOverlays: Bool = false,
         rejectsNodes: Bool = false,
@@ -201,6 +202,7 @@ public final class MockDisplayRuntime: DisplayRuntime {
         self.presenterIDs = presenterIDs
         self.acceptedPixelFormats = acceptedPixelFormats
         self.supportedSteps = supportedSteps
+        self.maxFramesInFlight = maxFramesInFlight
         self.resizesTarget = resizesTarget
         self.rejectsOverlays = rejectsOverlays
         self.rejectsNodes = rejectsNodes

@@ -84,20 +84,29 @@ final class FrameChain: Sendable {
         state.reset()
     }
 
+    /// What `build` made.
+    enum Built: Sendable {
+        case chain(FrameChain, excluded: [Int: String])
+        /// The first segment of the plan compiled without `excluded`, or without segments the display, does not take the
+        /// root's layout: the decoder is to be replaced by one that outputs what it takes
+        /// (docs/architecture/rendering.md#frame-graph).
+        case needsDecoder(excluded: [Int: String])
+    }
+
     /// Off the cooperative pool, as `makeSegment` may block. Compiles `setup` without the entries in `excluded` and
-    /// makes each segment on `root`; a segment whose `makeSegment` throws or runs past `timeout`, or whose input or
-    /// output layout does not fit, goes into the exclusions with why and the plan compiles again, so its neighbors may
-    /// merge. A `makeSegment` past `timeout` is not waited for: its build is abandoned, and releases what it made once
-    /// the call returns.
-    static func build(
-        _ setup: FrameGraphSetup, root: RootFrameQueue, excluded: [Int: String], timeout: Duration
-    ) async -> (chain: FrameChain, excluded: [Int: String]) {
+    /// makes each segment on `root`; a segment whose `makeSegment` throws or runs past `timeout`, or whose output layout
+    /// does not fit, goes into the exclusions with why and the plan compiles again, so its neighbors may merge. A
+    /// `makeSegment` past `timeout` is not waited for: its build is abandoned, and releases what it made once the call
+    /// returns. Stops at a first segment, or without one the display, that does not take the root's layout.
+    static func build(_ setup: FrameGraphSetup, root: RootFrameQueue, excluded: [Int: String], timeout: Duration) async -> Built {
         var excluded = excluded
         while true {
             let build = FrameChainBuild(excluded: excluded, timeout: timeout)
             switch await build.run({ make(setup, root: root, in: build) }) {
             case .built(let chain, let built):
-                return (chain, built)
+                return .chain(chain, excluded: built)
+            case .needsDecoder(let built):
+                return .needsDecoder(excluded: built)
             case .expired(let segment, let built):
                 let reason = "not built within \(timeout)"
                 FlowLog.engine.publish(.error, "frame segment \(segment.runtime.id) skipped: \(reason)")
@@ -110,7 +119,7 @@ final class FrameChain: Sendable {
     }
 
     /// Background; may block in `makeSegment`. `nil` once `build` is abandoned.
-    private static func make(_ setup: FrameGraphSetup, root: RootFrameQueue, in build: FrameChainBuild) -> FrameChain? {
+    private static func make(_ setup: FrameGraphSetup, root: RootFrameQueue, in build: FrameChainBuild) -> FrameChainBuild.Made? {
         let input = root.spec
         while true {
             let plan = setup.compile(excluded: build.excluded)
@@ -121,11 +130,8 @@ final class FrameChain: Sendable {
             var skip: (segment: FramePlan.Segment, reason: String)?
             for (index, segment) in plan.segments.enumerated() {
                 let source = SegmentInput(index, upstream: upstream, state: state)
-                let layout = source.spec.pixelFormat
-                guard segment.requirements.pixelFormats.contains(layout) else {
-                    skip = (segment, "does not take \(layout)")
-                    break
-                }
+                // A later segment's input was checked as the output of the one before.
+                if index == 0, !segment.requirements.pixelFormats.contains(source.spec.pixelFormat) { return .needsDecoder }
                 guard build.willMake(segment) else { return nil }
                 let made = Result { () throws -> any FrameSource in
                     try segment.runtime.makeSegment(segment.renderNodes, input: source, maxHeldFrames: budget.segmentHeldFrames[index])
@@ -146,8 +152,10 @@ final class FrameChain: Sendable {
                 upstream = output
             }
             guard let skip else {
+                // Without segments the root's frames go to the display.
+                if plan.segments.isEmpty, !setup.display.contains(input.pixelFormat) { return .needsDecoder }
                 let tail = SegmentInput(plan.segments.count, upstream: upstream, state: state)
-                return FrameChain(plan: plan, input: input, root: root, segments: segments, tail: tail, state: state)
+                return .chain(FrameChain(plan: plan, input: input, root: root, segments: segments, tail: tail, state: state))
             }
             FlowLog.engine.publish(.error, "frame segment \(skip.segment.runtime.id) skipped: \(skip.reason)")
             build.exclude(skip.segment.entries, reason: skip.reason)
@@ -158,8 +166,16 @@ final class FrameChain: Sendable {
 /// One `FrameChain.build` attempt, run on a GCD global queue, and its caller, who stops waiting for a `makeSegment`
 /// past the time limit.
 private final class FrameChainBuild: Sendable {
+    /// What an attempt that was not abandoned made.
+    enum Made: Sendable {
+        case chain(FrameChain)
+        /// The first segment does not take the root's layout.
+        case needsDecoder
+    }
+
     enum Outcome: Sendable {
         case built(FrameChain, excluded: [Int: String])
+        case needsDecoder(excluded: [Int: String])
         /// `segment`'s `makeSegment` ran past the limit; the attempt is abandoned.
         case expired(FramePlan.Segment, excluded: [Int: String])
     }
@@ -183,16 +199,19 @@ private final class FrameChainBuild: Sendable {
 
     /// Runs `make` off the cooperative pool (docs/architecture/rendering.md#frame-graph): not a shared serial queue, so
     /// one stage's blocked `makeSegment` does not hold up another media's builds.
-    func run(_ make: @escaping @Sendable () -> FrameChain?) async -> Outcome {
+    func run(_ make: @escaping @Sendable () -> Made?) async -> Outcome {
         await withCheckedContinuation { continuation in
             state.withLock { $0.waiter = continuation }
             DispatchQueue.global(qos: .userInitiated).async { [self] in
-                guard let chain = make() else { return }
+                guard let made = make() else { return }
                 let (waiter, excluded) = state.withLock { state in
                     defer { state.waiter = nil }
                     return (state.waiter, state.excluded)
                 }
-                waiter?.resume(returning: .built(chain, excluded: excluded))
+                switch made {
+                case .chain(let chain): waiter?.resume(returning: .built(chain, excluded: excluded))
+                case .needsDecoder: waiter?.resume(returning: .needsDecoder(excluded: excluded))
+                }
             }
         }
     }

@@ -43,7 +43,7 @@
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - Metal 4 的 Frame Graph 節點（現況見 [Metal](../docs/architecture/modules.md#metal)）：時間窗與改幀率（見 [Metal](architecture.md#metal)），隨第一個需要前後幀的 GPU 節點（如 AI-02）做；出貨的節點上線時加 Metal 段的 playback 情境，與 `play-1080p24-h264-frame-node` 對照。
-        - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、格式協商與預算的換用條件、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
+        - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
         - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
         - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、RGB 與浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。
         - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。

@@ -592,6 +592,158 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
+    // MARK: Format negotiation and budget
+
+    /// docs/architecture/engine.md#幀數預算: a plan whose segments hold more frames takes a decoder made for them only if
+    /// the decoder bounds its pool by `heldFrames`; one that grows its own (VideoToolbox) is kept with the stage.
+    @Test(arguments: [false, true])
+    func largerBudgetReplacesOnlyAFixedPoolDecoder(usesHeldFrames: Bool) async throws {
+        let small = MockFrameRuntime(id: "small")
+        let large = MockFrameRuntime(id: "large", requirements: SegmentRequirements(pixelFormats: [.nv12], heldInputFrames: 4))
+        let harness = Self.harness(types: [small, large], entries: [Self.entry("small")], videoDecoders: [
+            MockVideoDecoderFactory(id: "mock-hw", usesHeldFrames: usesHeldFrames),
+        ])
+        let decoder = harness.videoDecoders[0].counters
+        try await harness.start()
+        try #require(await harness.wait { harness.restarts == 1 })
+        let stage = try #require(harness.session.pipeline?.video?.frameGraph)
+
+        try harness.player.set(.renderFrameNodes, to: [Self.entry("large")])
+        #expect(await harness.wait { harness.session.pipeline?.video?.frameGraph?.plan.segments.map(\.runtime.id) == [large.id] })
+        let budget = VideoFrameBudget(highWater: 5, displayFramesInFlight: 2, segmentInputFrames: [4])
+        #expect(decoder.makes.load(ordering: .relaxed) == (usesHeldFrames ? 2 : 1))
+        #expect((harness.session.pipeline?.video?.frameGraph === stage) == !usesHeldFrames)
+        if usesHeldFrames { #expect(decoder.heldFrames.load(ordering: .relaxed) == budget.decoderHeldFrames) }
+        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(harness.runtime.renders.generationRegressions.load(ordering: .relaxed) == 0)
+        await harness.session.shutdown()
+    }
+
+    /// docs/architecture/rendering.md#frame-graph: a bypass that leaves a first segment not taking the decoder's output
+    /// takes a decoder that outputs what it takes, as at load; the statistics go on across it.
+    @Test func bypassTakesADecoderForTheNewFirstSegment() async throws {
+        let failing = MockFrameRuntime(
+            id: "failing", requirements: SegmentRequirements(pixelFormats: [.nv12], heldInputFrames: 0),
+            segment: .init(failsAtFrame: 8, outputFormat: .p010)
+        )
+        let p010 = MockFrameRuntime(id: "p010", requirements: SegmentRequirements(pixelFormats: [.p010], heldInputFrames: 0))
+        let harness = Self.harness(media: MockMedia(duration: 2), types: [failing, p010], entries: [Self.entry("failing"), Self.entry("p010")], videoDecoders: [
+            MockVideoDecoderFactory(id: "hw", support: .hardware),
+            MockVideoDecoderFactory(id: "sw", support: .software, outputFormat: .p010),
+        ])
+        try await harness.start()
+        #expect(harness.session.activeComponents.videoDecoder == "hw")
+        #expect(await harness.wait { harness.session.activeComponents.videoDecoder == "sw" })
+        #expect(harness.session.pipeline?.video?.frameGraph?.plan.segments.map(\.runtime.id) == [p010.id])
+        #expect(await harness.wait { harness.session.state == .ended })
+        let statistics = harness.player.statistics
+        #expect(statistics.frameSegments.map(\.runtime) == ["failing", "p010"])
+        #expect(statistics.frameSegments.first?.bypassReason?.contains("segment failed at frame 8") == true)
+        #expect(statistics.frameSegments.last?.bypassReason == nil)
+        let outputs = p010.makes.withLock { $0.compactMap(\.segment) }.reduce(0) { $0 + $1.outputs.load(ordering: .relaxed) }
+        #expect(statistics.frameSegments.last?.outputFrames == UInt64(outputs), "Counted across the new path")
+        #expect(harness.videoDecoders[0].counters.live.load(ordering: .relaxed) == 0)
+        #expect(harness.runtime.renders.generationRegressions.load(ordering: .relaxed) == 0)
+        #expect(harness.runtime.renders.lastPTS.load(ordering: .relaxed) == Self.nanoseconds(59))
+        await harness.session.shutdown()
+    }
+
+    /// A first segment left out at load leaves the next one, which does not take the decoder's output, a decoder for it.
+    @Test func segmentLeftOutAtLoadTakesADecoderForTheNext() async throws {
+        let unbuildable = MockFrameRuntime(
+            id: "unbuildable", requirements: SegmentRequirements(pixelFormats: [.nv12], heldInputFrames: 0), failsToMake: true
+        )
+        let p010 = MockFrameRuntime(id: "p010", requirements: SegmentRequirements(pixelFormats: [.p010], heldInputFrames: 0))
+        let harness = Self.harness(types: [unbuildable, p010], entries: [Self.entry("unbuildable"), Self.entry("p010")], videoDecoders: [
+            MockVideoDecoderFactory(id: "hw", support: .hardware),
+            MockVideoDecoderFactory(id: "sw", support: .software, outputFormat: .p010),
+        ])
+        try await harness.start()
+        #expect(harness.session.activeComponents.videoDecoder == "sw")
+        #expect(harness.session.pipeline?.video?.frameGraph?.plan.segments.map(\.runtime.id) == [p010.id])
+        #expect(harness.player.statistics.nodes.first?.skippedReason == "unbuildable cannot make a segment")
+        #expect(harness.videoDecoders[0].counters.live.load(ordering: .relaxed) == 0, "The decoder made to try is released")
+        #expect(await harness.wait { harness.session.state == .ended })
+        await harness.session.shutdown()
+    }
+
+    /// docs/architecture/modules.md#啟用與停用: paired with another display runtime, the chain is built again for it, its
+    /// segments budgeted for its frames in flight; the decoder stays when it holds them.
+    @Test func displayRuntimeChangeBuildsTheChainAgain() async throws {
+        let runtime = MockFrameRuntime()
+        let harness = Harness(
+            media: MockMedia(duration: 20),
+            videoDecoders: [MockVideoDecoderFactory(id: "mock-hw", usesHeldFrames: false)],
+            withDisplay: false,
+            frameRuntimes: [runtime],
+            nodeTypes: [MockNodeType("mock-frame", runtime: runtime.id)],
+            frameNodes: [Self.entry("mock-frame")]
+        )
+        let first = MockDisplayRuntime(id: "first")
+        let second = MockDisplayRuntime(id: "second", maxFramesInFlight: 3)
+        let firstOwner = RegistrationOwner(id: "first")
+        harness.store.add(firstOwner, at: .last)
+        try harness.store.makeRegistrar(owner: firstOwner).register(first)
+        let display = RegistrationOwner(id: "display")
+        harness.store.add(display, at: .last)
+        let registrar = harness.store.makeRegistrar(owner: display)
+        try registrar.register(harness.presenters)
+        try registrar.register(second)
+        try await harness.start()
+        try #require(await harness.wait { first.renders.count.load(ordering: .relaxed) > 0 })
+        let stage = try #require(harness.session.pipeline?.video?.frameGraph)
+
+        harness.store.removeAll(ownedBy: firstOwner)
+        #expect(await harness.wait { harness.session.activeComponents.displayRuntime == "second" })
+        #expect(await harness.wait { runtime.makes.withLock { $0.count } == 2 })
+        let budget = VideoFrameBudget(highWater: 5, displayFramesInFlight: 3, segmentInputFrames: [0])
+        #expect(runtime.makes.withLock { $0.last?.maxHeldFrames } == budget.segmentHeldFrames[0])
+        #expect(harness.session.pipeline?.video?.frameGraph === stage)
+        #expect(harness.videoDecoders[0].counters.makes.load(ordering: .relaxed) == 1)
+        #expect(await harness.wait { second.renders.count.load(ordering: .relaxed) > 0 })
+        await harness.session.shutdown()
+    }
+
+    /// Paired with a display runtime that does not take the segment's output, the segment is left out and the frames go
+    /// to the display from a decoder that outputs what it takes.
+    @Test func displayThatDoesNotTakeTheOutputTakesADecoderForIt() async throws {
+        let runtime = MockFrameRuntime()
+        let harness = Harness(
+            media: MockMedia(duration: 20),
+            videoDecoders: [
+                MockVideoDecoderFactory(id: "nv12"),
+                MockVideoDecoderFactory(id: "p010", support: .software, outputFormat: .p010),
+            ],
+            withDisplay: false,
+            frameRuntimes: [runtime],
+            nodeTypes: [MockNodeType("mock-frame", runtime: runtime.id)],
+            frameNodes: [Self.entry("mock-frame")]
+        )
+        let first = MockDisplayRuntime(id: "first")
+        let second = MockDisplayRuntime(id: "second", acceptedPixelFormats: [.p010])
+        let firstOwner = RegistrationOwner(id: "first")
+        harness.store.add(firstOwner, at: .last)
+        try harness.store.makeRegistrar(owner: firstOwner).register(first)
+        let display = RegistrationOwner(id: "display")
+        harness.store.add(display, at: .last)
+        let registrar = harness.store.makeRegistrar(owner: display)
+        try registrar.register(harness.presenters)
+        try registrar.register(second)
+        try await harness.start()
+        try #require(await harness.wait { first.renders.count.load(ordering: .relaxed) > 0 })
+        #expect(harness.session.activeComponents.videoDecoder == "nv12")
+
+        harness.store.removeAll(ownedBy: firstOwner)
+        #expect(await harness.wait { harness.session.activeComponents.videoDecoder == "p010" })
+        #expect(await harness.wait { harness.session.displayPlan?.source.pixelFormat == .p010 })
+        let reason = try #require(harness.player.statistics.nodes.first?.skippedReason)
+        #expect(reason == "outputs nv12, which the display does not take", "\(reason)")
+        #expect(await harness.wait {
+            second.renders.snapshot.last?.pixelFormat == VideoPixelFormat.p010.cvPixelFormat(range: .limited)
+        })
+        await harness.session.shutdown()
+    }
+
     // MARK: Generations
 
     /// A seek while a pull waits in a segment cancels it without a failure; the new generation starts at the target.

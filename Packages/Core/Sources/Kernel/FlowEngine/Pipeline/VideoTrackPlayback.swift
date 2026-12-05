@@ -39,6 +39,8 @@ final class VideoTrackPlayback: PipelineStage {
     private var heldFrames: Int
     /// The current decoder's `heldFrames`.
     private var decoderHeldFrames: Int
+    /// The current decoder's `usesHeldFrames`: without it, holding more frames needs no other decoder.
+    private var decoderUsesHeldFrames: Bool
     /// The current decoder's `outputIsNative`; a fallback decoder may differ.
     private var outputIsNative: Bool
     /// Frames for the Render thread.
@@ -66,6 +68,7 @@ final class VideoTrackPlayback: PipelineStage {
         accepted = path.accepted
         heldFrames = path.heldFrames
         decoderHeldFrames = path.heldFrames
+        decoderUsesHeldFrames = path.worker.decoder.usesHeldFrames
         worker = path.worker
         frameGraph = path.frameGraph
         decoders = path.decoders
@@ -173,6 +176,7 @@ final class VideoTrackPlayback: PipelineStage {
         outputIsNative = choice.decoder.outputIsNative
         frameGraph?.setInput(decoderOutput)
         decoderHeldFrames = heldFrames
+        decoderUsesHeldFrames = choice.decoder.usesHeldFrames
         worker.decoder = choice.decoder
         decoders = choice.selector
         worker.resume()
@@ -180,13 +184,19 @@ final class VideoTrackPlayback: PipelineStage {
         return true
     }
 
+    /// Whether the current decoder holds `frames` (docs/architecture/engine.md#幀數預算): it was made for at least as
+    /// many, or bounds no pool by them.
+    private func decoderHolds(_ frames: Int) -> Bool {
+        !decoderUsesHeldFrames || decoderHeldFrames >= frames
+    }
+
     // MARK: Frame Graph (docs/architecture/rendering.md#frame-graph)
 
     /// `render.frame-nodes`, the node types, or the Frame runtimes changed, so that `setup` compiles to `plan`, another
-    /// than `frameGraphPlan`. If the decoder fits the new first segment, builds only the chain again while the current
-    /// one runs; otherwise, as when the first node is added or the last removed, makes a new path, its decoder included,
-    /// while the current one runs, and replaces it. Returns whether to decode again from the position, like
-    /// `replaceDecoder`. Run in `PipelineCommandQueue`.
+    /// than `frameGraphPlan`, or the display changed (`setDisplay`). If the decoder fits the new first segment, builds
+    /// only the chain again while the current one runs; otherwise, as when the first node is added or the last removed,
+    /// makes a new path, its decoder included, while the current one runs, and replaces it. Returns whether to decode
+    /// again from the position, like `replaceDecoder`. Run in `PipelineCommandQueue`.
     /// - Throws: `allCandidatesFailed` if no decoder plays the track.
     nonisolated(nonsending) func setFrameGraph(
         _ setup: FrameGraphSetup,
@@ -201,7 +211,7 @@ final class VideoTrackPlayback: PipelineStage {
             }
             return try await replacePath(setup, plan: plan, factories: factories)
         }
-        guard let frameGraph, first.requirements.pixelFormats.contains(outputFormat), decoderHeldFrames >= budget.decoderHeldFrames else {
+        guard let frameGraph, first.requirements.pixelFormats.contains(outputFormat), decoderHolds(budget.decoderHeldFrames) else {
             return try await replacePath(setup, plan: plan, factories: factories)
         }
         let root = frameGraph.root
@@ -209,21 +219,45 @@ final class VideoTrackPlayback: PipelineStage {
             setup, root: root, excluded: [:], timeout: .seconds(paths.configuration.frameGraphFirstFrameTimeout)
         )
         guard !shared.isStopping else { return false }
-        (frameGraphSetup, frameGraphPlan) = (setup, plan)
-        frameGraph.replace(chain: built.chain, setup: setup, excluded: built.excluded)
-        accepted = plan.decoderFormats(display: setup.display)
-        heldFrames = budget.decoderHeldFrames
-        return true
+        switch built {
+        case .chain(let chain, let excluded):
+            (frameGraphSetup, frameGraphPlan) = (setup, plan)
+            frameGraph.replace(chain: chain, setup: setup, excluded: excluded)
+            accepted = plan.decoderFormats(display: setup.display)
+            heldFrames = budget.decoderHeldFrames
+            return true
+        case .needsDecoder(let excluded):
+            // Building left the first segment out, and the next one does not take the decoder's output.
+            return try await replacePath(setup, plan: plan, excluded: excluded, factories: factories)
+        }
     }
 
-    /// Makes the path of `plan` while the current one runs, then stops the current one and starts the new one. Keeps
-    /// the current one if neither has a Frame Graph (no decoder takes the new nodes' layouts).
+    /// docs/architecture/rendering.md#frame-graph: the first segment of `stage`'s chain, built again after a bypass or
+    /// a decoder fallback, does not take the decoder's output. Makes a path whose decoder outputs what it takes, as at
+    /// load, leaving out what `stage` did and going on with its statistics. Returns whether to decode again from the
+    /// position, like `replaceDecoder`; `false` if `stage` was replaced meanwhile.
+    /// - Throws: `allCandidatesFailed` if no decoder plays the track.
+    nonisolated(nonsending) func replaceDecoder(
+        for stage: ObjectIdentifier,
+        factories: [any VideoDecoderFactory]
+    ) async throws(EngineError) -> Bool {
+        guard let frameGraph, ObjectIdentifier(frameGraph) == stage else { return false }
+        let excluded = frameGraph.setup.excluded
+        return try await replacePath(frameGraphSetup, plan: frameGraphPlan, excluded: excluded, factories: factories, carrying: frameGraph)
+    }
+
+    /// Makes the path of `plan` without the entries in `excluded` while the current one runs, then stops the current one
+    /// and starts the new one. Keeps the current one if neither has a Frame Graph (no decoder takes the new nodes'
+    /// layouts). The new Frame Graph goes on from the statistics of `previous`, of the same `render.frame-nodes`.
     private nonisolated(nonsending) func replacePath(
         _ setup: FrameGraphSetup,
         plan: FramePlan,
-        factories: [any VideoDecoderFactory]
+        excluded: [Int: String] = [:],
+        factories: [any VideoDecoderFactory],
+        carrying previous: FrameGraphStage? = nil
     ) async throws(EngineError) -> Bool {
-        let path = try await paths.make(setup, plan: plan, factories: factories, decoders: decoders)
+        let built = excluded.isEmpty ? plan : await offPool { setup.compile(excluded: excluded) }
+        let path = try await paths.make(setup, plan: built, excluded: excluded, factories: factories, decoders: decoders)
         // Stopped meanwhile: the new path is released here.
         guard !shared.isStopping else { return false }
         // The decoder writing into the queue already, like the new one: the new path is released here.
@@ -247,6 +281,8 @@ final class VideoTrackPlayback: PipelineStage {
         accepted = path.accepted
         heldFrames = path.heldFrames
         decoderHeldFrames = path.heldFrames
+        decoderUsesHeldFrames = path.worker.decoder.usesHeldFrames
+        if let previous, let stage = path.frameGraph { stage.carryStatistics(from: previous) }
         frameGraph = path.frameGraph
         queue.setDecoderWrites(path.frameGraph == nil)
         start()
@@ -256,27 +292,29 @@ final class VideoTrackPlayback: PipelineStage {
     // MARK: Reselection (docs/architecture/modules.md#啟用與停用)
 
     /// The display runtime changed to one taking `display` with `framesInFlight` on the GPU: decoders are made from now
-    /// on for it, and Frame Graphs built for it. With a Frame Graph the decoder still takes what the first segment does,
-    /// and holds at least what the root and the segments add.
+    /// on for it, and Frame Graphs built for it; `reselectDecoder` builds the current one again.
     func setDisplay(_ display: Set<VideoPixelFormat>, framesInFlight: Int) {
         frameGraphSetup.display = display
         frameGraphSetup.displayFramesInFlight = framesInFlight
-        guard let frameGraph else {
-            accepted = display
-            heldFrames = frameGraphSetup.budget(for: FramePlan()).decoderHeldFrames
-            return
-        }
-        heldFrames = max(heldFrames, frameGraphSetup.budget(for: frameGraph.plan).decoderHeldFrames)
+        guard frameGraph == nil else { return }
+        accepted = display
+        heldFrames = frameGraphSetup.budget(for: FramePlan()).decoderHeldFrames
     }
 
-    /// Replaces the decoder if a load now would choose another of `factories`, skipping those that failed for the track,
-    /// or if it does not fit the display (`setDisplay`). Returns whether it did, like `replaceDecoder`. Run in
-    /// `PipelineCommandQueue`.
+    /// Builds the Frame Graph again if it was built for another display (`setDisplay`), then replaces the decoder if a
+    /// load now would choose another of `factories`, skipping those that failed for the track, or if it does not fit the
+    /// display. Returns whether either did, like `replaceDecoder`. Run in `PipelineCommandQueue`.
     nonisolated(nonsending) func reselectDecoder(_ factories: [any VideoDecoderFactory]) async throws(EngineError) -> Bool {
-        let fits = accepted.contains(outputFormat) && decoderHeldFrames >= heldFrames
+        var rebuilt = false
+        if let built = frameGraph?.setup.setup,
+           built.display != frameGraphSetup.display || built.displayFramesInFlight != frameGraphSetup.displayFramesInFlight {
+            rebuilt = try await setFrameGraph(frameGraphSetup, plan: frameGraphPlan, factories: factories)
+            guard !shared.isStopping else { return false }
+        }
+        let fits = accepted.contains(outputFormat) && decoderHolds(heldFrames)
         let preferred = await Self.preferredDecoder(factories, selector: decoders, format: format, accepted: accepted)
-        guard !fits || preferred != decoders.chosen else { return false }
-        return try await replaceDecoder(factories, reason: nil)
+        guard !fits || preferred != decoders.chosen else { return rebuilt }
+        return try await replaceDecoder(factories, reason: nil) || rebuilt
     }
 
     /// `offPool`, like `make`: `support` may query the system.

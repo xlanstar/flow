@@ -47,18 +47,20 @@ struct VideoPathFactory: Sendable {
     let configuration: EngineConfiguration
     let onEvent: @Sendable (PipelineEvent) -> Void
 
-    /// `offPool` where `makeSegment` and making a decoder may block. Makes the path of `plan`, `setup` compiled,
-    /// the decoder chosen by `decoders` from `factories`; while no decoder outputs what the first segment takes,
-    /// compiles `setup` again without that segment's entries, down to a path without a Frame Graph.
+    /// `offPool` where `makeSegment` and making a decoder may block. Makes the path of `plan`, `setup` compiled
+    /// without the entries in `excluded`, the decoder chosen by `decoders` from `factories`; while no decoder outputs
+    /// what the first segment takes, compiles `setup` again without that segment's entries, down to a path without a
+    /// Frame Graph. A first segment left out while building gives the next one a decoder for it the same way.
     /// - Throws: `allCandidatesFailed` if no decoder plays the track then.
     @concurrent
     func make(
         _ setup: FrameGraphSetup,
         plan: FramePlan,
+        excluded: [Int: String] = [:],
         factories: [any VideoDecoderFactory],
         decoders: ComponentSelector
     ) async throws(EngineError) -> VideoPath {
-        var excluded: [Int: String] = [:]
+        var excluded = excluded
         var plan = plan
         while true {
             let budget = setup.budget(for: plan)
@@ -72,7 +74,10 @@ struct VideoPathFactory: Sendable {
                 )
             }
             do {
-                return try await makeFrameGraph(plan, budget: budget, setup: setup, excluded: excluded, factories: factories, decoders: decoders)
+                switch try await makeFrameGraph(plan, budget: budget, setup: setup, excluded: excluded, factories: factories, decoders: decoders) {
+                case .made(let path): return path
+                case .needsDecoder(let built): excluded = built
+                }
             } catch {
                 for entry in first.entries {
                     excluded[entry] = "no video decoder for it: \(error)"
@@ -87,6 +92,13 @@ struct VideoPathFactory: Sendable {
         SeekLandingFilter(writer: FrameQueueWriter(queue: queue, shared: shared, sync: sync))
     }
 
+    private enum FrameGraphAttempt {
+        case made(VideoPath)
+        /// Building left the first segment out, and the next one does not take the decoder's layout; its decoder is
+        /// released unused.
+        case needsDecoder(excluded: [Int: String])
+    }
+
     /// The decoder writing into a new root queue, and the Frame Graph on it built from `plan`, which has segments.
     /// - Throws: Why no decoder outputs what the first segment takes.
     // swiftlint:disable:next function_parameter_count - What `make` chose for this attempt.
@@ -97,7 +109,7 @@ struct VideoPathFactory: Sendable {
         excluded: [Int: String],
         factories: [any VideoDecoderFactory],
         decoders: ComponentSelector
-    ) async throws(EngineError) -> VideoPath {
+    ) async throws(EngineError) -> FrameGraphAttempt {
         guard let first = plan.segments.first, let capacity = budget.rootQueueCapacity else {
             preconditionFailure("A plan with segments budgets a root queue")
         }
@@ -114,23 +126,26 @@ struct VideoPathFactory: Sendable {
             try makeWorker(factories, decoders: decoders, accepted: accepted, heldFrames: budget.decoderHeldFrames, writer: root)
         }
         root.setSpec(StreamSpec(video: format, pixelFormat: made.worker.decoder.outputFormat))
-        let built = await FrameChain.build(
-            setup, root: root, excluded: excluded, timeout: .seconds(configuration.frameGraphFirstFrameTimeout)
-        )
+        let chain: FrameChain
+        let built: [Int: String]
+        switch await FrameChain.build(setup, root: root, excluded: excluded, timeout: .seconds(configuration.frameGraphFirstFrameTimeout)) {
+        case .chain(let made, let excluded): (chain, built) = (made, excluded)
+        case .needsDecoder(let excluded): return .needsDecoder(excluded: excluded)
+        }
         let onEvent = onEvent
         let frameGraph = FrameGraphStage(
-            chain: built.chain,
+            chain: chain,
             setup: setup,
-            excluded: built.excluded,
+            excluded: built,
             landing: landing(),
             shared: shared,
             configuration: configuration,
             onRebuilt: { onEvent(.frameGraphRebuilt($0)) }
         )
-        return VideoPath(
+        return .made(VideoPath(
             worker: made.worker, decoders: made.decoders, accepted: accepted, heldFrames: budget.decoderHeldFrames,
             frameGraph: frameGraph, undecodable: excluded
-        )
+        ))
     }
 
     /// The first of `factories` not failed in `decoders` that outputs a layout in `accepted`, writing into `writer`, its

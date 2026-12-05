@@ -177,12 +177,21 @@ public final class MockFrameSegment: FrameSource {
         /// Outputs go into a pool of `maxHeldFrames` buffers of its own, as a GPU runtime's (contents not copied), and
         /// `next()` waits while downstream holds them all; otherwise outputs keep the input's buffers.
         public var ownsOutputs: Bool
+        /// The layout of its outputs, which go into buffers of its own as with `ownsOutputs`; `nil` keeps the input's.
+        public var outputFormat: VideoPixelFormat?
 
-        public init(delay: Delay? = nil, retiming: Retiming = .none, failsAtFrame: Int? = nil, ownsOutputs: Bool = false) {
+        public init(
+            delay: Delay? = nil,
+            retiming: Retiming = .none,
+            failsAtFrame: Int? = nil,
+            ownsOutputs: Bool = false,
+            outputFormat: VideoPixelFormat? = nil
+        ) {
             self.delay = delay
             self.retiming = retiming
             self.failsAtFrame = failsAtFrame
             self.ownsOutputs = ownsOutputs
+            self.outputFormat = outputFormat
         }
     }
 
@@ -236,8 +245,10 @@ public final class MockFrameSegment: FrameSource {
         self.configuration = configuration
         var spec = input.spec
         if case .frameRate(let rate) = configuration.retiming { spec.frameRate = rate }
+        if let format = configuration.outputFormat { spec.pixelFormat = format }
         self.spec = spec
-        pool = configuration.ownsOutputs ? try PixelBufferPool(input.spec, allocationThreshold: maxHeldFrames) : nil
+        let ownsOutputs = configuration.ownsOutputs || configuration.outputFormat != nil
+        pool = ownsOutputs ? try PixelBufferPool(spec, allocationThreshold: maxHeldFrames) : nil
     }
 
     /// A `next()` that a `reset` overtakes returns `nil`.

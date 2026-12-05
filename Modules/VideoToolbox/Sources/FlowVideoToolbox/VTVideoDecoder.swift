@@ -236,6 +236,9 @@ final class VTVideoDecoder: VideoDecoder {
 
     var framesInFlight: Int { max(reorder.inFlight.load(ordering: .acquiring), 0) }
 
+    /// VideoToolbox sizes its own pool (docs/architecture/engine.md#幀數預算).
+    var usesHeldFrames: Bool { false }
+
     /// The DPB's upper bound, also taken when the format has no reorder depth.
     static let maxReorderDepth = 16
 

@@ -64,8 +64,8 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 - **解碼延遲**：`VideoDecoder.outputDelay` 是呼叫返回後、`framesInFlight` 之外仍暫留的幀數上限（重排序、frame thread），之後任一次 `decode` 或 `drain` 都可能一次送出；make 後固定，上限為 `VideoDecoderLimits.maxOutputDelay`（24：H.264／HEVC 重排序 16 加 frame thread 8），超過者視同建立失敗、改用下一個。VideoToolbox 為 `FrameReorder` 的 reorder depth；軟解為 frame thread 數減 1 加編碼的重排序上限。
 - **佇列**：呼叫前佇列低於高水位，一次呼叫最多送出一幀加全部暫留的幀，落點（`SeekLandingFilter`）另暫存一幀，故 `FrameQueue` 最多 `videoFrameHighWater + maxOutputDelay + 1` 幀，容量取不小於它的 2 的冪（預設 32 格），任何突發都不溢出（`framesOverflowed` 僅為防呆）。以上限而非當下解碼器的延遲計算：佇列在載入時建立、由 Render 執行緒讀取，換用的解碼器延遲可能較長。
 - **不分批送出**：解碼中的一次呼叫同樣可能送出全部暫留的幀（如 IDR 結束前一個 epoch 的重排序、HEVC 的 bumping），`drain` 分批只解決 EOF；逐幀背壓則須每個解碼器暫存推不出的幀。佇列格只是 `VideoFrame`，surface 本就由解碼器或佇列持有，加大容量不多佔像素記憶體。
-- **Surface**：`VideoDecoderFactory.make` 的 `heldFrames`（`decoderHeldFrames`）是核心同時持有的幀：佇列的上述上限、runtime 的 `maxFramesInFlight`（GPU 未完成，`FlowMetal` 為 3）與顯示中的一幀；縮圖為 `ThumbnailSink` 的 4 格。有固定 pool 的解碼器以它加自己的參考幀與解碼中的幀為上限（見[軟解](#解碼策略)）；VideoToolbox 自管 pool，不使用它。
-- **Frame Graph**：第一個佇列是根佇列（`videoFrameHighWater + maxOutputDelay` 幀，容量取 2 的冪），`FrameQueue` 照舊；`VideoFrameBudget` 自最後一段往前逐段推算各段的 `maxHeldFrames`：最後一段同沒有 Frame Graph 時解碼器的 `heldFrames`，其他段為下一段的上限、`heldInputFrames` 與其 `next()` 中的一幀之和（段可把輸入幀直接當輸出）；`decoderHeldFrames` 為根佇列加第一段的上述和；`render.frame-nodes` 改變後它大於目前解碼器的 `heldFrames` 時換用解碼器。
+- **Surface**：`VideoDecoderFactory.make` 的 `heldFrames`（`decoderHeldFrames`）是核心同時持有的幀：佇列的上述上限、runtime 的 `maxFramesInFlight`（GPU 未完成，`FlowMetal` 為 3）與顯示中的一幀；縮圖為 `ThumbnailSink` 的 4 格。有固定 pool 的解碼器以它加自己的參考幀與解碼中的幀為上限（見[軟解](#解碼策略)）；VideoToolbox 自管 pool，不使用它，`VideoDecoder.usesHeldFrames` 為 `false`。
+- **Frame Graph**：第一個佇列是根佇列（`videoFrameHighWater + maxOutputDelay` 幀，容量取 2 的冪），`FrameQueue` 照舊；`VideoFrameBudget` 自最後一段往前逐段推算各段的 `maxHeldFrames`：最後一段同沒有 Frame Graph 時解碼器的 `heldFrames`，其他段為下一段的上限、`heldInputFrames` 與其 `next()` 中的一幀之和（段可把輸入幀直接當輸出）；`decoderHeldFrames` 為根佇列加第一段的上述和；`render.frame-nodes` 或顯示 runtime 改變後它大於目前解碼器的 `heldFrames`、且解碼器的 `usesHeldFrames` 為 `true` 時換用解碼器。
 
 ### 執行緒分級
 
@@ -194,6 +194,8 @@ public protocol VideoDecoder: AnyObject {
     var framesInFlight: Int { get }
     /// 呼叫返回後另外暫留的幀數上限（重排序、frame thread）；make 後固定，見「幀數預算」
     var outputDelay: Int { get }
+    /// pool 是否以 make 的 heldFrames 為上限；自管 pool（VideoToolbox）為 false，核心持有的幀變多時不換用它；預設 true
+    var usesHeldFrames: Bool { get }
     func decode(_ packet: Packet) throws
     /// EOF 時送出內部剩餘幀（如重排序中的 B 幀）
     func drain() throws

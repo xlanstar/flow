@@ -59,6 +59,10 @@ public protocol VideoDecoder: AnyObject {
     /// which one later `decode` or `drain` may push at once; stable after `make`, at most
     /// `VideoDecoderLimits.maxOutputDelay`. The core's queue has room for them (docs/architecture/engine.md#幀數預算).
     var outputDelay: Int { get }
+    /// Whether the decoder bounds its buffer pool by `make`'s `heldFrames`; stable after `make`. `false` for one whose
+    /// pool grows as needed (VideoToolbox), which the core then keeps when it holds more frames
+    /// (docs/architecture/engine.md#幀數預算). Defaults to `true`.
+    var usesHeldFrames: Bool { get }
     /// May return before the frame is out (asynchronous decoders push from their callback).
     /// Throw only when decoding cannot go on (skip corrupt packets instead); the core then switches to the next factory,
     /// or keeps this decoder for `VideoDecoderError.resetRequired`.
@@ -79,6 +83,8 @@ public enum VideoDecoderError: Error, Sendable, Equatable {
 extension VideoDecoder {
     /// Synchronous decoders push every frame before `decode` returns.
     public var framesInFlight: Int { 0 }
+
+    public var usesHeldFrames: Bool { true }
 }
 
 /// Implemented by the core; never blocks. Backpressure comes from the core pausing `decode` calls.
