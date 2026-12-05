@@ -127,6 +127,29 @@ struct ExclusiveOutputTests {
         #expect(hardware.changes == ["hog 10 4242", "start 10", "stop 10", "hog 10 -1"])
     }
 
+    @Test("A stream in the mixable twin of the chosen non-mixable PCM is switched, restored at stop, and watched")
+    func mixableTwin() throws {
+        let truehd = PCMFormat(sampleRate: 192_000, channelCount: 8, passthrough: .truehd)
+        let mixable = AudioStreamRangedDescription.pcm16(192_000, channels: 8, mixable: true).mFormat
+        hardware.state.withLock { state in
+            state.devices[10]?.mixing = nil
+            state.streams[100] = FakeAudioHardware.Stream(
+                available: [.pcm16(192_000, channels: 8, mixable: true), .pcm16(192_000, channels: 8)], format: mixable
+            )
+        }
+        let source = BurstSource(channels: 8)
+        let output = try factory.make(source: source, preferred: truehd)
+        try output.start()
+        let flags = try #require(hardware.stream(100)?.format.mFormatFlags)
+        #expect(flags & kAudioFormatFlagIsNonMixable != 0)
+        hardware.state.withLock { $0.streams[100]?.format = mixable }
+        hardware.notify()
+        #expect(source.formatChanges.load(ordering: .relaxed) == 1, "Back to mixable ends the claim")
+        output.stop()
+        #expect(hardware.stream(100)?.format.isSameFormat(as: mixable) == true)
+        #expect(hardware.changes == ["hog 10 4242", "format 100 'lpcm'", "start 10", "stop 10", "format 100 'lpcm'", "hog 10 -1"])
+    }
+
     @Test("A failed format change or IO start leaves the device as it was")
     func failedStartRestores() throws {
         let source = BurstSource()

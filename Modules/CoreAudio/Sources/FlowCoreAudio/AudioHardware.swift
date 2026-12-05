@@ -54,9 +54,11 @@ func fourCharacterCode(_ code: UInt32) -> String {
 }
 
 extension AudioStreamBasicDescription {
-    /// Same encoding, rate, channels, and sample size; a driver may add flags to the format it was set to.
+    /// Same encoding, rate, channels, sample size, and mixability; a driver may add other flags to the format it was set
+    /// to. Mixable PCM differs from its non-mixable twin: the HAL mixes it as Float32 and applies volume.
     func isSameFormat(as other: AudioStreamBasicDescription) -> Bool {
         mFormatID == other.mFormatID && mSampleRate == other.mSampleRate && mChannelsPerFrame == other.mChannelsPerFrame
             && mBitsPerChannel == other.mBitsPerChannel
+            && mFormatFlags & kAudioFormatFlagIsNonMixable == other.mFormatFlags & kAudioFormatFlagIsNonMixable
     }
 }
