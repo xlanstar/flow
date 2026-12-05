@@ -301,11 +301,19 @@ import Darwin
         let wanted = end - pulledFrames
         guard wanted > 0 else { return true }
         let count = pull(staging, wanted)
-        let first = pulledFrames - windowStart
-        for channel in 0..<channelCount {
-            let plane = window + channel * windowFrames + first
+        let planes = window + (pulledFrames - windowStart)
+        // Stereo on its own: frame by frame, the loop vectorizes as `ld2`.
+        if channelCount == 2 {
             for index in 0..<count {
-                plane[index] = staging[index &* channelCount &+ channel]
+                planes[index] = staging[index &* 2]
+                planes[windowFrames &+ index] = staging[index &* 2 &+ 1]
+            }
+        } else {
+            for channel in 0..<channelCount {
+                let plane = planes + channel &* windowFrames
+                for index in 0..<count {
+                    plane[index] = staging[index &* channelCount &+ channel]
+                }
             }
         }
         pulledFrames += count
