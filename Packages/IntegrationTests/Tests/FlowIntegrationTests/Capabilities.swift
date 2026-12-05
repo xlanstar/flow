@@ -57,6 +57,11 @@ extension Trait where Self == ConditionTrait {
         .enabled(if: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) && !paravirtualVideoDecoder, "Requires an AV1 hardware decoder that is not paravirtual")
     }
 
+    /// Skips where VideoToolbox makes a hardware session for interlaced H.264, which the M4 Max's does not.
+    static var lacksHardwareInterlacedH264: Self {
+        .enabled("Requires a hardware decoder that takes no interlaced H.264") { await !videoToolboxMakesSession(for: "h264-1080i-tff.mp4") }
+    }
+
     /// Skips unless VideoToolbox makes a session for each fixture's video, as a virtual machine's does not for ProRes
     /// 422 HQ and 4444.
     static func requiresVideoToolboxDecoder(for fixtures: String...) -> Self {

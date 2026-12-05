@@ -283,14 +283,17 @@ func letterbox(_ content: PixelSize, in output: PixelSize) -> PixelRect {
     return PixelRect(x: (output.width - width) / 2, y: 0, width: width, height: output.height)
 }
 
-func makeFrame(_ buffer: CVPixelBuffer, color: ColorInfo, pts: Int64 = 0, generation: UInt32 = 1) -> VideoFrame {
+func makeFrame(
+    _ buffer: CVPixelBuffer, color: ColorInfo, pts: Int64 = 0, generation: UInt32 = 1, fields: FrameFields = .progressive
+) -> VideoFrame {
     VideoFrame(
         pixelBuffer: buffer,
         pts: MediaTime(value: pts, timescale: 24),
         duration: MediaTime(value: 1, timescale: 24),
         color: color,
         geometry: .identity,
-        generation: generation
+        generation: generation,
+        fields: fields
     )
 }
 

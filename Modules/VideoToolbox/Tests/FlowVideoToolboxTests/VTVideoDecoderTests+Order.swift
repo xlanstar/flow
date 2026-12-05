@@ -47,10 +47,10 @@ extension VTVideoDecoderTests {
     /// FFmpeg's parser gives POC in display order; the CRA starts the second epoch, its leading pictures in it.
     @Test func pictureOrderFollowsPOC() async throws {
         let clip = try await open("hevc-bpyramid-pts-dts.mp4")
-        let parser = try PictureOrderParser(clip.format)
+        let parser = try PictureParser(clip.format)
         var orders: [DisplayOrder] = []
         while let packet = try clip.demuxer.readPacket() {
-            orders.append(parser.order(of: packet.bytes))
+            orders.append(parser.picture(of: packet.bytes).order)
         }
         #expect(orders.prefix(3).map(\.poc) == [0, 1, 6])
         #expect(orders.sorted().map(\.poc) == (0..<60).map(Int32.init))

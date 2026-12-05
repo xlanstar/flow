@@ -309,7 +309,7 @@ public final class MockFrameSegment: FrameSource {
         guard kept else { return nil }
         return VideoFrame(
             pixelBuffer: shown.pixelBuffer, pts: pts, duration: duration, color: shown.color, geometry: shown.geometry,
-            generation: shown.generation
+            generation: shown.generation, fields: shown.fields
         )
     }
 
@@ -336,7 +336,7 @@ public final class MockFrameSegment: FrameSource {
             case .buffer(let buffer):
                 return VideoFrame(
                     pixelBuffer: buffer, pts: frame.pts, duration: frame.duration, color: frame.color, geometry: frame.geometry,
-                    generation: frame.generation
+                    generation: frame.generation, fields: frame.fields
                 )
             case .exhausted:
                 if !waited {

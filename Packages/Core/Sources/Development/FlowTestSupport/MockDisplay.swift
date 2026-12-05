@@ -339,6 +339,7 @@ public final class RenderLog: Sendable {
         public var surfaceID: IOSurfaceID?
         public var pixelFormat: OSType
         public var size: PixelSize
+        public var fields: FrameFields
         /// The overlay drawn over the frame.
         public var overlay: IOSurfaceID?
         /// Plane 0's sample (Y' of Y'CbCr layouts) at `RenderLog.codePoint`, unshifted; `nil` if the frame is smaller.
@@ -372,6 +373,7 @@ public final class RenderLog: Sendable {
             surfaceID: surface.map(IOSurfaceGetID),
             pixelFormat: CVPixelBufferGetPixelFormatType(frame.pixelBuffer),
             size: PixelSize(width: CVPixelBufferGetWidth(frame.pixelBuffer), height: CVPixelBufferGetHeight(frame.pixelBuffer)),
+            fields: frame.fields,
             overlay: overlay.flatMap { CVPixelBufferGetIOSurface($0.image)?.takeUnretainedValue() }.map(IOSurfaceGetID),
             codeLuma: Self.codeLuma(of: frame.pixelBuffer)
         )

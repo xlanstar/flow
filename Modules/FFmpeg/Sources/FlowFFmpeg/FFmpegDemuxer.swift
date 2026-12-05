@@ -514,6 +514,8 @@ extension FFmpegDemuxer {
                 (video.chromaFormat, video.chromaBitDepth) = (chroma, 8)
                 if video.size.isEmpty, let size = MPEG2Header.size(packet.bytes) { video.size = size }
                 video.color = MPEG2Header.color(packet.bytes, filling: video.color)
+                video.frameRate = MPEG2Header.frameRate(packet.bytes) ?? video.frameRate
+                video.fieldOrder = video.fieldOrder ?? MPEG2Header.fieldOrder(packet.bytes)
                 video = CodecSampling.fillingChromaLocation(video)
             default:
                 // Rewritten to 4-byte lengths by `converter`.
@@ -522,7 +524,8 @@ extension FFmpegDemuxer {
                       case .video(let made) = TrackMapping.track(stream, container: format, record: record).format else { return false }
                 video = made
             }
-            // MPEG-TS has none; libavformat's parser times packets from the SPS.
+            // Neither the container (MPEG-TS) nor the bitstream gave one: the packet's duration, as libavformat's parser
+            // timed it.
             if video.frameRate == nil, let duration = packet.duration, duration.value > 0, duration.value <= Int64(Int32.max) {
                 video.frameRate = FrameRate(duration.timescale, Int32(duration.value))
             }

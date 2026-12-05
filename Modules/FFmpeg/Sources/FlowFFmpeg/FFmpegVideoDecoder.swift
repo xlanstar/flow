@@ -54,6 +54,8 @@ final class FFmpegVideoDecoder: VideoDecoder {
     private let frame: UnsafeMutablePointer<AVFrame>
     private let color: ColorInfo
     private let geometry: FrameGeometry
+    /// The stream is declared progressive (`VideoFormat.fieldOrder`).
+    private let isProgressive: Bool
     /// Packet timing by sequence number; `AVPacket.opaque` carries the number to the frame (`AV_CODEC_FLAG_COPY_OPAQUE`),
     /// so frames keep the container's exact times.
     private let timeline: PacketTimeline
@@ -76,6 +78,7 @@ final class FFmpegVideoDecoder: VideoDecoder {
         self.sink = sink
         color = format.color
         geometry = format.geometry
+        isProgressive = format.fieldOrder == .progressive
         timeline = PacketTimeline(frameRate: format.frameRate)
         let threadCount = min(threads, Int32(ProcessInfo.processInfo.activeProcessorCount))
         outputDelay = Int(threadCount) - 1 + Self.reorderDepth(format.codec)
@@ -225,8 +228,21 @@ final class FFmpegVideoDecoder: VideoDecoder {
             duration: time.duration,
             color: color,
             geometry: geometry,
-            generation: time.generation
+            generation: time.generation,
+            fields: Self.fields(of: frame.pointee, isProgressive: isProgressive)
         ))
+    }
+
+    /// libavcodec's interlacing flags and `repeat_pict`. A frame-coded H.264 frame whose `pic_struct` shows it as two
+    /// fields is interlaced to libavcodec when the previous frame was, which frame threads see differently; in a stream
+    /// declared progressive it is not.
+    static func fields(of frame: AVFrame, isProgressive: Bool) -> FrameFields {
+        let order: FieldOrder = if isProgressive || frame.flags & AV_FRAME_FLAG_INTERLACED == 0 {
+            .progressive
+        } else {
+            frame.flags & AV_FRAME_FLAG_TOP_FIELD_FIRST != 0 ? .topFieldFirst : .bottomFieldFirst
+        }
+        return FrameFields(order: order, repeatedFields: UInt8(clamping: frame.repeat_pict))
     }
 
     /// Throws for a buffer `SurfacePool` refused: decoding cannot go on without one.

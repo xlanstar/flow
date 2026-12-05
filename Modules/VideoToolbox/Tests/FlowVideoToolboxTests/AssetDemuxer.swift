@@ -43,7 +43,10 @@ final class AssetDemuxer: Demuxer {
         guard let track = try await asset.loadTracks(withMediaType: .video).first,
               let description = try await track.load(.formatDescriptions).first
         else { throw MockError(description: "\(name): no video track") }
-        let format = try await Self.videoFormat(description, frameRate: Self.frameRate(track.load(.minFrameDuration)))
+        var format = try await Self.videoFormat(description, frameRate: Self.frameRate(track.load(.minFrameDuration)))
+        // CoreMedia counts one field for an H.264 SPS with frame_mbs_only_flag, as FFmpegDemuxer finds it progressive.
+        let fieldCount = CMFormatDescriptionGetExtension(description, extensionKey: kCMFormatDescriptionExtension_FieldCount) as? Int
+        format.fieldOrder = fieldCount == 1 ? .progressive : nil
         tracks = [Track(index: 0, format: .video(format), duration: nil, isDefault: true)]
         // Passthrough samples carry media times; the edit list maps them to presentation times, as FFmpeg does.
         let edit = try await track.load(.segments).first { !$0.isEmpty }?.timeMapping
@@ -160,8 +163,8 @@ final class AssetDemuxer: Demuxer {
                 chromaFormat: isMonochrome ? .monochrome : .yuv420, chromaBitDepth: isMonochrome ? nil : depth, size: size, color: color,
                 frameRate: frameRate, extradata: av1C
             )
-        case kCMVideoCodecType_AppleProRes422HQ, kCMVideoCodecType_AppleProRes4444:
-            // As FFmpeg's demuxer reports the fixtures: 422 HQ is 4:2:2 10-bit, 4444 is 4:4:4 12-bit.
+        case kCMVideoCodecType_AppleProRes422Proxy, kCMVideoCodecType_AppleProRes422HQ, kCMVideoCodecType_AppleProRes4444:
+            // As FFmpeg's demuxer reports the fixtures: 422 Proxy and HQ are 4:2:2 10-bit, 4444 is 4:4:4 12-bit.
             let type = CMFormatDescriptionGetMediaSubType(description)
             let is4444 = type == kCMVideoCodecType_AppleProRes4444
             return VideoFormat(

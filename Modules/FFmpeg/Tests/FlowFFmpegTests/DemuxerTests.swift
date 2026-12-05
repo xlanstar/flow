@@ -128,6 +128,7 @@ struct DemuxerTests {
         #expect(video.color == ColorInfo(primaries: .bt709, transfer: .bt709, matrix: .bt709, range: .limited, chromaLocation: .left))
         #expect(video.geometry == .identity)
         #expect(video.frameRate == FrameRate(30))
+        #expect(video.fieldOrder == .progressive, "frame_mbs_only_flag")
         #expect(video.extradata.first == 1, "avcC record")
         #expect(demuxer.tracks[0].duration == MediaTime(seconds: 2))
         #expect(demuxer.tracks[0].isDefault)

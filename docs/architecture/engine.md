@@ -218,6 +218,7 @@ public struct VideoFrame: @unchecked Sendable {
     public let color: ColorInfo             // primaries / transfer / matrix / range / chroma location
     public let geometry: FrameGeometry      // 旋轉（90° 倍數）、鏡像、像素長寬比
     public let generation: UInt32           // seek 世代，用來丟棄過期幀
+    public let fields: FrameFields          // 場序、重複的場數；預設逐行
 }
 ```
 
@@ -229,6 +230,8 @@ public struct VideoFrame: @unchecked Sendable {
 - **聲道排列**：`AudioFormat.channelLayout`（`ChannelLayout`，不依賴函式庫）如實描述來源：`.positions` 為各聲道的位置，聲道依位元順序排列（位元同 FFmpeg 的 `AVChannel`，前 18 個即 WAVEFORMATEXTENSIBLE 的 `dwChannelMask`）；位置未知或不依位元順序（如 ambisonics）時為 `.unknown(count:)`，只記聲道數。`blockAlign` 為編碼區塊的位元組數（FFmpeg 的 `block_align`：PCM 的一幀、ADPCM／WMA 的一個 block），容器沒有時為 `nil`。解碼後的排列是 `PCMFormat`。
 - **設定記錄**：`VideoFormat.extradata` 為 ISO BMFF 的設定記錄（avcC、hvcC；VP9 為 `vpcC` box 的內容，含 version 與 flags），Matroska 的 CodecPrivate 即此記錄；容器沒有時由 demuxer 合成（如 VP9，與 MPEG-TS、AVI 的 H.264／HEVC，見 [FFmpeg](modules.md#ffmpeg)）；ProRes 沒有設定記錄。
 - **Packet**：`bytes` 由 `owner`（`Sendable`）保活；解碼器可持有 `owner` 到 `decode` 之後，在任何執行緒釋放（VideoToolbox 在自己的執行緒）。`padding` 為 `bytes` 之後可讀的零位元組數。容器的修剪由 demuxer 對應到契約欄位，解碼器照做：`isDiscardable` 只解碼供參考、不輸出；`trim` 為音訊開頭與結尾要丟的樣本數（如 AAC priming）。解碼器的輸出只依契約欄位，不依 `owner` 的型別（見 [C 函式庫](packages.md#c-函式庫)）。
+- **場序**：`VideoFormat.fieldOrder`（`FieldOrder`：逐行、上場先、下場先）取自容器（MOV `fiel`、Matroska FieldOrder；儲存與顯示順序相反的 TB、BT 各家寫法不一，視為未宣告）；沒有時 H.264（每個 SPS 皆 `frame_mbs_only_flag`）、HEVC（`general_progressive_source_flag`）、MPEG-2（`progressive_sequence`）與 VP8、VP9、AV1 為逐行，其餘為 `nil`。每幀的 `VideoFrame.fields`（`FrameFields`）由解碼器填入：`order` 為該幀的場序，宣告逐行的串流一律逐行；`repeatedFields` 為兩場之外多顯示的場數（同 FFmpeg 的 `repeat_pict`），幀長已含它們。`FlowFFmpeg` 取自 libavcodec，`FlowVideoToolbox` 取自 H.264 parser（`pic_struct`、場的 POC）與 ProRes 幀標頭；HEVC 的場各自成畫面，與 `FlowDav1d`、外部模組的幀同為逐行；Frame Graph 的段沿用輸入幀的值。
+- **Soft telecine**：逐行的幀每隔一幀多顯示一場，保留容器的 3:2 時間；`VideoFormat.frameRate` 為兩場一幀的格線（NTSC 為 30000/1001），不是 MP4 的平均（23.976）或 MPEG-TS 首個 packet 的長度：H.264 的 SPS 有 `fixed_frame_rate_flag` 與 `pic_struct_present_flag`、或容器沒有幀率時取 VUI 的 `time_scale ÷ (2 × num_units_in_tick)`，MPEG-2 取序列標頭的 `frame_rate_code`。
 - **顯示幾何**：`FrameGeometry` 由 demuxer 自容器（MP4 display matrix；Matroska 的 DisplayWidth／DisplayHeight 與 projection）或碼流（SAR）取得，存於軌道層級的 `VideoFormat.geometry`，解碼器複製到每幀；像素保持儲存方向，由 Display Graph 的 `scale` 依 `VideoFormat.geometry` 套用（見[內建步驟](rendering.md#內建步驟)）。
 
 **生命週期契約**：
@@ -258,7 +261,7 @@ public struct VideoFrame: @unchecked Sendable {
 
 **顯示順序**（`FlowVideoToolbox`）：VideoToolbox 即使開啟 temporal processing，HEVC 仍依解碼順序輸出（實測）；容器的 PTS 也可能缺失或錯誤（如有 B 幀卻 PTS 等於 DTS）。故 `FrameReorder` 不依 PTS 排序：
 
-- `VTVideoDecoder.decode` 以 FFmpeg 的 H.264／HEVC parser 算出每個 packet 的 POC，遇 IDR（H.264）或 IRAP（HEVC）開新的 epoch，依 `(epoch, POC)` 排序。只把參數集與第一個 slice 的前 1 KB 複製到預先配置的 buffer 交給 parser，不讀整個 packet。
+- `VTVideoDecoder.decode` 以 FFmpeg 的 H.264／HEVC parser 算出每個 packet 的 POC，遇 IDR（H.264）或 IRAP（HEVC）開新的 epoch，依 `(epoch, POC)` 排序。只把參數集、1 KB 以內的 H.264 SEI（picture timing 的 `pic_struct`，給[場序](#核心協定)）與第一個 slice 的前 1 KB 複製到預先配置的 buffer 交給 parser，不讀整個 packet。
 - 較早 epoch 的幀都已送出，可直接推出；最新 epoch 等待的幀超過 reorder depth 時推出最前者（同 DPB 的 bumping）。reorder depth 為 demuxer 回報的 `VideoFormat.reorderDepth`（見[核心協定](#核心協定)），最多 16（DPB 上限），沒有時取 16。
 - 推出前修正 PTS，比照 mpv 的 `crazy_video_pts_stuff`：每幀依序取解碼順序的下一個 DTS；PTS 缺失，或 PTS 不單調的次數多於 DTS 時改用 DTS；仍缺失或不遞增時用前一幀的 PTS 加其長度。顯示順序在後的幀已有較早的 PTS 也算不單調，故在推出 PTS 過大的幀之前就改用 DTS。`flush` 時重設。
 

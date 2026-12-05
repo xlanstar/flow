@@ -44,14 +44,15 @@ extension Metal4Tests {
             StreamSpec(size: size, pixelFormat: format, color: .bt709, geometry: .identity, frameRate: FrameRate(24))
         }
 
-        /// Frames of distinct samples across each plane, a new buffer each, from PTS 0 at 24 fps.
+        /// Frames of distinct samples across each plane, a new buffer each, from PTS 0 at 24 fps; interlaced, so outputs
+        /// show they keep the input's fields.
         static func source(_ format: VideoPixelFormat, count: Int = 3) throws -> MockRootSource {
             let maximum = (1 << format.bitDepth) - 1
             let frames = try (0..<count).map { index in
                 let buffer = try makePixelBuffer(format, range: .limited, size: size) { x, y in
                     YCbCr(y: (x * 7 + y * 3 + index) % maximum, cb: (x * 5 + index) % maximum, cr: (y * 11 + index) % maximum)
                 }
-                return makeFrame(buffer, color: .bt709, pts: Int64(index), generation: 2)
+                return makeFrame(buffer, color: .bt709, pts: Int64(index), generation: 2, fields: FrameFields(order: .topFieldFirst))
             }
             return MockRootSource(spec: spec(format), frames: frames)
         }
@@ -87,7 +88,7 @@ extension Metal4Tests {
                 #expect(CVPixelBufferGetIOSurface(output.pixelBuffer) != nil, "IOSurface-backed, for the display to sample in place")
                 #expect(VideoPixelFormat(cvPixelFormat: CVPixelBufferGetPixelFormatType(output.pixelBuffer)) == format)
                 #expect((output.pts, output.duration, output.generation) == (input.pts, input.duration, input.generation))
-                #expect(output.color == input.color && output.geometry == input.geometry)
+                #expect(output.color == input.color && output.geometry == input.geometry && output.fields == input.fields)
                 for plane in 0..<format.planeLayout.planeCount {
                     let expected = samples(of: input.pixelBuffer, plane: plane, format: format).map { full - $0 }
                     #expect(samples(of: output.pixelBuffer, plane: plane, format: format) == expected, "Plane \(plane)")

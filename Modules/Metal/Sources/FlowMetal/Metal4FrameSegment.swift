@@ -118,7 +118,8 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
             duration: frame.duration,
             color: spec.color == inputSpec.color ? frame.color : spec.color,
             geometry: spec.geometry == inputSpec.geometry ? frame.geometry : spec.geometry,
-            generation: frame.generation
+            generation: frame.generation,
+            fields: frame.fields
         )
     }
 

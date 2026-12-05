@@ -77,8 +77,12 @@ public struct VideoFormat: Sendable, Equatable {
     public var hdr: HDRMetadata?
     /// From the container (display matrix) or bitstream (SAR); decoders copy it to frames.
     public var geometry: FrameGeometry
-    /// Nominal frame rate; `nil` if unknown or variable.
+    /// Nominal frame rate; `nil` if unknown or variable. With soft telecine, the rate of two-field frames (30000/1001
+    /// for NTSC film), on which the frames' times fall.
     public var frameRate: FrameRate?
+    /// As the container or the sequence header declares it; each frame's is `VideoFrame.fields`. `nil` if neither does
+    /// or the order may change per frame.
+    public var fieldOrder: FieldOrder?
     /// Frames that may precede a picture in decode order and follow it in display order, as the SPS signals it: H.264
     /// `max_num_reorder_frames` (inferred from the profile, POC type, and level when absent, E.2.1), HEVC
     /// `sps_max_num_reorder_pics` of the highest sub-layer; the largest over the record's SPS. `nil` if unknown or the
@@ -100,6 +104,7 @@ public struct VideoFormat: Sendable, Equatable {
         hdr: HDRMetadata? = nil,
         geometry: FrameGeometry = .identity,
         frameRate: FrameRate? = nil,
+        fieldOrder: FieldOrder? = nil,
         reorderDepth: Int? = nil,
         extradata: [UInt8] = []
     ) {
@@ -115,6 +120,7 @@ public struct VideoFormat: Sendable, Equatable {
         self.hdr = hdr
         self.geometry = geometry
         self.frameRate = frameRate
+        self.fieldOrder = fieldOrder
         self.reorderDepth = reorderDepth
         self.extradata = extradata
     }

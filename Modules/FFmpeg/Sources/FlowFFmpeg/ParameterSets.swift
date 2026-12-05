@@ -22,6 +22,15 @@ struct ParameterSets {
     var size: PixelSize?
     /// `VideoFormat.reorderDepth`: the largest over the record's SPS.
     var reorderDepth: Int?
+    /// `.progressive` when pictures are coded only as frames: H.264 `frame_mbs_only_flag` in every SPS, HEVC
+    /// `general_progressive_source_flag` without `general_interlaced_source_flag`; `nil` otherwise.
+    var fieldOrder: FieldOrder?
+    /// H.264 VUI timing of the first SPS: `time_scale` ÷ (2 × `num_units_in_tick`), the rate of two-field frames.
+    var frameRate: FrameRate?
+    /// The first SPS times frames on that grid and signals each one's fields (`fixed_frame_rate_flag` and
+    /// `pic_struct_present_flag`), so a soft-telecined frame lasts three fields of it: the container's average rate is
+    /// not where frames fall.
+    var timesFieldsOnFrameRate = false
 
     init?(codec: CodecID, extradata: [UInt8]) {
         let record: Record? = switch codec {
@@ -70,8 +79,11 @@ struct ParameterSets {
             facts.bitDepth = sps.bitDepth
             facts.chromaFormat = sps.chromaFormat
             facts.chromaBitDepth = sps.chromaBitDepth
+            facts.frameRate = sps.frameRate
+            facts.timesFieldsOnFrameRate = sps.timesFieldsOnFrameRate
         }
         facts.reorderDepth = spsSets.compactMap(\.reorderDepth).max()
+        if !spsSets.isEmpty, spsSets.allSatisfy({ $0.framesOnly == true }) { facts.fieldOrder = .progressive }
         return Record(facts: facts, nalLengthSize: Int(bytes[4] & 0x03) + 1, nalUnits: units)
     }
 
@@ -82,6 +94,8 @@ struct ParameterSets {
         facts.bitDepth = Int(bytes[17] & 0x07) + 8
         facts.chromaFormat = ChromaFormat(chromaFormatIDC: Int(bytes[16] & 0x03))
         facts.chromaBitDepth = facts.chromaFormat == .monochrome ? nil : Int(bytes[18] & 0x07) + 8
+        // The first two of general_constraint_indicator_flags.
+        if bytes[6] >> 6 == 0b10 { facts.fieldOrder = .progressive }
         var reader = ByteReader(bytes: bytes, offset: 23)
         var units: [ArraySlice<UInt8>] = []
         var reorderDepths: [Int] = []
@@ -254,8 +268,8 @@ private struct ByteReader {
     }
 }
 
-/// Chroma format, bit depths, and reorder depth from an H.264 SPS (ITU-T H.264 §7.3.2.1.1, E.1.1); the avcC header
-/// lacks them.
+/// Chroma format, bit depths, frame coding, timing, and reorder depth from an H.264 SPS (ITU-T H.264 §7.3.2.1.1, E.1.1);
+/// the avcC header lacks them.
 private struct H264SPS {
     /// `nil` when unreadable. Profiles without these fields are 4:2:0 8-bit (§7.4.2.1.1).
     var chromaFormat: ChromaFormat?
@@ -263,6 +277,11 @@ private struct H264SPS {
     var chromaBitDepth: Int?
     /// `nil` when unreadable.
     var reorderDepth: Int?
+    /// `frame_mbs_only_flag`; `nil` when unreadable.
+    var framesOnly: Bool?
+    /// From the VUI timing; see `ParameterSets.frameRate`.
+    var frameRate: FrameRate?
+    var timesFieldsOnFrameRate = false
 
     private static let highProfiles: Set<Int> = [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135]
     /// Intra-only with `constraint_set3_flag` (E.2.1).
@@ -281,7 +300,7 @@ private struct H264SPS {
             guard let idc = bits.unsignedExpGolomb() else { return }
             readBitDepthsAndScaling(&bits, chromaFormatIDC: idc)
         }
-        reorderDepth = Self.reorderDepth(&bits, profile: profile, constraints: constraints, level: level)
+        readFrameCoding(&bits, profile: profile, constraints: constraints, level: level)
     }
 
     /// `separate_colour_plane_flag` through the scaling matrices of High profiles.
@@ -301,19 +320,33 @@ private struct H264SPS {
         }
     }
 
-    /// `log2_max_frame_num_minus4` onward: `max_num_reorder_frames` from the VUI, else inferred (E.2.1): none for intra
-    /// profiles, none with POC type 2 (display order is decode order), else MaxDpbFrames from the level (Table A-1).
-    private static func reorderDepth(_ bits: inout BitReader, profile: Int, constraints: Int, level: Int) -> Int? {
+    /// `log2_max_frame_num_minus4` onward. The reorder depth is `max_num_reorder_frames` from the VUI, else inferred
+    /// (E.2.1): none for intra profiles, none with POC type 2 (display order is decode order), else MaxDpbFrames from
+    /// the level (Table A-1).
+    private mutating func readFrameCoding(_ bits: inout BitReader, profile: Int, constraints: Int, level: Int) {
         guard bits.unsignedExpGolomb() != nil, let pocType = bits.unsignedExpGolomb(), bits.skipPOC(type: pocType),
-              bits.unsignedExpGolomb() != nil else { return nil }
+              bits.unsignedExpGolomb() != nil else { return }
         // gaps_in_frame_num_value_allowed_flag
         bits.skip(1)
-        guard let frameMacroblocks = bits.frameMacroblocks() else { return nil }
-        if bits.read(1) == 1, let depth = bits.vuiReorderFrames() { return depth }
-        if constraints & 0x10 != 0, intraProfiles.contains(profile) { return 0 }
-        if pocType == 2 { return 0 }
-        guard let dpb = maxDpbMbs(level: level) else { return maxDpbFrames }
-        return min(dpb / max(frameMacroblocks, 1), maxDpbFrames)
+        guard let (frameMacroblocks, framesOnly) = bits.frameMacroblocks() else { return }
+        self.framesOnly = framesOnly
+        let vui = bits.read(1) == 1 ? bits.vui() : H264VUI()
+        if let timing = vui.timing, timing.unitsInTick > 0, timing.timeScale > 0,
+           let scale = Int32(exactly: timing.timeScale), let units = Int32(exactly: 2 * timing.unitsInTick) {
+            frameRate = FrameRate(scale, units)
+            timesFieldsOnFrameRate = timing.isFixed && vui.hasPictureStructure
+        }
+        reorderDepth = if let depth = vui.reorderFrames {
+            depth
+        } else if constraints & 0x10 != 0, Self.intraProfiles.contains(profile) {
+            0
+        } else if pocType == 2 {
+            0
+        } else if let dpb = Self.maxDpbMbs(level: level) {
+            min(dpb / max(frameMacroblocks, 1), Self.maxDpbFrames)
+        } else {
+            Self.maxDpbFrames
+        }
     }
 
     /// Table A-1 MaxDpbMbs by `level_idc`; level 1b (9, or 11 with constraint_set3) takes level 1.1's larger value.
@@ -364,6 +397,22 @@ private struct HEVCSPS {
     }
 }
 
+/// The H.264 VUI fields Flow reads (E.1.1).
+private struct H264VUI {
+    struct Timing {
+        var unitsInTick: Int
+        var timeScale: Int
+        /// `fixed_frame_rate_flag`.
+        var isFixed: Bool
+    }
+
+    var timing: Timing?
+    /// `pic_struct_present_flag`.
+    var hasPictureStructure = false
+    /// `max_num_reorder_frames`; `nil` without `bitstream_restriction_flag`.
+    var reorderFrames: Int?
+}
+
 /// H.264 SPS and VUI fields (§7.3.2.1.1, E.1.1).
 private extension BitReader {
     /// §7.3.2.1.1.1.
@@ -395,17 +444,18 @@ private extension BitReader {
         }
     }
 
-    /// Macroblocks per frame, through `frame_cropping`.
-    mutating func frameMacroblocks() -> Int? {
+    /// Macroblocks per frame and `frame_mbs_only_flag`, through `frame_cropping`.
+    mutating func frameMacroblocks() -> (Int, framesOnly: Bool)? {
         guard let width = unsignedExpGolomb(), let height = unsignedExpGolomb(), let frameMbsOnly = read(1) else { return nil }
         if frameMbsOnly == 0 { skip(1) }
         skip(1)
         if read(1) == 1 { skipExpGolomb(4) }
-        return (width + 1) * (height + 1) * (2 - frameMbsOnly)
+        return ((width + 1) * (height + 1) * (2 - frameMbsOnly), frameMbsOnly == 1)
     }
 
-    /// `max_num_reorder_frames`; `nil` without `bitstream_restriction_flag`.
-    mutating func vuiReorderFrames() -> Int? {
+    /// `vui_parameters()` after `vui_parameters_present_flag`.
+    mutating func vui() -> H264VUI {
+        var vui = H264VUI()
         if read(1) == 1, read(8) == 255 { skip(32) }
         if read(1) == 1 { skip(1) }
         if read(1) == 1 {
@@ -413,17 +463,20 @@ private extension BitReader {
             if read(1) == 1 { skip(24) }
         }
         if read(1) == 1 { skipExpGolomb(2) }
-        if read(1) == 1 { skip(65) }
+        if read(1) == 1, let units = read(32), let scale = read(32), let fixed = read(1) {
+            vui.timing = H264VUI.Timing(unitsInTick: units, timeScale: scale, isFixed: fixed == 1)
+        }
         let nalHRD = read(1) == 1
         if nalHRD { skipHRD() }
         let vclHRD = read(1) == 1
         if vclHRD { skipHRD() }
         if nalHRD || vclHRD { skip(1) }
-        skip(1)
-        guard read(1) == 1 else { return nil }
+        vui.hasPictureStructure = read(1) == 1
+        guard read(1) == 1 else { return vui }
         skip(1)
         skipExpGolomb(4)
-        return unsignedExpGolomb()
+        vui.reorderFrames = unsignedExpGolomb()
+        return vui
     }
 
     /// E.1.2.

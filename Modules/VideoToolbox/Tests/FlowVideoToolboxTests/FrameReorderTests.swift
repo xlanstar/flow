@@ -27,7 +27,7 @@ struct FrameReorderTests {
         func submit(_ poc: Int32, epoch: Int = 0, pts: Int64?, dts: Int64?) -> UInt32 {
             sequence += 1
             let time = { (value: Int64?) in value.map { MediaTime(value: $0, timescale: 30) } }
-            #expect(reorder.announce(sequence: sequence, order: DisplayOrder(epoch: epoch, poc: poc), pts: time(pts), dts: time(dts)))
+            #expect(reorder.announce(sequence: sequence, order: DisplayOrder(epoch: epoch, poc: poc), fields: .progressive, pts: time(pts), dts: time(dts)))
             return sequence
         }
 

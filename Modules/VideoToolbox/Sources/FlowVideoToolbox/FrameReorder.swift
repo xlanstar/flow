@@ -18,10 +18,10 @@ import VideoToolbox
 /// callback can run.
 // @unchecked: the state below `submissions` belongs to whichever thread is active per the rules above.
 final class FrameReorder: @unchecked Sendable {
-    // Fields here and in `Slot` are ordered to pack: `sequence` fills `order`'s tail padding (stride 48 and 56, not 56
-    // and 64).
+    // Fields here and in `Slot` are ordered to pack: `sequence` fills `order`'s tail padding, `fields` `pts`'s (stride 48
+    // and 56, not 56 and 64).
     private enum Submission {
-        case submitted(order: DisplayOrder, sequence: UInt32, pts: MediaTime?, dts: MediaTime?)
+        case submitted(order: DisplayOrder, sequence: UInt32, pts: MediaTime?, fields: FrameFields, dts: MediaTime?)
         /// `VTDecompressionSessionDecodeFrame` failed; no callback may follow.
         case cancelled(UInt32)
     }
@@ -37,6 +37,7 @@ final class FrameReorder: @unchecked Sendable {
         let order: DisplayOrder
         let sequence: UInt32
         let pts: MediaTime?
+        let fields: FrameFields
         var state = State.outstanding
     }
 
@@ -100,8 +101,8 @@ final class FrameReorder: @unchecked Sendable {
     // MARK: Video decode thread
 
     /// Before `VTDecompressionSessionDecodeFrame`, in decode order; `false` if the ring is full (wait for frames, then retry).
-    func announce(sequence: UInt32, order: DisplayOrder, pts: MediaTime?, dts: MediaTime?) -> Bool {
-        submissions.push(.submitted(order: order, sequence: sequence, pts: pts, dts: dts))
+    func announce(sequence: UInt32, order: DisplayOrder, fields: FrameFields, pts: MediaTime?, dts: MediaTime?) -> Bool {
+        submissions.push(.submitted(order: order, sequence: sequence, pts: pts, fields: fields, dts: dts))
     }
 
     /// After a failed `VTDecompressionSessionDecodeFrame`.
@@ -165,7 +166,7 @@ final class FrameReorder: @unchecked Sendable {
     private func collectSubmissions() {
         while let submission = submissions.pop() {
             switch submission {
-            case .submitted(let order, let sequence, let pts, let dts):
+            case .submitted(let order, let sequence, let pts, let fields, let dts):
                 if slots.count == Self.capacity {
                     // A frame never came back; keep going rather than grow without bound.
                     if case .outstanding = slots[0].state { slots[0].state = .dropped }
@@ -175,7 +176,7 @@ final class FrameReorder: @unchecked Sendable {
                 if timing.base == nil { timing.base = pts ?? dts }
                 // After equal orders, so ties keep decode order.
                 let index = slots.firstIndex { $0.order > order } ?? slots.endIndex
-                slots.insert(Slot(order: order, sequence: sequence, pts: pts), at: index)
+                slots.insert(Slot(order: order, sequence: sequence, pts: pts, fields: fields), at: index)
                 decodeTimes.append(dts)
             case .cancelled(let sequence):
                 if let index = slots.firstIndex(where: { $0.sequence == sequence }) { slots[index].state = .dropped }
@@ -199,7 +200,9 @@ final class FrameReorder: @unchecked Sendable {
         let dts = decodeTimes.isEmpty ? nil : decodeTimes.removeFirst()
         guard case .decoded(let image, let duration, let generation) = slot.state else { return }
         let pts = presentationTime(slot, dts: dts, duration: duration)
-        push(VideoFrame(pixelBuffer: image, pts: pts, duration: duration, color: color, geometry: geometry, generation: generation))
+        push(VideoFrame(
+            pixelBuffer: image, pts: pts, duration: duration, color: color, geometry: geometry, generation: generation, fields: slot.fields
+        ))
     }
 
     private func push(_ frame: VideoFrame) {

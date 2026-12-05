@@ -98,7 +98,8 @@ enum TrackMapping {
             color: color(parameters, fallback: sets),
             hdr: hdr(parameters, fallback: sets?.hdr),
             geometry: geometry(stream, fallback: sets?.pixelAspectRatio),
-            frameRate: frameRate(stream),
+            frameRate: frameRate(stream, sets: sets),
+            fieldOrder: fieldOrder(parameters.field_order) ?? sets?.fieldOrder ?? codedFieldOrder(codec, extradata),
             reorderDepth: sets?.reorderDepth,
             extradata: extradata
         )
@@ -112,7 +113,10 @@ enum TrackMapping {
             format = av1(format, header: header, hasRange: parameters.color_range != AVCOL_RANGE_UNSPECIFIED)
         }
         if codec == .mpeg4, format.size.isEmpty, let size = MPEG4Header.size(extradata) { format.size = size }
-        if codec == .mpeg2Video { format.color = MPEG2Header.color(extradata, filling: format.color) }
+        if codec == .mpeg2Video {
+            format.color = MPEG2Header.color(extradata, filling: format.color)
+            format.frameRate = MPEG2Header.frameRate(extradata) ?? format.frameRate
+        }
         // Set when libavformat parsed the stream (other containers, or after probing).
         if parameters.format >= 0, let descriptor = av_pix_fmt_desc_get(AVPixelFormat(rawValue: parameters.format)) {
             format.bitDepth = Int(descriptor.pointee.comp.0.depth)
@@ -286,10 +290,33 @@ enum TrackMapping {
         return (Rotation(degrees: quarterTurns * 90) ?? .none, xx * yy - xy * yx < 0)
     }
 
-    private static func frameRate(_ stream: UnsafeMutablePointer<AVStream>) -> FrameRate? {
+    /// The container's rate, else the SPS timing's; the SPS timing's first when frames may repeat fields on it, where
+    /// the container gives the average (docs/architecture/engine.md#核心協定).
+    private static func frameRate(_ stream: UnsafeMutablePointer<AVStream>, sets: ParameterSets?) -> FrameRate? {
+        if let sets, sets.timesFieldsOnFrameRate, let rate = sets.frameRate { return rate }
         for rate in [stream.pointee.avg_frame_rate, stream.pointee.r_frame_rate] where rate.num > 0 && rate.den > 0 {
             return FrameRate(rate.num, rate.den)
         }
-        return nil
+        return sets?.frameRate
+    }
+
+    /// MOV `fiel` and Matroska FieldOrder. `nil` for the swapped orders (FFmpeg's TB, BT): muxers disagree on which
+    /// field they mean comes first (FFmpeg writes TB for top field first).
+    static func fieldOrder(_ order: AVFieldOrder) -> FieldOrder? {
+        switch order {
+        case AV_FIELD_PROGRESSIVE: .progressive
+        case AV_FIELD_TT: .topFieldFirst
+        case AV_FIELD_BB: .bottomFieldFirst
+        default: nil
+        }
+    }
+
+    /// Codecs without interlacing, and MPEG-2's `progressive_sequence`; H.264 and HEVC come from `ParameterSets`.
+    private static func codedFieldOrder(_ codec: CodecID, _ extradata: [UInt8]) -> FieldOrder? {
+        switch codec {
+        case .vp8, .vp9, .av1: .progressive
+        case .mpeg2Video: MPEG2Header.fieldOrder(extradata)
+        default: nil
+        }
     }
 }

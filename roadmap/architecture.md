@@ -501,7 +501,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **Seek 成本**：QTGMC 等重腳本的求值時間未量（開發機沒有 plugin，不在開發機上建置）；簡單腳本的量測與不沿用 VS 圖的理由見[成本](../docs/architecture/modules.md#vapoursynth)。若重腳本的求值超出 seek 的預算，改沿用 VS 圖（序號跨 generation 延續，來源 filter 在 generation 起點補邊界幀），前提是能確認舊 generation 的快取幀不會被取用。量法：在裝有 QTGMC 依賴（見下方節點）的機器上，於 `VapourSynthMeasurementTests` 加 `import havsfunc` 後 `havsfunc.QTGMC(video_in, Preset='Slower', TFF=True)` 的腳本，以其說明的 release 指令量 1080i 與 4K 的載入求值、keyframe 與 exact seek 的延遲中位數，與沒有節點時（keyframe 約 17 ms）及 `frameGraphFirstFrameTimeout` 比較，結果記到[成本](../docs/architecture/modules.md#vapoursynth)；超出預算才做沿用。
 - **全域狀態**：未量的項目：VS plugin（ffms2、bestsource 等）連結 Homebrew 的 FFmpeg，與 Flow 隨附的 FFmpeg 同時載入（install name 不同，two-level namespace 下符號不衝突，但多佔一份記憶體，`av_log` 等全域設定各自獨立）；QTGMC 等常見 plugin 的相容性。
 - **輸出排列**：浮點[幀排列](#內建步驟)上線後開放浮點輸出，不再轉換為整數（現況見[排列](../docs/architecture/modules.md#vapoursynth)）。
-- **節點**：選配預設節點（QTGMC 等，宣告參數，以 `VapourSynthScript.arguments` 傳入腳本）。QTGMC 為去交錯，排在 Deinterlace 節點的前置（`VideoFormat`／`VideoFrame` 帶 field order，見[下一步](implementation-plan.md#下一步建議順序)）之後，field order 由幀帶入、不另設 `TFF` 參數。依賴 havsfunc（Python 套件）與 plugin mvtools、znedi3 或 nnedi3、fmtconv；mvtools 不在 Homebrew，須自行建置，開發機上沒有，端到端測試待有這些依賴的機器。
+- **節點**：選配預設節點（QTGMC 等，宣告參數，以 `VapourSynthScript.arguments` 傳入腳本）。QTGMC 為去交錯，場序由幀帶入（`VideoFrame.fields`，見[核心協定](../docs/architecture/engine.md#核心協定)）、不另設 `TFF` 參數。依賴 havsfunc（Python 套件）與 plugin mvtools、znedi3 或 nnedi3、fmtconv；mvtools 不在 Homebrew，須自行建置，開發機上沒有，端到端測試待有這些依賴的機器。
 
 ---
 

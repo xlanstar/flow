@@ -9,18 +9,18 @@ import VideoToolbox
 // Video decode work of internal types for Micro benchmarks, reached through contract types only, so the types and
 // their frameworks stay internal (docs/architecture/packages.md#邊界規則).
 
-/// `PictureOrderParser` on the packets of one stream.
+/// `PictureParser` on the packets of one stream.
 @_spi(Benchmark) public final class PictureOrderProbe {
-    private let parser: PictureOrderParser
+    private let parser: PictureParser
 
     /// Throws as `VTVideoDecoderFactory.make` would for `format`.
     public init(_ format: VideoFormat) throws {
-        parser = try PictureOrderParser(format)
+        parser = try PictureParser(format)
     }
 
     /// The POC of `packet` (length-prefixed NAL units), in decode order.
     public func poc(of packet: UnsafeRawBufferPointer) -> Int32 {
-        parser.order(of: packet).poc
+        parser.picture(of: packet).order.poc
     }
 }
 
@@ -48,7 +48,7 @@ import VideoToolbox
 
     /// Video decode thread, before submitting packet `sequence`: its POC in the first epoch.
     public func announce(sequence: UInt32, poc: Int32, pts: MediaTime?, dts: MediaTime?) -> Bool {
-        reorder.announce(sequence: sequence, order: DisplayOrder(epoch: 0, poc: poc), pts: pts, dts: dts)
+        reorder.announce(sequence: sequence, order: DisplayOrder(epoch: 0, poc: poc), fields: .progressive, pts: pts, dts: dts)
     }
 
     /// VideoToolbox's callback for packet `sequence`.

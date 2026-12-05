@@ -191,7 +191,9 @@ final class VTVideoDecoder: VideoDecoder {
     private let reorder: FrameReorder
     /// `nil` for codecs whose frames come in decode order, one per packet: intra-only ProRes, VP9, whose hidden frames
     /// travel in a superframe with a shown one, and AV1, whose temporal unit holds one shown frame.
-    private let pictureOrder: PictureOrderParser?
+    private let pictureParser: PictureParser?
+    /// Each frame header gives the fields.
+    private let isProRes: Bool
     private let realTime: Bool
     private let requiresHardware: Bool
     /// Each frame of a codec without `pictureOrder` is its own epoch.
@@ -225,7 +227,8 @@ final class VTVideoDecoder: VideoDecoder {
             kCVPixelBufferMetalCompatibilityKey: true,
         ] as CFDictionary
         let defaultDuration = format.frameRate?.frameDuration ?? MediaTime(value: 1, timescale: 30)
-        pictureOrder = [.prores, .vp9, .av1].contains(format.codec) ? nil : try PictureOrderParser(format)
+        pictureParser = [.prores, .vp9, .av1].contains(format.codec) ? nil : try PictureParser(format)
+        isProRes = format.codec == .prores
         outputDelay = Self.reorderDepth(format)
         reorder = FrameReorder(
             sink: sink, color: format.color, geometry: format.geometry, defaultDuration: defaultDuration, reorderDepth: outputDelay
@@ -270,13 +273,14 @@ final class VTVideoDecoder: VideoDecoder {
         guard !packet.bytes.isEmpty else { return }
         // Before anything can fail: the parser derives each POC from the previous packets'. `FrameReorder` orders by it
         // and repairs PTS (docs/architecture/engine.md#解碼策略).
-        let order = pictureOrder?.order(of: packet.bytes) ?? nextFrameOrder()
+        let (order, fields) = pictureParser?.picture(of: packet.bytes)
+            ?? (nextFrameOrder(), isProRes ? ProResFrameHeader.fields(of: packet.bytes) : .progressive)
         let sample = try packet.sampleBuffer(pts: packet.pts ?? packet.dts, description: description)
         sequence = (sequence &+ 1) & FrameReorder.sequenceMask
-        if !reorder.announce(sequence: sequence, order: order, pts: packet.pts, dts: packet.dts) {
+        if !reorder.announce(sequence: sequence, order: order, fields: fields, pts: packet.pts, dts: packet.dts) {
             // Every slot is in flight: let VideoToolbox catch up, which drains the ring.
             if let session { VTDecompressionSessionWaitForAsynchronousFrames(session) }
-            _ = reorder.announce(sequence: sequence, order: order, pts: packet.pts, dts: packet.dts)
+            _ = reorder.announce(sequence: sequence, order: order, fields: fields, pts: packet.pts, dts: packet.dts)
         }
         let refcon = FrameReorder.refcon(generation: packet.generation, sequence: sequence)
         // Discardable: decoded as a reference; the callback gets no image, so nothing is pushed.

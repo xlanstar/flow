@@ -13,18 +13,22 @@ struct DisplayOrder: Comparable, Sendable {
     }
 }
 
-/// Each packet's `DisplayOrder` from FFmpeg's H.264 / HEVC parser. Video decode thread only.
-final class PictureOrderParser {
+/// Each packet's `DisplayOrder` and, for H.264, `FrameFields` from FFmpeg's H.264 / HEVC parser. Video decode thread
+/// only.
+final class PictureParser {
     private let parser: UnsafeMutablePointer<AVCodecParserContext>
     private let context: UnsafeMutablePointer<AVCodecContext>
     private let isHEVC: Bool
+    /// `VideoFormat.fieldOrder` is `.progressive`: frames keep it whatever `pic_struct` says.
+    private let isProgressive: Bool
     private let lengthSize: Int
-    /// The parameter sets and the start of the first slice of a packet, followed by FFmpeg's zeroed padding: the parser
-    /// reads only those, and the packet need not be padded.
+    /// The parameter sets, H.264 SEI, and the start of the first slice of a packet, followed by FFmpeg's zeroed padding:
+    /// the parser reads only those, and the packet need not be padded.
     private var scratch: UnsafeMutableRawBufferPointer
     private var epoch = 0
 
-    /// Enough for the slice header up to the POC and, in H.264, the memory management operations (FFmpeg reads 1000).
+    /// Enough for the slice header up to the POC and, in H.264, the memory management operations (FFmpeg reads 1000);
+    /// also the largest SEI copied, which holds the picture timing (`pic_struct`) far below it.
     private static let sliceHead = 1024
     private static let padding = Int(AV_INPUT_BUFFER_PADDING_SIZE)
 
@@ -32,6 +36,7 @@ final class PictureOrderParser {
     init(_ format: VideoFormat) throws {
         let bytes = format.extradata
         isHEVC = format.codec == .hevc
+        isProgressive = format.fieldOrder == .progressive
         let header = isHEVC ? 21 : 4
         guard format.codec == .h264 || isHEVC, bytes.count > header, bytes[0] == 1 else { throw Unsupported("no avcC / hvcC record") }
         lengthSize = Int(bytes[header] & 0x03) + 1
@@ -56,11 +61,12 @@ final class PictureOrderParser {
     }
 
     /// Advances the parser's POC state, so every packet goes through here in decode order. A packet without a parsable
-    /// slice starts an epoch: it keeps its decode-order place.
-    func order(of packet: UnsafeRawBufferPointer) -> DisplayOrder {
+    /// slice starts an epoch: it keeps its decode-order place. HEVC frames are progressive: FFmpeg's parser reads no
+    /// `pic_struct` but field pictures, which are pictures of their own.
+    func picture(of packet: UnsafeRawBufferPointer) -> (order: DisplayOrder, fields: FrameFields) {
         guard let (length, startsEpoch) = copyHead(of: packet), let base = scratch.baseAddress else {
             epoch += 1
-            return DisplayOrder(epoch: epoch, poc: 0)
+            return (DisplayOrder(epoch: epoch, poc: 0), .progressive)
         }
         if startsEpoch { epoch += 1 }
         var output: UnsafeMutablePointer<UInt8>?
@@ -74,16 +80,31 @@ final class PictureOrderParser {
         let poc = parser.pointee.output_picture_number
         guard poc != .min else {
             epoch += 1
-            return DisplayOrder(epoch: epoch, poc: 0)
+            return (DisplayOrder(epoch: epoch, poc: 0), .progressive)
         }
-        return DisplayOrder(epoch: epoch, poc: poc)
+        return (DisplayOrder(epoch: epoch, poc: poc), isHEVC ? .progressive : h264Fields())
+    }
+
+    /// The parser's field order (from `pic_struct`, else the field POCs) and `repeat_pict`, which counts the fields of
+    /// a frame less one (libavcodec's frames count those beyond two).
+    private func h264Fields() -> FrameFields {
+        let order: FieldOrder = if isProgressive {
+            .progressive
+        } else {
+            switch parser.pointee.field_order {
+            case AV_FIELD_TT: .topFieldFirst
+            case AV_FIELD_BB: .bottomFieldFirst
+            default: .progressive
+            }
+        }
+        return FrameFields(order: order, repeatedFields: UInt8(clamping: parser.pointee.repeat_pict - 1))
     }
 
     /// `AV_NOPTS_VALUE`.
     private static let noTimestamp = Int64.min
 
-    /// Copies parameter sets and the head of the first slice into `scratch`; `nil` without a slice. `startsEpoch` for
-    /// an IDR (H.264 type 5) or IRAP (HEVC types 16–23) slice.
+    /// Copies parameter sets, H.264 SEI up to `sliceHead`, and the head of the first slice into `scratch`; `nil` without a
+    /// slice. `startsEpoch` for an IDR (H.264 type 5) or IRAP (HEVC types 16–23) slice.
     private func copyHead(of packet: UnsafeRawBufferPointer) -> (length: Int, startsEpoch: Bool)? {
         var offset = 0
         var length = 0
@@ -99,7 +120,9 @@ final class PictureOrderParser {
             let type = isHEVC ? Int(header >> 1 & 0x3F) : Int(header & 0x1F)
             let isSlice = isHEVC ? type < 32 : (1...5).contains(type)
             let isParameterSet = isHEVC ? (32...34).contains(type) : type == 7 || type == 8
-            guard isSlice || isParameterSet else { continue }
+            // Larger SEI carry other payloads (user data, captions); a cut one would only make the parser log.
+            let isSEI = !isHEVC && type == 6 && size <= Self.sliceHead
+            guard isSlice || isParameterSet || isSEI else { continue }
             let kept = isSlice ? min(size, Self.sliceHead) : size
             reserve(length + lengthSize + kept)
             for index in 0..<lengthSize {
