@@ -17,6 +17,9 @@ import FlowModuleAPI
     case unsupportedSurface
     /// The plan needs steps this runtime does not implement yet.
     case unsupportedPlan(String)
+    /// A Frame Graph segment cannot run: a node not a `Metal4FilterNode`, a layout its node does not read, or an input
+    /// frame not of the input's spec.
+    case unsupportedSegment(String)
     case pipelineCreation(String)
     /// The GPU did not finish an image in time.
     case timedOut

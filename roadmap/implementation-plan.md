@@ -42,7 +42,7 @@
         - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB、`SMBSource` 的 3 個區塊與各軌的 packet ring，往回超出保留的範圍即重新請求。
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
-        - `Metal4FrameRuntime` 實作 `FrameRuntime`，以第二個 runtime 驗證介面（見[主要風險](architecture.md#主要風險)）。
+        - Metal 4 的 Frame Graph 節點（現況見 [Metal](../docs/architecture/modules.md#metal)）：時間窗與改幀率（見 [Metal](architecture.md#metal)），隨第一個需要前後幀的 GPU 節點（如 AI-02）做；出貨的節點上線時加 Metal 段的 playback 情境，與 `play-1080p24-h264-frame-node` 對照。
         - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、格式協商與預算的換用條件、播放中幀率改變、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
         - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
         - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、RGB 與浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。

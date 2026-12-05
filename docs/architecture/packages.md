@@ -49,7 +49,7 @@ Flow/
 │   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
 │   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
 │   ├── External/                # InstalledModules、NativeModule：列出並載入 .flowmodule，把 C ABI 包成元件；TestModules/ 為測試用的 C 與 SDK 模組
-│   └── Metal/                   # Metal4DisplayRuntime、MetalLayerPresenter、OffscreenPresenter
+│   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
 ├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework

@@ -273,7 +273,7 @@ flowchart LR
 節點（做什麼）、runtime（怎麼執行）、語言前端（怎麼寫）三者分離（[ADR 10](../docs/architecture.md#架構決策)）；Frame Graph 與 Display Graph 的契約見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)。
 
 - **逐像素節點**：輸出像素只取決於輸入的同一像素、且不改尺寸的節點（YUV→RGB、線性化、tone mapping 等）於 descriptor 標示逐像素，可與相鄰步驟合併成同一個 pass；需讀鄰近像素或改變尺寸者為取樣節點。
-- **能力即規則**：`DisplayRuntime` 改為依已排序的 hook 計畫建立 pipeline，內建步驟與 fallback 由它提供。runtime 依需要組合 `FrameRuntime`／`DisplayRuntime`（如 Metal 4 runtime 兩者皆實作、`VSRuntime` 只實作前者）。
+- **能力即規則**：`DisplayRuntime` 改為依已排序的 hook 計畫建立 pipeline，內建步驟與 fallback 由它提供（runtime 的組合見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
 - **擴充方式**：
   - 節點：實作某 runtime 的節點協定（如 `FlowEffects` 的縮放器實作 `Metal4SamplerNode`）。
   - Shader 語言：前端模組，編譯為 runtime 可執行的形式，節點實作該 runtime 協定（如 `FlowGLSL` → MSL → `FlowUserShaders` 的 `UserShaderNode: Metal4ShaderNode`，見 [UserShaders](../docs/architecture/modules.md#usershaders)）。
@@ -354,19 +354,18 @@ flowchart LR
 
 #### DisplayRuntime
 
-1. **資源**：Frame Graph 段輸出要進 `FrameQueue`，由 `CVPixelBufferPool` 配置（Display Graph 的暫存紋理見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)）。
-2. **合併 pass**：依 `DisplayPlan` 把同一 pass 的步驟編成單一 kernel；Frame Graph 的 Metal 段同此規則。
+1. **合併 pass**：依 `DisplayPlan` 把同一 pass 的步驟編成單一 kernel；Frame Graph 的 Metal 段同此規則。
    - 只含內建步驟：uber kernel 另以 function constant 開關各步驟（線性化、tone mapping、dither 等）。
    - 含 `Metal4PointwiseNode`：比照 sampler（見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)），以 static linking 與 `specializedName` 連入 `flow_display`，每個 hook 一個呼叫點（`flow_<hook>`，以 function constant 開關），不切 pass；同一 hook 的第二個節點，或 kernel 的固定步驟順序容不下時（如 gamma 光域 tone mapping 的 `linearize` 在 `scaled` 之後），才切開。組合多時背景編譯，就緒前比照「Pipeline cache」先執行未合併的 plan。
-3. **只用 compute**：render 專屬功能的替代：
+2. **只用 compute**：render 專屬功能的替代：
    - mpv fragment 型 hook 編成 kernel；`dFdx` 等微分以 quad shuffle 模擬，隱含 LOD 取樣改為 `level(0)`。
    - 字幕不畫四邊形，改取樣 overlay 紋理（見[字幕](#字幕)）。
    - 不用 MetalFX，縮放器以 kernel 實作（encoder 種類為 macOS 27 實測）：
      - 空間升頻（`MTLFXSpatialScaler`）：內部用 render pass，且無法併入 pass。
      - 時序升頻（`MTLFXTemporalScaler`）、時序降噪升頻（`MTLFXTemporalDenoisedScaler`）：只用 compute（Metal 4 版時序升頻另用 machine learning encoder），但需要渲染器產生的深度與運動向量，影片沒有；時序升頻以光流補足見[待決策](#metalfx-時序升頻是否作為-frame-graph-節點)。
      - 幀生成（`MTLFXFrameInterpolator`）：同樣需要深度與運動向量，且內部混用 render 與 compute。
-4. **Pipeline cache**：內建步驟的背景預建見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)；另以 `MTL4Archive` 跨啟動持久化；首幀不等待選配節點：pipeline 未就緒時先 bypass，就緒後再啟用。
-5. **計時**：各 pass 的抽樣計時見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)；Governor 上線時依其結果決策，合併的步驟共用一個量測值。
+3. **Pipeline cache**：內建步驟的背景預建見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)；另以 `MTL4Archive` 跨啟動持久化；首幀不等待選配節點：pipeline 未就緒時先 bypass，就緒後再啟用。
+4. **計時**：各 pass 的抽樣計時見 [DisplayRuntime](../docs/architecture/rendering.md#displayruntime)；Governor 上線時依其結果決策，合併的步驟共用一個量測值。
 
 ### Governor
 
@@ -483,7 +482,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 #### Metal
 
-- **Runtime**：Frame Graph 上線時 `Metal4DisplayRuntime` 一併實作 `FrameRuntime`。
+- **Frame Graph 節點**：`Metal4FilterNode` 目前一進一出（現況見 [Metal](../docs/architecture/modules.md#metal)）；另支援時間窗（讀前後幀，`heldInputFrames` 隨之增加）與改幀率；連續節點合併成單一 kernel 見 [DisplayRuntime](#displayruntime)。
 - **節點協定**：逐像素節點改實作 `Metal4PointwiseNode: ShaderNode`（同 `Metal4SamplerNode` 提供函式，不自行 dispatch），以便不切 pass。
 - **內建節點**：色彩轉換與 chroma 升取樣改為節點形式；另加線性化、fallback 縮放器／tone mapping／dither、overlay 合成。
 
@@ -603,7 +602,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 | Dolby Vision 正確性                     | 色彩錯誤（P5 綠紫色偏）          | 早期建立 DV 測試語料；依規格自行實作，以 libplacebo 輸出比對；以 golden image 驗證            |
 | 節點或使用者 shader 造成 GPU hang       | 卡頓／丟幀                       | command buffer 逾時偵測後 bypass 該節點；每個模組與 shader 的 signpost（GPU 時間的 bypass 見 [`docs/architecture.md`](../docs/architecture.md#主要風險)） |
 | mpv shader 相容性                       | 輸出與 mpv 不同／無法編譯        | 以 libplacebo 語意為準；常見 shader 以 mpv 輸出做 golden image 回歸                           |
-| 介面邊界劃分不當                        | 實作被迫繞過介面、或介面過度抽象 | 先以兩個以上實作驗證介面（如 VT + FFmpeg、Metal + VS）                                        |
+| 介面邊界劃分不當                        | 實作被迫繞過介面、或介面過度抽象 | 先以兩個以上實作驗證介面（如 VT + FFmpeg；`FrameRuntime` 見 [`docs/architecture.md`](../docs/architecture.md#主要風險)） |
 | 藍牙／AirPlay 輸出延遲回報不準          | A/V 失步                         | 提供 `audio.delay` 手動補償；評估以 `AVSampleBufferAudioRenderer` + `AVSampleBufferRenderSynchronizer` 實作另一個 `AudioOutput` |
 | FFmpeg 安全性（畸形檔案）               | 崩潰／漏洞                       | Fuzzing                                                                                       |
 | 授權違規（模型）                        | 無法散布                         | 神經網路模型新增前同樣依 `THIRD_PARTY_NOTICES.md` 審查                                        |

@@ -181,7 +181,7 @@ try context.components.register(VTVideoDecoderFactory())
 | `FlowDav1d` | `Dav1dVideoDecoderFactory`（`.software`） | 見 [Dav1d](#dav1d) |
 | `FlowAVAudio` | `AVAudioEngineOutputFactory` | 見 [`audio.md`](audio.md) |
 | `FlowCoreAudio` | `ExclusiveOutputFactory` | passthrough 的 Core Audio HAL 獨佔輸出，見 [Passthrough](audio.md#passthrough) |
-| `FlowMetal` | `Metal4DisplayRuntime`、`MetalLayerPresenterFactory` | 見 [Metal 4](#metal) |
+| `FlowMetal` | `Metal4DisplayRuntime`（`metal4`：Display Graph、縮圖與 Frame Graph）、`MetalLayerPresenterFactory` | 見 [Metal 4](#metal) |
 | `FlowLibass` | `LibassRendererFactory`（`libass`） | 見 [Libass](#libass) |
 | `FlowEffects` | `ScalerNode`（`scale` 節點）、`SharpenNode`（`scaled` 節點）、`render.sharpen` | 見 [Effects](#effects) |
 | `FlowGLSL` | 無 | GLSL 編譯為 MSL 的函式庫（`FlowUserShaders` 使用），見 [GLSL](#glsl) |
@@ -266,12 +266,17 @@ try context.components.register(VTVideoDecoderFactory())
 
 ### Metal
 
-- **命名**：不依賴 Metal 4 API（`MTL4*`）的型別以 `Metal` 為前綴（`MetalModule`、`MetalError`、`MetalPresenter`、`MetalLayerPresenter`、`MetalVideoView`、`MetalDisplayStatistics`），依賴者以 `Metal4` 為前綴（`Metal4Context`、`Metal4DisplayRuntime`、`Metal4DisplayConnection`、`Metal4DisplayPipeline`、`Metal4ImageRenderer`、`Metal4ShaderNode`、`Metal4SamplerNode`）；runtime id 為 `metal4`，presenter id 為 `metal.layer`。
-- **Runtime**：`Metal4DisplayRuntime` 實作 `DisplayRuntime`，接受本模組的 presenter，`acceptedPixelFormats` 為所有 `VideoPixelFormat`（見 [DisplayRuntime](rendering.md#displayruntime)）；另實作 `ImageRuntime`，以 `Metal4ImageRenderer` 畫[縮圖](engine.md#縮圖)；兩者都經 `DisplayEncoder` 編碼。
+- **命名**：不依賴 Metal 4 API（`MTL4*`）的型別以 `Metal` 為前綴（`MetalModule`、`MetalError`、`MetalPresenter`、`MetalLayerPresenter`、`MetalVideoView`、`MetalDisplayStatistics`），依賴者以 `Metal4` 為前綴（`Metal4Context`、`Metal4DisplayRuntime`、`Metal4DisplayConnection`、`Metal4DisplayPipeline`、`Metal4ImageRenderer`、`Metal4FrameSegment`、`Metal4ShaderNode`、`Metal4SamplerNode`、`Metal4FilterNode`）；runtime id 為 `metal4`，presenter id 為 `metal.layer`。
+- **Runtime**：`Metal4DisplayRuntime` 實作 `DisplayRuntime`，接受本模組的 presenter，`acceptedPixelFormats` 為所有 `VideoPixelFormat`（見 [DisplayRuntime](rendering.md#displayruntime)）；另實作 `ImageRuntime`，以 `Metal4ImageRenderer` 畫[縮圖](engine.md#縮圖)；兩者都經 `DisplayEncoder` 編碼。同一個 runtime 也實作 `FrameRuntime`（見下方 Frame Graph），三者共用 `Metal4Context`。
 - **Presenter**：`MetalLayerPresenter`（`MetalVideoView` 由 `makeSurface()` 提供）；`OffscreenPresenter` 以 `@_spi(Benchmark)` 開放，僅供 Benchmarks 自行註冊（見 [`benchmark.md`](../benchmark.md#基礎設施)）。
 - **Shader ABI**：`Shaders/Include/Flow/`（`ShaderABI.h`：紋理／buffer 索引、function constant、`DisplayUniforms`、`OverlayUniforms` 與使用者 shader 每幀的 `FlowFrameInfo`，Metal 與 Swift 共用同一份，Swift 經 C target `FlowShaderABI` 匯入；`FlowShader.h`：含 `ShaderABI.h` 與 sampler 函式的 `flow_sample` 宣告；`Color.h`：轉換函式），供內建 shader 與依賴 `FlowMetal` 的模組使用：`MetalLibraryPlugin` 建置期把 package 自身的 `Shaders/` 編譯為 metallib，include path 含依賴 package 的 `Shaders/Include`；sampler 函式以 `FLOW_SAMPLER(name)` 在編譯期檢查簽名。執行期編譯的 MSL 不能 `#include`，plugin 另把這些標頭以文字放進 `FlowMetal` 的 bundle，`Metal4ShaderABI.header()` 回傳展開 include 後的全文。破壞性變更遞增 `FLOW_SHADER_ABI_MAJOR`（`Metal4ShaderABI.major`）。
 - **`FlowFrameInfo`**：來源尺寸（mpv `input_size`）、影片在輸出中的尺寸（`target_size`）、`tex_offset`（不裁切，為 0）、pipeline 畫過的幀數（`frame`）、每幀一個 [0, 1) 的亂數（`random`）與來源的轉移函數（`FLOW_TRANSFER_*`），48 bytes，與 GLSL std140 的配置相同；`DisplayEncoder` 每幀算出，節點以 `Metal4NodePass.storeFrameInfo(at:)` 寫進自己的 uniforms。
-- **節點**：模組的節點實作 `Metal4ShaderNode`，sampler 實作 `Metal4SamplerNode`（`runtime` 皆預設為 `Metal4DisplayRuntime.runtimeID`，見 [DisplayRuntime](rendering.md#displayruntime)），自帶 shader 的模組以 plugin product `MetalLibraryPlugin` 把自身的 `Shaders/` 編譯為 `<target>.metallib`。
+- **節點**：模組的節點實作 `Metal4ShaderNode`，sampler 實作 `Metal4SamplerNode`，Frame Graph 的節點實作 `Metal4FilterNode`（`runtime` 皆預設為 `Metal4DisplayRuntime.runtimeID`，見 [DisplayRuntime](rendering.md#displayruntime)），自帶 shader 的模組以 plugin product `MetalLibraryPlugin` 把自身的 `Shaders/` 編譯為 `<target>.metallib`。
+- **Frame Graph**：連續的 `Metal4FilterNode` 組成一段 `Metal4FrameSegment`（見 [Frame Graph](rendering.md#frame-graph)），每個輸入幀一個輸出幀、時間不變：
+    - **需求**：接受第一個節點的 `pixelFormats`，`heldInputFrames` 為 0（輸入幀只在 `next()` 內持有）。`makeSegment` 依序以前一個節點的輸出規格呼叫各節點的 `prepare(input:device:)`，取得其輸出規格並編譯 pipeline state；節點不是 `Metal4FilterNode`、不讀前一個的排列或改變幀率時拋錯，該段即被略過。
+    - **Zero-copy**：輸入幀的各平面直接取自其 IOSurface，輸出寫進段自己的 `PixelBufferPool`（至多 `maxHeldFrames` 個 buffer，用完時等下游釋放），平面紋理依 IOSurface 快取（`SurfaceTextureCache`，同顯示）；節點之間寫段自己的 private 紋理。
+    - **編碼**：每幀一個 command buffer、一個 compute encoder，節點依序 `encode`（`Metal4FramePass` 帶輸入與輸出的平面），第二個起每個節點之前一道 dispatch barrier；段有自己的 `MTL4CommandQueue` 與 residency set。
+    - **完成**：`next()` 以 commit 的 feedback handler resume continuation 等 GPU 完成，不阻塞執行緒；GPU 錯誤即拋錯（段被 bypass）。每段一次只有一幀在 GPU 上，故快取剔除的紋理立即離開 residency set。
 
 ### Effects
 

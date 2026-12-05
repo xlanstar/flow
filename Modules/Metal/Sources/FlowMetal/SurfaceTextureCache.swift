@@ -104,6 +104,45 @@ struct SourceTextures: SurfaceTextures {
     }
 }
 
+extension SourceTextures {
+    /// `planes` of a picture in `format`, one per plane of its layout, e.g. textures of the runtime's own.
+    init(_ planes: [any MTLTexture], format: VideoPixelFormat) {
+        precondition(planes.count == format.planeLayout.planeCount, "one texture per plane")
+        self.init(
+            plane0: planes[0],
+            plane1: planes.count > 1 ? planes[1] : nil,
+            plane2: planes.count > 2 ? planes[2] : nil,
+            format: format,
+            planeCount: UInt8(planes.count)
+        )
+    }
+}
+
+/// Plane textures of a picture a Frame Graph segment writes: `SourceTextures` the GPU may also write.
+struct TargetPlaneTextures: SurfaceTextures {
+    /// Above the outputs a segment holds (`FrameRuntime.makeSegment`'s `maxHeldFrames`).
+    static let cacheCapacity = SourceTextures.cacheCapacity
+    static let staleAfter = SourceTextures.staleAfter
+
+    let planes: SourceTextures
+
+    var count: Int { planes.count }
+
+    func forEach(_ body: (any MTLTexture) -> Void) {
+        planes.forEach(body)
+    }
+
+    static func makeDescriptor() -> MTLTextureDescriptor {
+        let descriptor = SourceTextures.makeDescriptor()
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        return descriptor
+    }
+
+    static func make(_ surface: IOSurfaceRef, of pixelBuffer: CVPixelBuffer, device: any MTLDevice, descriptor: MTLTextureDescriptor) -> Self? {
+        SourceTextures.make(surface, of: pixelBuffer, device: device, descriptor: descriptor).map(Self.init)
+    }
+}
+
 /// The texture of an overlay image (`OverlayFrame.image`, BGRA).
 struct OverlayTexture: SurfaceTextures {
     /// Above the overlays alive at once: the overlay queue, the one shown, and those in flight.

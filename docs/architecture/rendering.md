@@ -121,7 +121,7 @@ public struct NodeParameter: Sendable, Equatable {
 
 ### Runtime 介面
 
-核心只定義 runtime 介面，不依賴任何 GPU API（[ADR 12](../architecture.md#架構決策)）：
+核心只定義 runtime 介面，不依賴任何 GPU API（[ADR 12](../architecture.md#架構決策)）。runtime 依需要組合 `DisplayRuntime`、`ImageRuntime`、`FrameRuntime`：`Metal4DisplayRuntime` 三者皆實作，`VSRuntime` 只實作 `FrameRuntime`（見[模組一覽](modules.md#模組一覽)）。
 
 ```swift
 // FlowModuleAPI

@@ -1,6 +1,7 @@
 public import FlowModuleAPI
 
-/// Registers the Metal 4 `DisplayRuntime` and `MetalLayerPresenterFactory` (docs/architecture/modules.md#metal).
+/// Registers the Metal 4 runtime, for the Display Graph, thumbnails, and the Frame Graph, and `MetalLayerPresenterFactory`
+/// (docs/architecture/modules.md#metal).
 public final class MetalModule: FlowModule {
     public static let id = "dev.lanstar.flow.metal"
     public static let name = "Metal"

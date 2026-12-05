@@ -5,7 +5,8 @@ public import FlowModuleAPI
 ///
 /// Pipeline states live in the shared context, so a new plan (e.g. a window resize) never compiles shaders; those a plan
 /// needs for the first time are compiled by `preparePipeline`, off the main actor. Per-presenter
-/// GPU resources live in each `Metal4DisplayConnection`; thumbnails draw through a `Metal4ImageRenderer` of their own.
+/// GPU resources live in each `Metal4DisplayConnection`; thumbnails draw through a `Metal4ImageRenderer` of their own,
+/// and Frame Graph segments are `Metal4FrameSegment`s (`FrameRuntime`).
 @_spi(Benchmark) public final class Metal4DisplayRuntime: DisplayRuntime, ImageRuntime {
     public static let runtimeID = RuntimeID("metal4")
 

@@ -7,7 +7,7 @@ extension Metal4Tests {
     @Suite("MetalModule")
     @MainActor
     struct ModuleTests {
-        @Test("Activation registers the display runtime and the presenter factory")
+        @Test("Activation registers the runtime, for the Display and the Frame Graph, and the presenter factory")
         func activationRegisters() throws {
             let registrar = RecordingComponentRegistrar()
             let module = MetalModule()
@@ -15,6 +15,7 @@ extension Metal4Tests {
 
             #expect(registrar.displayRuntime?.id == Metal4DisplayRuntime.runtimeID)
             #expect(registrar.displayRuntime === module.runtime)
+            #expect(registrar.displayRuntime is any FrameRuntime)
             #expect(registrar.presenters.map(\.id) == ["metal.layer"])
             module.deactivate()
             #expect(module.runtime == nil)
