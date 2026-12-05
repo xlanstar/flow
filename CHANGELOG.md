@@ -15,6 +15,7 @@
 - 播放 12-bit 的 HEVC、VP9 與 AV1，以軟體解碼；沒有對應硬體解碼器時，10-bit 單色的 HEVC 與 AV1 改以軟體解碼
 - 播放 MPEG-TS 中以 LATM 封裝的 AAC 音訊（stream type 0x11，部分 DVB、ISDB-Tb 廣播），原本只有畫面
 - `set <property> <值>` Command（同 mpv）：在 `input.conf`、`flow -c` 與 MCP `command` 以文字設定 Property，如 `set sub.track no` 關閉字幕；指令的參數可加引號，含空白或以 `#` 開頭（見 `docs/architecture/player-api.md#按鍵綁定`）
+- 播放 `http`、`https` 網址的影片與音訊：以 `flow <網址>`、`flow://open` 連結或 MCP `load` 開啟，可拖動進度列；連線中斷時自動重新連線，網路太慢時停在原處等資料、不會結束；開不了時提示伺服器的回應或連線錯誤（如找不到伺服器、HTTP 404）
 - 音訊直通（實驗性，尚未在擴大機上驗證）：在 `settings.json` 設 `audio.passthrough` 為 `true` 後，若系統輸出裝置（如 HDMI）支援，AC-3、E-AC-3、DTS、TrueHD 不解碼，獨佔該裝置原樣送到擴大機或電視；暫停與結束時還原裝置
 
 ### Improvement

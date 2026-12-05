@@ -37,6 +37,7 @@ Flow/
 │   └── UI/                      # FlowUI：SwiftUI 元件
 ├── Modules/                     # 實作；靜態連結（LGPL 函式庫除外）
 │   ├── File/                    # FileSource
+│   ├── Network/                 # HTTPSource：HTTP(S) MediaSource
 │   ├── FFmpeg/                  # FFmpegDemuxer、FFmpegAudioDecoder、FFmpegSubtitleDecoder
 │   ├── VideoToolbox/            # VTVideoDecoder
 │   ├── Dav1d/                   # Dav1dVideoDecoder：AV1 軟解

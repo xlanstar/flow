@@ -6,6 +6,7 @@
 flow movie.mkv                      # 開啟並播放，從上次停止的位置繼續
 flow --start=1:30 movie.mkv         # 從 1 分 30 秒開始
 flow --pause --fullscreen movie.mkv # 全螢幕，停在第一幀
+flow https://example.com/movie.mp4  # 開啟網址
 flow -c seek -10                    # 後退 10 秒
 ```
 

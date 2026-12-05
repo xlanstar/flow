@@ -61,7 +61,7 @@ Claude Desktop 等只支援 stdio 的 client，經 [`mcp-remote`](https://www.np
 
 | Tool | 參數 | 說明 |
 |---|---|---|
-| `load` | `url`：本機檔案的絕對路徑（可用 `~`），或 scheme 在 `playback.schemes` 內的 URL（只有 `FlowFile` 時為 `file://`） | 開啟並開始播放，取代已開啟的媒體；開不了（路徑不存在、不是影音檔）時回錯誤，不影響目前媒體 |
+| `load` | `url`：本機檔案的絕對路徑（可用 `~`），或 scheme 在 `playback.schemes` 內的 URL（如 `https://`） | 開啟並開始播放，取代已開啟的媒體；開不了（路徑不存在、伺服器回錯誤、不是影音檔）時回錯誤，不影響目前媒體 |
 | `play` | — | 繼續播放；播完後從頭播放 |
 | `pause` | — | 暫停 |
 | `stop` | — | 卸載媒體 |

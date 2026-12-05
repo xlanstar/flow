@@ -46,6 +46,8 @@ packages:
     path: Packages/ModuleTools
   File:
     path: Modules/File
+  Network:
+    path: Modules/Network
   FFmpeg:
     path: Modules/FFmpeg
   VideoToolbox:
@@ -269,6 +271,7 @@ schemes:
         - package: ModuleTools/FlowModuleFormatTests
         - package: ModuleTools/FlowModuleCLITests
         - package: File/FlowFileTests
+        - package: Network/FlowNetworkTests
         - package: FFmpeg/FlowFFmpegTests
         - package: VideoToolbox/FlowVideoToolboxTests
         - package: AVAudio/FlowAVAudioTests

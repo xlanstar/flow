@@ -19,7 +19,7 @@
 | AAC（ADTS） | `.aac` |
 | WAV | `.wav` |
 
-只能開啟本機檔案，不支援網路串流。
+可開啟本機檔案與 `http`、`https` 網址；HLS 等串流協定、SMB 與 WebDAV 尚不支援。
 
 ## 影像
 

@@ -9,6 +9,7 @@ import FlowLibass
 import FlowMetal
 import FlowModuleAPI
 public import FlowModuleHost
+import FlowNetwork
 import FlowUserShaders
 import FlowVapourSynth
 import FlowVideoToolbox
@@ -23,6 +24,7 @@ import Foundation
     /// Every module Flow ships; Benchmarks' Minimal scenarios pick the ones playback needs by name.
     public static let all: [ModuleEntry] = [
         ModuleEntry(FileModule.self),
+        ModuleEntry(NetworkModule.self),
         ModuleEntry(FFmpegModule.self),
         ModuleEntry(VideoToolboxModule.self),
         ModuleEntry(Dav1dModule.self),

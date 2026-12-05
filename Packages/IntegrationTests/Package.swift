@@ -10,6 +10,7 @@ let package = Package(
     dependencies: [
         .package(path: "../Core"),
         .package(path: "../../Modules/File"),
+        .package(path: "../../Modules/Network"),
         .package(path: "../../Modules/FFmpeg"),
         .package(path: "../../Modules/VideoToolbox"),
         .package(path: "../../Modules/Dav1d"),
@@ -31,6 +32,7 @@ let package = Package(
                 .product(name: "FlowSampling", package: "Core"),
                 .product(name: "FlowTestSupport", package: "Core"),
                 .product(name: "FlowFile", package: "File"),
+                .product(name: "FlowNetwork", package: "Network"),
                 .product(name: "FlowFFmpeg", package: "FFmpeg"),
                 .product(name: "FlowVideoToolbox", package: "VideoToolbox"),
                 .product(name: "FlowDav1d", package: "Dav1d"),
