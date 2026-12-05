@@ -164,7 +164,7 @@ jobs:
       - name: Make test clips
         if: steps.fixtures.outputs.cache-hit != 'true'
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg aom
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg aom x264
           scripts/make-fixtures.sh
 
       - run: scripts/test.sh

@@ -54,6 +54,16 @@ Default: test clips (each <= 2 s) for module and integration tests
   h264-480i-telecine.mp4
                        H.264 720x480 29.97 fps interlaced, top field first, BT.601: 23.976 fps film with 3:2 pulldown
                        (fields AA BBB CC DDD); field code is the film frame
+  h264-1080i-tff.ts    H.264 1920x1080 29.97 fps interlaced (MBAFF), top field first, 0.4 s in MPEG-TS, the same fields
+  mpeg2-480i-tff.mkv   MPEG-2 Main 720x480 29.97 fps interlaced, top field first, BT.601, 0.5 s, the same fields
+  h264-480i-soft-telecine.ts
+                       H.264 720x480 progressive, BT.601, 1 s of 23.976 fps film soft telecined to 29.97 fps (x264
+                       --pulldown 32: pic_struct repeats a field of every other frame), in MPEG-TS, no B-frames; field
+                       code is the film frame
+  h264-480i-soft-telecine.mp4
+                       The same stream in MP4, whose sample durations average the film's 23.976 fps
+  prores-480i-bff.mov  ProRes 422 Proxy 720x480 29.97 fps interlaced, bottom field first, BT.601, 3 frames, the same
+                       fields as h264-1080i-tff.mp4
   vp9-aac.mp4          VP9 profile 0 8-bit with alt-ref frames (hidden, sent in superframes) + AAC 48 kHz stereo
   vp9-10bit-pq.mp4     VP9 profile 2 10-bit BT.2020 PQ with alt-ref frames, no audio
   h264-aac.mkv         h264-aac.mp4 remuxed to Matroska (avcC CodecPrivate, AAC priming as codec delay)
@@ -161,7 +171,8 @@ temporal noise at a fixed bitrate so decoding costs like real content (~320 MB t
                                   10 s + AAC 48 kHz stereo
   bench-1080p24-av1-grain.mp4     bench-1080p24-av1.mp4 with film grain synthesis
 
-AV1 clips need SVT-AV1 (in Homebrew ffmpeg) and, for 4:4:4, 4:2:2, and 4:0:0, aomenc (brew install aom).
+AV1 clips need SVT-AV1 (in Homebrew ffmpeg) and, for 4:4:4, 4:2:2, and 4:0:0, aomenc (brew install aom). Soft
+telecine needs the x264 CLI (brew install x264; Homebrew ffmpeg depends on it).
 USAGE
 }
 
@@ -180,6 +191,7 @@ done
 command -v ffmpeg >/dev/null || { echo "make-fixtures: ffmpeg not found (brew install ffmpeg)" >&2; exit 1; }
 if [[ $bench == false ]]; then
     command -v aomenc >/dev/null || { echo "make-fixtures: aomenc not found (brew install aom)" >&2; exit 1; }
+    command -v x264 >/dev/null || { echo "make-fixtures: x264 not found (brew install x264)" >&2; exit 1; }
 fi
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -402,6 +414,42 @@ h264_480i_bff() {
 # telecine passes some frames through with the film frame's progressive flags.
 h264_480i_telecine() {
     interlaced_h264 "$1" 720x480 24000/1001 "$DURATION" "telecine=first_field=top:pattern=23,setfield=tff,$TAG_BT601" tff
+}
+
+# Broadcast-like and short: CRF 26 still keeps each field's code within 1 of its value.
+h264_1080i_tff_ts() {
+    ff -f lavfi -i "testsrc2=size=1920x1080:rate=60000/1001:duration=0.4" \
+        -vf "format=yuv420p,$FIELD_CODE,tinterlace=interleave_top,setfield=tff,$TAG_BT709" \
+        -c:v libx264 -preset veryfast -profile:v high -pix_fmt yuv420p -g 15 -bf 2 -crf 26 -flags +ilme+ildct \
+        -x264-params "tff=1:pic-struct=1" -an -f mpegts "$1"
+}
+
+# The encoder takes the field order from the frames.
+mpeg2_480i_tff() {
+    ff -f lavfi -i "testsrc2=size=720x480:rate=60000/1001:duration=0.5" \
+        -vf "format=yuv420p,$FIELD_CODE,tinterlace=interleave_top,setfield=tff,$TAG_BT601" \
+        -c:v mpeg2video -g 15 -bf 2 -q:v 8 -flags +ilme+ildct -an "$1"
+}
+
+# Soft telecine takes the x264 CLI: libx264 in FFmpeg writes no per-frame pic_struct. Without B-frames, the raw
+# stream's packets come in display order, so libavformat times them from the SPS and pic_struct (3:2).
+soft_telecine_h264() {
+    local stream="$1.264"
+    ff -f lavfi -i "testsrc2=size=720x480:rate=24000/1001:duration=1" -vf "format=yuv420p,$FIELD_CODE" -f yuv4mpegpipe - |
+        x264 --demuxer y4m --pulldown 32 --preset veryfast --keyint 15 --bframes 0 --crf 22 --range tv \
+            --colorprim smpte170m --transfer smpte170m --colormatrix smpte170m --quiet -o "$stream" - 2>/dev/null
+    ff -fflags +genpts -i "$stream" -c copy "${@:2}" "$1"
+    rm -f "$stream"
+}
+
+h264_480i_soft_telecine_ts() { soft_telecine_h264 "$1" -f mpegts; }
+h264_480i_soft_telecine_mp4() { soft_telecine_h264 "$1"; }
+
+# prores_ks codes interlaced frames with +ildct and takes the field order from the frames.
+prores_480i_bff() {
+    ff -f lavfi -i "testsrc2=size=720x480:rate=60000/1001:duration=0.1" \
+        -vf "format=yuv420p,$FIELD_CODE,tinterlace=interleave_bottom,setfield=bff,$TAG_BT601,format=yuv422p10le" \
+        -c:v prores_ks -profile:v proxy -flags +ildct -an "$1"
 }
 
 # libvpx-vp9 makes alt-ref frames only in two-pass mode; each hidden one goes out in a superframe with a shown frame.
@@ -800,6 +848,11 @@ fixture hevc-bpyramid-pts-dts.mp4 hevc_bpyramid_pts_dts
 fixture h264-1080i-tff.mp4 h264_1080i_tff
 fixture h264-480i-bff.mp4 h264_480i_bff
 fixture h264-480i-telecine.mp4 h264_480i_telecine
+fixture h264-1080i-tff.ts h264_1080i_tff_ts
+fixture mpeg2-480i-tff.mkv mpeg2_480i_tff
+fixture h264-480i-soft-telecine.ts h264_480i_soft_telecine_ts
+fixture h264-480i-soft-telecine.mp4 h264_480i_soft_telecine_mp4
+fixture prores-480i-bff.mov prores_480i_bff
 fixture vp9-aac.mp4 vp9_aac
 fixture vp9-10bit-pq.mp4 vp9_10bit_pq
 fixture h264-aac.mkv h264_aac_mkv
