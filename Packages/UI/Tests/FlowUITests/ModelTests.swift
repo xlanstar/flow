@@ -71,6 +71,19 @@ struct ModelTests {
         #expect(model.errorMessage == "Decoding the file failed.", "The user sees the code's message, not the detail")
     }
 
+    /// docs/architecture/player-api.md#錯誤: a reason in the system's words follows the code's sentence.
+    @Test func errorShowsTheSystemReason() async throws {
+        let engine = StubEngine()
+        engine.loadError = PlayerError(.cannotOpen, detail: "https://example.com/a.mp4; http: HTTP 404", failureReason: "Not found")
+        let model = PlayerModel(player: engine.player)
+        try await model.open(#require(URL(string: "https://example.com/a.mp4")))
+        #expect(model.errorMessage == "The file can’t be opened.\nNot found")
+
+        let playing = await engine.loadedModel()
+        engine.fail(PlayerError(.readFailed, detail: "media source: lost", failureReason: "The network connection was lost."))
+        #expect(playing.errorMessage == "Reading the file failed.\nThe network connection was lost.")
+    }
+
     @Test func controlsAutoHideOnlyWhilePlayingUntouched() async throws {
         let engine = StubEngine()
         let idle = PlayerModel(player: engine.player)

@@ -23,8 +23,10 @@ struct PlayerErrorTests {
         #expect(chinese.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) })
     }
 
-    @Test func detailIsTheFailureReason() {
-        #expect(PlayerError(.decodeFailed, detail: "videotoolbox: -12909").failureReason == "videotoolbox: -12909")
-        #expect(PlayerError(.decodeFailed).failureReason == nil)
+    /// The English detail is for logs; only a reason in the app's language is the failure reason users see.
+    @Test func failureReasonIsNotTheDetail() {
+        #expect(PlayerError(.decodeFailed, detail: "videotoolbox: -12909").failureReason == nil)
+        let error: any Error = PlayerError(.cannotOpen, detail: "http: HTTP 404", failureReason: "HTTP 404: not found")
+        #expect((error as? any LocalizedError)?.failureReason == "HTTP 404: not found")
     }
 }

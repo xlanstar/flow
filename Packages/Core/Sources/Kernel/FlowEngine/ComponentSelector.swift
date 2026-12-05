@@ -2,6 +2,7 @@ import FlowComponents
 import FlowDiagnostics
 import FlowMedia
 import FlowModuleAPI
+import FlowPlayerAPI
 import Foundation
 import os
 
@@ -154,19 +155,27 @@ struct SchemeMediaOpener: MediaOpener {
     /// so a connect stalled on the network returns once cancelled (docs/architecture/engine.md#中斷).
     func openSource(_ url: URL, cancellation: MediaCancellation?) throws(EngineError) -> (source: any MediaSource, id: String) {
         let candidates = Self.candidates(factories, for: url)
-        guard !candidates.isEmpty else { throw .cannotOpen(url, reasons: ["no media source for \(Self.scheme(of: url)) URLs"]) }
+        guard !candidates.isEmpty else {
+            throw .cannotOpen(url, reasons: ["no media source for \(Self.scheme(of: url)) URLs"], failureReason: nil)
+        }
         var selector = ComponentSelector(.mediaSource)
+        var failureReason: String?
         do {
             let source = try selector.select(Candidates(candidates), id: \.id) { factory in
-                let source = try factory.open(url)
-                cancellation?.add(source)
-                try source.connect()
-                return source
+                do {
+                    let source = try factory.open(url)
+                    cancellation?.add(source)
+                    try source.connect()
+                    return source
+                } catch {
+                    failureReason = failureReason ?? PlayerError.failureReason(of: error)
+                    throw error
+                }
             }
             return (source, selector.chosen ?? "")
         } catch {
             guard case .allCandidatesFailed(_, let reasons) = error else { throw error }
-            throw .cannotOpen(url, reasons: reasons)
+            throw .cannotOpen(url, reasons: reasons, failureReason: failureReason)
         }
     }
 

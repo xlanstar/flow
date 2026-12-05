@@ -7,7 +7,8 @@ import Foundation
 /// Data-plane failure or audio output format change reported to the control plane, or a change of the control plane's
 /// that replaces a part of the pipeline.
 enum PipelineEvent: Sendable {
-    case demux(String)
+    /// The error's English description, and its `PlayerError.failureReason`.
+    case demux(String, failureReason: String?)
     case videoDecode(String)
     /// `VideoDecoderError.resetRequired` in the given generation.
     case videoReset(Generation)

@@ -134,7 +134,7 @@ final class MediaPipelineBuilder: Sendable {
             queues: [video?.paths.packets, audio?.packets].compactMap(\.self),
             subtitles: [subtitle?.made.worker.packets],
             readahead: configuration.packetReadahead,
-            onError: { onEvent(.demux(String(describing: $0))) }
+            onError: { onEvent(.demux(String(describing: $0), failureReason: PlayerError.failureReason(of: $0))) }
         ))
         return MediaPipeline(
             url: request.url,

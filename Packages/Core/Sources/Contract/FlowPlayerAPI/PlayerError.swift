@@ -2,7 +2,8 @@ public import Foundation
 
 /// A load or playback failure: a stable code and an English detail (docs/architecture/player-api.md#錯誤).
 ///
-/// `localizedDescription` is a localized sentence for users, chosen by `code`; `detail` is for logs and bug reports.
+/// `localizedDescription` is a localized sentence for users, chosen by `code`, and `failureReason` the system's reason
+/// when one is known; `detail` is for logs and bug reports.
 public struct PlayerError: Error, Sendable, Equatable {
     /// Stable across releases; automation may match on `rawValue`.
     public enum Code: String, Sendable, Hashable, CaseIterable {
@@ -29,10 +30,14 @@ public struct PlayerError: Error, Sendable, Equatable {
     public var code: Code
     /// Technical detail in English, e.g. the components that failed; not localized.
     public var detail: String
+    /// Why, in the app's language, as the system words it (e.g. a `URLError`'s description); `nil` when nothing more
+    /// precise than `code` is known.
+    public var failureReason: String?
 
-    public init(_ code: Code, detail: String = "") {
+    public init(_ code: Code, detail: String = "", failureReason: String? = nil) {
         self.code = code
         self.detail = detail
+        self.failureReason = failureReason
     }
 }
 
@@ -67,6 +72,4 @@ extension PlayerError {
 extension PlayerError: LocalizedError {
     /// `code.message` in the app's language.
     public var errorDescription: String? { String(localized: code.message) }
-
-    public var failureReason: String? { detail.isEmpty ? nil : detail }
 }

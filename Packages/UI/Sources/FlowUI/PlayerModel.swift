@@ -17,7 +17,7 @@ import os
 @Observable
 public final class PlayerModel {
     @ObservationIgnored public let player: any PlayerAPI
-    /// Last load or playback failure, from its `PlayerError`; set to `nil` to dismiss.
+    /// Last load or playback failure, from its `PlayerError` (`alertMessage(for:)`); set to `nil` to dismiss.
     public var errorMessage: String?
     /// Seek bar value while the user drags or adjusts it; overrides `playback.position`.
     public internal(set) var scrubPosition: MediaTime?
@@ -130,8 +130,7 @@ public final class PlayerModel {
         } catch {
             guard serial == openSerial else { return }
             Self.log.failure(.error, "load \(url.lastPathComponent) failed", error)
-            // `PlayerError` is a `LocalizedError`: its description is meant for users, its detail is logged above.
-            errorMessage = error.localizedDescription
+            errorMessage = Self.alertMessage(for: error)
         }
     }
 
@@ -176,6 +175,13 @@ public final class PlayerModel {
         }
     }
 
+    /// What the error alert says: the code's sentence, then the reason in the system's words if one is known (e.g. a
+    /// server not found). The English detail is only logged (docs/architecture/player-api.md#錯誤).
+    static func alertMessage(for error: any Error) -> String {
+        let reason = (error as? any LocalizedError)?.failureReason
+        return [error.localizedDescription, reason].compactMap(\.self).joined(separator: "\n")
+    }
+
     // MARK: Events
 
     private func handle(_ event: PlayerEvent) {
@@ -197,7 +203,7 @@ public final class PlayerModel {
             resetScrub()
             isShowingAdjustments = false
         case .endFile(.error(let error)):
-            errorMessage = error.localizedDescription
+            errorMessage = Self.alertMessage(for: error)
             resetScrub()
             isShowingAdjustments = false
         }

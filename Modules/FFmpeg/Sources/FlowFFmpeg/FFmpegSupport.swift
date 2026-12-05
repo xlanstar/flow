@@ -1,15 +1,17 @@
 import FlowDiagnostics
 import FlowMedia
+import Foundation
 import libavcodec
 import libavutil
 import os
 
 /// Error from FFmpeg or the media source behind it.
-enum FFmpegError: Error, Sendable, Equatable, CustomStringConvertible {
+enum FFmpegError: LocalizedError, Sendable, Equatable, CustomStringConvertible {
     /// A libav* call failed; `message` comes from `av_strerror`.
     case call(String, code: Int32, message: String)
-    /// The `MediaSource` failed while FFmpeg was reading.
-    case source(String)
+    /// The `MediaSource` failed while FFmpeg was reading: its English description and, if it has one, its description in
+    /// the app's language, passed on as this error's.
+    case source(String, localized: String?)
     case unsupported(String)
     case outOfMemory
     /// `FFmpegDemuxer.cancel()` stopped it.
@@ -18,11 +20,17 @@ enum FFmpegError: Error, Sendable, Equatable, CustomStringConvertible {
     var description: String {
         switch self {
         case .call(let function, let code, let message): "\(function) failed (\(code)): \(message)"
-        case .source(let message): "media source: \(message)"
+        case .source(let message, _): "media source: \(message)"
         case .unsupported(let message): "unsupported: \(message)"
         case .outOfMemory: "out of memory"
         case .cancelled: "cancelled"
         }
+    }
+
+    /// The source's, for the user (docs/architecture/player-api.md#錯誤); FFmpeg's own errors only describe themselves in
+    /// English.
+    var errorDescription: String? {
+        if case .source(_, let localized) = self { localized } else { nil }
     }
 
     /// `code` from `function`, with the `av_strerror` text.

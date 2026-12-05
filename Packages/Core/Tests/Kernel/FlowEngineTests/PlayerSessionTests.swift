@@ -596,6 +596,22 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
+    /// docs/architecture/player-api.md#錯誤: the reason a source words in the app's language reaches the user, both when it
+    /// cannot connect and when a read fails mid-playback; the detail stays English.
+    @Test func sourceFailuresCarryTheirReason() async throws {
+        let unreachable = Harness(mediaSources: [MockSourceFactory(connectError: MockError(description: "dns", errorDescription: "No server"))])
+        await #expect(throws: PlayerError(.cannotOpen, detail: "mock://clip; mock-source: dns", failureReason: "No server")) {
+            try await unreachable.start()
+        }
+        await unreachable.session.shutdown()
+
+        let dropped = Harness(media: MockMedia(duration: 3, readFailsAt: 1, readFailureReason: "Connection lost"))
+        try await dropped.start()
+        #expect(await dropped.wait { dropped.session.state == .error })
+        #expect(dropped.events.last == .endFile(.error(PlayerError(.readFailed, detail: "read failed", failureReason: "Connection lost"))))
+        await dropped.session.shutdown()
+    }
+
     /// During load (pending until loaded) and mid-playback; not an end of file.
     @Test(arguments: [0.2, 1.5])
     func demuxErrorFailsThePlayback(at time: Double) async throws {

@@ -5,11 +5,14 @@ public import Synchronization
 
 // Mock modules for core and integration tests (docs/architecture.md#測試策略): no GPU, no vendored libraries.
 
-public struct MockError: Error, CustomStringConvertible {
+public struct MockError: LocalizedError, CustomStringConvertible {
     public var description: String
+    /// As a network error's system description in the app's language; `nil` for an English-only error.
+    public var errorDescription: String?
 
-    public init(description: String) {
+    public init(description: String, errorDescription: String? = nil) {
         self.description = description
+        self.errorDescription = errorDescription
     }
 }
 
@@ -24,6 +27,8 @@ public struct MockMedia: Sendable {
     public var videoDuration: Double?
     /// `readPacket` throws instead of returning a packet at or after this time (seconds).
     public var readFailsAt: Double?
+    /// The `errorDescription` of that error.
+    public var readFailureReason: String?
     /// The video track's color, e.g. PQ for HDR.
     public var videoColor: ColorInfo
 
@@ -38,6 +43,7 @@ public struct MockMedia: Sendable {
         hasAudio: Bool = true,
         videoDuration: Double? = nil,
         readFailsAt: Double? = nil,
+        readFailureReason: String? = nil,
         subtitles: [MockSubtitleTrack] = [],
         videoColor: ColorInfo = .bt709
     ) {
@@ -47,6 +53,7 @@ public struct MockMedia: Sendable {
         self.subtitles = subtitles
         self.videoDuration = videoDuration
         self.readFailsAt = readFailsAt
+        self.readFailureReason = readFailureReason
         self.videoColor = videoColor
     }
 
@@ -116,8 +123,20 @@ final class MockPacketBytes: @unchecked Sendable {
 
 public struct MockSource: MediaSource {
     public let url: URL
+    /// What `connect()` throws, if anything.
+    public var connectError: MockError?
     public var isSeekable: Bool { true }
     public var length: Int64? { nil }
+
+    public init(url: URL, connectError: MockError? = nil) {
+        self.url = url
+        self.connectError = connectError
+    }
+
+    public func connect() throws {
+        if let connectError { throw connectError }
+    }
+
     public func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int { 0 }
 }
 
@@ -126,15 +145,18 @@ public struct MockSourceFactory: MediaSourceFactory {
     public var id: String
     public var schemes: Set<String> { ["mock"] }
     public var failsToOpen: Bool
+    /// What the sources' `connect()` throws, as a server that cannot be reached.
+    public var connectError: MockError?
 
-    public init(id: String = "mock-source", failsToOpen: Bool = false) {
+    public init(id: String = "mock-source", failsToOpen: Bool = false, connectError: MockError? = nil) {
         self.id = id
         self.failsToOpen = failsToOpen
+        self.connectError = connectError
     }
 
     public func open(_ url: URL) throws -> any MediaSource {
         if failsToOpen { throw MockError(description: "\(id) cannot open") }
-        return MockSource(url: url)
+        return MockSource(url: url, connectError: connectError)
     }
 }
 
@@ -263,7 +285,7 @@ public final class MockDemuxer: Demuxer {
         let audioTime = enabled.contains(1) && nextAudio < media.audioPacketCount
             ? MediaTime(value: nextAudio * MockMedia.audioPacketFrames, timescale: Int32(MockMedia.sampleRate)) : nil
         if let failsAt = media.readFailsAt, let next = [videoTime, audioTime].compactMap(\.self).min(), next.seconds >= failsAt {
-            throw MockError(description: "read failed")
+            throw MockError(description: "read failed", errorDescription: media.readFailureReason)
         }
         let bytes = UnsafeRawBufferPointer(MockPacketBytes.shared.pointer)
         let first = [videoTime, audioTime].compactMap(\.self).min()

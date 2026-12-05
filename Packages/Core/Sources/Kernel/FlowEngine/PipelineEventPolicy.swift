@@ -35,9 +35,9 @@ final class PipelineEventPolicy {
     func apply(_ event: PipelineEvent, to pipeline: MediaPipeline) async throws {
         var keepsVideoDecoder = false
         switch event {
-        case .demux(let message):
+        case .demux(let message, let failureReason):
             FlowLog.engine.publish(.error, "demux error: \(message)")
-            throw EngineError.demuxFailed(message)
+            throw EngineError.demuxFailed(message, failureReason: failureReason)
         case .videoDecode(let message):
             FlowLog.engine.publish(.error, "video decode error: \(message); trying next decoder")
             guard try await replaceVideoDecoder(pipeline, reason: message) else { return }

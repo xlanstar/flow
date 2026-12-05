@@ -1,4 +1,5 @@
 import FlowModuleAPI
+import Foundation
 import libavformat
 import libavutil
 import Synchronization
@@ -65,7 +66,7 @@ final class MediaSourceIO {
     func error(_ function: String, _ code: Int32) -> FFmpegError {
         if code == LibAV.exit || interrupt.isSet { return .cancelled }
         if code == -EIO, let sourceError {
-            return .source(String(describing: sourceError))
+            return .source(String(describing: sourceError), localized: (sourceError as? any LocalizedError)?.errorDescription)
         }
         return .call(function, code)
     }
