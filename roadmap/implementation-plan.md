@@ -45,7 +45,7 @@
         - Metal 4 的 Frame Graph 節點（現況見 [Metal](../docs/architecture/modules.md#metal)）：時間窗與改幀率（見 [Metal](architecture.md#metal)），隨第一個需要前後幀的 GPU 節點（如 AI-02）做；出貨的節點上線時加 Metal 段的 playback 情境，與 `play-1080p24-h264-frame-node` 對照。
         - Frame Graph（見 [Frame Graph](architecture.md#frame-graph)）：參數變更沿用實例，待第一個不必重新求值即可換參數的節點類型；GPU 段的工作量上限，待第一個出貨的昂貴 Metal 節點（AI-02）實測；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
         - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
-        - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。
+        - VapourSynth：浮點輸出、腳本編輯與 plugin 管理；預設節點 QTGMC 排在下方 Deinterlace 的前置之後；重腳本的 seek 成本待有 QTGMC 依賴的機器量測（見 [VapourSynth](architecture.md#vapoursynth)）。
         - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
         - Deinterlace／IVTC 節點前：`VideoFormat`／`VideoFrame` 帶 field order 與交錯資訊、確認 VideoToolbox 能解 `h264-1080i-tff.mp4` 等 MBAFF 樣本、補 soft pulldown、MPEG-2 480i 與 MPEG-TS 1080i 樣本。
     - AI-01～03、VID-07：Frame Graph 已就緒，可開始；Governor（AI-03）依各段與 Display 節點的計時決定品質層級。
