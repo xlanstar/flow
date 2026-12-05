@@ -15,6 +15,7 @@ struct WelcomeScreen: View {
                 recentFiles: app.recentFiles,
                 open: app.open,
                 showOpenPanel: app.showOpenPanel,
+                showOpenURL: app.showOpenURL,
                 remove: app.forget,
                 clear: app.forgetAll
             )

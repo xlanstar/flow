@@ -67,7 +67,15 @@ public final class PlayerModel {
     }
 
     public var title: String {
-        player.value(of: .playbackPath).map { URL(filePath: $0).lastPathComponent } ?? "Flow"
+        player.value(of: .playbackPath).map(Self.title(of:)) ?? "Flow"
+    }
+
+    /// The name to show for a `playback.path`: a file's or URL's last path component, without the query; a URL's host
+    /// if it has no path.
+    static func title(of path: String) -> String {
+        guard !path.hasPrefix("/"), let url = URL(string: path), url.scheme != nil else { return URL(filePath: path).lastPathComponent }
+        let name = url.lastPathComponent
+        return name.isEmpty || name == "/" ? url.host(percentEncoded: false) ?? path : name
     }
     public var isPaused: Bool { player.value(of: .playbackPaused) }
     public var duration: MediaTime? { player.value(of: .playbackDuration) }

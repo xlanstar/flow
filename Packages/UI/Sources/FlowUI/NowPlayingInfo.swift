@@ -26,7 +26,7 @@ extension NowPlayingInfo {
     init?(_ player: any PlayerAPI) {
         guard let path = player.value(of: .playbackPath) else { return nil }
         let playing = player.value(of: .playbackState) == .playing
-        title = URL(filePath: path).lastPathComponent
+        title = PlayerModel.title(of: path)
         duration = player.value(of: .playbackDuration)?.seconds
         elapsed = player.value(of: .playbackPosition).seconds
         rate = playing ? player.value(of: .playbackRate) : 0

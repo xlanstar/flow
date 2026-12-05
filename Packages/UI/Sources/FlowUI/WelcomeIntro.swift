@@ -1,17 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// The welcome window's app icon and Open…: centered with the name and the drop hint while there are no recent files,
-/// else a row above them, where the title bar already names the app.
+/// The welcome window's app icon, Open…, and Open URL…: centered with the name and the drop hint while there are no
+/// recent files, else a row above them, where the title bar already names the app.
 struct WelcomeIntro: View {
     let isCompact: Bool
     let showOpenPanel: () -> Void
+    let showOpenURL: () -> Void
 
     var body: some View {
         if isCompact {
             HStack(spacing: 12) {
                 icon(size: PlayerDesign.welcomeCompactIconSize)
                 Spacer()
+                openURLButton
                 openButton
             }
         } else {
@@ -26,9 +28,12 @@ struct WelcomeIntro: View {
                         .multilineTextAlignment(.center)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                openButton
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                HStack {
+                    openURLButton
+                    openButton
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
             .padding()
         }
@@ -49,6 +54,18 @@ struct WelcomeIntro: View {
                 Text("Open…", bundle: #bundle)
                 // The File menu's key equivalent, as the menu shows it.
                 Text(verbatim: "⌘O")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .controlSize(.large)
+        .fixedSize()
+    }
+
+    private var openURLButton: some View {
+        Button(action: showOpenURL) {
+            HStack {
+                Text("Open URL…", bundle: #bundle)
+                Text(verbatim: "⇧⌘O")
                     .foregroundStyle(.secondary)
             }
         }

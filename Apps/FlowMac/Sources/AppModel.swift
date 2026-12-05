@@ -22,6 +22,8 @@ final class AppModel {
     /// Set when the modules cannot start, e.g. without a Metal 4 GPU.
     let startupError: String?
     var isImporterPresented = false
+    /// File › Open URL… and the welcome window's sheet.
+    var isOpenURLPresented = false
     /// `applicationDidFinishLaunching` came: files to open at launch have arrived by then, so the welcome window shows
     /// only after it.
     var isLaunched = false
@@ -165,21 +167,28 @@ final class AppModel {
         }
     }
 
-    /// Opens a `flow://open` link (docs/cli.md#url-scheme) or else the first file URL; for drops, Finder, and
-    /// `flow`.
+    /// Opens a `flow://open` link (docs/cli.md#url-scheme) or else the first file URL, or URL the player opens (a link
+    /// dropped from a browser); for drops, Finder, and `flow`.
     @discardableResult
     func open(_ urls: [URL]) -> Bool {
         if let request = urls.lazy.compactMap(OpenRequest.init(url:)).first {
             open(request)
             return true
         }
-        guard let url = urls.first(where: \.isFileURL) else { return false }
+        let schemes = api?.value(of: .playbackSchemes) ?? []
+        guard let url = urls.first(where: { $0.isFileURL || $0.scheme.map { schemes.contains($0.lowercased()) } == true }) else {
+            return false
+        }
         open(url)
         return true
     }
 
     func showOpenPanel() {
         isImporterPresented = true
+    }
+
+    func showOpenURL() {
+        isOpenURLPresented = true
     }
 
     func importerFinished(_ result: Result<URL, any Error>) {

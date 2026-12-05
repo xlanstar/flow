@@ -71,6 +71,15 @@ struct ModelTests {
         #expect(model.errorMessage == "Decoding the file failed.", "The user sees the code's message, not the detail")
     }
 
+    @Test(arguments: [
+        ("/Movies/clip.mp4", "clip.mp4"),
+        ("https://example.com/videos/My%20Movie.mp4?token=1", "My Movie.mp4"),
+        ("https://example.com/", "example.com"),
+    ])
+    func titleIsTheLastPathComponent(path: String, title: String) {
+        #expect(PlayerModel.title(of: path) == title)
+    }
+
     /// docs/architecture/player-api.md#錯誤: a reason in the system's words follows the code's sentence.
     @Test func errorShowsTheSystemReason() async throws {
         let engine = StubEngine()

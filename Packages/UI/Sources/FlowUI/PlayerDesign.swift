@@ -46,6 +46,8 @@ public enum PlayerDesign {
     static let statisticsLabelSpacing = 16.0
     /// The shortcut editor sheet.
     static let shortcutEditorWidth = 460.0
+    /// The Open URL sheet.
+    static let openURLWidth = 460.0
     /// The settings window, as wide as System Settings; its height follows the user.
     static let settingsWindowWidth = 715.0
     static let settingsWindowMinHeight = 470.0

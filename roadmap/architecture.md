@@ -531,7 +531,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **視窗**：多視窗、浮動視窗、Spaces。
 - **檔案存取**：播放紀錄（含歡迎視窗的最近播放）改以一般 bookmark 跟著移動、改名的檔案（不啟用 App Sandbox）。
 - **最近播放的選單**（PLAT-13）：Dock 選單與「打開最近使用」與歡迎視窗同一來源（`PlaybackHistory.recent(limit:)`，見[平台整合](../docs/architecture/player-api.md#平台整合)），不用 `NSDocumentController` 的最近文件。
-- **網路來源**：HTTP(S) 見 [Network](../docs/architecture/modules.md#network)；SMB、WebDAV 同為 `FlowNetwork` 的 `MediaSource`，在 `connect()` 連線與認證（見[中斷](../docs/architecture/engine.md#中斷)）；HLS 由 demuxer 處理（見[核心協定](#核心協定)）。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。歡迎視窗加開啟網址。
+- **網路來源**：HTTP(S) 見 [Network](../docs/architecture/modules.md#network)；SMB、WebDAV 同為 `FlowNetwork` 的 `MediaSource`，在 `connect()` 連線與認證（見[中斷](../docs/architecture/engine.md#中斷)）；HLS 由 demuxer 處理（見[核心協定](#核心協定)）。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。
 - **自動化**：App Intents、AppleScript、`flow://` 的其他動作（現有 `flow://open`，見 [`cli.md`](../docs/cli.md#url-scheme)），`flow` 讀取 Property 與等待播放結束；MCP `statistics` 隨 `PlayerStatistics` 補上統計 OSD 的其餘欄位（見[可觀測性](#可觀測性)）。
 - **外接顯示**：多顯示器同時輸出。
 

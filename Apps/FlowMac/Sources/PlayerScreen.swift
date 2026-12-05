@@ -5,7 +5,7 @@ import FlowUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The player with file opening: the welcome window, drop, Open panel, and error alert.
+/// The player with file opening: the welcome window, drop, Open panel, Open URL sheet, and error alert.
 struct PlayerScreen: View {
     @Bindable var app: AppModel
     @Bindable var model: PlayerModel
@@ -27,6 +27,9 @@ struct PlayerScreen: View {
         .overlay { DropHighlight(isTargeted: $isDropTargeted) }
         .dropDestination(for: URL.self, action: drop) { isDropTargeted = $0 }
         .fileImporter(isPresented: $app.isImporterPresented, allowedContentTypes: [.audiovisualContent], onCompletion: app.importerFinished)
+        .sheet(isPresented: $app.isOpenURLPresented) {
+            OpenURLView(schemes: model.player.value(of: .playbackSchemes)) { app.open($0) }
+        }
         .alert("Can’t Play the File", isPresented: $model.isShowingError, presenting: model.errorMessage) { _ in
         } message: { message in
             Text(message)

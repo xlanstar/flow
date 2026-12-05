@@ -125,6 +125,7 @@
 | AV1 硬解（`FlowVideoToolbox`） | FlowVideoToolbox symbol +0.6 KB；`totalBytes` 不變 | — | — |
 | Now Playing、「關於」、播放紀錄（PLAT-02、PLAT-04、LIB-01） | `totalBytes` +177 KB；`executable.dylibCount` 52 → 55（MediaPlayer；SwiftData、`libswiftObservation` 為 AppKit 已載入） | 覆寫的 `Codable` 改為 property list（−20 KB） | — |
 | HTTP(S) 來源（PLAY-05：`FlowNetwork`） | `totalBytes` +53 KB；FlowNetwork symbol 40.5 KB；`executable.dylibCount` 不變（CFNetwork 已由 Foundation 載入）；每個播放中的來源至多預讀 16 MiB | — | — |
+| 開啟網址（PLAY-05：`OpenURLView`、⇧⌘O、拖放連結） | `totalBytes` +22 KB（FlowUI symbol +19 KB、FlowMac +4 KB） | — | — |
 | Frame Graph 與使用者 shader | `totalBytes` 約 +4.2 MB（SPIRV-Cross 1.59 MB、glslang 1.50 MB）；`executable.dylibCount` 55 → 56（libc++，AppKit 已載入） | CryptoKit 改用 CommonCrypto | 不用 GLSL 前端時延遲載入（改為 dynamic framework）；SPIRV-Cross 只留 MSL 後端 |
 | 第三方模組（MOD-01） | symbol：FlowExternal 125 KB、FlowModuleFormat 59 KB，`totalBytes` 增量未單獨量測；`Security.framework`（AppKit 已載入） | `FlowExternal` 以 `-disable-reflection-metadata`（symbol −10 KB）；`FlowModuleFormat` 以 `-Osize` 只少 2.6 KB、主執行檔不變且違反 link 順序，未採用 | 控制平面另成 `-Osize` 的 target（見[分層](architecture.md#分層)） |
 
