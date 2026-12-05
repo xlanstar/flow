@@ -114,10 +114,10 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 
 - **開啟來源**：分兩階段。`MediaSourceFactory.open` 不做會卡住的 I/O（如網路請求），核心（`SchemeMediaOpener`）先把來源交給該次的 `MediaCancellation`，再呼叫 `MediaSource.connect()`：卡住的 I/O 從這裡開始，取消即返回；`connect` 失敗時換下一個 factory。`isSeekable`、`length` 在 `connect` 之後才有效；不需連線的來源（`FileSource`）沿用預設、不做任何事。
 
-- **另開的來源**：demuxer 經 `MediaOpener` 開啟的來源由核心的 `SchemeMediaOpener` 連線，連線中的來源由 `MediaOpener.cancel()` 中斷、之後的開啟拋錯；demuxer 在 `cancel()` 中呼叫它，並取消已開啟的來源。
+- **另開的來源**：demuxer 經 `MediaOpener` 開啟的來源（如 HLS 的 playlist 與 segment）由核心的 `SchemeMediaOpener` 連線。`MediaOpener.cancel()` 中斷連線中的來源、取消它開啟且仍在使用的來源（弱參照），之後的開啟拋 `CancellationError`，demuxer 即如同被取消。demuxer 建立期間（`make`）由載入或縮圖的 `MediaCancellation` 取消它，之後由 demuxer 的 `cancel()` 呼叫。
 - **Demux**：`DemuxWorker` 分為 `PacketSource`（demuxer 與其來源）與 `PacketRouter`（軌道到 ring、結束標記、字幕槽、重讀的過濾）；`DemuxStage.requestStop` 取消 `PacketSource`，之後讀取拋出的錯誤不回報。
-- **載入**：`OpenedMedia` 保留來源與 demuxer；每次 `load` 的 `MediaCancellation` 記下正在開啟（含連線中）的來源與 demuxer（在取消之後才加入者立即取消），opening、building 中被較新的 `load` 或 `stop` 取代時取消；建好的 pipeline 改由 `requestStop` 取消。
-- **縮圖**：`ThumbnailWorker.cancel()` 取消其來源（含連線中）與 demuxer，釋放 worker 前呼叫。
+- **載入**：`OpenedMedia` 保留來源與 demuxer；每次 `load` 的 `MediaCancellation` 記下正在開啟（含連線中）的來源、交給 demuxer 的 `MediaOpener` 與 demuxer（在取消之後才加入者立即取消），opening、building 中被較新的 `load` 或 `stop` 取代時取消；建好的 pipeline 改由 `requestStop` 取消。
+- **縮圖**：`ThumbnailWorker.cancel()` 取消其來源（含連線中）、`MediaOpener` 與 demuxer，釋放 worker 前呼叫。
 - **實作**：`FFmpegDemuxer` 設 `AVIOInterruptCB`，`MediaSourceIO` 在每次讀取前檢查，取消後 libavformat 回報的結尾改拋錯；`FileSource` 進行中的 `pread` 無法中斷，之後的讀取拋錯。
 
 ### SPSC ring buffer

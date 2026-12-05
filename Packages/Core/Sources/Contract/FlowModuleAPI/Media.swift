@@ -44,8 +44,9 @@ public protocol MediaSourceFactory: Sendable {
 public protocol MediaOpener: Sendable {
     /// A connected source. May block on I/O, e.g. on the Demux thread for an HLS segment.
     func open(_ url: URL) throws -> any MediaSource
-    /// Any thread: makes an `open` blocked on I/O return soon and every later one throw; a demuxer calls it from
-    /// `Demuxer.cancel()` (docs/architecture/engine.md#中斷). Cannot be undone.
+    /// Any thread: makes an `open` blocked on I/O return soon, cancels the sources it opened (`MediaSource.cancel()`), and
+    /// makes every later open throw `CancellationError`, on which a demuxer stops as if cancelled. The core calls it while
+    /// the demuxer is made, a demuxer from `Demuxer.cancel()` (docs/architecture/engine.md#中斷). Cannot be undone.
     func cancel()
 }
 

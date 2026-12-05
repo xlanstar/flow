@@ -1,16 +1,18 @@
 import FlowModuleAPI
 import Synchronization
 
-/// Cancels the media sources and demuxers of one load or thumbnail worker, also ones still being opened: added after
-/// `cancel()`, they are cancelled at once (docs/architecture/engine.md#中斷).
+/// Cancels the media sources, openers, and demuxers of one load or thumbnail worker, also ones still being opened: added
+/// after `cancel()`, they are cancelled at once (docs/architecture/engine.md#中斷).
 final class MediaCancellation: Sendable {
-    /// Only `cancel()` is called through it, which `MediaSource` and `Demuxer` allow from any thread.
+    /// Only `cancel()` is called through it, which `MediaSource`, `MediaOpener`, and `Demuxer` allow from any thread.
     private struct Target: @unchecked Sendable {
         var source: (any MediaSource)?
+        var opener: (any MediaOpener)?
         var demuxer: (any Demuxer)?
 
         func cancel() {
             source?.cancel()
+            opener?.cancel()
             demuxer?.cancel()
         }
     }
@@ -22,6 +24,11 @@ final class MediaCancellation: Sendable {
     /// Any thread.
     func add(_ source: any MediaSource) {
         add(Target(source: source))
+    }
+
+    /// Any thread: the opener a demuxer gets, so its opens while the demuxer is made are cancelled too.
+    func add(_ opener: any MediaOpener) {
+        add(Target(opener: opener))
     }
 
     /// Any thread.

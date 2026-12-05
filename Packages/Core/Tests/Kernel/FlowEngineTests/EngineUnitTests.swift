@@ -476,9 +476,19 @@ struct ComponentSelectorTests {
         let opening = Task.detached { try opener.open(URL(filePath: "/segment.ts")) }
         while !stalling.isBlocked.load(ordering: .acquiring) { try await Task.sleep(for: .milliseconds(1)) }
         opener.cancel()
-        await #expect(throws: (any Error).self) { try await opening.value }
+        await #expect(throws: CancellationError.self) { try await opening.value }
         #expect(stalling.isCancelled)
-        #expect(throws: (any Error).self) { try opener.open(URL(filePath: "/next.ts")) }
+        #expect(throws: CancellationError.self) { try opener.open(URL(filePath: "/next.ts")) }
+    }
+
+    /// A source the opener returned, still alive, is cancelled with it: a segment read while the demuxer is made.
+    @Test func openerCancelStopsTheSourcesItOpened() throws {
+        let reading = StallingSource(stall: .read)
+        let opener = SchemeMediaOpener(factories: [StallingSourceFactory(source: reading)])
+        let source = try opener.open(URL(filePath: "/segment.ts"))
+        opener.cancel()
+        #expect(reading.isCancelled)
+        _ = source
     }
 }
 

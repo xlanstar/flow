@@ -57,6 +57,10 @@ final class MediaOpenerIO {
         let source: any MediaSource
         do {
             source = try opener.open(url)
+        } catch is CancellationError {
+            // The load was cancelled while the demuxer was made: stops like `cancel()`, without the hls demuxer's retries.
+            interrupt.set()
+            return LibAV.exit
         } catch {
             failure = error
             return -EIO

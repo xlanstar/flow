@@ -23,6 +23,8 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         public var acceptsRanges = true
         /// Reads the request and does not answer until `release()`.
         public var stallsBeforeResponse = false
+        /// As `stallsBeforeResponse`, for requests of these paths only.
+        public var stalledPaths: Set<String> = []
         /// Stops sending at this body offset until `release()`.
         public var pausesAt: Int64?
         /// Closes the connection once a response reaches this body offset; then cleared.
@@ -119,6 +121,7 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
     public func release() {
         state.withLock {
             $0.behavior.stallsBeforeResponse = false
+            $0.behavior.stalledPaths = []
             $0.behavior.pausesAt = nil
         }
     }
@@ -169,9 +172,9 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
     private func serve(_ connection: Int32) {
         guard let request = readRequest(connection) else { return }
         state.withLock { $0.requests.append(request) }
-        guard wait(while: { $0.stallsBeforeResponse }) else { return }
-        let (behavior, files) = state.withLock { ($0.behavior, $0.files) }
         let path = String(request.path.prefix { $0 != "?" })
+        guard wait(while: { $0.stallsBeforeResponse || $0.stalledPaths.contains(path) }) else { return }
+        let (behavior, files) = state.withLock { ($0.behavior, $0.files) }
         let body: Data? = if let files { files[path] } else { body }
         guard let body, behavior.status == nil else {
             _ = send(connection, "HTTP/1.1 \(behavior.status ?? 404) Status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")

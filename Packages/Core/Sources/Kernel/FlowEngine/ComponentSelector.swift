@@ -144,38 +144,65 @@ extension ComponentSelector {
     }
 }
 
-/// The core's `MediaOpener`: first registered factory for the URL scheme that opens and connects it. One per demuxer,
-/// whose `cancel()` interrupts the connects of its opens (docs/architecture/engine.md#中斷).
+/// The core's `MediaOpener`: first registered factory for the URL scheme that opens and connects it. One per demuxer;
+/// `cancel()` interrupts the connects of its opens and cancels the sources it returned that are still alive
+/// (docs/architecture/engine.md#中斷).
 final class SchemeMediaOpener: MediaOpener {
-    /// Sources `open` is connecting, by serial.
-    private struct Connecting {
+    /// The sources of `open`, for `cancel()`.
+    private struct Opens {
         var isCancelled = false
-        var sources: [Int: any MediaSource] = [:]
+        /// Connecting, by serial.
+        var connecting: [Int: any MediaSource] = [:]
         var serial = 0
+        /// Returned, held weakly: a demuxer opens a source per HLS segment and releases it once read.
+        var opened: [OpenedSource] = []
+    }
+
+    private struct OpenedSource: Sendable {
+        weak var source: (any MediaSource & AnyObject)?
     }
 
     let factories: [any MediaSourceFactory]
-    private let connecting = Mutex(Connecting())
+    private let opens = Mutex(Opens())
 
     init(factories: [any MediaSourceFactory]) {
         self.factories = factories
     }
 
+    /// Throws `CancellationError` once cancelled.
     func open(_ url: URL) throws -> any MediaSource {
+        let source: any MediaSource
         do {
-            return try openSource(url) { try connectCancellably($0) }.source
+            source = try openSource(url) { try connectCancellably($0) }.source
         } catch {
+            if opens.withLock(\.isCancelled) { throw CancellationError() }
             throw OpenFailure(PlayerError(engine: error))
         }
+        let cancelled = opens.withLock { opens in
+            guard !opens.isCancelled else { return true }
+            opens.opened.removeAll { $0.source == nil }
+            // A value source, such as one in memory, never blocks for long.
+            if let object = source as? any MediaSource & AnyObject { opens.opened.append(OpenedSource(source: object)) }
+            return false
+        }
+        if cancelled {
+            source.cancel()
+            throw CancellationError()
+        }
+        return source
     }
 
     func cancel() {
-        let sources = connecting.withLock { state in
-            state.isCancelled = true
-            defer { state.sources = [:] }
-            return Array(state.sources.values)
+        let (connecting, opened) = opens.withLock { opens in
+            opens.isCancelled = true
+            defer {
+                opens.connecting = [:]
+                opens.opened = []
+            }
+            return (Array(opens.connecting.values), opens.opened.compactMap(\.source))
         }
-        for source in sources { source.cancel() }
+        for source in connecting { source.cancel() }
+        for source in opened { source.cancel() }
     }
 
     /// The connected source and the ID of the factory that opened it. `cancellation` gets each source before it connects,
@@ -217,14 +244,14 @@ final class SchemeMediaOpener: MediaOpener {
 
     /// Connects `source` unless cancelled, so that `cancel()` interrupts the connect.
     private func connectCancellably(_ source: any MediaSource) throws {
-        let serial = connecting.withLock { state -> Int? in
-            guard !state.isCancelled else { return nil }
-            state.serial += 1
-            state.sources[state.serial] = source
-            return state.serial
+        let serial = opens.withLock { opens -> Int? in
+            guard !opens.isCancelled else { return nil }
+            opens.serial += 1
+            opens.connecting[opens.serial] = source
+            return opens.serial
         }
         guard let serial else { throw CancellationError() }
-        defer { _ = connecting.withLock { $0.sources.removeValue(forKey: serial) } }
+        defer { _ = opens.withLock { $0.connecting.removeValue(forKey: serial) } }
         try source.connect()
     }
 

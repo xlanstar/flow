@@ -133,6 +133,36 @@ struct HLSTests {
         await harness.session.shutdown()
     }
 
+    /// docs/architecture/engine.md#中斷: a stop cancels a load whose demuxer waits for a variant playlist (a connect in
+    /// the opener) or reads a segment (a source the opener returned) while it is made.
+    @Test(arguments: [false, true])
+    func stopCancelsALoadStalledInTheDemuxer(readingSegment: Bool) async throws {
+        let server = try serving()
+        defer { server.stop() }
+        var behavior = LoopbackHTTPServer.Behavior()
+        if readingSegment {
+            // Past the playlists, inside the first segments, which the demuxer probes while opening.
+            behavior.pausesAt = 4096
+        } else {
+            behavior.stalledPaths = ["/hls/high.m3u8"]
+        }
+        server.update(behavior)
+        let harness = Harness(modules: [ModuleEntry(NetworkModule.self)])
+        try await harness.session.attach(PresentationSurface(NSObject()))
+        let url = server.url("hls/multivariant.m3u8")
+        let load = Task { try await harness.player.execute(.load, LoadRequest(url)) }
+        let stalledPath = readingSegment ? "/hls/ts0.ts" : "/hls/high.m3u8"
+        try #require(await harness.wait { server.requests.contains { $0.path == stalledPath } })
+        try await Task.sleep(for: .milliseconds(100))
+
+        let stopped = ContinuousClock.now
+        try await harness.player.execute(.stop)
+        await #expect(throws: CancellationError.self) { try await load.value }
+        #expect(ContinuousClock.now - stopped < .seconds(2))
+        #expect(harness.session.state == .idle)
+        await harness.session.shutdown()
+    }
+
     /// docs/architecture/player-api.md#錯誤: a playlist whose only segment the server refuses fails with the server's
     /// answer.
     @Test func missingSegmentFailsWithTheServersAnswer() async throws {

@@ -282,6 +282,8 @@ final class MediaPipelineBuilder: Sendable {
         let opener = SchemeMediaOpener(factories: mediaSources)
         let source: any MediaSource
         (source, components.mediaSource) = try opener.openSource(url, cancellation: cancellation)
+        // An HLS demuxer opens playlists and segments while it is made.
+        cancellation.add(opener)
 
         let demuxers = ComponentSelector.demuxers(factories, for: source)
         guard !demuxers.factories.isEmpty else { throw EngineError.unsupportedContainer }

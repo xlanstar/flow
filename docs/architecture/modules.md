@@ -227,7 +227,7 @@ try context.components.register(VTVideoDecoderFactory())
   - **時間**：媒體時間從第一個 packet 的 DTS 起算（hls demuxer 的 `first_timestamp` 亦然），直播也從 0 開始；segment 多為 MPEG-TS，AAC 同樣由 `AACContinuation` 接續。開檔時預讀到軌道齊全為止，不像 MPEG-TS 檔讀滿上限。
   - **seek**：時間加回起點、限制在 playlist 結尾之前（超過時 hls demuxer 失敗），hls demuxer 依 `EXTINF` 找到 segment、從其開頭的關鍵幀讀起，之後同 MPEG-TS 讀到目標前最後一個關鍵幀。
   - **直播**：沒有 `#EXT-X-ENDLIST` 的 playlist 沒有時長，`isSeekable` 為 `false`（見[狀態機與 Seek](engine.md#狀態機與-seek)）；hls demuxer 從倒數第 3 個 segment 開始，依 target duration 重新載入 playlist，等待時輪詢中斷。EVENT playlist 可 seek，時長為開檔時各 segment 的和。
-  - **中斷與錯誤**：`cancel()` 另經 `MediaOpener.cancel()` 中斷連線中的開啟，並取消已開的來源。hls demuxer 略過開不了的 segment；開檔失敗時錯誤帶上最後一個開啟或讀取失敗的來源的原因（如 segment 的 HTTP 404）。
+  - **中斷與錯誤**：`cancel()` 另經 `MediaOpener.cancel()` 中斷連線中的開啟，並取消已開的來源；開檔期間 opener 被取消（開啟拋 `CancellationError`）時同 `cancel()`，不讓 hls demuxer 重試。hls demuxer 略過開不了的 segment；開檔失敗時錯誤帶上最後一個開啟或讀取失敗的來源的原因（如 segment 的 HTTP 404）。
 - **Matroska**（含 WebM）：顯示幾何取自 DisplayWidth／DisplayHeight（像素長寬比）與 projection 的 roll（旋轉），HDR metadata 取自 Colour 元素（MasteringMetadata、MaxCLL／MaxFALL），皆經 libavformat 的 stream 欄位與 side data，與 MP4 同一條路；時間戳為毫秒。
 - **字幕 preroll**：matroska demuxer seek 後從落點關鍵幀所在的 cluster 讀起，更早開始、仍在顯示的字幕 block 不再送出（mov 則重送涵蓋落點的 sample）。故啟用字幕軌時比照 mpv，`FFmpegDemuxer` 改從落點前至少 1 s 的關鍵幀讀起（依 index 取整到更早的關鍵幀）：落點 cluster 之前只送出在落點仍顯示的字幕 block，之後同直接 seek（影音從落點時間後的第一個關鍵幀開始），影音 packet 與不啟用字幕時相同。開始得更早的字幕 block 仍不重送。
 - **VP9**：mov demuxer 只取 `vpcC` 的色彩欄位，Matroska 的 CodecPrivate 沒有 `vpcC`，故由 `FFmpegDemuxer` 合成 `vpcC`（見[核心協定](engine.md#核心協定)的設定記錄）：
