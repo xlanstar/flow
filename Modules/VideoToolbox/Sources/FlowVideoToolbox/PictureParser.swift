@@ -61,8 +61,8 @@ final class PictureParser {
     }
 
     /// Advances the parser's POC state, so every packet goes through here in decode order. A packet without a parsable
-    /// slice starts an epoch: it keeps its decode-order place. HEVC frames are progressive: FFmpeg's parser reads no
-    /// `pic_struct` but field pictures, which are pictures of their own.
+    /// slice starts an epoch: it keeps its decode-order place. HEVC frames are progressive: FFmpeg's HEVC parser reports
+    /// no field order per frame, only field pictures, each a picture of its own.
     func picture(of packet: UnsafeRawBufferPointer) -> (order: DisplayOrder, fields: FrameFields) {
         guard let (length, startsEpoch) = copyHead(of: packet), let base = scratch.baseAddress else {
             epoch += 1
