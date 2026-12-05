@@ -26,7 +26,6 @@
         - alpha、12／16-bit 與低位對齊的單色排列：有需要的編碼（HEVC with alpha、ProRes 4444、12-bit、軟解 HEVC 10-bit 單色）上線時再加。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。
         - LATM AAC（MPEG-TS type 0x11，部分 DVB、ISDB-Tb 廣播）：loas demuxer 未開時 mpegts 直接標為 `aac_latm`，其解碼器未啟用，列為不支援的音訊；有樣本時再開。
-        - ADTS `.aac` 檔：已建置的 aac demuxer 可開（seek 由 libavformat 從已索引處往後讀，落在涵蓋目標的幀），但不呼叫 `avformat_find_stream_info` 就沒有時長、進度列停用，須在開檔時依預讀 packet 的位元率估算（同 libavformat 的 `estimate_timings_from_bit_rate`）；`FolderPlaylist` 已列出 `.aac` 檔，開啟時失敗。
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)）。剩 `FlowCoreAudio` 的 HAL 獨佔輸出（見 [Passthrough](architecture.md#passthrough)），須在接 HDMI 擴大機或電視的實機實作與驗證；完成後勾選 PLAY-16、記入 `CHANGELOG.md`。
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
@@ -40,7 +39,7 @@
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
-    - PLAY-05 網路來源（讀取的中斷見[中斷](../docs/architecture/engine.md#中斷)）。
+    - PLAY-05 網路來源（讀取的中斷見[中斷](../docs/architecture/engine.md#中斷)）。ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - `Metal4FrameRuntime` 實作 `FrameRuntime`，以第二個 runtime 驗證介面（見[主要風險](architecture.md#主要風險)）。
         - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、格式協商與預算的換用條件、播放中幀率改變、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
@@ -67,6 +66,7 @@
 - **恢復 vsync 後的第一個 drawable 回報 `presentedTime` 0**：display link 暫停後恢復（如暫停時 seek）的第一個 drawable 照常上屏（螢幕擷取確認），presented handler 卻回報 0，`Present`、`framesPresented` 與延遲估計都漏掉它；同新 layer 的頭兩個 drawable（見[執行緒與元件](../docs/architecture/rendering.md#執行緒與元件)）。處理方式待查（如恢復時先 present 一個重繪的幀，或不依 handler 計數）。
 - **Graph tone mapping 全螢幕掉幀**：`render.tonemap=bt2390` 在 120 Hz 內建螢幕全螢幕播 `bench-2160p60-hevc10-hdr10.mp4` 穩定掉 1/3 幀（約 40 fps），GPU 時間 278 µs、late 0，程式中看不出原因；視窗模式不掉（可能在外接 60 Hz 螢幕上）。重現：開 `mcp.enabled` 並開該檔，經 MCP `set` `render.tonemap` 為 `"bt2390"`、`window.fullscreen` 為 `true`，等 4 s 後相隔 10 s 讀兩次 `statistics`，比較 `framesRendered`、`framesDropped`、`framesPresented`、`display.framesSubmitted`、`display.framesSkipped` 的每秒差值與 `display.maxInFlight`、`presentationLatency`；對照組為內建螢幕的視窗模式與全螢幕的 `render.tonemap=system`。假設：display link 每秒只回呼約 40 次（`framesRendered` 約 40/s、`display.framesSkipped` 不增）；沒有 drawable 或 slot，約 20 次 `render` 回傳 `deferred`（`display.framesSkipped` 約 20/s）；`WindowServer` 合成全螢幕的 `rgba16Float` layer 超過一個 refresh，丟棄或合併 drawable（`display.framesSubmitted` 約 60/s、`framesPresented` 約 40/s）。與[合成成本優化](#下一步建議順序)的 Graph tone mapping drawable 一起查。
 - **多聲道降混的方式**：libswresample 輸出 Float32 時不正規化降混矩陣，超過滿刻度的部分由核心限制峰值（見[音訊圖](../docs/architecture/audio.md#音訊圖)）。各編碼一致的降混方式仍待訂定（PLAY-14）：可設 `rematrix_maxval` 為 1（響度低 7.7 dB），或由解碼器降混（AC-3 每個 packet 配置 13 → 4、指令 −31%，但響度低 7.4 dB 且係數依碼流，解碼器須隨輸出聲道數重開）。超過 1.0 的樣本在輸出裝置是否確實削波未實測（部分 HAL 路徑先以浮點套用軟體音量再轉為整數）。
+- **ID3v2 tag 在 4 KiB 到 1 MiB 之間的 MP3、ADTS `.aac` 無法開啟**：`FFmpegDemuxerFactory.probe` 只讀 4 KiB，libavformat 跳不過 tag 時分數上限為 24，低於門檻（如附封面的 MP3，以 64 KiB tag 實測）。可在 tag 超出時改讀到 tag 之後再探測。
 - **MPEG-TS 開檔漏掉的時鐘跳動**：開檔取樣漏掉的跳動（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)）不計入 `Track.duration`，讀到之前 seek 到其後的段，落點差該跳動的量；二分的位置用完後不再取樣（大檔案約只能找出 4 個跳動）。取樣上限與多節目皆無樣本，未以真實廣播錄影驗證；可改為契約允許開檔後更新時長，或背景完整掃描。
 - **倍速切換的音畫過渡**：音畫差約 `|Δ速率| ×（輸出延遲 + 到下一次 IO callback 的等待 + time-stretch 的過渡）`。低於 `hardResyncThreshold`（50 ms）時時鐘以至多 0.5% 的速率修正，差距持續數秒；超過時一次跳過整個誤差（藍牙達數百 ms、多幀），加速時畫面停住、減速時跳幀。由程式推得、未實測；改法見[時鐘與 A/V 同步](architecture.md#時鐘與-av-同步)的倍速的時鐘過渡。
 - **起播後首段音訊前暫停，時鐘停得略早**：起播後到第一段音訊播出前，時鐘最多早一個輸出延遲（藍牙約 200 ms）；回報的位置已不早於起點，但這時暫停，時鐘停在起點前。改法見[時鐘與 A/V 同步](architecture.md#時鐘與-av-同步)的倍速的時鐘過渡。
@@ -107,6 +107,7 @@
 | 容器（PLAY-04：matroska、ogg、wav、mp3、flac） | FFmpeg +168 KB | — | 不開 ogg 與 Vorbis |
 | 軟解（PLAY-04） | `libavcodec.framework` +3.1 MB；FlowFFmpeg symbol 91.6 → 129 KB | — | 拿掉 VideoToolbox 已涵蓋的 HEVC（只剩硬解失敗時的 fallback 與無 RExt 硬解的晶片）或 H.264（只為 High 10／4:2:2／4:4:4） |
 | Annex B 容器（PLAY-04：mpegts、avi、flv） | `libavformat.framework` +186 KB；FlowFFmpeg symbol +39 KB | — | — |
+| ADTS `.aac`（PLAY-04） | FlowFFmpeg symbol +5.3 KB；`totalBytes` +16 KB（`__TEXT` 多一頁） | — | — |
 | 縮圖（PLAY-06） | `totalBytes` +108 KB | 快取改用陣列、元件選擇改為迴圈、含 existential 的 struct 改為 class（−17 KB） | 拿掉設定視窗的開關（約 4 KB） |
 | 環繞音訊解碼（PLAY-16 fallback） | `libavcodec.framework` +354 KB（DTS 約 300 KB） | — | AC-3、E-AC-3 改由 `FlowAudioToolbox` 交給系統（見[技術選型](architecture.md#技術選型)） |
 | AV1（`FlowDav1d`） | `totalBytes` +712 KB | `-Os` 與 `trim_dsp`（−82 KB） | 只開 8-bit（約減半，10-bit AV1 無法播放）；AV1 硬解上線後仍為 fallback |

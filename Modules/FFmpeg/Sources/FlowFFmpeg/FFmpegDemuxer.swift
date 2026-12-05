@@ -33,7 +33,7 @@ struct FFmpegDemuxerFactory: DemuxerFactory {
         }
         // Like libavformat on a partial buffer, scores up to AVPROBE_SCORE_RETRY (25) are misdetections: MP3 frame sync
         // matches noise with 1.
-        guard let format, score > 25, Self.opensFiles(format) else { return .unsupported }
+        guard format != nil, score > 25 else { return .unsupported }
         // AVPROBE_SCORE_EXTENSION (50) and AVPROBE_SCORE_MAX (100) line up with `.fileExtension` and `.certain`.
         return ProbeScore(rawValue: Int(min(score, 100)))
     }
@@ -41,12 +41,6 @@ struct FFmpegDemuxerFactory: DemuxerFactory {
     func make(_ source: any MediaSource, opener: any MediaOpener) throws -> any Demuxer {
         LibAV.installLog
         return try FFmpegDemuxer(source: source)
-    }
-
-    /// The aac demuxer is built only for mpegts to probe private streams; raw ADTS files have no duration without
-    /// `avformat_find_stream_info`.
-    static func opensFiles(_ format: UnsafePointer<AVInputFormat>) -> Bool {
-        String(cString: format.pointee.name) != "aac"
     }
 }
 
@@ -74,6 +68,8 @@ final class FFmpegDemuxer: Demuxer {
     @exclusivity(unchecked) private var timeline: ClockTimeline?
     /// Searches MPEG-TS by file position for `timeline`.
     private var clock: ClockReader?
+    /// Raw ADTS AAC: times every packet, which libavformat leaves untimed, and indexes frames for seeks.
+    @exclusivity(unchecked) private var adts: ADTSTimeline?
     /// Reused for every read; its data buffer moves to the `Packet` owner.
     private let packet: UnsafeMutablePointer<AVPacket>
     /// Packets `readAhead` read before `readPacket` asked for them, returned first in order from `aheadStart`; a seek
@@ -104,11 +100,6 @@ final class FFmpegDemuxer: Demuxer {
         let code = source.url.lastPathComponent.withCString { avformat_open_input(&opened, $0, nil, nil) }
         // On failure avformat_open_input frees the context; the custom AVIOContext stays ours.
         guard code >= 0, let opened else { throw io.error("avformat_open_input", code) }
-        if let input = opened.pointee.iformat, !FFmpegDemuxerFactory.opensFiles(input) {
-            var context: UnsafeMutablePointer<AVFormatContext>? = opened
-            avformat_close_input(&context)
-            throw .unsupported("\(String(cString: input.pointee.name)) files")
-        }
         // Allocated last of what deinit frees: a throw before every property is set skips deinit.
         guard let packet = av_packet_alloc() else {
             var context: UnsafeMutablePointer<AVFormatContext>? = opened
@@ -121,11 +112,18 @@ final class FFmpegDemuxer: Demuxer {
 
         prerollsSubtitles = format.pointee.iformat.map { String(cString: $0.pointee.name).hasPrefix("matroska") } ?? false
         hasClockTimestamps = format.pointee.iformat.map { $0.pointee.flags & AVFMT_TS_DISCONT != 0 } ?? false
-        let isTransportStream = format.pointee.iformat.map { String(cString: $0.pointee.name) == "mpegts" } ?? false
+        let formatName = format.pointee.iformat.map { String(cString: $0.pointee.name) }
+        let isTransportStream = formatName == "mpegts"
+        if formatName == "aac" {
+            // libavformat's `data_offset`, where the first frame starts: `avio_tell`, an inline function in C.
+            let start = format.pointee.pb.map { $0.pointee.pos - Int64($0.pointee.buf_end - $0.pointee.buf_ptr) } ?? 0
+            adts = ADTSTimeline(start: start)
+        }
         preroll = SubtitlePreroll(tracks: [])
         addStreams()
         try completeTracks(probesPrivateStreams: isTransportStream)
         if isTransportStream { try openTimeline() }
+        if adts != nil { try estimateADTSDuration() }
         opening = false
         attachments = (0..<enabled.count).compactMap { format.pointee.streams[$0].flatMap(TrackMapping.attachment) }
         preroll = SubtitlePreroll(tracks: tracks)
@@ -213,16 +211,22 @@ final class FFmpegDemuxer: Demuxer {
         guard let data = packet.pointee.data, let buffer = packet.pointee.buf else { return nil }
         packet.pointee.buf = nil
         let base = timeBases[index]
-        let times = timeline?.place(packet, stream: index, from: base)
+        let bytes = UnsafeRawBufferPointer(start: data, count: Int(packet.pointee.size))
+        var times = timeline?.place(packet, stream: index, from: base)
             ?? (pts: LibAV.time(packet.pointee.pts, base), dts: LibAV.time(packet.pointee.dts, base))
+        var duration = packet.pointee.duration > 0 ? LibAV.time(packet.pointee.duration, base) : nil
+        if let frame = adts?.place(bytes, at: packet.pointee.pos) {
+            times = (frame.pts, frame.pts)
+            duration = frame.duration
+        }
         return Packet(
             trackIndex: index,
             pts: times.pts,
             dts: times.dts,
-            duration: packet.pointee.duration > 0 ? LibAV.time(packet.pointee.duration, base) : nil,
+            duration: duration,
             isKeyframe: packet.pointee.flags & AV_PKT_FLAG_KEY != 0,
             isDiscardable: packet.pointee.flags & AV_PKT_FLAG_DISCARD != 0,
-            bytes: UnsafeRawBufferPointer(start: data, count: Int(packet.pointee.size)),
+            bytes: bytes,
             owner: FFmpegBuffer(buffer),
             trim: Self.trim(of: packet),
             padding: padding
@@ -261,6 +265,8 @@ final class FFmpegDemuxer: Demuxer {
         let index = seekStream()
         if timeline != nil {
             try seekClock(to: time, stream: index)
+        } else if adts != nil {
+            try seekADTS(to: time)
         } else {
             let timestamp = LibAV.timestamp(time, timeBases[index])
             var code = av_seek_frame(format, Int32(index), timestamp, AVSEEK_FLAG_BACKWARD)
@@ -318,6 +324,21 @@ final class FFmpegDemuxer: Demuxer {
             timeline.restart(at: 0, time: timeline.segments.first?.start ?? timeline.origin)
         } else {
             try clock.seek(to: LibAV.timestamp(time, ClockTimeline.base), stream: stream, timeline: &timeline)
+        }
+    }
+
+    /// Raw ADTS AAC, which libavformat cannot seek untimed: from the last indexed frame at or before `time`, reads to
+    /// the frame that covers it, indexing frames on the way (libavformat's `seek_frame_generic`). Past the end, reads to
+    /// the end.
+    private func seekADTS(to time: MediaTime) throws(FFmpegError) {
+        guard let entry = adts?.entry(atOrBefore: time) else { return }
+        let code = av_seek_frame(format, -1, entry.position, AVSEEK_FLAG_BYTE)
+        guard code >= 0 else { throw io.error("av_seek_frame", code) }
+        adts?.restart(at: entry)
+        while let packet = try readFromFormat() {
+            if let pts = packet.pts, let duration = packet.duration, pts + duration <= time { continue }
+            ahead.append(packet)
+            return
         }
     }
 
@@ -495,6 +516,17 @@ extension FFmpegDemuxer {
         timeline.restart(at: 0, time: timeline.segments.first?.start ?? timeline.origin)
         self.timeline = timeline
         self.clock = clock
+    }
+
+    /// Raw ADTS AAC has no duration: estimated from the bit rate of the frames read ahead, up to `readAheadLimit`
+    /// packets (libavformat's `estimate_timings_from_bit_rate`); exact when they reach the end of the file.
+    private func estimateADTSDuration() throws(FFmpegError) {
+        guard tracks.count == 1 else { return }
+        let limit = Self.readAheadLimit - ahead.count
+        let read = ahead.count
+        _ = try readAhead(limit: limit) { _ in false }
+        let readToEnd = ahead.count - read < limit
+        tracks[0].duration = adts?.duration(size: avio_size(format.pointee.pb), readToEnd: readToEnd)
     }
 
     /// Per-stream state of streams the container announced since the last call.

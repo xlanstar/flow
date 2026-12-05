@@ -74,7 +74,9 @@ Default: test clips (each <= 2 s) for module and integration tests
                        Vorbis 48 kHz stereo in Ogg, no video
   flac-audio-only.flac FLAC 48 kHz stereo, no video
   mp3-audio-only.mp3   MP3 48 kHz stereo, no video
-  aac-audio-only.aac   AAC 48 kHz stereo in raw ADTS, no video (FlowFFmpeg does not open it)
+  aac-audio-only.aac   AAC 48 kHz stereo in raw ADTS, no video
+  aac-he-vbr.aac       HE-AAC (AudioToolbox) VBR 48 kHz stereo in raw ADTS: the sine mixed with noise, so frame
+                       sizes vary; the headers give the SBR core's 24 kHz, no video
   pcm-audio-only.wav   PCM s16le 48 kHz stereo, no video
   ac3-51.mp4           AC-3 5.1 48 kHz, the sine in the center channel only, no video
   ac3-51.ts            ac3-51.mp4's audio in MPEG-TS
@@ -465,6 +467,11 @@ flac_audio_only() { audio_only -c:a flac "$1"; }
 mp3_audio_only() { audio_only -c:a libmp3lame -b:a 128k "$1"; }
 pcm_audio_only() { audio_only -c:a pcm_s16le "$1"; }
 aac_audio_only() { audio_only "${AAC[@]}" "$1"; }
+aac_he_vbr() {
+    ff -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=$DURATION" \
+        -f lavfi -i "anoisesrc=sample_rate=48000:duration=$DURATION:amplitude=0.3:seed=1" -filter_complex amix -ac 2 \
+        -c:a aac_at -profile:a 4 -aac_at_mode vbr -q:a 6 "$1"
+}
 
 surround_only() {
     ff -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=$DURATION" -af "pan=5.1|FC=c0" -vn "$@"
@@ -676,6 +683,7 @@ fixture vorbis-audio-only.ogg vorbis_audio_only
 fixture flac-audio-only.flac flac_audio_only
 fixture mp3-audio-only.mp3 mp3_audio_only
 fixture aac-audio-only.aac aac_audio_only
+fixture aac-he-vbr.aac aac_he_vbr
 fixture pcm-audio-only.wav pcm_audio_only
 fixture ac3-51.mp4 ac3_51
 fixture ac3-51.ts ac3_51

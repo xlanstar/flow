@@ -16,6 +16,7 @@
 | Ogg | `.ogg`、`.oga`、`.opus` |
 | FLAC | `.flac` |
 | MP3 | `.mp3` |
+| AAC（ADTS） | `.aac` |
 | WAV | `.wav` |
 
 只能開啟本機檔案，不支援網路串流。

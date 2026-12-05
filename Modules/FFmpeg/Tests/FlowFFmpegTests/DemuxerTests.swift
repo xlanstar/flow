@@ -36,15 +36,9 @@ struct DemuxerTests {
 
     /// Content signatures: WAV gives way to formats that start with a WAV header (99), MP3 frame sync adds to the
     /// extension (52).
-    @Test(arguments: Fixture.allCases.filter { $0 != .aacAudioOnly })
+    @Test(arguments: Fixture.allCases)
     func probeMatchesTheContent(_ fixture: Fixture) throws {
         #expect(try factory.probe(fixture.source()) > .fileExtension)
-    }
-
-    /// The aac demuxer is built for MPEG-TS private streams only; raw ADTS files are neither claimed nor opened.
-    @Test func rawADTSIsNotClaimed() throws {
-        #expect(try factory.probe(Fixture.aacAudioOnly.source()) == .unsupported)
-        #expect(throws: FFmpegError.unsupported("aac files")) { try open(.aacAudioOnly) }
     }
 
     @Test func probeRejectsOtherData() {

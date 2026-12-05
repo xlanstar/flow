@@ -129,7 +129,10 @@ struct ContainerTests {
         await harness.session.shutdown()
     }
 
-    @Test(arguments: ["vorbis-audio-only.ogg", "flac-audio-only.flac", "mp3-audio-only.mp3", "pcm-audio-only.wav", "pcm-bluray-51.m2ts"])
+    @Test(arguments: [
+        "vorbis-audio-only.ogg", "flac-audio-only.flac", "mp3-audio-only.mp3", "pcm-audio-only.wav", "pcm-bluray-51.m2ts",
+        "aac-audio-only.aac", "aac-he-vbr.aac",
+    ])
     func audioFilesPlayToEnd(_ fixture: String) async throws {
         let harness = Harness(display: false)
         try await harness.load(fixture)
@@ -137,6 +140,21 @@ struct ContainerTests {
         #expect(harness.session.activeComponents.audioDecoder == "ffmpeg-audio")
         #expect(await harness.wait { harness.session.state == .ended })
         #expect(harness.position > 1.9)
+        await harness.session.shutdown()
+    }
+
+    /// Raw ADTS AAC, which libavformat leaves untimed, has a duration and seeks (docs/architecture/modules.md#ffmpeg).
+    @Test(arguments: ["aac-audio-only.aac", "aac-he-vbr.aac"])
+    func rawADTSHasADurationAndSeeks(_ fixture: String) async throws {
+        let harness = Harness(display: false)
+        try await harness.load(fixture, paused: true)
+        let duration = try #require(harness.player.value(of: .playbackDuration))
+        #expect(abs(duration.seconds - 2) < 0.2)
+        try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 1), mode: .exact))
+        #expect(await harness.wait { abs(harness.position - 1) < 0.001 })
+        try await harness.player.execute(.play)
+        #expect(await harness.wait { harness.position > 1.2 })
+        #expect(await harness.wait { harness.session.state == .ended })
         await harness.session.shutdown()
     }
 }

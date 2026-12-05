@@ -188,7 +188,7 @@ try context.components.register(VTVideoDecoderFactory())
 
 ### FFmpeg
 
-- `FFmpegDemuxerFactory`：自訂 AVIO 經 `MediaSource` 讀取，packet 零拷貝；`probe` 只讀檔頭 4 KiB，同 libavformat 對部分資料的規則，分數 ≤ 25（`AVPROBE_SCORE_RETRY`）視為不支援；aac demuxer 只供 MPEG-TS 探測私有串流，不開 `.aac` 檔（沒有 `avformat_find_stream_info` 就沒有時長）。開檔不呼叫 `avformat_find_stream_info`，只在檔頭不足時預讀 packet（見下）。`cancel()` 經 `AVIOInterruptCB` 與 AVIO 的讀取中斷（見[中斷](engine.md#中斷)）。`readAhead` 先讀到符合條件的 packet 並暫存，`readPacket` 依序先回傳，seek 時清空。edit list 與 `AV_PKT_DATA_SKIP_SAMPLES` 對應到 `Packet.isDiscardable`、`Packet.trim`。格式見 [`codecs.md`](../codecs.md#檔案格式)。
+- `FFmpegDemuxerFactory`：自訂 AVIO 經 `MediaSource` 讀取，packet 零拷貝；`probe` 只讀檔頭 4 KiB，同 libavformat 對部分資料的規則，分數 ≤ 25（`AVPROBE_SCORE_RETRY`）視為不支援。開檔不呼叫 `avformat_find_stream_info`，只在檔頭不足時預讀 packet（見下）。`cancel()` 經 `AVIOInterruptCB` 與 AVIO 的讀取中斷（見[中斷](engine.md#中斷)）。`readAhead` 先讀到符合條件的 packet 並暫存，`readPacket` 依序先回傳，seek 時清空。edit list 與 `AV_PKT_DATA_SKIP_SAMPLES` 對應到 `Packet.isDiscardable`、`Packet.trim`。格式見 [`codecs.md`](../codecs.md#檔案格式)。
 - **預讀**：檔頭不足時以 `readAhead` 讀 packet 補齊軌道，最多 256 個（含其他軌），仍不足的軌照原樣回報：
   - 容器以 packet 宣告串流（`AVFMTCTX_NOHEADER`：MPEG-TS、FLV）時讀到宣告完畢，開檔後才出現的串流不讀。
   - VP9、AV1、缺少 sequence header 的 MPEG-2、沒有設定記錄的 H.264／HEVC 讀到所需的 packet（見下）。
@@ -204,6 +204,10 @@ try context.components.register(VTVideoDecoderFactory())
   - **開檔**：讀檔頭 256 KiB、檔尾 4 MiB 與其間平均分布的 15 個位置（取第一條影像軌的時間，沒有時取音訊軌）；相鄰兩點時間倒退，或每 byte 的時間偏離中位數 2 倍以上時二分，縮到 256 KiB 內即整段讀取以找出段的起點，最多讀 64 個位置，用完時其後不再取樣、直接讀檔尾。多節目時只有取樣軌所屬節目的影音軌決定段，其他節目的軌跟隨。時長為最後一段的結束；之後從頭重讀，預讀的 packet 丟棄。
   - **seek**：依媒體時間找到段，在該段的檔案範圍內依時間內插、二分到 256 KiB 內（同 libavformat 的搜尋），落點不一定在目標之前、也不一定是關鍵幀：讀到目標之後的第一個關鍵幀為止，從其前最後一個關鍵幀送出；沒有時每次往前 1、2、4… s 重 seek，到檔頭為止。
   - 開檔時漏掉的跳動（小於取樣間隔一半的倒退、或每 byte 時間在 2 倍內的順向跳動）在播放讀到時才開新段，之後的 seek 依新段，時長不變。
+- **ADTS**（`.aac` 檔）：aac demuxer 的 packet 要等 `avformat_find_stream_info` 打開解碼器才有取樣率，否則 libavformat 不給時間戳、也不建 index、無法 seek，故由 `ADTSTimeline` 計時：
+  - 每個 packet 的長度取自其 ADTS header（raw data block 數 × 1024 樣本、header 的取樣率；隱式 HE-AAC 為核心的取樣率，長度不變），PTS 為之前長度的和，以 28224000（各 ADTS 取樣率的公倍數，同 libavformat）為 timescale，精確不累積誤差。
+  - 時長同 libavformat 的 `estimate_timings_from_bit_rate`：開檔預讀到 256 個 packet，依其位元組數與長度的比例乘上第一幀以後的檔案大小（ID3v2 tag 不計入）；預讀到檔尾時為精確值。VBR 的估算可能與實際長度略有出入，時長開檔後不再更新。
+  - **seek**：讀取時每隔至少 1 s 記下一幀的檔案位置與時間；以 byte seek 跳到目標之前最後記下的幀，往後讀到涵蓋目標的幀（同 libavformat 的 `seek_frame_generic`），超出已記錄的範圍時一路讀過去並記下，落點逐幀精確。
 - **Matroska**（含 WebM）：顯示幾何取自 DisplayWidth／DisplayHeight（像素長寬比）與 projection 的 roll（旋轉），HDR metadata 取自 Colour 元素（MasteringMetadata、MaxCLL／MaxFALL），皆經 libavformat 的 stream 欄位與 side data，與 MP4 同一條路；時間戳為毫秒。
 - **字幕 preroll**：matroska demuxer seek 後從落點關鍵幀所在的 cluster 讀起，更早開始、仍在顯示的字幕 block 不再送出（mov 則重送涵蓋落點的 sample）。故啟用字幕軌時比照 mpv，`FFmpegDemuxer` 改從落點前至少 1 s 的關鍵幀讀起（依 index 取整到更早的關鍵幀）：落點 cluster 之前只送出在落點仍顯示的字幕 block，之後同直接 seek（影音從落點時間後的第一個關鍵幀開始），影音 packet 與不啟用字幕時相同。開始得更早的字幕 block 仍不重送。
 - **VP9**：mov demuxer 只取 `vpcC` 的色彩欄位，Matroska 的 CodecPrivate 沒有 `vpcC`，故由 `FFmpegDemuxer` 合成 `vpcC`（見[核心協定](engine.md#核心協定)的設定記錄）：

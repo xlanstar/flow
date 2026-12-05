@@ -32,6 +32,7 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     case flacAudioOnly = "flac-audio-only.flac"
     case mp3AudioOnly = "mp3-audio-only.mp3"
     case aacAudioOnly = "aac-audio-only.aac"
+    case aacHEVBR = "aac-he-vbr.aac"
     case pcmAudioOnly = "pcm-audio-only.wav"
     case ac3Surround = "ac3-51.mp4"
     case ac3SurroundTS = "ac3-51.ts"
