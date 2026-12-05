@@ -40,6 +40,9 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     private var followsHeadroom = false
     /// Main thread. `primeLayer` has presented the drawables whose presentation goes unreported.
     private(set) var isPrimed = false
+    /// From `primeLayer` until its drawables are presented; the first-frame timer skips its vsyncs meanwhile, so no
+    /// frame presents before them and is covered.
+    private let priming = Atomic<Bool>(false)
     private let linkDelegate = DisplayLinkDelegate()
 
     // Render thread.
@@ -133,7 +136,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     }
 
     private func firstFrameTimerFired() {
-        guard let next = layer.nextDrawable() else { return }
+        guard !priming.load(ordering: .acquiring), let next = layer.nextDrawable() else { return }
         drawable = next
         committed = false
         let now = CACurrentMediaTime()
@@ -232,17 +235,20 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     /// the first frame of a load is reported on screen (`frameDidPresent`) like the others
     /// (docs/architecture/rendering.md#執行緒與元件). Only before a plan sets the drawable size and before the display
     /// link exists, so no pipeline draws a drawable of this size.
+    /// `queue` presents them; tests pass a suspended one.
     @MainActor
-    func primeLayer(pixelSize: CGSize) {
+    func primeLayer(pixelSize: CGSize, queue: DispatchQueue = .global(qos: .userInitiated)) {
         guard !isPrimed, layer.device != nil, layer.drawableSize == .zero, pixelSize.width > 0, pixelSize.height > 0 else { return }
         isPrimed = true
         layer.drawableSize = pixelSize
+        priming.store(true, ordering: .releasing)
         // Off the main thread: taking a drawable can wait for the previous one (about 8 ms), while the window is made.
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
+        queue.async { [self] in
             // New drawables are zero-filled: black in the layer's initial `bgra8Unorm`, like the window behind the video.
             for _ in 0..<Self.unreportedFirstDrawables {
                 layer.nextDrawable()?.present()
             }
+            priming.store(false, ordering: .releasing)
         }
     }
 
