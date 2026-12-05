@@ -300,7 +300,7 @@ flowchart LR
 - **`render.tonemap` 的 `auto`**：有動態 metadata（HDR10+、DV）且有對應模組時改用模組（現況見[內建步驟](../docs/architecture/rendering.md#內建步驟)）。
 - **降級**：`tonemap` 節點執行中逾時時 fallback 到 `bt2390`；Governor 只在同一條路徑內降級（如動態改靜態），不在播放中切換 compositor／Graph。
 - **幾何**：另套用 Property `video.aspect`，並依 `VideoFrame.geometry` 逐幀套用；Frame Graph 與 `scale` 之前的 hook 皆處理未旋轉的儲存畫面。
-- **Matrix**：完整支援 BT.2020 CL、SMPTE 240M、YCgCo、ICtCp、identity（RGB）等，不再近似。
+- **Matrix**：完整支援 BT.2020 CL、SMPTE 240M、YCgCo、ICtCp 等，不再近似。
 - **線性光約定**：顯示線性（套用來源 EOTF），1.0 = SDR 參考白（203 nits，BT.2408），與 EDR 一致；兩張圖與所有模組共用。
 - **亮度基準**：`CAEDRMetadata` 以 1.0 = 100 nits 為準，Graph tone mapping 以 1.0 = 203 nits（BT.2408）輸出；以實機 A/B（同一 PQ 灰階分別經兩條路徑，ScreenCaptureKit HDR 擷取比較）校準兩條路徑的亮度，必要時調整其中一方。
 

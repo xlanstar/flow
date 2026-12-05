@@ -42,7 +42,7 @@
 - ProRes 4444 以 10-bit 顯示（原為 12-bit），alpha 通道不顯示，畫面視為不透明。
 - HDR10 與 HLG 影片在支援 EDR 的螢幕上以 HDR 亮度顯示，由系統依螢幕能力與亮度做 tone mapping；一般螢幕上轉為 SDR 顯示。
 - 影片中的旋轉與像素長寬比會自動套用。
-- 不支援 ProRes RAW、Theora、12-bit 以上（H.264、HEVC、VP9、AV1）、RGB 編碼的 H.264／HEVC／VP9／AV1、MPEG-TS 中的 AV1，以及 VP9 的 4:4:0。
+- 不支援 ProRes RAW、Theora、12-bit 以上（H.264、HEVC、VP9、AV1）、RGB 編碼的 H.264／VP9／AV1 與沒有 HEVC 4:4:4 硬體解碼器的晶片上 RGB 編碼的 HEVC、MPEG-TS 中的 AV1，以及 VP9 的 4:4:0。
 
 ## 音訊
 

@@ -14,11 +14,16 @@ extension DisplayGraph {
         let subsampling = format.chromaSubsampling.flatMap { $0 == .yuv444 ? nil : $0 }
         var steps = FusedPass.SourceSteps(
             chromaUpsample: subsampling.map { .init(subsampling: $0, location: color.chromaLocation) },
-            yuvToRGB: .init(matrix: ColorApproximation.matrix(color.matrix), range: color.range, bitDepth: format.bitDepth),
+            yuvToRGB: .init(matrix: ColorApproximation.matrix(color.matrix, format: format), range: color.range, bitDepth: format.bitDepth),
             colorAdjust: adjustment
         )
         var planes: PlaneInput?
-        if builder.scheduler.pendingCount > 0 {
+        if steps.yuvToRGB.matrix == .identity {
+            // Nodes there read Y'CbCr, which R'G'B' has not (docs/architecture/rendering.md#hook-points).
+            for hook in PlaneStage.hooks {
+                builder.leaveOut(every: hook, reason: "\(format) holds R'G'B'")
+            }
+        } else if builder.scheduler.pendingCount > 0 {
             var stage = PlaneStage(source: input.source, location: color.chromaLocation)
             planes = stage.steps(into: &builder)
         }
@@ -75,11 +80,13 @@ struct PlaneStage {
         return DisplayStep.ChromaUpsample(subsampling: subsampling, location: location).transform(chromaSize: chromaSize)
     }
 
+    /// `plane`, `plane-scaled`, and `native`.
+    static let hooks = VideoPlane.allCases.map(Hook.plane) + VideoPlane.allCases.map(Hook.planeScaled) + [.native]
+
     /// Appends the hooks' steps; returns what the `source` step then reads, `nil` for the decoded planes.
     mutating func steps(into builder: inout StepBuilder) -> PlaneInput? {
         guard builder.scheduler.pendingCount > 0 else { return nil }
-        let planeHooks = VideoPlane.allCases.map(Hook.plane) + VideoPlane.allCases.map(Hook.planeScaled) + [.native]
-        guard planeHooks.contains(where: { Self.wanted($0, by: builder.scheduler) }) else {
+        guard Self.hooks.contains(where: { Self.wanted($0, by: builder.scheduler) }) else {
             // Bindings of the decoded planes still resolve.
             builder.name(.luma, luma)
             if let chroma { builder.name(.chroma, chroma) }

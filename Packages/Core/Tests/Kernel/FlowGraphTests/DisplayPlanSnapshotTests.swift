@@ -15,6 +15,8 @@ struct DisplayPlanSnapshotTests {
         var rotation: Rotation
         /// HDR10 on an EDR display.
         var pq = false
+        /// R'G'B' (the identity matrix), full range.
+        var rgb = false
         /// An SDR image (thumbnail) instead of a presenter.
         var image = false
         /// `adjustment` instead of neutral.
@@ -31,7 +33,7 @@ struct DisplayPlanSnapshotTests {
         var name: String {
             let toneMap = toneMapper == "auto" ? "" : "-\(toneMapper)\(sdrDisplay ? "-sdr" : "")"
             let dither = dither == "auto" ? "" : "-dither-\(dither)"
-            return "\(format.name)\(pq ? "-pq" : "")\(image ? "-image" : "")\(adjusted ? "-adjusted" : "")\(overlay ? "-overlay" : "")"
+            return "\(format.name)\(pq ? "-pq" : "")\(rgb ? "-gbr" : "")\(image ? "-image" : "")\(adjusted ? "-adjusted" : "")\(overlay ? "-overlay" : "")"
                 + "\(toneMap)\(dither)-\(scale.name)-r\(rotation.degrees)"
         }
         var testDescription: String { name }
@@ -51,6 +53,8 @@ struct DisplayPlanSnapshotTests {
         Case(format: .nv24, scale: ("1x", 1, 1), rotation: .none),
         // HEVC 4:4:4 10-bit and ProRes 4444.
         Case(format: .p410, scale: ("1x", 1, 1), rotation: .none),
+        // HEVC RGB from VideoToolbox: G, B, R in the planes.
+        Case(format: .nv24, scale: ("1x", 1, 1), rotation: .none, rgb: true),
         // Monochrome H.264 / HEVC.
         Case(format: .gray, scale: ("1x", 1, 1), rotation: .none),
         Case(format: .gray10, scale: ("1x", 1, 1), rotation: .none),
@@ -195,7 +199,7 @@ struct DisplayPlanSnapshotTests {
                 source: StreamSpec(
                     size: source,
                     pixelFormat: testCase.format,
-                    color: ColorInfo(range: .limited),
+                    color: testCase.rgb ? ColorInfo(matrix: .identity, range: .full) : ColorInfo(range: .limited),
                     geometry: geometry
                 ),
                 options: RenderOptions(adjustment: adjustment, dither: dither),

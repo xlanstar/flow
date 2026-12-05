@@ -80,10 +80,11 @@
 #define FLOW_PLANES_LUMA 1
 #define FLOW_PLANES_TRIPLANAR 2
 
-// FLOW_FC_MATRIX values.
+// FLOW_FC_MATRIX values. Identity: G, B, R in the Y', Cb, Cr samples, each at luma's range.
 #define FLOW_MATRIX_BT601 0
 #define FLOW_MATRIX_BT709 1
 #define FLOW_MATRIX_BT2020_NCL 2
+#define FLOW_MATRIX_IDENTITY 3
 
 // FLOW_FC_ADJUST, FLOW_FC_OVERLAY, FLOW_FC_LINEARIZE, FLOW_FC_DELINEARIZE, and FLOW_FC_ENCODE values: the transfer
 // function the step works in, or none without the step. Adjustments act in the source's light (SDR: the signal as it

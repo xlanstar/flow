@@ -110,6 +110,34 @@ extension Metal4Tests {
             }
         }
 
+        /// The identity matrix: G, B, R in the Y', Cb, Cr samples, each quantized at luma's range (H.273).
+        @Test(arguments: [VideoPixelFormat.nv24, .p410, .yuv444p, .yuv444p10], ColorRange.allCases)
+        func identityReadsGBR(format: VideoPixelFormat, range: ColorRange) throws {
+            let size = PixelSize(width: Self.bars.count * Self.barWidth, height: 16)
+            let color = ColorInfo(primaries: .bt709, transfer: .bt709, matrix: .identity, range: range, chromaLocation: .left)
+            let bitDepth = format.bitDepth
+            let steps = Double(1 << (bitDepth - 8))
+            let maxCode = Double((1 << bitDepth) - 1)
+            func code(_ value: Double) -> Int { Int((range == .full ? value * maxCode : steps * (16 + 219 * value)).rounded()) }
+            let codes = Self.bars.map { YCbCr(y: code($0.y), cb: code($0.z), cr: code($0.x)) }
+            let outputBits = bitDepth > 8 ? 10 : 8
+            let output: DisplayPixelFormat = bitDepth > 8 ? .bgr10a2Unorm : .bgra8Unorm
+            let buffer = try makePixelBuffer(format, range: range, size: size) { x, _ in codes[x / Self.barWidth] }
+            let harness = try Harness(makePlan(source: size, format: format, color: color, output: size, outputFormat: output))
+            #expect(harness.pipeline.program.matrix == .identity)
+
+            harness.renderAndWait(makeFrame(buffer, color: color))
+
+            let outputMax = Double((1 << outputBits) - 1)
+            for (index, bar) in Self.bars.enumerated() {
+                let expected = RGB(
+                    red: Int((bar.x * outputMax).rounded()), green: Int((bar.y * outputMax).rounded()), blue: Int((bar.z * outputMax).rounded())
+                )
+                let actual = readPixel(harness.presenter, x: index * Self.barWidth + Self.barWidth / 2, y: size.height / 2)
+                #expect(actual.isClose(to: expected, tolerance: outputBits == 8 ? 1 : 2), "bar \(index): \(actual) ≠ \(expected)")
+            }
+        }
+
         /// Chroma steps from gray to red at chroma texel c with c · factor ≥ 8, so always between luma columns or rows 7 | 8;
         /// `w7`, `w8` are the red weights at luma pixels 7 and 8. For 4:2:0 at pixel 7 (center 7.5) the sampled chroma
         /// position is 7.5 / 2 + offset: co-sited (offset 0.25) lands midway between texels 3 and 4; centered (offset 0)

@@ -30,6 +30,13 @@ inline metal::float3 dequantize(metal::float3 sample, metal::float3 codeScale, i
     return metal::float3((code.x - steps * 16.0f) / (steps * 219.0f), (code.yz - steps * 128.0f) / (steps * 224.0f));
 }
 
+/// Normalized unorm samples of G, B, R in Y', Cb, Cr (the identity matrix) → each in [0, 1], at luma's range.
+inline metal::float3 dequantizeRGB(metal::float3 sample, metal::float3 codeScale, int bitDepth, bool fullRange) {
+    const float steps = float(1 << (bitDepth - 8));
+    const metal::float3 code = sample * codeScale;
+    return fullRange ? code / float((1 << bitDepth) - 1) : (code - steps * 16.0f) / (steps * 219.0f);
+}
+
 /// `dequantize` with one `codeScale` for every component.
 inline metal::float3 dequantize(metal::float3 sample, float codeScale, int bitDepth, bool fullRange) {
     return dequantize(sample, metal::float3(codeScale), bitDepth, fullRange);

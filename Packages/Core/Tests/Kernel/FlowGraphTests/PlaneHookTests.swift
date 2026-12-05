@@ -159,4 +159,18 @@ struct PlaneHookTests {
             "needs nonlinearRGB at plane(luma)", "nv12 has no alpha plane", "nv12 has no rgb plane", "luma is at luma size",
         ])
     }
+
+    @Test("R'G'B' in Y'CbCr planes (the identity matrix) leaves plane and native nodes out; main nodes still run")
+    func identityMatrixHasNoPlanes() throws {
+        var input = Self.input(.nv24)
+        input.source.color.matrix = .identity
+        let compiled = try Self.compile(
+            [StubNode("luma", at: .plane(.luma)), StubNode("native", at: .native), StubNode("invert", at: .main)],
+            input: input
+        )
+        #expect(compiled.skipped.map(\.reason) == ["nv24 holds R'G'B'", "nv24 holds R'G'B'"])
+        #expect(compiled.nodes.map(\.descriptor.id) == ["invert"])
+        #expect(Self.sourceSteps(compiled.plan)?.steps.yuvToRGB.matrix == .identity)
+        #expect(Self.sourceSteps(compiled.plan)?.planes == nil)
+    }
 }

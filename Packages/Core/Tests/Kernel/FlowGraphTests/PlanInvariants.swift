@@ -194,6 +194,10 @@ final class PlanInvariants {
             check(planes: luma, chroma, upsample: steps.chromaUpsample)
         }
         expect(steps.yuvToRGB.bitDepth == source.pixelFormat.bitDepth, .sourceSteps, "yuvToRGB \(steps.yuvToRGB.bitDepth)-bit")
+        if steps.yuvToRGB.matrix == .identity {
+            expect(source.pixelFormat.chromaSubsampling == .yuv444, .sourceSteps, "identity matrix for \(source.pixelFormat)")
+            expect(planes == nil, .sourceSteps, "textures in place of R'G'B' planes")
+        }
         if let adjustment = steps.colorAdjust {
             expect(adjustment.transfer == source.color.transfer, .sourceSteps, "colorAdjust in \(adjustment.transfer)")
             expect(adjustment.gamma > 0, .sourceSteps, "colorAdjust gamma \(adjustment.gamma)")

@@ -8,12 +8,14 @@ enum KernelMatrix: CaseIterable, Sendable, CustomStringConvertible {
     case bt601
     case bt709
     case bt2020
+    case identity
 
     init(_ matrix: DisplayStep.YUVMatrix) {
         self = switch matrix {
         case .smpte170m: .bt601
         case .bt709: .bt709
         case .bt2020NCL: .bt2020
+        case .identity: .identity
         }
     }
 
@@ -23,6 +25,7 @@ enum KernelMatrix: CaseIterable, Sendable, CustomStringConvertible {
         case .bt601: FLOW_MATRIX_BT601
         case .bt709: FLOW_MATRIX_BT709
         case .bt2020: FLOW_MATRIX_BT2020_NCL
+        case .identity: FLOW_MATRIX_IDENTITY
         }
     }
 
@@ -31,6 +34,7 @@ enum KernelMatrix: CaseIterable, Sendable, CustomStringConvertible {
         case .bt601: "BT.601"
         case .bt709: "BT.709"
         case .bt2020: "BT.2020"
+        case .identity: "identity"
         }
     }
 }
@@ -205,12 +209,12 @@ struct KernelVariant: Hashable, Sendable, CustomStringConvertible {
     var merge = KernelMerge.none
 
     /// Every bi-planar Minimal combination (docs/architecture/rendering.md#displayruntime); luma only (monochrome), three
-    /// planes (software decoders), tone-mapped images, color adjustments, and overlays compile when a plan first needs
-    /// them, off the main actor (`Metal4DisplayRuntime.preparePipeline`).
+    /// planes (software decoders), R'G'B' (the identity matrix), tone-mapped images, color adjustments, and overlays
+    /// compile when a plan first needs them, off the main actor (`Metal4DisplayRuntime.preparePipeline`).
     static let prewarmed: [KernelVariant] = {
         var keys: [KernelVariant] = []
         for bitDepth in [8, 10] {
-            for matrix in KernelMatrix.allCases {
+            for matrix in [KernelMatrix.bt601, .bt709, .bt2020] {
                 for fullRange in [false, true] {
                     keys.append(KernelVariant(matrix: matrix, fullRange: fullRange, bitDepth: bitDepth))
                 }

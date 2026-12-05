@@ -118,14 +118,20 @@ static float3 videoColor(texture2d<float> plane0, texture2d<float> plane1, textu
         const float2 chroma = hasChroma ? code.yz : float2(float(1 << (flowBitDepth - 1)) / maxCode);
         return flowMerge == FLOW_MERGE_NATIVE ? float3(code.x, chroma) : float3(chroma, 0.0f);
     }
+    // R'G'B' adjusts saturation around BT.709 luma.
     const flow::LumaWeights weights = flowMatrix == FLOW_MATRIX_BT2020_NCL ? flow::bt2020Weights
-        : flowMatrix == FLOW_MATRIX_BT709 ? flow::bt709Weights
-        : flow::bt601Weights;
-    float3 ycbcr = flow::dequantize(sample, codeScale, flowBitDepth, flowFullRange);
-    if (!hasChroma) {
-        ycbcr.yz = 0.0f;
+        : flowMatrix == FLOW_MATRIX_BT601 ? flow::bt601Weights
+        : flow::bt709Weights;
+    float3 rgb;
+    if (flowMatrix == FLOW_MATRIX_IDENTITY) {
+        rgb = flow::dequantizeRGB(sample, codeScale, flowBitDepth, flowFullRange).zxy;
+    } else {
+        float3 ycbcr = flow::dequantize(sample, codeScale, flowBitDepth, flowFullRange);
+        if (!hasChroma) {
+            ycbcr.yz = 0.0f;
+        }
+        rgb = flow::ycbcrToRGB(ycbcr, weights);
     }
-    float3 rgb = flow::ycbcrToRGB(ycbcr, weights);
     if (flowAdjust == FLOW_TRANSFER_SDR) {
         rgb = flow::adjustColor(rgb, weights, uniforms.adjust);
     } else if (flowAdjust != FLOW_TRANSFER_NONE) {

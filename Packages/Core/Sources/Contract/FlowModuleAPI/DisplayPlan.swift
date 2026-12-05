@@ -513,6 +513,8 @@ public enum DisplayStep {
         case smpte170m
         case bt709
         case bt2020NCL
+        /// R'G'B' coded as G, B, R in the Y', Cb, Cr samples (H.273): no conversion, every component at luma's range.
+        case identity
     }
 
     public struct YUVToRGB: Sendable, Equatable {

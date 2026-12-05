@@ -15,8 +15,16 @@ enum ColorApproximation {
         case .smpte170m, .bt470bg, .fcc: .smpte170m
         // ICtCp only comes with BT.2100.
         case .bt2020NCL, .bt2020CL, .ictcp: .bt2020NCL
+        case .identity: .identity
         default: .bt709
         }
+    }
+
+    /// `matrix(_:)` for frames of `format`: H.273 allows the identity with 4:4:4 alone, so subsampled or luma-only frames
+    /// that claim it take BT.709.
+    static func matrix(_ matrix: MatrixCoefficients, format: VideoPixelFormat) -> DisplayStep.YUVMatrix {
+        let step = Self.matrix(matrix)
+        return step == .identity && format.chromaSubsampling != .yuv444 ? .bt709 : step
     }
 
     /// `primaries`, or the nearest with `ColorPrimaries.chromaticities`, for a conversion in linear light (`encode`).

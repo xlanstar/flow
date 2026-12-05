@@ -8,7 +8,7 @@
     "chromaDerivedNCL": "bt709",
     "fcc": "smpte170m",
     "ictcp": "bt2020NCL",
-    "identity": "bt709",
+    "identity": "identity",
     "smpte170m": "smpte170m",
     "smpte2085": "bt709",
     "smpte240m": "bt709",
