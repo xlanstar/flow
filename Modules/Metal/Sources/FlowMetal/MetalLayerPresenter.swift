@@ -47,6 +47,8 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     private var displayLink: CAMetalDisplayLink?
     /// Brings vsync until the first frame is drawn.
     private var firstFrameTimer: CFRunLoopTimer?
+    /// `willCommit` ran since the timer's last vsync began.
+    private var committed = false
     private var drawable: (any CAMetalDrawable)?
     private(set) var frameRateRange = CAFrameRateRange.default
     private var nominalInterval: CFTimeInterval = 1.0 / 60
@@ -133,6 +135,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     private func firstFrameTimerFired() {
         guard let next = layer.nextDrawable() else { return }
         drawable = next
+        committed = false
         let now = CACurrentMediaTime()
         client.vsync(VSyncTiming(
             targetTime: HostTime(seconds: now + nominalInterval),
@@ -140,14 +143,16 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
             interval: Int64(nominalInterval * 1e9),
             headroom: Double(bitPattern: currentHeadroom.load(ordering: .relaxed))
         ))
-        // `willCommit` took it: a frame is drawn, and the display link paces the rest.
-        let drawn = drawable == nil
+        // The client may stop vsync during the vsync, e.g. paused once the first frame is drawn (PERF-04).
+        let stopped = firstFrameTimer == nil
         drawable = nil
-        guard drawn else { return }
+        // A frame is drawn: the display link paces the rest, paused if vsync was stopped.
+        guard committed else { return }
         stopFirstFrameTimer()
         let link = CAMetalDisplayLink(metalLayer: layer)
         link.delegate = linkDelegate
         link.preferredFrameRateRange = frameRateRange
+        link.isPaused = stopped
         link.add(to: .current, forMode: .common)
         displayLink = link
     }
@@ -190,6 +195,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
         drawable.addPresentedHandler(presentedHandler)
         // One drawable per vsync.
         self.drawable = nil
+        committed = true
     }
 
     @MainActor
