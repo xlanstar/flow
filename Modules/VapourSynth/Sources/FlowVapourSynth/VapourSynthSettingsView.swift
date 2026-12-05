@@ -3,7 +3,7 @@ import FlowPlayerAPI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The module's settings page: whether VapourSynth was found, where to look, and the imported scripts.
+/// The module's settings page: whether VapourSynth was found, where to look, the imported scripts, and the plugins.
 struct VapourSynthSettingsView: View {
     @Bindable var model: VapourSynthModel
     @Environment(\.saveSetting) private var saveSetting
@@ -59,6 +59,9 @@ struct VapourSynthSettingsView: View {
             } footer: {
                 Text("A script reads the clip video_in and calls set_output(). Importing a script of the same name replaces it.", bundle: #bundle)
                     .foregroundStyle(.secondary)
+            }
+            if case .found(let installation) = model.availability {
+                VapourSynthPluginsView(plugins: model.plugins, installation: installation, list: model.listInstalledPlugins)
             }
         }
         .formStyle(.grouped)

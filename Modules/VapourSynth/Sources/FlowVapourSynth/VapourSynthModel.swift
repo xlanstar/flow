@@ -14,6 +14,15 @@ enum VapourSynthAvailability: Equatable {
     case unavailable(VapourSynthUnavailable)
 }
 
+/// The plugins VapourSynth loads, listed only when asked: listing starts Python.
+enum VapourSynthPluginList: Equatable {
+    case notListed
+    case listing
+    case listed([VapourSynthPlugin])
+    /// Why they could not be listed, in English, as logged.
+    case failed(String)
+}
+
 /// The module while active: finds VapourSynth in the background, registers `VSRuntime` and the node type once found, and
 /// backs the module's tab.
 @MainActor
@@ -22,6 +31,8 @@ final class VapourSynthModel {
     typealias Locate = @Sendable (_ libraryPath: String?) throws(VapourSynthUnavailable) -> VapourSynthInstallation
     /// The library this process loaded, if any: `VapourSynthLibrary.loadedLibrary`, which tests replace.
     typealias LoadedLibrary = @Sendable () -> String?
+    /// `VapourSynthPlugin.list`, which tests replace.
+    typealias ListPlugins = @Sendable (VapourSynthInstallation) throws -> [VapourSynthPlugin]
 
     private(set) var availability = VapourSynthAvailability.locating
     /// `vapoursynth.path`: `libvsscript.dylib`, or empty to search Homebrew.
@@ -30,6 +41,8 @@ final class VapourSynthModel {
     private(set) var scriptNames: [String] = []
     /// Why the last import or removal failed; set to `nil` to dismiss.
     var scriptError: String?
+    /// The plugins of the install found, once the tab asked; reset by each search.
+    private(set) var plugins = VapourSynthPluginList.notListed
     /// The imported script open in the tab's editor; set to `nil` to close it.
     var editedScript: VapourSynthScriptDraft?
     /// SVP Manager's socket, once VapourSynth and SVP are found.
@@ -45,6 +58,7 @@ final class VapourSynthModel {
     @ObservationIgnored private let locate: Locate
     @ObservationIgnored private let loadedLibrary: LoadedLibrary
     @ObservationIgnored private let svp: SVPSetup
+    @ObservationIgnored private let listPlugins: ListPlugins
     @ObservationIgnored private var player: (any PlayerAPI)?
     @ObservationIgnored private var ipc: MPVIPC?
     @ObservationIgnored private var runtime: VSRuntime?
@@ -57,18 +71,22 @@ final class VapourSynthModel {
     /// Searches one at a time off the cooperative pool: a search can block on `vapoursynth config`, and two would write
     /// `vapoursynth.toml` together.
     private nonisolated static let searchQueue = DispatchQueue(label: "Flow.VapourSynth.Search", qos: .utility)
+    /// Lists plugins off the cooperative pool: loading VapourSynth starts Python, and the core loads every plugin.
+    private nonisolated static let pluginQueue = DispatchQueue(label: "Flow.VapourSynth.Plugins", qos: .userInitiated)
 
     init(
         components: any ComponentRegistry,
         scripts: VapourSynthScripts,
         locate: @escaping Locate,
         loadedLibrary: @escaping LoadedLibrary = { VapourSynthLibrary.loadedLibrary },
+        listPlugins: @escaping ListPlugins = VapourSynthPlugin.list,
         svp: SVPSetup = .none
     ) {
         self.components = components
         self.scripts = scripts
         self.locate = locate
         self.loadedLibrary = loadedLibrary
+        self.listPlugins = listPlugins
         self.svp = svp
     }
 
@@ -100,6 +118,7 @@ final class VapourSynthModel {
         let (locate, scripts, isSVPInstalled) = (locate, scripts, svp.isInstalled)
         let libraryPath = path.isEmpty ? nil : (path as NSString).expandingTildeInPath
         availability = .locating
+        plugins = .notListed
         search?.cancel()
         search = Task { @concurrent [weak self] in
             let result = await withCheckedContinuation { continuation in
@@ -163,6 +182,36 @@ final class VapourSynthModel {
         } catch {
             // `.revoked`: the module was deactivated while searching.
             vapourSynthLog.failure(.info, "VapourSynth not registered", error)
+        }
+    }
+
+    // MARK: Plugins
+
+    /// Lists the plugins of the install found, in the background: it loads VapourSynth, starting Python, which stays
+    /// loaded until Flow quits. Never at activation (PERF-02); the tab asks.
+    func listInstalledPlugins() {
+        guard case .found(let installation) = availability, plugins != .listing else { return }
+        plugins = .listing
+        let (id, listPlugins) = (searchID, listPlugins)
+        Task { @concurrent [weak self] in
+            let result = await withCheckedContinuation { continuation in
+                Self.pluginQueue.async {
+                    continuation.resume(returning: Result { try listPlugins(installation) })
+                }
+            }
+            await self?.listed(result, id: id)
+        }
+    }
+
+    private func listed(_ result: Result<[VapourSynthPlugin], any Error>, id: Int) {
+        // A search since found another install, or none.
+        guard id == searchID else { return }
+        switch result {
+        case .success(let found):
+            plugins = .listed(found)
+        case .failure(let error):
+            plugins = .failed(String(describing: error))
+            vapourSynthLog.failure(.error, "VapourSynth plugins not listed", error)
         }
     }
 

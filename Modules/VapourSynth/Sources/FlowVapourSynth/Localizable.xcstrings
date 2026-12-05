@@ -95,6 +95,53 @@
         }
       }
     },
+    "Built in" : {
+      "comment" : "VapourSynth settings: in place of a plugin's file when the plugin is built into VapourSynth.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integriert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intégré"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내장"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "內建"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "comment" : "VapourSynth script editor: button that closes the editor without saving.",
       "localizations" : {
@@ -232,6 +279,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法儲存「%@」"
+          }
+        }
+      }
+    },
+    "Can’t list the plugins." : {
+      "comment" : "VapourSynth settings: status when listing the plugins fails; an English detail follows.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug-ins können nicht aufgelistet werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden mostrar los plug-ins."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’afficher les plug-ins."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プラグインを一覧表示できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "플러그인을 나열할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法列出插件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法列出外掛程式。"
           }
         }
       }
@@ -471,6 +565,147 @@
         }
       }
     },
+    "List Plugins" : {
+      "comment" : "VapourSynth settings: button that lists the plugins VapourSynth loads.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug-ins auflisten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar plug-ins"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les plug-ins"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プラグインを一覧表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "플러그인 나열"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出插件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出外掛程式"
+          }
+        }
+      }
+    },
+    "Listing plugins…" : {
+      "comment" : "VapourSynth settings: status while VapourSynth loads its plugins to list them.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug-ins werden aufgelistet …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando plug-ins…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche des plug-ins…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プラグインを一覧表示中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "플러그인 나열 중…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在列出插件…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在列出外掛程式…"
+          }
+        }
+      }
+    },
+    "Listing them starts VapourSynth, which stays loaded until Flow quits." : {
+      "comment" : "VapourSynth settings: note below the plugin list; listing loads VapourSynth and Python, which cannot be unloaded.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Auflisten wird VapourSynth gestartet und bleibt geladen, bis Flow beendet wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para mostrarlos se inicia VapourSynth, que permanece cargado hasta que se cierra Flow."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les afficher, VapourSynth est démarré et reste chargé jusqu’à ce que vous quittiez Flow."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一覧表示すると VapourSynth が起動し、Flow を終了するまで読み込まれたままになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나열하면 VapourSynth가 시작되며 Flow를 종료할 때까지 로드된 상태로 유지됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出插件会启动 VapourSynth，它会保持载入直到退出 Flow。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出外掛程式會啟動 VapourSynth，它會保持載入直到結束 Flow。"
+          }
+        }
+      }
+    },
     "Looking for VapourSynth…" : {
       "comment" : "VapourSynth settings: status while searching for the install.",
       "localizations" : {
@@ -655,6 +890,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SVP Manager 會連線的 socket 都已被其他播放器使用。"
+          }
+        }
+      }
+    },
+    "Plugins" : {
+      "comment" : "VapourSynth settings: header of the list of VapourSynth plugins.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug-ins"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug-ins"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug-ins"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プラグイン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "플러그인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外掛程式"
           }
         }
       }
@@ -1313,6 +1595,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未安裝 VapourSynth。"
+          }
+        }
+      }
+    },
+    "VapourSynth loads the plugins in %@." : {
+      "comment" : "VapourSynth settings: note below the plugin list; the folder VapourSynth loads plugins from.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth lädt die Plug-ins in %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth carga los plug-ins de %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth charge les plug-ins de %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth は %@ にあるプラグインを読み込みます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth는 %@에 있는 플러그인을 불러옵니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth 会载入 %@ 中的插件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth 會載入 %@ 中的外掛程式。"
           }
         }
       }
