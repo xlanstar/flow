@@ -21,6 +21,8 @@ struct DisplaySyncCadenceTests {
         (FrameRate(24_000, 1001), 120.0, Int64(5), [Int64(5)]),
         (FrameRate(120_000, 1001), 120.0, Int64(1), [Int64(1)]),
         (FrameRate(24_000, 1001), 60.0, Int64(1), [Int64(3), Int64(2)]),
+        (FrameRate(30_000, 1001), 60.0, Int64(2), [Int64(2)]),
+        (FrameRate(30_000, 1001), 120.0, Int64(4), [Int64(4)]),
     ])
     func framesShowTheirRefreshesExactly(frameRate: FrameRate, refreshRate: Double, callbackSlots: Int64, pattern: [Int64]) throws {
         let harness = try DisplaySyncHarness(frameRate: frameRate, refreshRate: refreshRate, callbackSlots: callbackSlots)
@@ -87,6 +89,35 @@ struct DisplaySyncCadenceTests {
     }
 
     /// Every span repeats `pattern`, in some phase.
+    /// Soft telecine (docs/architecture/engine.md#核心協定): 23.976 fps film on the 59.94 Hz field grid, its frames 3 and
+    /// 2 ticks in turn. Paced on the grid, every frame shows for its ticks: 3 and 2 refreshes at 60 Hz, 6 and 4 at 120 Hz
+    /// with the link at 60 Hz; none is skipped.
+    @Test(arguments: [(60.0, Int64(1)), (120.0, Int64(2))])
+    func softTelecineShowsEachFrameForItsFields(refreshRate: Double, callbackSlots: Int64) throws {
+        let grid = FrameRate(60_000, 1001)
+        let cadence = try #require(DisplaySyncHarness.cadence(grid, refreshRate: refreshRate))
+        #expect(cadence.frames == 1 && cadence.refreshes == Int(callbackSlots), "The link runs at 60 Hz")
+        let harness = try DisplaySyncHarness(
+            frameRate: FrameRate(24_000, 1001), timeGrid: grid, refreshRate: refreshRate, callbackSlots: callbackSlots
+        )
+        #expect(harness.runUntilLocked())
+        let droppedBeforeLock = harness.statistics.framesDropped
+        let locked = try #require(harness.lockedSlot)
+        harness.run(for: 30)
+        #expect(harness.unlockedVsyncs == 0)
+        let spans = Array(harness.spans(from: locked).dropFirst())
+        #expect(spans.count > 100)
+        let first = try #require(spans.first)
+        let index = try #require((0..<Int64(100)).first { harness.frameTime($0).nanoseconds == first.pts })
+        let expected = (index..<(index + Int64(spans.count))).map { frame in
+            let ticks = Double((harness.frameTime(frame + 1) - harness.frameTime(frame)).nanoseconds) * 60_000 / 1.001e12
+            return (pts: harness.frameTime(frame).nanoseconds, slots: callbackSlots * Int64(ticks.rounded()))
+        }
+        #expect(spans.map(\.pts) == expected.map(\.pts), "Every frame, in order")
+        #expect(spans.map(\.slots) == expected.map(\.slots))
+        #expect(harness.statistics.framesDropped == droppedBeforeLock)
+    }
+
     static func expectCadence(_ slots: [Int64], _ pattern: [Int64], sourceLocation: SourceLocation = #_sourceLocation) throws {
         #expect(slots.count > 100, sourceLocation: sourceLocation)
         let phase = try #require(pattern.firstIndex(of: slots[0]), sourceLocation: sourceLocation)

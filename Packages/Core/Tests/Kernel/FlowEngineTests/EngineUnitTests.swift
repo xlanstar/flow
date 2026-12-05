@@ -275,6 +275,23 @@ struct FramePacingTests {
         #expect(plan.range == FrameRateRange(minimum: minimum, maximum: display.upperBound, preferred: preferred))
     }
 
+    /// Soft telecine paces on its field grid (`StreamSpec.pacingRate`, 59.94 Hz), so its 3:2 frames fall on refreshes:
+    /// 60 Hz in every mode, also on a 120 Hz display; 29.97 fps would run a 30 Hz link and show them 2:1:1:1.
+    @Test(arguments: [
+        (VideoSync.displayResample, 24.0...120.0, 60.0),
+        (VideoSync.displayResample, 48.0...60.0, 60.0),
+        (VideoSync.audio, 24.0...120.0, 60_000.0 / 1001),
+        (VideoSync.audio, 60.0...60.0, 60_000.0 / 1001),
+    ])
+    func softTelecinePacesOnTheFieldGrid(sync: VideoSync, display: ClosedRange<Double>, preferred: Double) {
+        let spec = StreamSpec(
+            size: PixelSize(width: 720, height: 480), pixelFormat: .nv12, color: .bt709, geometry: .identity,
+            frameRate: FrameRate(24_000, 1001), timeGrid: FrameRate(60_000, 1001)
+        )
+        let plan = FramePacing.plan(frameRate: spec.pacingRate, rate: 1, refreshRates: display, sync: sync)
+        #expect(plan.range.preferred == preferred)
+    }
+
     @Test func unknownRateUsesTheFullRange() {
         let plan = FramePacing.plan(frameRate: nil, rate: 1, refreshRates: 48...120, sync: .audio)
         #expect(plan.range == FrameRateRange(minimum: 48, maximum: 120, preferred: 120))

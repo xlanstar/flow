@@ -37,7 +37,7 @@
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
-        8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數與場序（`FlowVideoFormat.field_order`、`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行）後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
+        8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數、場序與時間格線（`FlowVideoFormat.field_order`、`time_grid`，`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行，外部 demuxer 沒有 `timeGrid`）後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
     - 網路來源的後續（PLAY-05 已勾選，見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)；HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)，帳號見[平台整合](architecture.md#平台整合)，SMB 與 WebDAV 的實機驗證見[待實機驗證](#待實機驗證)）：
         - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB、`SMBSource` 的 3 個區塊與各軌的 packet ring，往回超出保留的範圍即重新請求。
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
@@ -48,7 +48,7 @@
         - VapourSynth：浮點輸出；預設節點 QTGMC（場序取自 `VideoFrame.fields`）；重腳本的 seek 成本待有 QTGMC 依賴的機器量測（見 [VapourSynth](architecture.md#vapoursynth)）。
         - 使用者 shader：`.metal` 的 `//!BUFFER`，配置規則待定（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
         - Deinterlace／IVTC 節點（VID-10）：前置已完成（場序與 soft telecine 見[核心協定](../docs/architecture/engine.md#核心協定)；VideoToolbox 不硬解交錯式 H.264，由 FFmpeg 軟解）。其後：
-            - Soft telecine 改為影片時間：偵測重複場的 3:2 節奏，輸出均勻的 24000/1001 PTS 與 `frameRate`，在 24／120 Hz 上平順。`frameRate` 現為 30000/1001，ProMotion 螢幕偏好 30 Hz，3:2 的幀以 2:1:1:1 顯示。需 `FlowModuleAPI` 的共用時間軸（`FlowFFmpeg`、`FlowVideoToolbox` 共用）、混合內容（如廣告為 29.97i）時重新錨定，以及由預讀的 packet 偵測幀率。
+            - Soft telecine 改為影片時間：現依場的格線（`timeGrid`，59.94 Hz）以 3:2 顯示；改為輸出均勻的 24000/1001 PTS、去掉 `timeGrid` 後，在 24／120 Hz 上每幀等長。需 `FlowModuleAPI` 的共用時間軸（`FlowFFmpeg`、`FlowVideoToolbox` 共用）與混合內容（如廣告為 29.97i）時重新錨定；開檔時的偵測已有（見[核心協定](../docs/architecture/engine.md#核心協定)），Matroska（索引只有關鍵幀）與 HLS 尚未偵測。
             - HEVC 以場為畫面（`field_seq_flag`）時每場解成一張半高的畫面，待節點配對成幀；沒有樣本，未驗證。
     - AI-01～03、VID-07：Frame Graph 已就緒，可開始；Governor（AI-03）依各段與 Display 節點的計時決定品質層級。
 3. **合成成本優化**（不用 AVPlayer、`AVSampleBufferDisplayLayer`，原因與數據見 [Presenter](architecture.md#presenter)；量測見[合成](../docs/benchmark.md#合成)）：`MetalLayerPresenter` 的畫面每幀由 `WindowServer` 以 GPU 合成（M4 Max、1280×720 pt：1080p24 約 1.75%、4K HDR10 60p 約 4.5%），QuickTime Player 則由顯示硬體直接疊合、幾乎為 0。逐項以探針 A/B，`WindowServer` GPU、GPU 能耗與 DRAM 頻寬下降，且 pass 數、pacing 與畫質不退步才採用；不擋「逐步擴展」。

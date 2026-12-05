@@ -886,8 +886,21 @@ struct FrameChainDeadlineTests {
 
     func chain(root: any FrameSource, segment: MockFrameSegment.Configuration) throws -> (tail: SegmentInput, state: FrameChainState) {
         let state = FrameChainState([FrameTimeValidator(heldInputFrames: 0)])
-        let made = try MockFrameSegment(input: SegmentInput(0, upstream: root, state: state), maxHeldFrames: 4, configuration: segment)
-        return (SegmentInput(1, upstream: made, state: state), state)
+        let input = SegmentInput(0, upstream: root, state: state)
+        let made = try MockFrameSegment(input: input, maxHeldFrames: 4, configuration: segment)
+        return (SegmentInput(1, upstream: made, input: input, state: state), state)
+    }
+
+    /// docs/architecture/engine.md#核心協定: a segment that keeps the frame rate keeps the root's time grid, one that
+    /// retimes leaves it, whatever its own spec says.
+    @Test func timeGridFollowsTheFrameRate() throws {
+        var spec = MockRootSource.defaultSpec
+        spec.timeGrid = FrameRate(60)
+        let root = try MockRootSource(spec: spec, count: 4)
+        #expect(SegmentInput(0, upstream: root, state: FrameChainState([])).spec.timeGrid == FrameRate(60))
+        #expect(try chain(root: root, segment: .init()).tail.spec.timeGrid == FrameRate(60))
+        let retimed = try chain(root: root, segment: .init(retiming: .frameRate(FrameRate(48)))).tail.spec
+        #expect(retimed.frameRate == FrameRate(48) && retimed.timeGrid == nil)
     }
 
     @Test func waitingForTheRootDoesNotCount() async throws {

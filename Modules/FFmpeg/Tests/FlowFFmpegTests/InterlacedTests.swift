@@ -55,7 +55,6 @@ final class FieldCodeSink: FrameSink {
 extension VideoDecoderTests {
     func decodeFields(_ fixture: Fixture) throws -> (VideoFormat, [FieldCodeSink.Frame]) {
         let clip = try open(fixture)
-        #expect(clip.format.frameRate == FrameRate(30_000, 1001))
         let sink = FieldCodeSink()
         let decoder = try factory.make(clip.format, accepting: Self.everyLayout, heldFrames: 8, sink: sink)
         #expect(decoder.outputFormat == .yuv420p)
@@ -73,6 +72,7 @@ extension VideoDecoderTests {
     func interlacedFramesHoldConsecutiveFields(_ fixture: Fixture, _ size: PixelSize, _ order: FieldOrder, _ count: Int) throws {
         let (format, frames) = try decodeFields(fixture)
         #expect(format.fieldOrder == nil, "Neither the container nor the sequence header declares an order")
+        #expect(format.frameRate == FrameRate(30_000, 1001) && format.timeGrid == nil)
         #expect(frames.count == count)
         #expect(frames.allSatisfy { $0.size == size })
         #expect(frames.allSatisfy { $0.fields == FrameFields(order: order) })
@@ -83,7 +83,8 @@ extension VideoDecoderTests {
 
     /// Hard telecine: every frame is coded interlaced, some mixing two film frames.
     @Test func telecinedFramesRepeatFieldsThreeTwo() throws {
-        let (_, frames) = try decodeFields(.h264Telecine480i)
+        let (format, frames) = try decodeFields(.h264Telecine480i)
+        #expect(format.frameRate == FrameRate(30_000, 1001) && format.timeGrid == nil)
         #expect(frames.count == 60)
         #expect(frames.allSatisfy { $0.fields == FrameFields(order: .topFieldFirst) })
         #expect(frames.map { ($0.pts.seconds * 30_000 / 1001).rounded() } == (0..<60).map(Double.init))
@@ -93,11 +94,13 @@ extension VideoDecoderTests {
     }
 
     /// Soft telecine: one progressive frame per film frame, every other one shown for three fields. Frames keep the
-    /// container's 3:2 times on the 29.97 fps grid, which is the nominal rate even where MP4 averages 23.976 fps.
+    /// container's 3:2 times on the field grid, `timeGrid`; the frame rate is the film's.
     @Test(arguments: [Fixture.h264SoftTelecine480iTS, .h264SoftTelecine480i])
     func softTelecinedFramesRepeatAField(_ fixture: Fixture) throws {
         let (format, frames) = try decodeFields(fixture)
         #expect(format.fieldOrder == .progressive)
+        #expect(format.frameRate == FrameRate(24_000, 1001))
+        #expect(format.timeGrid == FrameRate(60_000, 1001))
         #expect(frames.count == 24)
         #expect(frames.map(\.fields.order) == Array(repeating: .progressive, count: 24))
         let repeated = (0..<24).map { UInt8($0.isMultiple(of: 2) ? 1 : 0) }
@@ -122,6 +125,42 @@ extension VideoDecoderTests {
         frame.flags |= AV_FRAME_FLAG_TOP_FIELD_FIRST
         #expect(FFmpegVideoDecoder.fields(of: frame, isProgressive: false) == FrameFields(order: .topFieldFirst))
         #expect(FFmpegVideoDecoder.fields(of: frame, isProgressive: true) == .progressive)
+    }
+}
+
+/// 3:2 soft telecine from the first frames' durations.
+struct SoftTelecineTests {
+    static let fieldRate = FrameRate(60_000, 1001)
+
+    /// `fields` per frame on the 59.94 Hz field grid, as MPEG-TS's 90 kHz rounds them.
+    static func durations(_ fields: [Int]) -> [MediaTime] {
+        fields.map { MediaTime(value: (Int64($0) * 90_000 * 1001 + 30_000) / 60_000, timescale: 90_000) }
+    }
+
+    @Test func threeTwoIsSoftTelecine() {
+        #expect(SoftTelecine.isThreeTwo(Self.durations([3, 2, 3, 2, 3, 2, 3, 2]), fieldRate: Self.fieldRate))
+        #expect(SoftTelecine.isThreeTwo(Self.durations([3, 3, 2, 2, 3, 2, 2, 3]), fieldRate: Self.fieldRate), "Decode order")
+    }
+
+    @Test func otherCadencesAreNot() {
+        #expect(!SoftTelecine.isThreeTwo(Self.durations(Array(repeating: 2, count: 8)), fieldRate: Self.fieldRate), "Interlaced")
+        #expect(!SoftTelecine.isThreeTwo(Self.durations([3, 2, 3, 2, 3, 2, 3]), fieldRate: Self.fieldRate), "Too few")
+        #expect(!SoftTelecine.isThreeTwo(Self.durations([3, 3, 3, 2, 3, 3, 3, 2]), fieldRate: Self.fieldRate))
+        #expect(!SoftTelecine.isThreeTwo(Self.durations([3, 2, 3, 2, 4, 2, 3, 2]), fieldRate: Self.fieldRate))
+    }
+
+    /// The film's rate is 2/5 of the field rate; the grid is the field rate.
+    @Test func appliedGivesTheFilmRateAndTheFieldGrid() {
+        let format = VideoFormat(
+            codec: .mpeg2Video, chromaFormat: .yuv420, chromaBitDepth: 8, size: PixelSize(width: 720, height: 480),
+            frameRate: FrameRate(30_000, 1001)
+        )
+        #expect(SoftTelecine.fieldRate(of: format) == Self.fieldRate)
+        let applied = SoftTelecine.applied(to: format, fieldRate: Self.fieldRate)
+        #expect(applied.frameRate == FrameRate(24_000, 1001) && applied.timeGrid == Self.fieldRate)
+        var progressive = format
+        progressive.fieldOrder = .progressive
+        #expect(SoftTelecine.fieldRate(of: progressive) == nil, "progressive_sequence repeats no field")
     }
 }
 

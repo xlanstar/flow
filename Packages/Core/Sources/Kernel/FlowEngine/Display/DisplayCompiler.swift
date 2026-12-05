@@ -151,11 +151,12 @@ final class DisplayCompiler {
         return compilation
     }
 
-    /// Compiles for `source` from now on; returns whether plans may change: more than its `frameRate`, which plans do
-    /// not depend on, changed.
+    /// Compiles for `source` from now on; returns whether plans may change: more than its `frameRate` and `timeGrid`,
+    /// which plans do not depend on, changed.
     func setSource(_ source: StreamSpec) -> Bool {
         var planned = source
         planned.frameRate = self.source.frameRate
+        planned.timeGrid = self.source.timeGrid
         let changesPlans = planned != self.source
         self.source = source
         return changesPlans

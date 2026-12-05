@@ -67,6 +67,8 @@ final class DisplaySyncHarness {
     private let buffer: CVPixelBuffer
 
     var frameRate: FrameRate
+    /// Soft telecine's field grid: frames last 3 and 2 of its ticks in turn, and pacing follows it.
+    let timeGrid: FrameRate?
     var refreshPeriod: Double
     var callbackSlots: Int64
     /// Slots without a callback.
@@ -117,6 +119,7 @@ final class DisplaySyncHarness {
     ///   - statistics: The session's, which outlive a media.
     init(
         frameRate: FrameRate,
+        timeGrid: FrameRate? = nil,
         refreshRate: Double,
         callbackSlots: Int64 = 1,
         audio: Bool = false,
@@ -134,6 +137,7 @@ final class DisplaySyncHarness {
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
         self.buffer = try #require(buffer)
         self.frameRate = frameRate
+        self.timeGrid = timeGrid
         self.callbackSlots = callbackSlots
         refreshPeriod = 1e9 / refreshRate / speed
         origin = Double(host.now().nanoseconds) + phase
@@ -148,7 +152,7 @@ final class DisplaySyncHarness {
         loop = RenderLoop(sync: sync, shared: shared, queue: queue, presenter: presenter, latency: latency, frameRate: frameRate.perSecond)
         if audio { installRenderer(sampleRate: sampleRate, passthrough: passthrough) }
         loop.setPipeline(pipeline)
-        loop.setCadence(Self.cadence(frameRate, refreshRate: refreshRate, rate: rate))
+        loop.setCadence(Self.cadence(timeGrid ?? frameRate, refreshRate: refreshRate, rate: rate))
         topUpVideo()
         shared.videoFirstPTS.store(0, ordering: .relaxed)
         shared.videoReady.set(1)
@@ -203,6 +207,12 @@ final class DisplaySyncHarness {
 
     func frameDuration(_ index: Int64) -> MediaTime {
         MediaTime(value: index * Int64(frameRate.denominator), timescale: frameRate.numerator)
+    }
+
+    /// Frame `index`'s PTS: on `frameRate`, or after (5 × `index` + 1) / 2 ticks of `timeGrid` (3, 2, 3, 2, ...).
+    func frameTime(_ index: Int64) -> MediaTime {
+        guard let timeGrid else { return frameDuration(index) }
+        return MediaTime(value: (5 * index + 1) / 2 * Int64(timeGrid.denominator), timescale: timeGrid.numerator)
     }
 
     /// Runs vsyncs and audio callbacks in host time order for `seconds`, or until `stop` holds after one.
@@ -347,7 +357,7 @@ final class DisplaySyncHarness {
         guard feedsVideo else { return }
         while queue.count < 32 {
             _ = queue.push(VideoFrame(
-                pixelBuffer: buffer, pts: frameDuration(nextFrame), duration: frameDuration(1),
+                pixelBuffer: buffer, pts: frameTime(nextFrame), duration: frameTime(nextFrame + 1) - frameTime(nextFrame),
                 color: .bt709, geometry: .identity, generation: generation
             ))
             nextFrame += 1
@@ -356,7 +366,7 @@ final class DisplaySyncHarness {
 
     /// Seeks to frame `index` as the control plane does: a new generation held at it, its frames and audio queued.
     func seek(toFrame index: Int64) {
-        let target = frameDuration(index).nanoseconds
+        let target = frameTime(index).nanoseconds
         let next = shared.beginGeneration(seekingTo: target, landing: .exact)
         generation = next.rawValue
         sync.hold(at: target)

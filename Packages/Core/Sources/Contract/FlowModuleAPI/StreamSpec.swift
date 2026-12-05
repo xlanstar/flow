@@ -11,6 +11,9 @@ public struct StreamSpec: Sendable, Equatable {
     public var geometry: FrameGeometry
     /// Nominal; only for read-ahead estimates and display pacing, so plans do not depend on it.
     public var frameRate: FrameRate?
+    /// `VideoFormat.timeGrid`; like `frameRate`, plans do not depend on it. The core sets a Frame Graph segment's: its
+    /// input's if it keeps the frame rate, else none.
+    public var timeGrid: FrameRate?
 
     public init(
         size: PixelSize,
@@ -18,7 +21,8 @@ public struct StreamSpec: Sendable, Equatable {
         color: ColorInfo,
         hdr: HDRMetadata? = nil,
         geometry: FrameGeometry,
-        frameRate: FrameRate? = nil
+        frameRate: FrameRate? = nil,
+        timeGrid: FrameRate? = nil
     ) {
         self.size = size
         self.pixelFormat = pixelFormat
@@ -26,6 +30,7 @@ public struct StreamSpec: Sendable, Equatable {
         self.hdr = hdr
         self.geometry = geometry
         self.frameRate = frameRate
+        self.timeGrid = timeGrid
     }
 
     /// Frames of `video` decoded as `pixelFormat` (the decoder's `outputFormat`).
@@ -36,7 +41,11 @@ public struct StreamSpec: Sendable, Equatable {
             color: video.color,
             hdr: video.hdr,
             geometry: video.geometry,
-            frameRate: video.frameRate
+            frameRate: video.frameRate,
+            timeGrid: video.timeGrid
         )
     }
+
+    /// The rate display pacing follows: the grid frames' times fall on.
+    public var pacingRate: FrameRate? { timeGrid ?? frameRate }
 }

@@ -180,13 +180,13 @@ final class DisplayBinding {
     }
 
     /// The video decoder changed (docs/architecture/engine.md#解碼策略): compiles for its frames, unless only their
-    /// `frameRate` changed, which only the pacing and the loop's timing follow. Frames of the old format left in the
-    /// queue are not drawn by the new pipeline.
+    /// `frameRate` or `timeGrid` changed, which only the pacing and the loop's timing follow. Frames of the old format
+    /// left in the queue are not drawn by the new pipeline.
     func setSource(_ source: StreamSpec) {
-        let frameRate = compiler.source.frameRate
+        let (frameRate, pacingRate) = (compiler.source.frameRate, compiler.source.pacingRate)
         let changesPlans = compiler.setSource(source)
+        if source.pacingRate != pacingRate { updatePacing() }
         if source.frameRate != frameRate {
-            updatePacing()
             let perSecond = source.frameRate?.perSecond
             renderThread.perform { [loop] in loop.setFrameRate(perSecond) }
         }
@@ -319,7 +319,7 @@ final class DisplayBinding {
 
     private func currentPacing() -> FramePacing.Plan {
         FramePacing.plan(
-            frameRate: compiler.source.frameRate, rate: pacingOptions.rate, refreshRates: presenter.target.refreshRateRange,
+            frameRate: compiler.source.pacingRate, rate: pacingOptions.rate, refreshRates: presenter.target.refreshRateRange,
             sync: pacingOptions.sync
         )
     }

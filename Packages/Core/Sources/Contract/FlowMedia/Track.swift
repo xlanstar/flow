@@ -77,9 +77,11 @@ public struct VideoFormat: Sendable, Equatable {
     public var hdr: HDRMetadata?
     /// From the container (display matrix) or bitstream (SAR); decoders copy it to frames.
     public var geometry: FrameGeometry
-    /// Nominal frame rate; `nil` if unknown or variable. With soft telecine, the rate of two-field frames (30000/1001
-    /// for NTSC film), on which the frames' times fall.
+    /// Nominal frame rate, the average of the frames decoded; `nil` if unknown or variable.
     public var frameRate: FrameRate?
+    /// The grid frames' times fall on where it is not `frameRate`'s: the field rate of soft telecine (60000/1001 for
+    /// NTSC film at 24000/1001); `nil` otherwise. Display pacing follows it (docs/architecture/engine.md#核心協定).
+    public var timeGrid: FrameRate?
     /// As the container or the sequence header declares it; each frame's is `VideoFrame.fields`. `nil` if neither does
     /// or the order may change per frame.
     public var fieldOrder: FieldOrder?
@@ -104,6 +106,7 @@ public struct VideoFormat: Sendable, Equatable {
         hdr: HDRMetadata? = nil,
         geometry: FrameGeometry = .identity,
         frameRate: FrameRate? = nil,
+        timeGrid: FrameRate? = nil,
         fieldOrder: FieldOrder? = nil,
         reorderDepth: Int? = nil,
         extradata: [UInt8] = []
@@ -120,6 +123,7 @@ public struct VideoFormat: Sendable, Equatable {
         self.hdr = hdr
         self.geometry = geometry
         self.frameRate = frameRate
+        self.timeGrid = timeGrid
         self.fieldOrder = fieldOrder
         self.reorderDepth = reorderDepth
         self.extradata = extradata

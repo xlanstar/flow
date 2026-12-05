@@ -27,10 +27,8 @@ struct ParameterSets {
     var fieldOrder: FieldOrder?
     /// H.264 VUI timing of the first SPS: `time_scale` ÷ (2 × `num_units_in_tick`), the rate of two-field frames.
     var frameRate: FrameRate?
-    /// The first SPS times frames on that grid and signals each one's fields (`fixed_frame_rate_flag` and
-    /// `pic_struct_present_flag`), so a soft-telecined frame lasts three fields of it: the container's average rate is
-    /// not where frames fall.
-    var timesFieldsOnFrameRate = false
+    /// The first SPS signals each picture's fields (`pic_struct_present_flag`), so frames may repeat one (soft telecine).
+    var signalsPictureStructure = false
 
     init?(codec: CodecID, extradata: [UInt8]) {
         let record: Record? = switch codec {
@@ -80,7 +78,7 @@ struct ParameterSets {
             facts.chromaFormat = sps.chromaFormat
             facts.chromaBitDepth = sps.chromaBitDepth
             facts.frameRate = sps.frameRate
-            facts.timesFieldsOnFrameRate = sps.timesFieldsOnFrameRate
+            facts.signalsPictureStructure = sps.signalsPictureStructure
         }
         facts.reorderDepth = spsSets.compactMap(\.reorderDepth).max()
         if !spsSets.isEmpty, spsSets.allSatisfy({ $0.framesOnly == true }) { facts.fieldOrder = .progressive }
@@ -279,9 +277,9 @@ private struct H264SPS {
     var reorderDepth: Int?
     /// `frame_mbs_only_flag`; `nil` when unreadable.
     var framesOnly: Bool?
-    /// From the VUI timing; see `ParameterSets.frameRate`.
+    /// From the VUI; see `ParameterSets`.
     var frameRate: FrameRate?
-    var timesFieldsOnFrameRate = false
+    var signalsPictureStructure = false
 
     private static let highProfiles: Set<Int> = [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135]
     /// Intra-only with `constraint_set3_flag` (E.2.1).
@@ -334,8 +332,8 @@ private struct H264SPS {
         if let timing = vui.timing, timing.unitsInTick > 0, timing.timeScale > 0,
            let scale = Int32(exactly: timing.timeScale), let units = Int32(exactly: 2 * timing.unitsInTick) {
             frameRate = FrameRate(scale, units)
-            timesFieldsOnFrameRate = timing.isFixed && vui.hasPictureStructure
         }
+        signalsPictureStructure = vui.hasPictureStructure
         reorderDepth = if let depth = vui.reorderFrames {
             depth
         } else if constraints & 0x10 != 0, Self.intraProfiles.contains(profile) {
@@ -402,8 +400,6 @@ private struct H264VUI {
     struct Timing {
         var unitsInTick: Int
         var timeScale: Int
-        /// `fixed_frame_rate_flag`.
-        var isFixed: Bool
     }
 
     var timing: Timing?
@@ -463,8 +459,10 @@ private extension BitReader {
             if read(1) == 1 { skip(24) }
         }
         if read(1) == 1 { skipExpGolomb(2) }
-        if read(1) == 1, let units = read(32), let scale = read(32), let fixed = read(1) {
-            vui.timing = H264VUI.Timing(unitsInTick: units, timeScale: scale, isFixed: fixed == 1)
+        if read(1) == 1, let units = read(32), let scale = read(32) {
+            vui.timing = H264VUI.Timing(unitsInTick: units, timeScale: scale)
+            // fixed_frame_rate_flag
+            skip(1)
         }
         let nalHRD = read(1) == 1
         if nalHRD { skipHRD() }

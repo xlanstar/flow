@@ -41,7 +41,8 @@ enum FramePacing {
         let restartRange: FrameRateRange
     }
 
-    /// Paces the played frame rate, `frameRate` × `rate`. With `VideoSync.displayResample`, a cadence of whole or half
+    /// Paces the played frame rate, `frameRate` × `rate`; `frameRate` is `StreamSpec.pacingRate`, the grid frames fall
+    /// on (soft telecine's field rate, so its 3:2 frames show 3 and 2 refreshes at 60 Hz). With `VideoSync.displayResample`, a cadence of whole or half
     /// refreshes per frame (q ∈ {1, 2}, preferring 1) within 1% of that rate: at whole refreshes the link runs at the top
     /// rate divided by them, so the Render thread wakes once per frame; at half refreshes, the full range at the top
     /// rate. Without a cadence, `audioRange`.

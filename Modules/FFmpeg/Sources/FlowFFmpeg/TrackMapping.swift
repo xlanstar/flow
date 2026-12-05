@@ -290,10 +290,8 @@ enum TrackMapping {
         return (Rotation(degrees: quarterTurns * 90) ?? .none, xx * yy - xy * yx < 0)
     }
 
-    /// The container's rate, else the SPS timing's; the SPS timing's first when frames may repeat fields on it, where
-    /// the container gives the average (docs/architecture/engine.md#核心協定).
+    /// The container's rate, else the SPS timing's (MPEG-TS); soft telecine's comes from `SoftTelecine`.
     private static func frameRate(_ stream: UnsafeMutablePointer<AVStream>, sets: ParameterSets?) -> FrameRate? {
-        if let sets, sets.timesFieldsOnFrameRate, let rate = sets.frameRate { return rate }
         for rate in [stream.pointee.avg_frame_rate, stream.pointee.r_frame_rate] where rate.num > 0 && rate.den > 0 {
             return FrameRate(rate.num, rate.den)
         }

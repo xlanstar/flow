@@ -133,10 +133,12 @@ final class FrameChain: Sendable {
             let budget = setup.budget(for: plan)
             let state = FrameChainState(plan.segments.map { FrameTimeValidator(heldInputFrames: $0.requirements.heldInputFrames) })
             var upstream: any FrameSource = root
+            // The input of the segment `upstream` is the output of; `nil` for the root.
+            var upstreamInput: SegmentInput?
             var segments: [any FrameSource] = []
             var skip: (segment: FramePlan.Segment, reason: String)?
             for (index, segment) in plan.segments.enumerated() {
-                let source = SegmentInput(index, upstream: upstream, state: state)
+                let source = SegmentInput(index, upstream: upstream, input: upstreamInput, state: state)
                 // A later segment's input was checked as the output of the one before.
                 if index == 0, !segment.requirements.pixelFormats.contains(source.spec.pixelFormat) { return .needsDecoder }
                 guard build.willMake(segment) else { return nil }
@@ -157,11 +159,12 @@ final class FrameChain: Sendable {
                 }
                 segments.append(output)
                 upstream = output
+                upstreamInput = source
             }
             guard let skip else {
                 // Without segments the root's frames go to the display.
                 if plan.segments.isEmpty, !setup.display.contains(input.pixelFormat) { return .needsDecoder }
-                let tail = SegmentInput(plan.segments.count, upstream: upstream, state: state)
+                let tail = SegmentInput(plan.segments.count, upstream: upstream, input: upstreamInput, state: state)
                 let preread = setup.preread.frames(for: tail.spec)
                 return .chain(FrameChain(plan: plan, input: input, root: root, segments: segments, tail: tail, state: state, prereadFrames: preread))
             }
@@ -275,15 +278,27 @@ private final class FrameChainBuild: Sendable {
 final class SegmentInput: FrameSource {
     let index: Int
     let upstream: any FrameSource
+    /// The input of the segment `upstream` is; `nil` when `upstream` is the root.
+    private let input: SegmentInput?
     private let state: FrameChainState
 
-    init(_ index: Int, upstream: any FrameSource, state: FrameChainState) {
+    init(_ index: Int, upstream: any FrameSource, input: SegmentInput? = nil, state: FrameChainState) {
         self.index = index
         self.upstream = upstream
+        self.input = input
         self.state = state
     }
 
-    var spec: StreamSpec { upstream.spec }
+    /// `upstream`'s, with its input's `timeGrid` if the segment kept the frame rate and none if it changed it: frames of a
+    /// segment that retimes leave the grid (docs/architecture/engine.md#核心協定).
+    var spec: StreamSpec {
+        var spec = upstream.spec
+        if let input {
+            let inputSpec = input.spec
+            spec.timeGrid = spec.frameRate == inputSpec.frameRate ? inputSpec.timeGrid : nil
+        }
+        return spec
+    }
 
     func next() async throws -> VideoFrame? {
         state.enter(index)

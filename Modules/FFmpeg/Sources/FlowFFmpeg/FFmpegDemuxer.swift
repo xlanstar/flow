@@ -144,6 +144,7 @@ final class FFmpegDemuxer: Demuxer {
         addStreams()
         let variant = isHLS ? HLSVariants.choose(in: format) : nil
         try completeTracks(probesPrivateStreams: isTransportStream)
+        try findSoftTelecine(readsAhead: isTransportStream)
         if isTransportStream { try openTimeline() }
         // HLS segments are mostly MPEG-TS, whose PES carry several AAC frames.
         if isTransportStream || isHLS {
@@ -473,6 +474,26 @@ extension FFmpegDemuxer {
             let index = packet.trackIndex
             if pending.contains(index), complete(index, from: packet) { pending.remove(index) }
             return pending.isEmpty && !announcing()
+        }
+    }
+
+    /// Soft telecine's film rate and field grid (`SoftTelecine`) from a candidate's first frames: in MPEG-TS the packets
+    /// read ahead, which `openTimeline` reads again; elsewhere the index.
+    private func findSoftTelecine(readsAhead: Bool) throws(FFmpegError) {
+        for index in tracks.indices {
+            guard case .video(let video) = tracks[index].format, let fieldRate = SoftTelecine.fieldRate(of: video),
+                  let stream = format.pointee.streams[index] else { continue }
+            var read = ahead.count { $0.trackIndex == index }
+            if readsAhead, read < SoftTelecine.sampleFrames {
+                _ = try readAhead(limit: Self.readAheadLimit) { packet in
+                    if packet.trackIndex == index { read += 1 }
+                    return read >= SoftTelecine.sampleFrames
+                }
+            }
+            let durations = readsAhead
+                ? SoftTelecine.durations(of: ahead, track: index) : SoftTelecine.indexedDurations(stream, base: timeBases[index])
+            guard SoftTelecine.isThreeTwo(durations, fieldRate: fieldRate) else { continue }
+            tracks[index].format = .video(SoftTelecine.applied(to: video, fieldRate: fieldRate))
         }
     }
 
