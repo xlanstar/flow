@@ -386,7 +386,7 @@ playing → ended
 
 `Presenter` 協定定義於核心，回報顯示目標（`DisplayTarget`：尺寸、Retina 倍率（每點的像素數）、可切換的刷新率範圍、螢幕可達的 EDR headroom、輸出能力 `OutputCapability`）、每個 vsync 的時間與當前 EDR headroom（`VSyncTiming`），與每幀實際顯示時間；畫進它的 GPU 資源屬與它配對的 `DisplayRuntime`（見 [Runtime 介面](rendering.md#runtime-介面)）。`DisplayTarget` 只描述螢幕；drawable 尺寸、格式與色彩由 `DisplayPlan.Output` 決定，核心在新 plan 的 pipeline 建好後以 `Presenter.apply` 交給 presenter 套用（見[輸出色彩](rendering.md#輸出色彩)）。顯示目標變化時通知 `FlowEngine`：重新編譯 Display Graph，`DisplayPlan` 相同即沿用；刷新率不在 plan 中，只重新計算 `FrameRateRange`（見[時鐘與 A/V 同步](#時鐘與-av-同步)）。實作在 `FlowMetal`：
 
-- **`MetalLayerPresenter`**：預設。`CAMetalLayer` 由 Render 執行緒上的 `CAMetalDisplayLink` 驅動；`DisplayTarget.headroom` 取自所在螢幕的 `maximumPotentialExtendedDynamicRangeColorComponentValue`，當前 headroom（隨亮度變動）取自 `maximumExtendedDynamicRangeColorComponentValue`，於螢幕參數變更時更新，隨每個 vsync 交給核心，不重新編譯。輸出能力為 `OutputCapability.compositor`。依 plan 套用 drawable 尺寸（見[視窗大小影響縮放的路線](rendering.md#視窗大小影響縮放的路線)）、layer 的色彩空間、drawable 格式、HDR metadata、tone mapping 與 EDR（見[輸出色彩](rendering.md#輸出色彩)）。
+- **`MetalLayerPresenter`**：預設。`CAMetalLayer` 由 Render 執行緒上的 `CAMetalDisplayLink` 驅動（第一幀之前為 timer，見[執行緒與元件](rendering.md#執行緒與元件)）；`DisplayTarget.headroom` 取自所在螢幕的 `maximumPotentialExtendedDynamicRangeColorComponentValue`，當前 headroom（隨亮度變動）取自 `maximumExtendedDynamicRangeColorComponentValue`，於螢幕參數變更時更新，隨每個 vsync 交給核心，不重新編譯。輸出能力為 `OutputCapability.compositor`。依 plan 套用 drawable 尺寸（見[視窗大小影響縮放的路線](rendering.md#視窗大小影響縮放的路線)）、layer 的色彩空間、drawable 格式、HDR metadata、tone mapping 與 EDR（見[輸出色彩](rendering.md#輸出色彩)）。
 - **`OffscreenPresenter`**：以虛擬 vsync 渲染到 IOSurface，不需視窗；以 `@_spi(Benchmark)` 開放，僅供 Benchmarks 自行註冊（見 [`benchmark.md`](../benchmark.md#基礎設施)）。沒有虛擬 vsync 時（`init(size:pixelFormat:)`）由呼叫端直接 render，供測試與 Micro。
 
 ## 縮圖

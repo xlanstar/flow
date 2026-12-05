@@ -139,5 +139,46 @@ extension Metal4Tests {
             #expect(client.vsyncs.load(ordering: .relaxed) == vsyncs)
             #expect(connection.statistics.framesSubmitted == frames)
         }
+
+        @Test("Until a frame is drawn, vsync comes on the Render thread at the nominal interval and stopVSync silences it")
+        func vsyncBeforeTheFirstFrame() throws {
+            let context = try requireContext()
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180), styleMask: [.borderless], backing: .buffered, defer: false)
+            let view = MetalVideoView(frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+            window.contentView = view
+            _ = NSApplication.shared
+            window.orderFrontRegardless()
+            defer { window.orderOut(nil) }
+            // Draws nothing: no pipeline.
+            let client = RenderingClient()
+            let presenter = try MetalLayerPresenterFactory().make(view.presentationSurface, client: client)
+            let connection = try connect(Metal4DisplayRuntime(context: context), presenter)
+            let plan = makePlan(source: PixelSize(width: 64, height: 32), format: .nv12, color: .bt709, output: presenter.target.size)
+            presenter.apply(plan.output)
+
+            let thread = TestRenderThread()
+            defer { thread.stop() }
+            let box = PresenterBox(presenter: presenter)
+            thread.perform {
+                box.presenter.setFrameRateRange(FrameRateRange(minimum: 60, maximum: 60, preferred: 60))
+                box.presenter.startVSync()
+            }
+            spin(0.5)
+            let vsyncs = client.vsyncs.load(ordering: .relaxed)
+            #expect((15...35).contains(vsyncs), "About 30 in 0.5 s at 60 Hz")
+            #expect(client.offThreadVSyncs.load(ordering: .relaxed) == 0)
+            #expect(connection.statistics.framesSubmitted == 0)
+
+            thread.perform { box.presenter.stopVSync() }
+            spin(0.1)
+            let stopped = client.vsyncs.load(ordering: .relaxed)
+            spin(0.3)
+            #expect(client.vsyncs.load(ordering: .relaxed) == stopped)
+            thread.perform { box.presenter.startVSync() }
+            spin(0.3)
+            #expect(client.vsyncs.load(ordering: .relaxed) > stopped)
+            thread.perform { box.presenter.stopVSync() }
+            spin(0.1)
+        }
     }
 }

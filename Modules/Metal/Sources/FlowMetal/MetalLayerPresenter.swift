@@ -43,7 +43,10 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     private let linkDelegate = DisplayLinkDelegate()
 
     // Render thread.
+    /// Made once the first frame is drawn (`startFirstFrameTimer`).
     private var displayLink: CAMetalDisplayLink?
+    /// Brings vsync until the first frame is drawn.
+    private var firstFrameTimer: CFRunLoopTimer?
     private var drawable: (any CAMetalDrawable)?
     private(set) var frameRateRange = CAFrameRateRange.default
     private var nominalInterval: CFTimeInterval = 1.0 / 60
@@ -72,6 +75,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
 
     deinit {
         displayLink?.invalidate()
+        if let firstFrameTimer { CFRunLoopTimerInvalidate(firstFrameTimer) }
     }
 
     // MARK: Presenter
@@ -79,18 +83,13 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     var target: DisplayTarget { state.withLock { $0 } }
 
     func startVSync() {
-        if displayLink == nil {
-            let link = CAMetalDisplayLink(metalLayer: layer)
-            link.delegate = linkDelegate
-            link.preferredFrameRateRange = frameRateRange
-            link.add(to: .current, forMode: .common)
-            displayLink = link
-        }
         lastPresentationTimestamp = 0
-        displayLink?.isPaused = false
+        guard let displayLink else { return startFirstFrameTimer() }
+        displayLink.isPaused = false
     }
 
     func stopVSync() {
+        stopFirstFrameTimer()
         // Paused links neither call back nor wake the thread (PERF-04).
         displayLink?.isPaused = true
         drawable = nil
@@ -108,6 +107,50 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     }
 
     // MARK: Display link (Render thread)
+
+    /// A drawable presented at once reaches the screen about this many refreshes later (27 ms at 120 Hz, M4 Max).
+    static let immediatePresentationRefreshes = 3.0
+
+    /// Until the first frame is drawn, vsync comes from a timer at the nominal interval, with a drawable from
+    /// `nextDrawable` that presents at once: through `CAMetalDisplayLink` a drawable reaches the screen 4 refreshes after
+    /// its update's deadline, 41 ms at 120 Hz (PERF-02, docs/architecture/rendering.md#執行緒與元件). No drawable of the link
+    /// is in flight yet, so `nextDrawable` does not wait.
+    private func startFirstFrameTimer() {
+        guard firstFrameTimer == nil else { return }
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent(), nominalInterval, 0, 0) { [weak self] _ in
+            self?.firstFrameTimerFired()
+        }
+        CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .commonModes)
+        firstFrameTimer = timer
+    }
+
+    private func stopFirstFrameTimer() {
+        guard let firstFrameTimer else { return }
+        CFRunLoopTimerInvalidate(firstFrameTimer)
+        self.firstFrameTimer = nil
+    }
+
+    private func firstFrameTimerFired() {
+        guard let next = layer.nextDrawable() else { return }
+        drawable = next
+        let now = CACurrentMediaTime()
+        client.vsync(VSyncTiming(
+            targetTime: HostTime(seconds: now + nominalInterval),
+            presentationTime: HostTime(seconds: now + Self.immediatePresentationRefreshes * nominalInterval),
+            interval: Int64(nominalInterval * 1e9),
+            headroom: Double(bitPattern: currentHeadroom.load(ordering: .relaxed))
+        ))
+        // `willCommit` took it: a frame is drawn, and the display link paces the rest.
+        let drawn = drawable == nil
+        drawable = nil
+        guard drawn else { return }
+        stopFirstFrameTimer()
+        let link = CAMetalDisplayLink(metalLayer: layer)
+        link.delegate = linkDelegate
+        link.preferredFrameRateRange = frameRateRange
+        link.add(to: .current, forMode: .common)
+        displayLink = link
+    }
 
     fileprivate func displayLinkNeedsUpdate(_ update: CAMetalDisplayLink.Update) {
         drawable = update.drawable
