@@ -30,6 +30,8 @@ final class VapourSynthModel {
     private(set) var scriptNames: [String] = []
     /// Why the last import or removal failed; set to `nil` to dismiss.
     var scriptError: String?
+    /// The imported script open in the tab's editor; set to `nil` to close it.
+    var editedScript: VapourSynthScriptDraft?
     /// SVP Manager's socket, once VapourSynth and SVP are found.
     private(set) var svpSocket: SVPSocket?
 
@@ -197,6 +199,22 @@ final class VapourSynthModel {
                 scriptError = error.description
             }
         }
+    }
+
+    /// Opens script `name` in the tab's editor, or says why it cannot be read.
+    func editScript(_ name: String) {
+        do {
+            editedScript = try VapourSynthScriptDraft(name: name, source: scripts.script(named: name).source)
+        } catch {
+            scriptError = error.description
+        }
+    }
+
+    /// Writes the editor's `source` over script `name` and closes the editor; on failure the editor stays open with it.
+    /// The name is unchanged, so `render.node-types` is too.
+    func saveScript(_ source: String, to name: String) throws(VapourSynthError) {
+        try scripts.save(source, to: name)
+        if editedScript?.name == name { editedScript = nil }
     }
 
     func removeScript(_ name: String, nodeFilesChanged: NodeFilesChangedAction?) {

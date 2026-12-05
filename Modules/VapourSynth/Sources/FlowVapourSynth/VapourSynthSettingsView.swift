@@ -39,7 +39,11 @@ struct VapourSynthSettingsView: View {
             }
             Section {
                 ForEach(model.scriptNames, id: \.self) { name in
-                    VapourSynthScriptRow(name: name) { model.removeScript(name, nodeFilesChanged: nodeFilesChanged) }
+                    VapourSynthScriptRow(name: name) {
+                        model.editScript(name)
+                    } remove: {
+                        model.removeScript(name, nodeFilesChanged: nodeFilesChanged)
+                    }
                 }
                 if model.scriptNames.isEmpty {
                     Text("No scripts imported.", bundle: #bundle)
@@ -60,6 +64,9 @@ struct VapourSynthSettingsView: View {
         .formStyle(.grouped)
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.vapourSynthScript], allowsMultipleSelection: true) { result in
             if case .success(let files) = result { model.importScripts(files, nodeFilesChanged: nodeFilesChanged) }
+        }
+        .sheet(item: $model.editedScript) { draft in
+            VapourSynthScriptEditor(draft: draft, model: model)
         }
         .alert(Text("Can’t Change the Scripts", bundle: #bundle), isPresented: $model.isShowingScriptError, presenting: model.scriptError) { _ in
         } message: { message in

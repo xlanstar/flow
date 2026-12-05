@@ -55,6 +55,18 @@ final class VapourSynthScripts: Sendable {
         return name
     }
 
+    /// Writes `source` over the imported script `name` in one step, so a node made meanwhile reads the old or the new
+    /// source whole; nodes made before keep the source they read.
+    func save(_ source: String, to name: String) throws(VapourSynthError) {
+        let file = try url(of: name)
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { throw .scriptNotImported(name) }
+        do {
+            try Data(source.utf8).write(to: file, options: .atomic)
+        } catch {
+            throw .scriptFile(name: name, reason: error.localizedDescription)
+        }
+    }
+
     func remove(_ name: String) throws(VapourSynthError) {
         let file = try url(of: name)
         do {

@@ -253,7 +253,7 @@ flowchart LR
 
 - **位置**：實例的 `descriptor.placement` 決定放 Frame 或 Display。使用者 shader 不是節點類型：`FlowUserShaders` 依 `render.user-shaders` 註冊 `.display(hook)` 的節點（見 [UserShaders](../docs/architecture/modules.md#usershaders)）。
 - **參數變更**：類型與位置不變時沿用實例、交給它新參數；Display 節點 `configure` 結果不變時不重建 plan（PIPE-04），需要重編 pipeline state 時由節點的準備處理；Frame 節點見 [Frame Graph](#frame-graph) 的參數變更。不另設「即時」旗標。
-- **覆寫匯入的檔案**：覆寫使用中的同名檔案時是否重建，待 VapourSynth 節點決定。
+- **覆寫匯入的檔案**：VapourSynth 腳本的匯入取代與編輯不重建使用中的段（見 [VapourSynth](../docs/architecture/modules.md#vapoursynth)）。要重建須補兩項：節點的身分含原始碼的版本（`FramePlan.Node` 只比較 entry、參數與 descriptor），與檔案內容改變時觸發重新編譯（`nodeFilesChanged` 只更新 `render.node-types`，名稱不變時值相同、不通知）。
 
 ### 節點編輯
 
@@ -502,7 +502,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **全域狀態**：未量的項目：VS plugin（ffms2、bestsource 等）連結 Homebrew 的 FFmpeg，與 Flow 隨附的 FFmpeg 同時載入（install name 不同，two-level namespace 下符號不衝突，但多佔一份記憶體，`av_log` 等全域設定各自獨立）；QTGMC 等常見 plugin 的相容性。
 - **輸出排列**：浮點[幀排列](#內建步驟)上線後開放浮點輸出，不再轉換為整數（現況見[排列](../docs/architecture/modules.md#vapoursynth)）。
 - **節點**：選配預設節點（QTGMC 等，宣告參數，以 `VapourSynthScript.arguments` 傳入腳本）。QTGMC 為去交錯，排在 Deinterlace 節點的前置（`VideoFormat`／`VideoFrame` 帶 field order，見[下一步](implementation-plan.md#下一步建議順序)）之後，field order 由幀帶入、不另設 `TFF` 參數。依賴 havsfunc（Python 套件）與 plugin mvtools、znedi3 或 nnedi3、fmtconv；mvtools 不在 Homebrew，須自行建置，開發機上沒有，端到端測試待有這些依賴的機器。
-- **UI**：設定頁面另加腳本編輯、VS plugin 管理。
+- **UI**：設定頁面另加 VS plugin 管理。
 
 ---
 

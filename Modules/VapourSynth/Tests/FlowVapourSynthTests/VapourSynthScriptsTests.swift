@@ -1,9 +1,11 @@
 @testable import FlowVapourSynth
+import AppKit
 import FlowModuleAPI
 import FlowModuleUI
 import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
+import SwiftUI
 import Testing
 
 /// Imported scripts in the module's storage, the node type that reads them, and the tab's list.
@@ -47,6 +49,52 @@ final class VapourSynthScriptsTests {
         #expect(throws: VapourSynthError.scriptNotImported("gone.vpy")) { try scripts.script(named: "gone.vpy") }
         #expect(throws: VapourSynthError.scriptNotImported("../x.vpy")) { try scripts.script(named: "../x.vpy") }
         #expect(throws: VapourSynthError.noStorage) { try VapourSynthScripts(storage: nil).refresh() }
+    }
+
+    @Test func savesOverAnImportedScript() throws {
+        try scripts.importScript(from: file("edit.vpy"))
+        let before = try VapourSynthScriptType(scripts: scripts).make(["script": .string("edit.vpy")])
+        try scripts.save("video_in.std.Invert().set_output()", to: "edit.vpy")
+        #expect(try scripts.script(named: "edit.vpy").source == "video_in.std.Invert().set_output()")
+        #expect((before.first as? VapourSynthFilterNode)?.script.source == "video_in.set_output()", "Made before, keeps its source")
+        #expect(try scripts.refresh() == ["edit.vpy"], "Written in place, no other file left")
+        #expect(throws: VapourSynthError.scriptNotImported("gone.vpy")) { try scripts.save("", to: "gone.vpy") }
+        #expect(throws: VapourSynthError.scriptNotImported("../edit.vpy")) { try scripts.save("", to: "../edit.vpy") }
+        #expect(throws: VapourSynthError.noStorage) { try VapourSynthScripts(storage: nil).save("", to: "edit.vpy") }
+    }
+
+    @Test func tabEditsAndSavesAScript() throws {
+        let model = VapourSynthModel(components: RecordingComponentRegistrar(), scripts: scripts) { _ throws(VapourSynthUnavailable) in
+            throw .notInstalled(searched: [])
+        }
+        try scripts.importScript(from: file("edit.vpy"))
+        model.editScript("edit.vpy")
+        #expect(model.editedScript == VapourSynthScriptDraft(name: "edit.vpy", source: "video_in.set_output()"))
+        try model.saveScript("video_in.std.Invert().set_output()", to: "edit.vpy")
+        #expect(model.editedScript == nil, "Closed once saved")
+        #expect(try scripts.script(named: "edit.vpy").source == "video_in.std.Invert().set_output()")
+
+        // Removed meanwhile: the editor stays open with the text, and the tab's list is not touched.
+        model.editScript("edit.vpy")
+        try scripts.remove("edit.vpy")
+        #expect(throws: VapourSynthError.scriptNotImported("edit.vpy")) { try model.saveScript("x", to: "edit.vpy") }
+        #expect(model.editedScript?.name == "edit.vpy")
+        #expect(model.scriptError == nil)
+
+        model.editedScript = nil
+        model.editScript("gone.vpy")
+        #expect(model.editedScript == nil)
+        #expect(model.scriptError == VapourSynthError.scriptNotImported("gone.vpy").description)
+    }
+
+    @Test func editorLaysOut() {
+        let model = VapourSynthModel(components: RecordingComponentRegistrar(), scripts: scripts) { _ throws(VapourSynthUnavailable) in
+            throw .notInstalled(searched: [])
+        }
+        let editor = VapourSynthScriptEditor(draft: VapourSynthScriptDraft(name: "edit.vpy", source: "video_in.set_output()"), model: model)
+        let host = NSHostingView(rootView: editor)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.width >= 480 && host.fittingSize.height >= 240)
     }
 
     @Test func scriptTypeMakesAFrameNodeOfTheScript() throws {
