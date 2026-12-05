@@ -257,6 +257,13 @@ public struct VideoFrame: @unchecked Sendable {
 - 只取 profile 0／2 的 8／10-bit 4:2:0（profile 1／3 交給[軟解](#解碼策略)）；codec type 為 `kCMVideoCodecType_VP9`，`vpcC` 與 avcC／hvcC 同樣經 `SampleDescriptionExtensionAtoms` 傳入，仍要求硬體解碼器。原生排列同 HEVC：8-bit 為 `420v`，10-bit 為 packed 的 `p420`，故要求 `x420`。
 - superframe（隱藏的 alt-ref 加顯示幀）整包送入不拆分，每個 packet 恰好產出一幀，依解碼順序輸出、沒有 POC：`FrameReorder` 每幀自成 epoch，reorder depth 為 0。
 
+**AV1**（`FlowVideoToolbox`）：
+
+- 只在有 AV1 硬解的晶片（M3 起）回報，`VTIsHardwareDecodeSupported` 不需先登記；codec type 為 `kCMVideoCodecType_AV1`，av1C 同 avcC／hvcC 經 `SampleDescriptionExtensionAtoms` 傳入，要求硬體解碼器。沒有 AV1 硬解時 `support` 回 `.none`，由 dav1d 軟解（見下）。
+- 只取 Main（profile 0）的 4:2:0 與單色，8／10-bit；High（4:4:4）與 Professional（4:2:2、12-bit）建不了 session（M4 Max），回 `.none`、交給 dav1d。原生排列同 HEVC：8-bit 為 `420v`，單色為 `L008`／`L010`，10-bit 4:2:0 為 packed 的 `p420`（1080p），故要求 `x420`。1080p 10-bit 的 `VTDecoderXPCService` 每幀指令：無損壓縮 `&xv0` 約 3.7 M、`p420` 約 8.1 M、`x420` 約 8.7 M（M4 Max）。
+- 每個 temporal unit 恰有一個顯示的幀（隱藏幀之後以 show_existing_frame 顯示），每個 packet 產出一幀、依解碼順序輸出：`FrameReorder` 每幀自成 epoch，reorder depth 為 0。
+- Film grain 由 VideoToolbox 套用，與 dav1d 的輸出逐位元相同。1080p24 每幀指令（Flow 加 `VTDecoderXPCService`）約 2.7 M，dav1d 約 47 M（`play-1080p24-av1` 對照 `play-1080p24-av1-sw`）。
+
 **軟解**（`FlowFFmpeg` 的 `FFmpegVideoDecoder`，`.software`，VideoToolbox 的 fallback）：
 
 - `get_buffer2` 從 `CVPixelBufferPool` 取 IOSurface buffer 並 lock base address，frame 的平面直接指向 buffer 的平面；libavcodec 釋放 `AVBufferRef` 時 unlock 並釋放 `CVPixelBuffer`，回到 pool（列入 `scripts/zero-copy-allowlist`）。
@@ -266,7 +273,7 @@ public struct VideoFrame: @unchecked Sendable {
 - **同步**：`decode`、`drain` 返回前送出所有輸出，`framesInFlight` 為 0。播放開 6 個 frame thread（另開 slice thread）：第一個以外每個延遲一幀並佔一個 buffer；6 個在 M4 Max 解 4K 10-bit HEVC 約 200 fps，已超過 4K60，再多只增加延遲與記憶體；縮圖用 1 個。`outputDelay` 為 frame thread 數減 1 加重排序上限：H.264 為 `MAX_DELAYED_PIC_COUNT`（串流謊報時 libavcodec 會加大重排序 buffer）、HEVC 為 DPB 減目前的幀，皆取 16；MPEG-1／2／4 為一個 B 幀；VP8、VP9 依解碼順序輸出，為 0。
 - **時間**：packet 的序號經 `AVPacket.opaque` 帶到 frame（`AV_CODEC_FLAG_COPY_OPAQUE`），frame 取回該 packet 的 PTS、長度與世代；缺少時用 libavcodec 的 `best_effort_timestamp`，仍不遞增時用前一幀的 PTS 加其長度。
 
-**AV1**（`FlowDav1d` 的 `Dav1dVideoDecoder`，`.software`；VideoToolbox 與 libavcodec 不解 AV1）：
+**AV1 軟解**（`FlowDav1d` 的 `Dav1dVideoDecoder`，`.software`，VideoToolbox 的 fallback；libavcodec 不解 AV1）：
 
 - 同軟解直接解碼到 `CVPixelBufferPool` 的 IOSurface buffer：`Dav1dPicAllocator`（`PicturePool`）取 buffer 並 lock base address，平面與 stride 交給 dav1d，dav1d 釋放 picture 時 unlock（列入 `scripts/zero-copy-allowlist`）。extended pixels 把寬高補到 128 的倍數再多 2 列，平面與每列 64-byte 對齊，滿足 dav1d 的 `picture.h`；建立 pool 時以一個 buffer 檢查平面的位置與 Cb、Cr 同 stride。畫面尺寸（superres、frame size override）、layout 或位元深度與軌道不同時為致命錯誤。
 - packet 以 `dav1d_data_wrap` 直接包住、不複製，保留 `owner` 到 dav1d 放開（可能在 dav1d 的執行緒）；每個 packet 配置一次 `Dav1dRef`。PTS、長度、世代與 `isDiscardable` 依序號經 `Dav1dDataProps` 帶到 picture。

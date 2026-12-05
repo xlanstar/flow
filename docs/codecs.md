@@ -29,20 +29,20 @@
 | HEVC（H.265） | 8-bit 與 10-bit，Main、Main 10、Main Still Picture；Range Extensions 的 4:2:2、4:4:4 與單色 |
 | ProRes | 422 Proxy、422 LT、422、422 HQ、4444、4444 XQ（不含 ProRes RAW） |
 | VP9 | 8-bit 與 10-bit；Profile 0、2（4:2:0）以硬體解碼，Profile 1、3（4:2:2、4:4:4）以軟體解碼 |
-| AV1 | 8-bit 與 10-bit；Main（4:2:0、8-bit 單色）、High（4:4:4）、Professional 的 4:2:2；以 dav1d 軟體解碼，套用 film grain；MP4、MKV、WebM、FLV |
+| AV1 | 8-bit 與 10-bit；Main（4:2:0、單色）、High（4:4:4）、Professional 的 4:2:2；Main 在有 AV1 硬體解碼器的晶片（M3 起）以硬體解碼，其餘以 dav1d 軟體解碼；套用 film grain；MP4、MKV、WebM、FLV |
 | VP8 | 軟體解碼 |
 | MPEG-1、MPEG-2 | 4:2:0 與 4:2:2（MPEG-2 4:2:2 Profile），軟體解碼 |
 | MPEG-4 Part 2 | Simple、Advanced Simple（含 B 幀），軟體解碼 |
 
 - 優先以硬體解碼，CPU 負擔低、省電；沒有 ProRes 硬體解碼器的晶片以系統的軟體解碼器播放 ProRes。
-- 硬體不支援的編碼與格式以 FFmpeg 的軟體解碼器播放；硬體解碼器無法建立或解碼中失敗時，H.264、HEVC、VP9 也改以軟體解碼繼續播放。
+- 硬體不支援的編碼與格式以 FFmpeg 或 dav1d 的軟體解碼器播放；硬體解碼器無法建立或解碼中失敗時，H.264、HEVC、VP9、AV1 也改以軟體解碼繼續播放。
 - HEVC 4:2:2、4:4:4 在沒有對應硬體解碼器的晶片上以軟體解碼（M4 Max 有）。
 - HEVC 10-bit 單色只以硬體解碼。
-- AV1 一律以軟體解碼，有 AV1 硬體解碼器的晶片也是。
+- AV1 10-bit 單色只以硬體解碼。
 - ProRes 4444 以 10-bit 顯示（原為 12-bit），alpha 通道不顯示，畫面視為不透明。
 - HDR10 與 HLG 影片在支援 EDR 的螢幕上以 HDR 亮度顯示，由系統依螢幕能力與亮度做 tone mapping；一般螢幕上轉為 SDR 顯示。
 - 影片中的旋轉與像素長寬比會自動套用。
-- 不支援 ProRes RAW、Theora、12-bit 以上（H.264、HEVC、VP9、AV1）、RGB 編碼的 H.264／HEVC／VP9／AV1、AV1 的 10-bit 單色、MPEG-TS 中的 AV1，以及 VP9 的 4:4:0。
+- 不支援 ProRes RAW、Theora、12-bit 以上（H.264、HEVC、VP9、AV1）、RGB 編碼的 H.264／HEVC／VP9／AV1、MPEG-TS 中的 AV1，以及 VP9 的 4:4:0。
 
 ## 音訊
 

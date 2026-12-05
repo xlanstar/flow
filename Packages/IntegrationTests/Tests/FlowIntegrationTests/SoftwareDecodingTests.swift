@@ -12,7 +12,7 @@ import Synchronization
 import Testing
 
 /// A decoder whose `decode` throws after `failsAfter` packets, as one that cannot go on would.
-private final class FailingDecoder: VideoDecoder {
+final class FailingDecoder: VideoDecoder {
     let base: any VideoDecoder
     let failsAfter: Int
     private var packets = 0
@@ -37,8 +37,8 @@ private final class FailingDecoder: VideoDecoder {
     func flush() { base.flush() }
 }
 
-/// VideoToolbox's factory whose decoders fail mid-stream.
-private struct FailingFactory: VideoDecoderFactory {
+/// A factory whose decoders fail mid-stream.
+struct FailingFactory: VideoDecoderFactory {
     let base: any VideoDecoderFactory
     var id: String { "failing-\(base.id)" }
 

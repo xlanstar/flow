@@ -2,6 +2,7 @@ import Benchmark
 import FlowDiagnostics
 import FlowMedia
 import FlowPlayerAPI
+import VideoToolbox
 
 /// One Playback benchmark (docs/benchmark.md#情境與語料): one usage state of the shipped player, offscreen. Each
 /// iteration is one run in its own process (`Iteration`): fresh player, warmup, operations, measured window.
@@ -72,6 +73,8 @@ public struct Scenario: Sendable {
 extension Scenario {
     /// Every module of the Minimal player (docs/benchmark.md#抽象化稅).
     static let minimal = ["file", "ffmpeg", "videotoolbox", "avaudio", "metal"].map { "dev.lanstar.flow." + $0 }
+    /// Minimal decoding in software.
+    static let withoutVideoToolbox = minimal.filter { $0 != "dev.lanstar.flow.videotoolbox" }
     /// Data-plane threads (docs/architecture/engine.md#執行緒模型), reported on their own; the rest sum into
     /// `threads.other`. Audio render is Core Audio's IO thread.
     static let engineThreads = [
@@ -164,22 +167,24 @@ extension Scenario {
         // `film` without VideoToolbox: libavcodec decodes in software (PLAY-04), writing each frame on the CPU.
         playing(
             "play-1080p24-h264-sw", film,
-            modules: minimal.filter { $0 != "dev.lanstar.flow.videotoolbox" },
+            modules: withoutVideoToolbox,
             deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
         ),
-        // AV1 (PLAY-04): dav1d decodes in software on its own threads, writing each frame on the CPU; against
-        // play-1080p24-h264-sw. The keyframe stays a reference for its whole 10 s GOP, so its buffer comes back to the
-        // display once per GOP after the texture cache dropped it as stale: one pool miss (three plane textures) in the
-        // window, exactly.
+        // AV1 on VideoToolbox (chips with an AV1 decoder, M3 on), as Minimal plays it; against play-1080p24-h264.
+        av1Hardware,
+        // AV1 without VideoToolbox (PLAY-04): dav1d decodes in software on its own threads, writing each frame on the CPU;
+        // against play-1080p24-h264-sw. The keyframe stays a reference for its whole 10 s GOP, so its buffer comes back to
+        // the display once per GOP after the texture cache dropped it as stale: one pool miss (three plane textures) in
+        // the window, exactly.
         playing(
             "play-1080p24-av1-sw", av1,
-            modules: minimal + ["dev.lanstar.flow.dav1d"],
+            modules: withoutVideoToolbox + ["dev.lanstar.flow.dav1d"],
             deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
         ),
         // The same with film grain, which dav1d applies on the CPU into another buffer per frame.
         playing(
             "play-1080p24-av1-sw-grain", av1Grain,
-            modules: minimal + ["dev.lanstar.flow.dav1d"],
+            modules: withoutVideoToolbox + ["dev.lanstar.flow.dav1d"],
             deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
         ),
         // PERF-01.
@@ -261,6 +266,15 @@ extension Scenario {
             deterministic: deterministic,
             relativeRegression: relativeRegression
         )
+    }
+
+    /// Skipped without an AV1 hardware decoder, where nothing in Minimal decodes AV1. VideoToolbox's pool sometimes adds a
+    /// buffer in the window (14 or 15 surfaces, M4 Max), so pool misses and surface allocations have budgets only.
+    static var av1Hardware: Scenario {
+        let pool = [FlowMetrics.Counter.poolMiss, .surfaceAlloc].map(Metric.counter)
+        var scenario = playing("play-1080p24-av1", av1, deterministic: playingDeterministic.filter { !pool.contains($0) })
+        if !VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) { scenario.skipReason = "no AV1 hardware decoder" }
+        return scenario
     }
 
     /// A state where nothing should run (PERF-04), reached by `operations`.

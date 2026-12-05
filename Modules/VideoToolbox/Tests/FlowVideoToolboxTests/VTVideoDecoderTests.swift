@@ -127,6 +127,36 @@ struct VTVideoDecoderTests {
         try await decodesEveryFrameInOrder(fixture, layout, pixelFormat, native)
     }
 
+    /// AV1 on the hardware decoder: each temporal unit gives one frame, hidden frames shown later too. 10-bit is converted
+    /// from the packed `p420`, as HEVC's; monochrome is luma only.
+    @Test(.requiresHardwareAV1, arguments: [
+        ("av1-aac.mp4", VideoPixelFormat.nv12, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, true),
+        ("av1-10bit-hdr10.mp4", .p010, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, false),
+        ("av1-gray.mp4", .gray, kCVPixelFormatType_OneComponent8, true),
+        ("av1-10bit-gray.mp4", .gray10, kCVPixelFormatType_OneComponent10, true),
+    ])
+    func av1DecodesEveryFrameInOrder(_ fixture: String, _ layout: VideoPixelFormat, _ pixelFormat: OSType, _ native: Bool) async throws {
+        try await decodesEveryFrameInOrder(fixture, layout, pixelFormat, native)
+    }
+
+    @Test(.requiresHardwareAV1)
+    func av1FlushAndSeekResume() async throws {
+        let clip = try await open("av1-aac.mp4")
+        let sink = RecordingSink()
+        let decoder = try factory.make(clip.format, sink: sink)
+        try feed(clip, to: decoder, generation: 1, limit: 20)
+        decoder.flush()
+        let afterFlush = sink.count
+        // A keyframe every 15 frames.
+        try clip.demuxer.seek(to: MediaTime(seconds: 1), mode: .keyframe)
+        try feed(clip, to: decoder, generation: 2)
+        try decoder.drain()
+        let resumed = sink.snapshot.dropFirst(afterFlush)
+        #expect(resumed.allSatisfy { $0.generation == 2 })
+        #expect(resumed.map(\.pts) == (30..<60).map { MediaTime(value: $0, timescale: 30) })
+        #expect(decoder.framesInFlight == 0)
+    }
+
     @Test(.requiresHardwareVP9)
     func vp9FlushAndSeekResume() async throws {
         let clip = try await open("vp9-aac.mp4")

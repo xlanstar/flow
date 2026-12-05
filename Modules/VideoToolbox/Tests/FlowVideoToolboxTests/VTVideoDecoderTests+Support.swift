@@ -23,8 +23,30 @@ extension VTVideoDecoderTests {
         #expect(factory.support(for: format(.h264, profile: 100, depth: 10)) == .none(reason: "10-bit is not supported"))
         #expect(factory.support(for: format(.hevc, profile: 5, chroma: .yuv444)) == .none(reason: "HEVC profile 5 is not supported"))
         #expect(factory.support(for: format(.hevc, profile: 4, depth: 12, chroma: .yuv422)) == .none(reason: "12-bit is not supported"))
-        #expect(factory.support(for: format(.av1)) == .none(reason: "av1 is not supported"))
+        #expect(factory.support(for: format(CodecID("vp8"))) == .none(reason: "vp8 is not supported"))
         #expect(factory.support(for: format(.h264, extradata: [])) == .none(reason: "no configuration record"))
+    }
+
+    /// Main at 8 or 10 bits, 4:2:0 or monochrome; High (4:4:4) and Professional (4:2:2, 12-bit) go to dav1d.
+    @Test func av1Support() {
+        func format(profile: Int, depth: Int = 8, chroma: ChromaFormat = .yuv420, extradata: [UInt8] = [0x81]) -> VideoFormat {
+            VideoFormat(
+                codec: .av1, profile: profile, bitDepth: depth, chromaFormat: chroma, chromaBitDepth: chroma == .monochrome ? nil : depth,
+                size: PixelSize(width: 3840, height: 2160), extradata: extradata
+            )
+        }
+        // Past the profile, reasons need the hardware decoder.
+        func expected(_ reason: String? = nil) -> DecoderSupport {
+            guard VTVideoDecoderFactory.hardwareAV1 else { return .none(reason: "no hardware AV1 decoder") }
+            return reason.map { .none(reason: $0) } ?? .hardware
+        }
+        #expect(factory.support(for: format(profile: 0)) == expected())
+        #expect(factory.support(for: format(profile: 0, depth: 10)) == expected())
+        #expect(factory.support(for: format(profile: 0, chroma: .monochrome)) == expected())
+        #expect(factory.support(for: format(profile: 0, depth: 10, chroma: .monochrome)) == expected())
+        #expect(factory.support(for: format(profile: 1, chroma: .yuv444)) == .none(reason: "AV1 profile 1 is not supported"))
+        #expect(factory.support(for: format(profile: 2, depth: 10, chroma: .yuv422)) == .none(reason: "AV1 profile 2 is not supported"))
+        #expect(factory.support(for: format(profile: 0, extradata: [])) == expected("no configuration record"))
     }
 
     /// Profiles 0 and 2 at 8 or 10 bits; the rest goes to software decoders.
@@ -65,6 +87,23 @@ extension VTVideoDecoderTests {
         #expect(factory.support(for: format("aprn")) == .none(reason: "ProRes aprn is not supported"))
         #expect(factory.support(for: format("apch", chroma: .yuv420)) == .none(reason: "prores 4:2:0 is not supported"))
         #expect(factory.support(for: format("apch", depth: 8)) == .none(reason: "8-bit is not supported"))
+    }
+
+    /// AV1 as HEVC: 10-bit 4:2:0 converted from the packed `p420` at 1080p (M4 Max).
+    @Test(.requiresHardwareAV1, arguments: [
+        (ChromaFormat.yuv420, 8, VideoPixelFormat.nv12, true),
+        (.yuv420, 10, .p010, false),
+        (.monochrome, 8, .gray, true),
+        (.monochrome, 10, .gray10, true),
+    ])
+    func av1OutputLayout(_ chroma: ChromaFormat, _ depth: Int, _ layout: VideoPixelFormat, _ native: Bool) throws {
+        let format = VideoFormat(
+            codec: .av1, profile: 0, bitDepth: depth, chromaFormat: chroma, chromaBitDepth: chroma == .monochrome ? nil : depth,
+            size: PixelSize(width: 1920, height: 1080), extradata: [0x81]
+        )
+        #expect(try VTVideoDecoderFactory.outputFormat(for: format) == layout)
+        #expect(VTVideoDecoder.outputIsNative(format) == native)
+        #expect(VTVideoDecoder.reorderDepth(format) == 0, "One shown frame per temporal unit, in decode order")
     }
 
     /// Monochrome as luma only at its depth; HEVC format range extensions in their own subsampling.
@@ -124,8 +163,8 @@ extension VTVideoDecoderTests {
         #expect(throws: Unsupported(reason)) { try factory.makeBackground(format, accepting: accepting, heldFrames: 8, sink: RecordingSink()) }
         #expect(try VTVideoDecoderFactory.outputFormat(for: format, accepting: [.p210]) == .p210)
         // A format VideoToolbox does not take keeps its own reason.
-        let av1 = VideoFormat(codec: .av1, chromaFormat: .yuv420, chromaBitDepth: 8, size: format.size, extradata: [1])
-        #expect(factory.support(for: av1, accepting: []) == .none(reason: "av1 is not supported"))
+        let vp8 = VideoFormat(codec: CodecID("vp8"), chromaFormat: .yuv420, chromaBitDepth: 8, size: format.size, extradata: [1])
+        #expect(factory.support(for: vp8, accepting: []) == .none(reason: "vp8 is not supported"))
     }
 
     @Test func rejectsMismatchedChromaDepth() {

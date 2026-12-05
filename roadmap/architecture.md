@@ -24,7 +24,6 @@
 | 層級         | 選擇                                                                                      | 模組                                          | 理由                                                                |
 | ------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
 | 容器解析     | 啟用 MPEG-PS 等 demuxer 與串流協定                                                        | `FlowFFmpeg`                                  | 支援幾乎所有容器與串流協定                                          |
-| 視訊解碼     | VideoToolbox 硬解 AV1，dav1d 為其備援                                                     | `FlowVideoToolbox`                            | 有 AV1 硬解的晶片（M3 起）省電，8K AV1（PERF-03）                   |
 | 音訊解碼     | AudioToolbox（AC-3、E-AC-3 等改由系統解碼）                                               | `FlowAudioToolbox`                            | 專利敏感格式優先交由系統                                            |
 | 音訊輸出     | 空間音訊／多聲道                                                                          | `FlowAVAudio`                                 | AirPods 空間音訊                                                    |
 | 字幕         | 點陣字幕：`libavcodec` 解碼為 RGBA                                                         | `FlowFFmpeg`                                  | 與文字字幕共用解碼路徑                                              |
@@ -173,7 +172,6 @@ public struct VideoFrame: @unchecked Sendable {
 
 ### 解碼策略
 
-- **VideoToolbox 的 AV1**：`FlowVideoToolbox` 以 `kCMVideoCodecType_AV1` 硬解（M4 Max 的 `VTIsHardwareDecodeSupported` 為 true），上線後 `FlowDav1d`（見[解碼策略](../docs/architecture/engine.md#解碼策略)）成為其 fallback。av1C 同 avcC／hvcC 經 `SampleDescriptionExtensionAtoms` 傳入；原生輸出排列與 10-bit 的轉換成本待量測（比照 HEVC、VP9）；AV1 依解碼順序輸出、隱藏幀由 show_existing_frame 顯示，`FrameReorder` 每幀自成 epoch、reorder depth 為 0；FormatMatrix 的 AV1 項目改為 `hardware` 期望。
 - 軟解可用的排列隨[幀排列](#內建步驟)擴充：12-bit、RGB 與低位對齊的單色上線後，VP9、HEVC 與 AV1 的 12-bit、RGB 編碼與 HEVC、AV1 的 10-bit 單色也可軟解。
 
 ### 時鐘與 A/V 同步
@@ -349,7 +347,7 @@ flowchart LR
 | `overlay`       | —                                     | 同 `output`                 | 字幕、OSD（`OverlayFrame` 由 runtime 合成）                 |
 | `dither`        | —                                     | 目標 drawable 格式          | Dither                                                      |
 
-\*\* AV1 的 film grain 目前由 dav1d 在 CPU 套用（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；改由此節點套用時 `VideoFrame` 須帶 grain 參數，並取代 dav1d 的 CPU 套用。
+\*\* AV1 的 film grain 由 VideoToolbox 或 dav1d（在 CPU）套用（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；改由此節點套用時 `VideoFrame` 須帶 grain 參數，並關閉解碼器的套用。
 
 現況（各 hook 的排序、單選、綁定、平面、規格與縮放光域）見 [Hook Points](../docs/architecture/rendering.md#hook-points)，紋理命名空間（`BIND`、`SAVE`）見[紋理表](../docs/architecture/rendering.md#紋理表)，以下為其餘：
 

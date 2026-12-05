@@ -52,6 +52,11 @@ extension Trait where Self == ConditionTrait {
         .enabled(if: hardwareVP9 && !paravirtualVideoDecoder, "Requires a VP9 hardware decoder that is not paravirtual")
     }
 
+    /// Skips without an AV1 hardware decoder (before the M3), or with a paravirtual one, as `requiresHardwareVP9`.
+    static var requiresHardwareAV1: Self {
+        .enabled(if: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) && !paravirtualVideoDecoder, "Requires an AV1 hardware decoder that is not paravirtual")
+    }
+
     /// Skips unless VideoToolbox makes a session for each fixture's video, as a virtual machine's does not for ProRes
     /// 422 HQ and 4444.
     static func requiresVideoToolboxDecoder(for fixtures: String...) -> Self {

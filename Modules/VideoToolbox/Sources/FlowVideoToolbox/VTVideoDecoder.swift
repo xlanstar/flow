@@ -5,13 +5,14 @@ import FlowModuleAPI
 import Synchronization
 import VideoToolbox
 
-/// Hardware H.264 / HEVC / VP9 decoding, and ProRes (docs/architecture/engine.md#解碼策略).
+/// Hardware H.264 / HEVC / VP9 / AV1 decoding, and ProRes (docs/architecture/engine.md#解碼策略).
 struct VTVideoDecoderFactory: VideoDecoderFactory {
     var id: String { "videotoolbox" }
 
     /// `.hardware` for 4:2:0 or monochrome H.264 (Baseline / Main / High, 8-bit) and HEVC (Main / Main 10 / Main Still
-    /// Picture, and format range extensions in 4:0:0, 4:2:2, or 4:4:4 at 8 or 10 bits), and VP9 (profiles 0 and 2,
-    /// 4:2:0 at 8 or 10 bits) when the machine has the decoder; ProRes 422 and 4444 also without a ProRes engine, as
+    /// Picture, and format range extensions in 4:0:0, 4:2:2, or 4:4:4 at 8 or 10 bits), VP9 (profiles 0 and 2, 4:2:0 at
+    /// 8 or 10 bits), and AV1 (Main: 4:2:0 or 4:0:0 at 8 or 10 bits) when the machine has the decoder; ProRes 422 and 4444
+    /// also without a ProRes engine, as
     /// `.software`. `.none` with the reason otherwise, or when `accepting` lacks the layout, so the engine tries the next
     /// factory. Listed for users in docs/codecs.md#影像.
     func support(for format: VideoFormat, accepting: Set<VideoPixelFormat>) -> DecoderSupport {
@@ -57,7 +58,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
             throw Unsupported("chroma bit depth \(format.chromaBitDepth.map(String.init) ?? "unknown") differs from luma \(format.bitDepth)")
         }
         let depths = switch format.codec {
-        case .hevc, .vp9: [8, 10]
+        case .hevc, .vp9, .av1: [8, 10]
         // 4444 is 12-bit; shown at 10 bits until the Display Graph takes 16-bit layouts.
         case .prores: [10, 12]
         default: [8]
@@ -81,6 +82,10 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
             // Profiles 1 and 3 are 4:2:2, 4:4:0, or 4:4:4.
             if let profile, ![0, 2].contains(profile) { throw Unsupported("VP9 profile \(profile) is not supported") }
             guard hardwareVP9 else { throw Unsupported("no hardware VP9 decoder") }
+        case .av1:
+            // High (4:4:4) and Professional (4:2:2, 12-bit) fail to make a session (M4 Max).
+            if let profile, profile != 0 { throw Unsupported("AV1 profile \(profile) is not supported") }
+            guard hardwareAV1 else { throw Unsupported("no hardware AV1 decoder") }
         case .prores:
             // ProRes RAW and unknown fourccs.
             guard proResCodecType(format) != nil else { throw Unsupported("ProRes \(fourcc(format.codecTag)) is not supported") }
@@ -93,7 +98,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
     private static func layout(_ codec: CodecID, _ chroma: ChromaFormat, highDepth: Bool) throws(Unsupported) -> VideoPixelFormat {
         if chroma == .monochrome, codec != .prores { return highDepth ? .gray10 : .gray }
         switch (codec, ChromaSubsampling(chroma)) {
-        case (.h264, .yuv420), (.hevc, .yuv420), (.vp9, .yuv420): return highDepth ? .p010 : .nv12
+        case (.h264, .yuv420), (.hevc, .yuv420), (.vp9, .yuv420), (.av1, .yuv420): return highDepth ? .p010 : .nv12
         case (.hevc, .yuv422), (.prores, .yuv422): return highDepth ? .p210 : .nv16
         case (.hevc, .yuv444), (.prores, .yuv444): return highDepth ? .p410 : .nv24
         default: throw Unsupported("\(codec) \(chroma) is not supported")
@@ -124,6 +129,8 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
     private static let hardwareH264 = VTIsHardwareDecodeSupported(kCMVideoCodecType_H264)
     private static let hardwareHEVC = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)
     private static let hardwareProRes = VTIsHardwareDecodeSupported(kCMVideoCodecType_AppleProRes422)
+    /// From the M3 on.
+    static let hardwareAV1 = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
     /// VP9 is a supplemental decoder: reported only once registered in this process (about 10 ms on an M4 Max).
     static let hardwareVP9 = {
         VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
@@ -134,7 +141,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
     /// 1 ms afterwards); call early so the first `make` does not pay it. Returns whether a session was created.
     @discardableResult
     static func warmUp() -> Bool {
-        _ = (hardwareH264, hardwareHEVC, hardwareVP9)
+        _ = (hardwareH264, hardwareHEVC, hardwareVP9, hardwareAV1)
         var description: CMVideoFormatDescription?
         let atoms = [kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms: ["avcC": warmUpConfiguration]] as CFDictionary
         guard CMVideoFormatDescriptionCreate(
@@ -179,8 +186,8 @@ final class VTVideoDecoder: VideoDecoder {
     private let description: CMVideoFormatDescription
     private let imageAttributes: CFDictionary
     private let reorder: FrameReorder
-    /// `nil` for codecs whose frames come in decode order, one per packet: intra-only ProRes, and VP9, whose hidden
-    /// frames travel in a superframe with a shown one.
+    /// `nil` for codecs whose frames come in decode order, one per packet: intra-only ProRes, VP9, whose hidden frames
+    /// travel in a superframe with a shown one, and AV1, whose temporal unit holds one shown frame.
     private let pictureOrder: PictureOrderParser?
     private let realTime: Bool
     private let requiresHardware: Bool
@@ -200,6 +207,7 @@ final class VTVideoDecoder: VideoDecoder {
         case .h264: (kCMVideoCodecType_H264, "avcC")
         case .hevc: (kCMVideoCodecType_HEVC, "hvcC")
         case .vp9: (kCMVideoCodecType_VP9, "vpcC")
+        case .av1: (kCMVideoCodecType_AV1, "av1C")
         // Checked by `outputFormat`.
         default: (VTVideoDecoderFactory.proResCodecType(format) ?? 0, nil)
         }
@@ -214,7 +222,7 @@ final class VTVideoDecoder: VideoDecoder {
             kCVPixelBufferMetalCompatibilityKey: true,
         ] as CFDictionary
         let defaultDuration = format.frameRate?.frameDuration ?? MediaTime(value: 1, timescale: 30)
-        pictureOrder = [.prores, .vp9].contains(format.codec) ? nil : try PictureOrderParser(format)
+        pictureOrder = [.prores, .vp9, .av1].contains(format.codec) ? nil : try PictureOrderParser(format)
         outputDelay = Self.reorderDepth(format)
         reorder = FrameReorder(
             sink: sink, color: format.color, geometry: format.geometry, defaultDuration: defaultDuration, reorderDepth: outputDelay
@@ -228,10 +236,10 @@ final class VTVideoDecoder: VideoDecoder {
     /// The DPB's upper bound, also taken when the format has no reorder depth.
     static let maxReorderDepth = 16
 
-    /// Frames `FrameReorder` holds back: none for intra-only ProRes and for VP9, which outputs one frame per packet in
-    /// decode order; else the demuxer's reorder depth.
+    /// Frames `FrameReorder` holds back: none for intra-only ProRes and for VP9 and AV1, which output one frame per
+    /// packet in decode order; else the demuxer's reorder depth.
     static func reorderDepth(_ format: VideoFormat) -> Int {
-        guard format.codec != .prores, format.codec != .vp9 else { return 0 }
+        guard ![.prores, .vp9, .av1].contains(format.codec) else { return 0 }
         return min(format.reorderDepth ?? maxReorderDepth, maxReorderDepth)
     }
 

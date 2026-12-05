@@ -1,0 +1,16 @@
+{
+  "cadenceBreaks": 1,
+  "counters.cpuPixelAccess": 0,
+  "counters.gpuCopy": 0,
+  "counters.poolMiss": 2,
+  "counters.surfaceAlloc": 4,
+  "engineThreadsMallocsPerFrame": 80,
+  "framesDropped": 0,
+  "framesLate": 0,
+  "framesOverflowed": 0,
+  "passCount": 1,
+  "passCountMismatch": 0,
+  "presentJitterMicrosecondsP95": 1000,
+  "surfaceMismatches": 0,
+  "totalCPUPercentX100": 1100
+}

@@ -97,6 +97,9 @@ Default: test clips (each <= 2 s) for module and integration tests
                        The AV1 clips above in IVF, for FlowDav1d's tests
   av1-10bit-yuv422.ivf AV1 Professional 4:2:2 10-bit (aomenc), lossless chroma pattern
   av1-gray.ivf         AV1 Main 4:0:0 8-bit (monochrome, aomenc)
+  av1-gray.mp4         av1-gray.ivf in MP4, for VideoToolbox's tests
+  av1-10bit-hdr10.mp4  av1-10bit-hdr10.mkv in MP4, for VideoToolbox's tests
+  av1-10bit-gray.mp4   AV1 Main 4:0:0 10-bit (monochrome, aomenc), no audio
 
 Video: testsrc2, 320x180 30 fps, GOP 15 with B-frames, BT.709 limited range (VUI; colr box
 except h264-video-only.mp4), except hevc10-hdr10.mp4, hevc-bpyramid-pts-dts.mp4, and the interlaced
@@ -535,6 +538,17 @@ av1_gray_ivf() {
         | aomenc "${AOMENC[@]}" --end-usage=q --cq-level=30 --monochrome -o "$1" -
 }
 
+av1_10bit_gray_mp4() {
+    local tmp="$1.tmp.ivf"
+    ff -f lavfi -i "$VIDEO_SOURCE" -vf "format=gray10le,format=yuv420p10le" -strict -1 -f yuv4mpegpipe - \
+        | aomenc "${AOMENC[@]}" --end-usage=q --cq-level=30 --monochrome --bit-depth=10 --input-bit-depth=10 -o "$tmp" -
+    ff -i "$tmp" -c copy "$1"
+    rm -f "$tmp"
+}
+
+av1_gray_mp4() { ff -i "$out/av1-gray.ivf" -c copy "$1"; }
+# Matroska times in milliseconds; MP4 at 1/30 s rounds them back to the frames.
+av1_10bit_hdr10_mp4() { ff -i "$out/av1-10bit-hdr10.mkv" -c copy -video_track_timescale 30 "$1"; }
 av1_yuv444_mkv() { ff -i "$out/av1-yuv444.ivf" -c copy "$1"; }
 av1_ivf() { ff -i "$out/av1-aac.mp4" -map 0:v -c copy "$1"; }
 av1_10bit_hdr10_ivf() { ff -i "$out/av1-10bit-hdr10.mkv" -map 0:v -c copy "$1"; }
@@ -699,6 +713,9 @@ fixture av1-yuv444.ivf av1_yuv444_ivf
 fixture av1-yuv444.mkv av1_yuv444_mkv
 fixture av1-10bit-yuv422.ivf av1_10bit_yuv422_ivf
 fixture av1-gray.ivf av1_gray_ivf
+fixture av1-gray.mp4 av1_gray_mp4
+fixture av1-10bit-hdr10.mp4 av1_10bit_hdr10_mp4
+fixture av1-10bit-gray.mp4 av1_10bit_gray_mp4
 fixture av1.ivf av1_ivf
 fixture av1-10bit-hdr10.ivf av1_10bit_hdr10_ivf
 fixture av1-grain.ivf av1_grain_ivf

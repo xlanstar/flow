@@ -6,7 +6,7 @@ import FlowTestSupport
 import Foundation
 
 /// The video track of a fixture read by AVFoundation in passthrough mode: real container packets and avcC / hvcC /
-/// vpcC without depending on another media module. The real FFmpeg → VideoToolbox path is covered by IntegrationTests.
+/// vpcC / av1C without depending on another media module. The real FFmpeg → VideoToolbox path is covered by IntegrationTests.
 final class AssetDemuxer: Demuxer {
     let tracks: [Track]
     private let packets: [Stored]
@@ -140,6 +140,18 @@ final class AssetDemuxer: Demuxer {
             return VideoFormat(
                 codec: .vp9, profile: Int(vpcC[4]), level: Int(vpcC[5]), bitDepth: depth, chromaFormat: .yuv420,
                 chromaBitDepth: depth, size: size, color: color, frameRate: frameRate, extradata: vpcC
+            )
+        case kCMVideoCodecType_AV1:
+            // av1C: marker and version, then seq_profile << 5 | seq_level_idx_0, and seq_tier_0 << 7 | high_bitdepth << 6 |
+            // twelve_bit << 5 | mono_chrome << 4 | chroma subsampling and sample position.
+            guard let av1C = (atoms?["av1C"] as? Data).map(Array.init), av1C.count >= 4 else { throw MockError(description: "no av1C") }
+            let depth = av1C[2] & 0x40 == 0 ? 8 : av1C[2] & 0x20 == 0 ? 10 : 12
+            // The fixtures are Main: 4:2:0 or monochrome.
+            let isMonochrome = av1C[2] & 0x10 != 0
+            return VideoFormat(
+                codec: .av1, profile: Int(av1C[1] >> 5), level: Int(av1C[1] & 0x1F), bitDepth: depth,
+                chromaFormat: isMonochrome ? .monochrome : .yuv420, chromaBitDepth: isMonochrome ? nil : depth, size: size, color: color,
+                frameRate: frameRate, extradata: av1C
             )
         case kCMVideoCodecType_AppleProRes422HQ, kCMVideoCodecType_AppleProRes4444:
             // As FFmpeg's demuxer reports the fixtures: 422 HQ is 4:2:2 10-bit, 4444 is 4:4:4 12-bit.

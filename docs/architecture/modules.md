@@ -176,7 +176,7 @@ try context.components.register(VTVideoDecoderFactory())
 | --- | --- | --- |
 | `FlowFile` | `FileSourceFactory`（`file`） | 本機檔案 `MediaSource` |
 | `FlowFFmpeg` | `FFmpegDemuxerFactory`、`FFmpegVideoDecoderFactory`（`.software`）、`FFmpegAudioDecoderFactory`、`FFmpegSubtitleDecoderFactory` | 見 [FFmpeg](#ffmpeg) |
-| `FlowVideoToolbox` | `VTVideoDecoderFactory`（`.hardware`） | 硬解（格式見 [`codecs.md`](../codecs.md#影像)；VP9 經 supplemental decoder，見 [VP9](engine.md#解碼策略)），IOSurface-backed 輸出，`FrameReorder` 依 POC 重排並修正 PTS；啟用時背景預熱；縮圖的 session 不標 realtime |
+| `FlowVideoToolbox` | `VTVideoDecoderFactory`（`.hardware`） | 硬解（格式見 [`codecs.md`](../codecs.md#影像)；VP9 經 supplemental decoder，見 [VP9](engine.md#解碼策略)；AV1 限有 AV1 硬解的晶片，見 [AV1](engine.md#解碼策略)），IOSurface-backed 輸出，`FrameReorder` 依 POC 重排並修正 PTS；啟用時背景預熱；縮圖的 session 不標 realtime |
 | `FlowDav1d` | `Dav1dVideoDecoderFactory`（`.software`） | 見 [Dav1d](#dav1d) |
 | `FlowAVAudio` | `AVAudioEngineOutputFactory` | 見 [`audio.md`](audio.md) |
 | `FlowMetal` | `Metal4DisplayRuntime`、`MetalLayerPresenterFactory` | 見 [Metal 4](#metal) |
@@ -265,7 +265,7 @@ try context.components.register(VTVideoDecoderFactory())
 
 ### Dav1d
 
-- `Dav1dVideoDecoderFactory`（id `dav1d`）：以 dav1d 軟解 AV1，直接解碼到 IOSurface buffer，見[解碼策略](engine.md#解碼策略)；格式見 [`codecs.md`](../codecs.md#影像)。
+- `Dav1dVideoDecoderFactory`（id `dav1d`）：以 dav1d 軟解 AV1（VideoToolbox 不解的 profile 與沒有 AV1 硬解的晶片），直接解碼到 IOSurface buffer，見[解碼策略](engine.md#解碼策略)；格式見 [`codecs.md`](../codecs.md#影像)。
 - package 依賴只有契約（`FlowModuleAPI`、`FlowMedia`、`FlowDiagnostics`）與 `scripts/build-dav1d.sh` 產生的 XCFramework：dav1d（BSD-2-Clause）為靜態函式庫，8／10-bit（`-Dbitdepths=8,16`）、NEON assembly，以 `-Os` 建置（比 `-O2` 小 82 KB，解碼時間相同）。
 
 ### GLSL
