@@ -21,4 +21,27 @@ enum CodecSampling {
         default: nil
         }
     }
+
+    /// Where the codec sites chroma when neither container nor bitstream says, as libavcodec's decoders take it: H.264
+    /// and HEVC infer `chroma_sample_loc_type` 0 (left) for 4:2:0; MPEG-2 (ISO/IEC 13818-2) sites 4:2:0 left and
+    /// 4:2:2 / 4:4:4 top left, MPEG-1 (ISO/IEC 11172-2) center, and MPEG-4 Part 2 left. VP8, VP9, and AV1 have no
+    /// default.
+    static func chromaLocation(_ codec: CodecID, chroma: ChromaFormat?) -> ChromaLocation {
+        switch codec {
+        case .mpeg1Video: .center
+        case .mpeg2Video where chroma == .yuv420: .left
+        case .mpeg2Video where chroma == .yuv422 || chroma == .yuv444: .topLeft
+        case .mpeg4: .left
+        case .h264 where chroma == .yuv420, .hevc where chroma == .yuv420: .left
+        default: .unspecified
+        }
+    }
+
+    /// `format` with the codec's chroma location if it has none.
+    static func fillingChromaLocation(_ format: VideoFormat) -> VideoFormat {
+        guard format.color.chromaLocation == .unspecified else { return format }
+        var format = format
+        format.color.chromaLocation = chromaLocation(format.codec, chroma: format.chromaFormat)
+        return format
+    }
 }

@@ -446,6 +446,7 @@ extension FFmpegDemuxer {
                 (video.chromaFormat, video.chromaBitDepth) = (chroma, 8)
                 if video.size.isEmpty, let size = MPEG2Header.size(packet.bytes) { video.size = size }
                 video.color = MPEG2Header.color(packet.bytes, filling: video.color)
+                video = CodecSampling.fillingChromaLocation(video)
             default:
                 // Rewritten to 4-byte lengths by `converter`.
                 let units = LengthPrefixedUnits(packet.bytes).map { Array(packet.bytes[$0])[...] }

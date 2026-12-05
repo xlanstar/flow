@@ -114,4 +114,25 @@ struct ChromaFormatTests {
         #expect(chroma.format == expected, "\(String(cString: descriptor.pointee.name))")
         #expect(chroma.bitDepth == chromaDepth)
     }
+
+    /// Unsignaled chroma siting takes the codec's default, as libavcodec's decoders do; a signaled one stays.
+    @Test(arguments: [
+        (CodecID.mpeg1Video, ChromaFormat.yuv420, ChromaLocation.center),
+        (.mpeg2Video, .yuv420, .left),
+        (.mpeg2Video, .yuv422, .topLeft),
+        (.mpeg2Video, .yuv444, .topLeft),
+        (.mpeg4, .yuv420, .left),
+        (.h264, .yuv420, .left),
+        (.hevc, .yuv420, .left),
+        (.hevc, .yuv422, .unspecified),
+        (.vp9, .yuv420, .unspecified),
+        (.av1, .yuv420, .unspecified),
+    ])
+    func defaultChromaLocation(_ codec: CodecID, _ chroma: ChromaFormat, _ location: ChromaLocation) {
+        let format = VideoFormat(codec: codec, chromaFormat: chroma, chromaBitDepth: 8, size: PixelSize(width: 320, height: 180))
+        #expect(CodecSampling.fillingChromaLocation(format).color.chromaLocation == location)
+        var signaled = format
+        signaled.color.chromaLocation = .bottom
+        #expect(CodecSampling.fillingChromaLocation(signaled).color.chromaLocation == .bottom)
+    }
 }

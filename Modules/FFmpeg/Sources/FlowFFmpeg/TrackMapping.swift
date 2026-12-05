@@ -118,7 +118,7 @@ enum TrackMapping {
             format.bitDepth = Int(descriptor.pointee.comp.0.depth)
             (format.chromaFormat, format.chromaBitDepth) = chroma(descriptor.pointee)
         }
-        return format
+        return CodecSampling.fillingChromaLocation(format)
     }
 
     /// H.264 and HEVC `extradata` as the avcC / hvcC record the contract carries (configurationVersion 1), as MP4 and
