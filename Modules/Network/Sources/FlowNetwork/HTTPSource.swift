@@ -70,7 +70,7 @@ final class HTTPSource: MediaSource, @unchecked Sendable {
         let queue = OperationQueue()
         queue.name = "Flow.HTTP"
         queue.maxConcurrentOperationCount = 1
-        // Above the Demux thread's waiting, so the bytes it waits for are not held behind other work.
+        // The Demux thread's QoS: it waits for these bytes.
         queue.qualityOfService = .userInitiated
         session = URLSession(configuration: settings, delegate: nil, delegateQueue: queue)
         window = ByteWindow(retained: configuration.retained)

@@ -192,7 +192,7 @@ try context.components.register(VTVideoDecoderFactory())
 
 - `HTTPSourceFactory`（id `http`）：HTTP(S) 的 `MediaSource`，以 URLSession 實作，每個來源一個 session（不快取、ephemeral）。`open` 不連線；`connect()` 以 `Range: bytes=0-` 請求並等到回應：206 或帶 `Accept-Ranges: bytes` 的 200 且有長度時 `isSeekable`，長度取自 `Content-Range` 或 `Content-Length`；其他狀態（如 404）與連線錯誤即開啟失敗，只有中途斷線會重試（見下）。`Accept-Encoding: identity`，offset 即檔案的位元組。
 - **讀取**：回應的 body 由 URLSession 的 delegate queue 推入 `HTTPResponseStream` 的 `SPSCRing`（Demux 執行緒為唯一的消費端，見[執行緒分級](engine.md#執行緒分級)），回應與結束以原子值發布一次；讀取端沒有資料時以 Mach semaphore 等待（`SourceWakeup`），不上鎖。讀過的資料保留 256 KiB，探測與容器檔頭的回讀不再連線；往前 512 KiB 內讀過去，更遠或往回超出保留範圍時取消請求、改從該處以 `Range` 請求。伺服器不支援 range 時不可 seek，往回從頭重讀。
-- **背壓**：讀取端未取的資料超過 16 MiB 時暫停（`URLSessionTask.suspend`）請求，取到 12 MiB 以下再恢復，暫停播放不會下載整個檔案。暫停與恢復分屬兩條執行緒，各自寫入旗標後再檢查對方的條件，不會兩邊都不恢復。
+- **背壓**：讀取端未取的資料超過 16 MiB 或 ring 的四分之三（4096 格；慢速連線的 chunk 小）時暫停（`URLSessionTask.suspend`）請求，取到 12 MiB 與半個 ring 以下再恢復，暫停播放不會下載整個檔案。暫停與恢復分屬兩條執行緒，各自寫入旗標後再檢查對方的條件，不會兩邊都不恢復。
 - **重試**：讀取中斷線、逾時（30 秒沒有資料）、408／429／5xx 或 body 短於長度時，從讀取的位置重新請求，間隔 0.5 秒起倍增至 8 秒，連續 5 次沒有讀到資料才拋錯；`connect` 只重試中途斷線。資料晚到只是等待：播放停在原處、不結束也不出錯，資料到了就接著播。
 - **中斷**：`cancel()` 設旗標並喚醒等待中的 `connect` 或讀取，它取消請求後拋錯（見[中斷](engine.md#中斷)）。
 - **錯誤**：`HTTPSourceError` 的 `errorDescription` 為系統的說明（`URLError`、`HTTPURLResponse.localizedString(forStatusCode:)`），由提示顯示（見[錯誤](player-api.md#錯誤)）；`description` 為英文，供 log 與 `detail`。

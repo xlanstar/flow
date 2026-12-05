@@ -212,6 +212,19 @@ struct HTTPSourceTests {
         #expect(task.state == .suspended, "60 bytes left, not below 50")
         #expect(stream.takeChunk(resuming: task)?.count == 60)
         #expect(task.state == .running)
+
+        // Small chunks: three quarters of the ring suspends it before the bytes reach the high water.
+        let chunks = HTTPResponseStream.chunkCapacity * 3 / 4
+        let small = HTTPResponseStream(requested: 0, highWater: 1 << 30, lowWater: 1 << 29, wakeup: SourceWakeup())
+        small.urlSession(session, dataTask: task, didReceive: response) { _ in }
+        for _ in 0..<chunks - 1 { small.urlSession(session, dataTask: task, didReceive: Data(count: 1)) }
+        #expect(task.state == .running)
+        small.urlSession(session, dataTask: task, didReceive: Data(count: 1))
+        #expect(task.state == .suspended)
+        for _ in 0..<chunks - HTTPResponseStream.chunkCapacity / 2 { _ = small.takeChunk(resuming: task) }
+        #expect(task.state == .suspended, "Half the ring still waits")
+        _ = small.takeChunk(resuming: task)
+        #expect(task.state == .running)
     }
 
     struct RangeCase: Sendable {

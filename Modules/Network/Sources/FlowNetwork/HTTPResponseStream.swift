@@ -6,8 +6,9 @@ import Synchronization
 ///
 /// The task's delegate queue produces, the reader consumes, without locks (docs/architecture/engine.md#執行緒分級): data
 /// chunks go through an `SPSCRing`; the response and the end are published once through `phase`. Past `highWater`
-/// bytes waiting, the task is suspended until the reader takes them down to `lowWater`, so a paused playback does not
-/// download the whole file.
+/// bytes or three quarters of the ring waiting, the task is suspended until the reader takes them down to `lowWater` and
+/// half the ring, so a paused playback does not download the whole file, and a slow link's small chunks do not fill the
+/// ring.
 // @unchecked: `head` and `failure` are written by the delegate queue before `phase` publishes them (releasing), and read
 // by the reader only after it loads `phase` (acquiring); the rest are atomics or `let`.
 final class HTTPResponseStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -68,14 +69,24 @@ final class HTTPResponseStream: NSObject, URLSessionDataDelegate, @unchecked Sen
     /// A chunk is waiting.
     var hasChunk: Bool { !chunks.isEmpty }
 
-    /// The oldest chunk; resumes `task` once the reader has taken the backlog down to `lowWater`.
+    /// The oldest chunk; resumes `task` once the reader has taken the backlog down.
     func takeChunk(resuming task: URLSessionDataTask) -> Data? {
         guard let chunk = chunks.pop() else { return nil }
-        let queued = queuedBytes.subtract(chunk.count, ordering: .sequentiallyConsistent).newValue
-        if queued < lowWater, suspended.load(ordering: .sequentiallyConsistent), suspended.exchange(false, ordering: .sequentiallyConsistent) {
+        queuedBytes.subtract(chunk.count, ordering: .sequentiallyConsistent)
+        if isDrained, suspended.load(ordering: .sequentiallyConsistent), suspended.exchange(false, ordering: .sequentiallyConsistent) {
             task.resume()
         }
         return chunk
+    }
+
+    /// Enough waits for the reader to suspend the request.
+    private var isBacklogged: Bool {
+        queuedBytes.load(ordering: .sequentiallyConsistent) >= highWater || chunks.count >= Self.chunkCapacity * 3 / 4
+    }
+
+    /// Little enough waits to resume it.
+    private var isDrained: Bool {
+        queuedBytes.load(ordering: .sequentiallyConsistent) < lowWater && chunks.count < Self.chunkCapacity / 2
     }
 
     // MARK: Delegate queue
@@ -109,13 +120,13 @@ final class HTTPResponseStream: NSObject, URLSessionDataDelegate, @unchecked Sen
             dataTask.cancel()
             return
         }
-        let queued = queuedBytes.add(data.count, ordering: .sequentiallyConsistent).newValue
+        queuedBytes.add(data.count, ordering: .sequentiallyConsistent)
         wakeup.signal()
-        guard queued >= highWater, !suspended.load(ordering: .relaxed) else { return }
+        guard isBacklogged, !suspended.load(ordering: .relaxed) else { return }
         dataTask.suspend()
         // Then checks the reader did not take the backlog down meanwhile, missing `suspended` (as in `SourceWakeup`).
         suspended.store(true, ordering: .sequentiallyConsistent)
-        if queuedBytes.load(ordering: .sequentiallyConsistent) < lowWater, suspended.exchange(false, ordering: .sequentiallyConsistent) {
+        if isDrained, suspended.exchange(false, ordering: .sequentiallyConsistent) {
             dataTask.resume()
         }
     }
