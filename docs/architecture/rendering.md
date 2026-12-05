@@ -47,7 +47,8 @@ Render 執行緒為軟即時（見[執行緒分級](engine.md#執行緒分級)�
 
 - `CAMetalDisplayLink` 加入 Render 執行緒的 run loop，callback 才在 Render 執行緒執行。
 - drawable 取自 `CAMetalDisplayLink.Update.drawable`；不呼叫 `nextDrawable`，它會阻塞到有空的 drawable（最長 1 秒）。
-- drawable 數量由 `CAMetalDisplayLink` 決定，不受 `maximumDrawableCount` 與 `preferredFrameLatency` 影響：60 Hz 以下 4 個、120 Hz 5 個（M4 Max，macOS 27.2）。
+- drawable 數量由 `CAMetalDisplayLink` 決定，不受 `maximumDrawableCount` 與 `preferredFrameLatency` 影響：60 Hz 以下 4 個、120 Hz 5 個（M4 Max，macOS 27.2）。`targetPresentationTimestamp` 在 callback 後約 50 ms（60 Hz 為 3 個刷新、120 Hz 為 5 個），`preferredFrameLatency` 不改變它。
+- Core Animation 丟棄新 `CAMetalLayer` 最先 present 的兩個 drawable（presented handler 的 `presentedTime` 為 0，M4 Max，macOS 27.2），未處理時啟動後第一個載入的首幀與起播後的第一幀都被丟棄。故 `MetalVideoView` 進入視窗、layer 已有 device 且尚無 plan 時，`MetalLayerPresenter.primeLayer` 在背景先 present 兩個未繪製的 drawable（新配置的為全零，`bgra8Unorm` 即黑色）；drawable 尺寸此後才由 plan 決定（PERF-02）。
 - 不等 GPU 完成：在 GPU 上的幀以 slot 限制，滿了即 skip（見 [`Metal4DisplayPipeline.render`](#metal4displaypipelinerender)）。
 
 ## Frame Graph

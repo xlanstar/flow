@@ -86,5 +86,6 @@ final class MetalVideoView: NSView {
         let pixels = convertToBacking(bounds).size
         let size = CGSize(width: pixels.width.rounded(), height: pixels.height.rounded())
         presenter.viewGeometryDidChange(pixelSize: size, scale: scale, screen: window?.screen)
+        if window != nil { presenter.primeLayer(pixelSize: size) }
     }
 }

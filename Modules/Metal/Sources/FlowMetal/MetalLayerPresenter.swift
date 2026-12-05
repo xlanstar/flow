@@ -38,6 +38,8 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     private let currentHeadroom = Atomic<UInt64>(1.0.bitPattern)
     /// Main thread. The applied output follows the headroom (`DisplayPlan.followsHeadroom`).
     private var followsHeadroom = false
+    /// Main thread. `primeLayer` has presented the drawables Core Animation drops.
+    private(set) var isPrimed = false
     private let linkDelegate = DisplayLinkDelegate()
 
     // Render thread.
@@ -172,6 +174,26 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     }
 
     // MARK: View (main thread)
+
+    /// Drawables Core Animation drops from a new `CAMetalLayer` before it shows any (M4 Max, macOS 27.2).
+    static let droppedFirstDrawables = 2
+
+    /// Called by `MetalVideoView` once it is in a window: presents the drawables Core Animation drops, so the first
+    /// frame of a load is not among them (docs/architecture/rendering.md#執行緒與元件). Only before a plan sets the
+    /// drawable size and before the display link exists, so no pipeline draws a drawable of this size.
+    @MainActor
+    func primeLayer(pixelSize: CGSize) {
+        guard !isPrimed, layer.device != nil, layer.drawableSize == .zero, pixelSize.width > 0, pixelSize.height > 0 else { return }
+        isPrimed = true
+        layer.drawableSize = pixelSize
+        // Off the main thread: taking a drawable can wait for the previous one (about 8 ms), while the window is made.
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            // New drawables are zero-filled, black in the layer's initial `bgra8Unorm`, if one is ever shown.
+            for _ in 0..<Self.droppedFirstDrawables {
+                layer.nextDrawable()?.present()
+            }
+        }
+    }
 
     /// Called by `MetalVideoView` when its size, scale, or screen changes.
     @MainActor

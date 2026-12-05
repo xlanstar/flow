@@ -218,6 +218,38 @@ extension Metal4Tests {
             #expect(view.metalLayer.device === context.device)
             #expect(connection.surface === presenter)
         }
+
+        @Test("Priming takes the dropped drawables once, only with a device and before any plan sets the drawable size")
+        func primesBeforeThePlan() throws {
+            let runtime = try Metal4DisplayRuntime(context: requireContext())
+            let view = MetalVideoView(frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+            let presenter = try #require(try MetalLayerPresenterFactory().make(view.presentationSurface, client: RecordingClient()) as? MetalLayerPresenter)
+            let size = CGSize(width: 640, height: 360)
+
+            presenter.primeLayer(pixelSize: size)
+            #expect(!presenter.isPrimed, "No drawables without a device")
+            _ = try connect(runtime, presenter)
+            view.setFrameSize(NSSize(width: 640, height: 360))
+            #expect(!presenter.isPrimed, "Only a view in a window primes")
+            presenter.primeLayer(pixelSize: .zero)
+            #expect(!presenter.isPrimed)
+
+            presenter.primeLayer(pixelSize: size)
+            #expect(presenter.isPrimed)
+            #expect(view.metalLayer.drawableSize == size)
+
+            let planned = MetalVideoView(frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+            let planPresenter = try #require(try MetalLayerPresenterFactory().make(
+                planned.presentationSurface,
+                client: RecordingClient()
+            ) as? MetalLayerPresenter)
+            _ = try connect(runtime, planPresenter)
+            let output = planPresenter.target.size
+            planPresenter.apply(makePlan(source: PixelSize(width: 64, height: 32), format: .nv12, color: .bt709, output: output).output)
+            planPresenter.primeLayer(pixelSize: size)
+            #expect(!planPresenter.isPrimed, "After a plan, the drawables are the pipeline's")
+            #expect(planned.metalLayer.drawableSize == CGSize(width: output.width, height: output.height))
+        }
     }
 }
 
