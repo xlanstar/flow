@@ -29,10 +29,17 @@ struct StructureTests {
         private(set) var ended = false
         private var events: ObserverToken?
 
-        /// `nodes` run after the modules' nodes; `scale` sets `render.scale`.
-        init(_ fixture: String, nodes: [any RenderNode] = [], scale: String? = nil) async throws {
+        /// `nodes` run after the modules' nodes; `frameNodes`: types registered and listed in `render.frame-nodes`;
+        /// `scale` sets `render.scale`.
+        init(_ fixture: String, nodes: [any RenderNode] = [], frameNodes: [any NodeType] = [], scale: String? = nil) async throws {
             player = try FlowPlayer(modules: FlowModules.all)
             if let scale { try player.api.set(.renderScale, to: scale) }
+            for type in frameNodes {
+                player.register(type)
+            }
+            if !frameNodes.isEmpty {
+                try player.api.set(.renderFrameNodes, to: frameNodes.map { ["type": .string($0.id)] })
+            }
             // After the modules, so `metal.layer` declines the offscreen surface first.
             player.register(OffscreenPresenterFactory())
             for node in nodes {
@@ -160,6 +167,22 @@ struct StructureTests {
         await offscreen.player.shutdown()
     }
 
+    /// A Metal 4 segment in the Frame Graph (docs/architecture/modules.md#metal): the display samples its pool's
+    /// surfaces in place, as it does a decoder's.
+    @Test("Frame Graph: a Metal 4 segment's outputs reach the display zero-copy, no allocation in the steady state")
+    func frameGraph() async throws {
+        let offscreen = try await Offscreen(Self.fixture, frameNodes: [InvertFilterType()])
+        #expect(await offscreen.warmUp(), "Warmed up: the segment's and the decoder's surfaces are reused")
+        let (start, end) = try await offscreen.interval()
+        try expectSteadyState(start, end, of: offscreen)
+        #expect(end.display.surfaceMismatches == start.display.surfaceMismatches)
+        let segments = offscreen.player.api.statistics.frameSegments
+        #expect(segments.map(\.runtime) == ["metal4"])
+        #expect(segments.first?.bypassReason == nil)
+        #expect((segments.first?.outputFrames ?? 0) > 0)
+        await offscreen.player.shutdown()
+    }
+
     /// `render.scale=auto` takes FlowEffects' first scaler, in the light `auto` picks.
     @Test("Scaler: a sampler, it runs as the fetch of the pass after the light pass")
     func scaler() async throws {
@@ -228,5 +251,17 @@ struct StructureTests {
         #expect((end.counters - start.counters).isZero, "\(state): \(end.counters - start.counters)", sourceLocation: sourceLocation)
         #expect(end.presenter.vsyncs == start.presenter.vsyncs, "\(state): vsyncs", sourceLocation: sourceLocation)
         #expect(end.display.framesSubmitted == start.display.framesSubmitted, "\(state): submits", sourceLocation: sourceLocation)
+    }
+}
+
+/// Entries of `InvertFilterNode`, which the Metal 4 runtime runs in the Frame Graph.
+struct InvertFilterType: NodeType {
+    let id = "test.invert"
+    let title: LocalizedStringResource = "Invert"
+    let runtime = Metal4DisplayRuntime.runtimeID
+    let parameters: [NodeParameter] = []
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        try [InvertFilterNode()]
     }
 }

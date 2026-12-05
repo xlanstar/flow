@@ -284,6 +284,11 @@ public final class FlowPlayer {
         register { registrar throws(RegistrationError) in try registrar.register(node) }
     }
 
+    /// Registers a node `type` after every module's, of a runtime a module registered, as a module would.
+    @_spi(Benchmark) public func register(_ type: any NodeType) {
+        register { registrar throws(RegistrationError) in try registrar.register(type) }
+    }
+
     /// Registers a Frame Graph `runtime` and a node `type` of it after every module's, as a module would.
     @_spi(Benchmark) public func register(_ runtime: any FrameRuntime, type: any NodeType) {
         register { registrar throws(RegistrationError) in
