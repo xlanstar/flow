@@ -16,20 +16,19 @@ enum SettingsPane: Hashable {
     /// A module's `UIPlacement.tab` view, by `ModuleView.id`.
     case module(String)
 
-    /// The built-in pages in sidebar order, grouped as the sidebar's sections; module pages follow the last group.
-    static let groups: [[Self]] = [
-        [.general, .interface],
-        [.video, .processing, .audio, .subtitles],
-        [.shortcuts],
-        [.mcp, .modules],
-    ]
+    /// The built-in pages in sidebar order.
+    static let builtIn = SettingsPaneGroup.allCases.flatMap(\.panes)
 
-    /// The sidebar's groups: `groups` with module pages joining the last, beside Modules; Processing only while
-    /// modules offer node types or user shaders.
-    static func sidebarGroups(offeringProcessing: Bool, modulePanes: [Self]) -> [[Self]] {
-        var groups = offeringProcessing ? groups : groups.map { $0.filter { $0 != .processing } }
-        groups[groups.count - 1] += modulePanes
-        return groups
+    /// The sidebar's sections: module pages join Extensions, beside Modules; Processing only while modules offer node
+    /// types or user shaders.
+    static func sidebarGroups(offeringProcessing: Bool, modulePanes: [Self]) -> [(group: SettingsPaneGroup, panes: [Self])] {
+        SettingsPaneGroup.allCases.map { group in
+            var panes = offeringProcessing ? group.panes : group.panes.filter { $0 != .processing }
+            if group == .extensions {
+                panes += modulePanes
+            }
+            return (group, panes)
+        }
     }
 
     /// `catalog` gives a module page its title; modules' titles are not translated here.
@@ -58,32 +57,52 @@ enum SettingsPane: Hashable {
         return String(localized: title)
     }
 
+    /// Outlined, as in Finder's sidebar.
     var systemImage: String {
         switch self {
         case .general: "gearshape"
-        case .interface: "macwindow"
-        case .video: "tv"
-        case .processing: "camera.filters"
-        case .audio: "speaker.wave.2.fill"
-        case .subtitles: "captions.bubble.fill"
+        // A window with the control bar.
+        case .interface: "rectangle.bottomthird.inset.filled"
+        case .video: "film"
+        // Nodes stacked into the pipeline.
+        case .processing: "square.stack.3d.up"
+        case .audio: "speaker.wave.2"
+        case .subtitles: "captions.bubble"
         case .shortcuts: "keyboard"
-        case .mcp: "network"
+        // For AI agents.
+        case .mcp: "sparkles"
         case .modules: "puzzlepiece.extension"
         case .module: "puzzlepiece"
         }
     }
+}
 
-    /// Behind the symbol, as in System Settings; dark enough for the white symbol.
-    var tint: Color {
+/// A titled section of the settings window's sidebar.
+enum SettingsPaneGroup: CaseIterable {
+    case player
+    /// What plays: picture, sound and text.
+    case media
+    /// Who sends the player commands besides the controls: keys and AI agents.
+    case control
+    case extensions
+
+    /// The built-in pages in sidebar order, which is also the order of search results: setting pages before Shortcuts,
+    /// whose command titles match many words.
+    var panes: [SettingsPane] {
         switch self {
-        case .general, .shortcuts: .gray
-        case .interface: .blue
-        case .video: .indigo
-        case .processing: .green
-        case .audio: .pink
-        case .subtitles: .orange
-        case .mcp: .teal
-        case .modules, .module: .purple
+        case .player: [.general, .interface]
+        case .media: [.video, .processing, .audio, .subtitles]
+        case .control: [.shortcuts, .mcp]
+        case .extensions: [.modules]
+        }
+    }
+
+    var title: Text {
+        switch self {
+        case .player: Text("Player", bundle: #bundle)
+        case .media: Text("Media", bundle: #bundle)
+        case .control: Text("Control", bundle: #bundle)
+        case .extensions: Text("Extensions", bundle: #bundle)
         }
     }
 }
@@ -91,7 +110,6 @@ enum SettingsPane: Hashable {
 // `SceneStorage` keeps the page shown as a string.
 extension SettingsPane: RawRepresentable {
     private static let modulePrefix = "module:"
-    private static let builtIn = groups.flatMap(\.self)
 
     init?(rawValue: String) {
         if let pane = Self.builtIn.first(where: { $0.rawValue == rawValue }) {

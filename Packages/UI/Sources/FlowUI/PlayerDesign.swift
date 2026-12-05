@@ -52,9 +52,8 @@ public enum PlayerDesign {
     /// For the app's `Settings` scene.
     public static let settingsWindowDefaultSize = CGSize(width: settingsWindowWidth, height: 620)
     static let settingsSidebarWidth = 215.0
-    /// The colored square behind a sidebar symbol.
-    static let settingsIconSize = 20.0
-    static let settingsIconCornerRadius = 5.0
+    /// A sidebar symbol's column.
+    static let settingsIconWidth = 20.0
     /// Insets a grouped form's row so it lines up with a `DisclosureGroup`'s label beside it.
     static let disclosureIndicatorInset = 11.5
     static let disclosureTrailingInset = 4.0

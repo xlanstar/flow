@@ -63,11 +63,13 @@ public struct SettingsView: View {
                     SettingsPaneLabel(pane: result.pane, catalog: moduleViews, matches: result.matches)
                 }
             } else {
-                ForEach(sidebarGroups, id: \.self) { group in
+                ForEach(sidebarGroups, id: \.group) { group, panes in
                     Section {
-                        ForEach(group, id: \.self) { pane in
+                        ForEach(panes, id: \.self) { pane in
                             SettingsPaneLabel(pane: pane, catalog: moduleViews)
                         }
+                    } header: {
+                        group.title
                     }
                 }
             }
@@ -80,7 +82,7 @@ public struct SettingsView: View {
     }
 
     private var searchResults: [SettingsSearch.Result]? {
-        SettingsSearch(model: model, catalog: moduleViews).results(for: query, in: sidebarGroups.flatMap(\.self))
+        SettingsSearch(model: model, catalog: moduleViews).results(for: query, in: sidebarPanes)
     }
 
     /// The page shown stays while it matches; otherwise the first page found shows, so typing alone reaches a setting.
@@ -89,8 +91,12 @@ public struct SettingsView: View {
         selection = first.pane
     }
 
-    private var sidebarGroups: [[SettingsPane]] {
+    private var sidebarGroups: [(group: SettingsPaneGroup, panes: [SettingsPane])] {
         SettingsPane.sidebarGroups(offeringProcessing: offersProcessing, modulePanes: modulePanes)
+    }
+
+    private var sidebarPanes: [SettingsPane] {
+        sidebarGroups.flatMap(\.panes)
     }
 
     private var offersProcessing: Bool {
@@ -104,7 +110,7 @@ public struct SettingsView: View {
     /// A module page closes with its module, or was saved before the module went away; Processing closes once no
     /// module offers node types or user shaders.
     private func showAvailablePane() {
-        if !sidebarGroups.joined().contains(selection) {
+        if !sidebarPanes.contains(selection) {
             selection = .general
         }
     }

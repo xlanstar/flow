@@ -253,7 +253,7 @@ final class UserShaderEditorTests {
         let catalog = ModuleViewTests.Catalog()
         catalog.fileLists = [list]
         let search = SettingsSearch(model: editor.model, catalog: catalog, locale: Locale(identifier: "zh-Hant"))
-        let panes = SettingsPane.groups.flatMap(\.self)
+        let panes = SettingsPane.builtIn
         #expect(search.results(for: "render.user-shader-opts", in: panes)?.map(\.pane) == [.processing])
         #expect(SettingsSearch(model: editor.model, catalog: nil).results(for: "render.user-shaders", in: panes) == [])
     }

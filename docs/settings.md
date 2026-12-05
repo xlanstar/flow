@@ -54,19 +54,19 @@
 
 ## 設定視窗
 
-`Flow › Settings…`（⌘,）就是 `settings.json` 與 `input.conf` 的編輯器，版面同系統設定，以左側側欄切換頁面：
+`Flow › Settings…`（⌘,）就是 `settings.json` 與 `input.conf` 的編輯器，版面同系統設定，以左側側欄切換頁面，頁面分為四組：
 
-| 頁面 | 內容 |
-| --- | --- |
-| 一般 | 起始速度、[語言](#語言)、`settings.json` 的位置 |
-| 介面 | 維持影片長寬比、統計 OSD、進度列縮圖；重設控制列位置 |
-| 影像 | 旋轉、色彩調整、縮放器、縮放光域、銳化、HDR tone mapping、dither、同步方式（`video.sync`） |
-| 處理 | 預先處理：Frame Graph 的節點清單（`render.frame-nodes`）；使用者 shader：匯入的 shader 與參數（`render.user-shaders`、`render.user-shader-opts`）；流程：目前影片經過的處理；有模組提供節點類型或使用者 shader 時才顯示 |
-| 音訊 | 音量、靜音、響度正規化、音訊直通 |
-| 字幕 | 字幕大小與位置 |
-| 快捷鍵 | 編輯 [`input.conf`](#inputconf) |
-| MCP | 啟用 [MCP server](mcp.md) 與 port |
-| 模組 | 各模組的開關（寫入 `modules.disabled`）與模組自己的設定；模組的頁面接在其後 |
+| 組 | 頁面 | 內容 |
+| --- | --- | --- |
+| 播放器 | 一般 | 起始速度、[語言](#語言)、`settings.json` 的位置 |
+| 播放器 | 介面 | 維持影片長寬比、統計 OSD、進度列縮圖；重設控制列位置 |
+| 影音 | 影像 | 旋轉、色彩調整、縮放器、縮放光域、銳化、HDR tone mapping、dither、同步方式（`video.sync`） |
+| 影音 | 處理 | 預先處理：Frame Graph 的節點清單（`render.frame-nodes`）；使用者 shader：匯入的 shader 與參數（`render.user-shaders`、`render.user-shader-opts`）；流程：目前影片經過的處理；有模組提供節點類型或使用者 shader 時才顯示 |
+| 影音 | 音訊 | 音量、靜音、響度正規化、音訊直通 |
+| 影音 | 字幕 | 字幕大小與位置 |
+| 控制 | 快捷鍵 | 編輯 [`input.conf`](#inputconf) |
+| 控制 | MCP | 啟用 [MCP server](mcp.md) 與 port |
+| 擴充功能 | 模組 | 各模組的開關（寫入 `modules.disabled`）與模組自己的設定；模組的頁面接在其後 |
 
 - 側欄上方的搜尋欄以頁面或設定的名稱（介面語言或英文）、`settings.json` 的鍵（如 `video.brightness`）找設定，「快捷鍵」頁面另比對指令名稱與完整的按鍵（如 `⌘F`、`SPACE`），「模組」頁面比對模組名稱。側欄只列出符合的頁面，名稱下方列出符合的設定；顯示中的頁面不符合時切到第一個。
 - 改動立即寫入檔案並生效；只改動該鍵的值，或在最後一個鍵之後新增，手寫的註解與順序都保留。`settings.json` 是連結時寫到連結指向的檔案。

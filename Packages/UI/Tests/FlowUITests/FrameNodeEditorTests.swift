@@ -182,7 +182,7 @@ final class FrameNodeEditorTests {
     @Test func searchFindsThePageByNodeTypes() throws {
         let editor = try start()
         let search = SettingsSearch(model: editor.model, catalog: nil, locale: Locale(identifier: "zh-Hant"))
-        let panes = SettingsPane.groups.flatMap(\.self)
+        let panes = SettingsPane.builtIn
         #expect(search.results(for: "預先處理", in: panes) == [SettingsSearch.Result(pane: .processing, matches: ["預先處理"])])
         #expect(search.results(for: "render.frame-nodes", in: panes)?.map(\.pane) == [.processing])
         #expect(search.results(for: "denoise", in: panes) == [SettingsSearch.Result(pane: .processing, matches: ["Denoise"])])
@@ -231,15 +231,15 @@ final class FrameNodeEditorTests {
         #expect(controller.value(of: .renderFrameNodes).first?["script"] == nil)
     }
 
-    /// Processing shows in the sidebar only while modules offer node types or user shaders; module pages join the last
-    /// group.
+    /// Processing shows in the sidebar only while modules offer node types or user shaders; module pages join Extensions.
     @Test func sidebarShowsProcessingOnlyWithNodeTypes() {
         let module = SettingsPane.module("m/tab")
         let offered = SettingsPane.sidebarGroups(offeringProcessing: true, modulePanes: [module])
         let none = SettingsPane.sidebarGroups(offeringProcessing: false, modulePanes: [module])
-        #expect(offered[1] == [.video, .processing, .audio, .subtitles])
-        #expect(none[1] == [.video, .audio, .subtitles])
-        #expect(none.last?.last == module)
+        #expect(offered.map(\.group) == [.player, .media, .control, .extensions])
+        #expect(offered[1].panes == [.video, .processing, .audio, .subtitles])
+        #expect(none[1].panes == [.video, .audio, .subtitles])
+        #expect(none.last?.panes == [.modules, module])
     }
 
     /// What playback measured stays with its row when rows are removed or dragged, until the next read.

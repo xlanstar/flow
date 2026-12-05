@@ -214,7 +214,7 @@ final class SettingsModelTests {
 
     @Test func searchFindsPagesBySettingTitleOrKey() throws {
         let model = try start(nil)
-        let panes = SettingsPane.groups.flatMap(\.self)
+        let panes = SettingsPane.builtIn
         let search = SettingsSearch(model: model, catalog: nil, locale: Locale(identifier: "zh-Hant"))
         #expect(search.results(for: " ", in: panes) == nil)
         let brightness = SettingsSearch.Result(pane: .video, matches: ["亮度"])
@@ -228,7 +228,7 @@ final class SettingsModelTests {
 
     @Test func searchFindsShortcutsByTitleOrWholeKey() throws {
         let model = try start(nil)
-        let panes = SettingsPane.groups.flatMap(\.self)
+        let panes = SettingsPane.builtIn
         let search = SettingsSearch(model: model, catalog: nil, locale: Locale(identifier: "en"))
         let mute = try #require(search.results(for: "mute", in: panes))
         #expect(mute.map(\.pane) == [.audio, .shortcuts])
