@@ -149,7 +149,7 @@ import Synchronization
     /// One refresh of the virtual display.
     private let refreshNanoseconds: UInt64
     /// Its refreshes are at this plus whole `refreshNanoseconds`, for the presenter's lifetime, as a display's hardware
-    /// vsync: restarting the timer (pause, a new interval) keeps the phase.
+    /// vsync: restarting the timer (pause, a new interval) keeps the phase. Callbacks follow it once a frame is committed.
     private let originNanoseconds = OffscreenPresenter.now()
     /// Render thread produces at commit; the feedback thread consumes at completion.
     private let pending: SPSCRing<Pending>
@@ -168,6 +168,8 @@ import Synchronization
 
     // Render thread.
     private var timer: CFRunLoopTimer?
+    /// `timer` ticks on the refresh grid; otherwise it brings the first frame, off the grid.
+    private var onGrid = false
     /// A whole number of refreshes.
     private var intervalNanoseconds: UInt64
     /// The first refresh from `startVSync` on; callbacks are this plus whole intervals.
@@ -249,12 +251,18 @@ import Synchronization
     /// Without a virtual vsync, does nothing.
     public func startVSync() {
         guard client != nil, timer == nil else { return }
-        let now = Self.now()
-        let refreshes = (now - originNanoseconds + refreshNanoseconds - 1) / refreshNanoseconds
-        startNanoseconds = originNanoseconds + refreshes * refreshNanoseconds
-        lastTick = 0
         let interval = Double(intervalNanoseconds) / 1e9
-        let firstFire = CFAbsoluteTimeGetCurrent() + Double(startNanoseconds + intervalNanoseconds - now) / 1e9
+        // Until a frame is committed, as `MetalLayerPresenter`'s first-frame timer: at once, then every interval, off the
+        // grid (docs/architecture/rendering.md#執行緒與元件).
+        onGrid = committed > 0
+        var firstFire = CFAbsoluteTimeGetCurrent()
+        if onGrid {
+            let now = Self.now()
+            let refreshes = (now - originNanoseconds + refreshNanoseconds - 1) / refreshNanoseconds
+            startNanoseconds = originNanoseconds + refreshes * refreshNanoseconds
+            lastTick = 0
+            firstFire += Double(startNanoseconds + intervalNanoseconds - now) / 1e9
+        }
         let timer = CFRunLoopTimerCreateWithHandler(nil, firstFire, interval, 0, 0) { [weak self] _ in
             self?.fire()
         }
@@ -275,7 +283,8 @@ import Synchronization
         let interval = refreshNanoseconds * UInt64(Self.refreshes(per: range.preferred, refreshRate: refreshRate))
         guard interval != intervalNanoseconds else { return }
         intervalNanoseconds = interval
-        if timer != nil {
+        // The first-frame timer keeps its period, as `MetalLayerPresenter`'s.
+        if timer != nil, onGrid {
             stopVSync()
             startVSync()
         }
@@ -306,6 +315,7 @@ import Synchronization
 
     private func fire() {
         guard let client else { return }
+        guard onGrid else { return fireForFirstFrame(client) }
         // Ticks on the refresh grid, so timestamps do not carry the timer's wakeup jitter; a late wakeup skips refreshes
         // as a display would.
         let now = Self.now()
@@ -319,6 +329,21 @@ import Synchronization
             interval: Int64(intervalNanoseconds),
             headroom: target.headroom
         ))
+    }
+
+    private func fireForFirstFrame(_ client: any PresenterClient) {
+        let targetNanoseconds = Self.now() + intervalNanoseconds
+        statistics.vsyncs.wrappingAdd(1, ordering: .relaxed)
+        client.vsync(VSyncTiming(
+            targetTime: HostTime(nanoseconds: targetNanoseconds),
+            presentationTime: HostTime(nanoseconds: targetNanoseconds + intervalNanoseconds),
+            interval: Int64(intervalNanoseconds),
+            headroom: target.headroom
+        ))
+        // A frame is committed: the grid paces the rest, unless the client stopped vsync.
+        guard committed > 0, timer != nil else { return }
+        stopVSync()
+        startVSync()
     }
 
     private static func now() -> UInt64 {

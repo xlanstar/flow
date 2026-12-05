@@ -26,8 +26,8 @@ private struct OffscreenBox: @unchecked Sendable {
     let presenter: OffscreenPresenter
 }
 
-/// Records the vsync interval the presenter reports.
-private final class IntervalClient: PresenterClient {
+/// Records the vsync interval the presenter reports; renders `frame` through `pipeline` when both are set.
+private final class IntervalClient: PresenterClient, @unchecked Sendable {
     let vsyncs = Atomic<Int>(0)
     let interval = Atomic<Int64>(0)
     /// `Double` bits of the last `VSyncTiming.headroom`.
@@ -35,9 +35,15 @@ private final class IntervalClient: PresenterClient {
     let targetChanges = Atomic<Int>(0)
     /// The last `VSyncTiming.targetTime`, in nanoseconds.
     let target = Atomic<UInt64>(0)
+    /// When the first callback ran, in nanoseconds.
+    let firstCallback = Atomic<UInt64>(0)
+    var pipeline: (any DisplayPipeline)?
+    var frame: VideoFrame?
 
     func vsync(_ timing: VSyncTiming) {
+        if vsyncs.load(ordering: .relaxed) == 0 { firstCallback.store(HostTime(machAbsoluteTime: mach_absolute_time()).nanoseconds, ordering: .relaxed) }
         vsyncs.wrappingAdd(1, ordering: .relaxed)
+        if let pipeline, let frame { pipeline.render(frame, overlay: nil, for: timing) }
         interval.store(timing.interval, ordering: .relaxed)
         target.store(timing.targetTime.nanoseconds, ordering: .relaxed)
         headroom.store(timing.headroom.bitPattern, ordering: .relaxed)
@@ -124,13 +130,50 @@ extension Metal4Tests {
             try await Task.sleep(for: .milliseconds(50))
         }
 
-        @Test("Keeps one refresh grid across a restart and a new interval, as a display's hardware vsync")
-        func keepsTheRefreshGrid() async throws {
+        @Test("Until a frame is committed, calls back at once and off the refresh grid, as MetalLayerPresenter's first-frame timer")
+        func bringsTheFirstFrameAtOnce() async throws {
             let client = IntervalClient()
             let (_, presenter) = try make(client)
             let box = OffscreenBox(presenter: presenter)
             let thread = TestRenderThread()
             defer { thread.stop() }
+            let refresh = UInt64(1e9 / 60)
+
+            let started = HostTime(machAbsoluteTime: mach_absolute_time()).nanoseconds
+            thread.perform { box.presenter.startVSync() }
+            try await Task.sleep(for: .milliseconds(100))
+            thread.perform { box.presenter.stopVSync() }
+            let delay = client.firstCallback.load(ordering: .relaxed) - started
+            // On the grid, the first callback comes at least one interval after the next refresh.
+            #expect(delay < refresh, "\(delay) ns")
+            let first = client.target.load(ordering: .relaxed)
+            // Not a whole number of refreshes.
+            try await Task.sleep(for: .milliseconds(25))
+            thread.perform { box.presenter.startVSync() }
+            try await Task.sleep(for: .milliseconds(100))
+            thread.perform { box.presenter.stopVSync() }
+            let restarted = client.target.load(ordering: .relaxed)
+            #expect(restarted > first && (restarted - first) % refresh != 0, "\(restarted - first) ns")
+            #expect(presenter.statistics.snapshot().framesCommitted == 0)
+        }
+
+        @Test("Once a frame is committed, keeps one refresh grid across a restart and a new interval, as a display's hardware vsync")
+        func keepsTheRefreshGrid() async throws {
+            let context = try requireContext()
+            let client = IntervalClient()
+            let (_, presenter) = try make(client)
+            let source = PixelSize(width: 64, height: 32)
+            let plan = makePlan(source: source, format: .nv12, color: .bt709, output: presenter.target.size)
+            let connection = try connect(Metal4DisplayRuntime(context: context), presenter)
+            client.pipeline = try connection.makePipeline(plan, nodes: [])
+            presenter.apply(plan.output)
+            client.frame = try makeFrame(makePixelBuffer(.nv12, range: .limited, size: source) { _, _ in YCbCr(y: 120, cb: 128, cr: 128) }, color: .bt709)
+            let box = OffscreenBox(presenter: presenter)
+            let thread = TestRenderThread()
+            defer {
+                connection.submitter.waitUntilIdle()
+                thread.stop()
+            }
             let refresh = UInt64(1e9 / 60)
 
             thread.perform { box.presenter.startVSync() }
