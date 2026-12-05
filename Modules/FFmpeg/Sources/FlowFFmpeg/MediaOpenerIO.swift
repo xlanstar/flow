@@ -41,6 +41,11 @@ final class MediaOpenerIO {
     }
 
     private func open(_ pb: UnsafeMutablePointer<UnsafeMutablePointer<AVIOContext>?>, url text: String, flags: Int32, options: OpaquePointer?) -> Int32 {
+        // libavformat drops a context it passes back in: closed here, or its source would stay open with the demuxer.
+        if let replaced = pb.pointee, opened[replaced] != nil {
+            _ = close(replaced)
+            pb.pointee = nil
+        }
         if interrupt.isSet { return LibAV.exit }
         // Other schemes include `crypto+https`, an encrypted segment (docs/codecs.md#檔案格式).
         guard flags & AVIO_FLAG_WRITE == 0, let url = URL(string: text, encodingInvalidCharacters: true),

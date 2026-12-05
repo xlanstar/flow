@@ -81,6 +81,9 @@ Default: test clips (each <= 2 s) for module and integration tests
                        HLS of h264-aac.mp4 in 0.5 s segments (one GOP each), VOD: multivariant.m3u8 lists ts.m3u8
                        (MPEG-TS segments, BANDWIDTH 200000) and high.m3u8 (the clip at 640x360, 800000);
                        fmp4.m3u8 has fMP4 segments with the init section in EXT-X-MAP
+  hls/single-ts.m3u8, hls/single-fmp4.m3u8
+                       ts.m3u8 and fmp4.m3u8 as one file each (single.ts, single.mp4), the segments and the init
+                       section as EXT-X-BYTERANGE
   hls/multivariant-subtitles.m3u8
                        ts.m3u8 with a WebVTT subtitle rendition (subs.m3u8): "First" 0.2-0.8 s, "Second" 1.1-1.6 s
   h264-mp3.avi         H.264 High 8-bit (Annex B) + MP3 48 kHz stereo in AVI
@@ -456,6 +459,17 @@ high.m3u8
 M3U8
 }
 
+# One file per playlist, with byte ranges.
+h264_aac_hls_single_ts() {
+    ff -i "$out/h264-aac.mp4" -map 0 -c copy -f hls -hls_time 0.5 -hls_playlist_type vod -hls_flags single_file \
+        -hls_segment_filename "$(dirname "$1")/single.ts" "$1"
+}
+
+h264_aac_hls_single_fmp4() {
+    ff -i "$out/h264-aac.mp4" -map 0 -c copy -f hls -hls_time 0.5 -hls_playlist_type vod -hls_flags single_file \
+        -hls_segment_type fmp4 -hls_segment_filename "$(dirname "$1")/single.mp4" "$1"
+}
+
 h264_aac_hls_subtitles() {
     local dir
     dir="$(dirname "$1")"
@@ -804,6 +818,8 @@ fixture h264-aac-discontinuity.ts h264_aac_discontinuity
 mkdir -p "$out/hls"
 fixture hls/multivariant.m3u8 h264_aac_hls
 fixture hls/multivariant-subtitles.m3u8 h264_aac_hls_subtitles
+fixture hls/single-ts.m3u8 h264_aac_hls_single_ts
+fixture hls/single-fmp4.m3u8 h264_aac_hls_single_fmp4
 fixture h264-mp3.avi h264_mp3_avi
 fixture h264-aac.flv h264_aac_flv
 fixture vorbis-audio-only.ogg vorbis_audio_only

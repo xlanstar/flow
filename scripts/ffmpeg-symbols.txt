@@ -17,7 +17,9 @@ _av_channel_layout_retype
 _av_channel_layout_uninit
 _av_codec_is_decoder
 _av_codec_iterate
+_av_dict_free
 _av_dict_get
+_av_dict_set
 _av_frame_alloc
 _av_frame_free
 _av_frame_unref

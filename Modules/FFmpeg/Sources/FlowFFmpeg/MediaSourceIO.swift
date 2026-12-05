@@ -66,6 +66,8 @@ final class MediaSourceIO {
             throw .outOfMemory
         }
         context.pointee.seekable = source.isSeekable ? AVIO_SEEKABLE_NORMAL : 0
+        // Positions are the source's offsets, as in `seek`: libavformat's seek to an HLS byte range's start is then none.
+        context.pointee.pos = start
         self.context = context
     }
 

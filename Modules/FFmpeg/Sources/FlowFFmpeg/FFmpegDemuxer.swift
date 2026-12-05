@@ -108,7 +108,14 @@ final class FFmpegDemuxer: Demuxer {
         format.pointee.interrupt_callback = interrupt.callback
         openerIO.install(on: format)
         var opened: UnsafeMutablePointer<AVFormatContext>? = format
-        let code = Self.formatURL(source.url).withCString { avformat_open_input(&opened, $0, nil, nil) }
+        // The hls demuxer keeps a segment's connection for the next only through FFmpeg's http protocol, not built:
+        // each segment is opened and closed through `openerIO`. Explicit, as hls warns when it turns them off itself.
+        var options: OpaquePointer?
+        av_dict_set(&options, "http_persistent", "0", 0)
+        av_dict_set(&options, "http_multiple", "0", 0)
+        let code = Self.formatURL(source.url).withCString { avformat_open_input(&opened, $0, nil, &options) }
+        // Other formats leave the hls options.
+        av_dict_free(&options)
         // On failure avformat_open_input frees the context; the custom AVIOContext stays ours.
         guard code >= 0, let opened else { throw io.error("avformat_open_input", code, otherSource: openerIO.failure) }
         // Allocated last of what deinit frees: a throw before every property is set skips deinit.

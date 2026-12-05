@@ -15,7 +15,8 @@ import Testing
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct HLSTests {
     static let names = [
-        "multivariant.m3u8", "ts.m3u8", "high.m3u8", "fmp4.m3u8", "fmp4-init.mp4",
+        "multivariant.m3u8", "ts.m3u8", "high.m3u8", "fmp4.m3u8", "fmp4-init.mp4", "single-ts.m3u8", "single.ts",
+        "single-fmp4.m3u8", "single.mp4",
     ] + (0..<4).flatMap { ["ts\($0).ts", "high\($0).ts", "fmp4\($0).m4s"] }
 
     func serving() throws -> LoopbackHTTPServer {
@@ -60,6 +61,24 @@ struct HLSTests {
         #expect(harness.rendered.last?.size == PixelSize(width: 640, height: 360))
         let later = server.requests.dropFirst(requested).map(\.path)
         #expect(later.allSatisfy { $0.hasPrefix("/hls/high") }, "Only the variant playing: \(later)")
+        await harness.session.shutdown()
+    }
+
+    /// `EXT-X-BYTERANGE` into one file, the init section too: plays from the start, seeks, and ends.
+    @Test(arguments: ["single-ts.m3u8", "single-fmp4.m3u8"])
+    func playsAndSeeksByteRanges(playlist: String) async throws {
+        let server = try serving()
+        defer { server.stop() }
+        let harness = try await load(server, playlist)
+        #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.3 })
+        let generation = harness.rendered.last?.generation
+        try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 1.5), mode: .exact))
+        #expect(await harness.waitForRestart(after: generation))
+        let seekGeneration = try #require(harness.rendered.last?.generation)
+        #expect(harness.rendered.first { $0.generation == seekGeneration }?.pts == MediaTime(seconds: 1.5))
+        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(harness.events.last == .endFile(.endOfFile))
+        #expect(harness.rendered.last?.pts == MediaTime(value: 61, timescale: 30))
         await harness.session.shutdown()
     }
 

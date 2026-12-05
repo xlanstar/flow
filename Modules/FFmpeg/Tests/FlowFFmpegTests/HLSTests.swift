@@ -10,12 +10,30 @@ import Testing
 /// through the `MediaOpener`. `scripts/make-fixtures.sh` cuts `h264-aac.mp4` into 0.5 s segments in `hls/`.
 @Suite(.timeLimit(.minutes(1)))
 struct HLSTests {
-    /// `data` at `url`, as a network source would read it.
-    struct URLSource: MediaSource {
+    /// How many sources are alive, and the most at once.
+    final class Lives: Sendable {
+        let count = Atomic<Int>(0)
+        let peak = Atomic<Int>(0)
+    }
+
+    /// `data` at `url`, as a network source would read it; counted in `lives` while alive.
+    final class URLSource: MediaSource {
         let url: URL
         let data: Data
+        let lives: Lives?
         var isSeekable: Bool { true }
         var length: Int64? { Int64(data.count) }
+
+        init(url: URL, data: Data, lives: Lives? = nil) {
+            self.url = url
+            self.data = data
+            self.lives = lives
+            if let lives { lives.peak.max(lives.count.add(1, ordering: .relaxed).newValue, ordering: .relaxed) }
+        }
+
+        deinit {
+            lives?.count.subtract(1, ordering: .relaxed)
+        }
 
         func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int {
             try MemorySource(data: data).read(into: buffer, at: offset)
@@ -26,6 +44,7 @@ struct HLSTests {
     /// `cancel()`.
     final class FixtureOpener: MediaOpener {
         let opened = Mutex<[String]>([])
+        let lives = Lives()
         let blocked: String?
         let isBlocking = Atomic<Bool>(false)
         private let cancelled = Atomic<Bool>(false)
@@ -44,7 +63,7 @@ struct HLSTests {
                 }
                 throw CancellationError()
             }
-            return try URLSource(url: url, data: Fixtures.data("hls/\(name)"))
+            return try URLSource(url: url, data: Fixtures.data("hls/\(name)"), lives: lives)
         }
 
         func cancel() {
@@ -53,8 +72,10 @@ struct HLSTests {
     }
 
     static let base = URL(string: "https://example.com/hls/")!
+    /// A local playlist: the hls demuxer seeks to a byte range's start after opening it, which it does not for http.
+    static let fileBase = Fixtures.directory.appending(path: "hls/")
 
-    static func playlist(_ name: String, opener: FixtureOpener = FixtureOpener()) throws -> FFmpegDemuxer {
+    static func playlist(_ name: String, base: URL = base, opener: FixtureOpener = FixtureOpener()) throws -> FFmpegDemuxer {
         let source = try URLSource(url: base.appending(path: name), data: Fixtures.data("hls/\(name)"))
         #expect(FFmpegDemuxerFactory().probe(source) == .certain)
         return try FFmpegDemuxer(source: source, opener: opener)
@@ -89,6 +110,41 @@ struct HLSTests {
         let first = try #require(frames.first)
         #expect(first >= .zero && first < MediaTime(seconds: 0.1), "Media time starts at the first packet: \(first.seconds)")
         #expect(frames.last.map { $0 - first } == MediaTime(value: 59, timescale: 30))
+    }
+
+    /// The hls demuxer closes a segment's source once read: one is open at a time, not every one read.
+    @Test func segmentSourcesClose() throws {
+        let opener = FixtureOpener()
+        let demuxer = try Self.playlist("ts.m3u8", opener: opener)
+        _ = try Self.readAll(demuxer)
+        #expect(opener.opened.withLock(\.self) == ["ts0.ts", "ts1.ts", "ts2.ts", "ts3.ts"])
+        #expect(opener.lives.peak.load(ordering: .relaxed) == 1)
+        #expect(opener.lives.count.load(ordering: .relaxed) <= 1)
+    }
+
+    /// `EXT-X-BYTERANGE`, also of the init section: every frame plays, in order, and a seek lands on its segment's
+    /// keyframe; local playlists too, where the hls demuxer seeks to each range's start.
+    @Test(arguments: ["single-ts.m3u8", "single-fmp4.m3u8"], [base, fileBase])
+    func byteRangesPlayAndSeek(playlist: String, base: URL) throws {
+        let demuxer = try Self.playlist(playlist, base: base)
+        let video = try #require(Self.videoTrack(demuxer))
+        let frames = try Self.readAll(demuxer).filter { $0.trackIndex == video.index }.compactMap(\.pts).sorted()
+        #expect(frames.count == 60)
+        let first = try #require(frames.first)
+        #expect(frames == (0..<60).map { first + MediaTime(value: Int64($0), timescale: 30) })
+
+        let seeking = try Self.playlist(playlist, base: base)
+        seeking.setEnabledTracks(Set(seeking.tracks.map(\.index)))
+        try seeking.seek(to: MediaTime(seconds: 1.2), mode: .exact)
+        var landed: Packet?
+        while let packet = try seeking.readPacket() {
+            if packet.trackIndex == video.index {
+                landed = packet
+                break
+            }
+        }
+        #expect(landed?.isKeyframe == true)
+        #expect(landed?.pts == first + MediaTime(value: 1, timescale: 1))
     }
 
     /// A seek lands on the keyframe that starts the segment at or before the target, the first one before it; the end
