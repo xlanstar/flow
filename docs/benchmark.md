@@ -84,7 +84,7 @@
 - **暫停**（PERF-04）：暫停與 EOF 後不提交、不 vsync，引擎執行緒不耗 CPU、不配置，以確定性指標驗證。
 - **首幀**（PERF-02）：
     - 引擎部分：worker 行程內的第一次開檔。行程內讀不到 signpost，故以 player 事件時間拆解，區間與 signpost 對應。
-    - 整個 App：`launch` 以 `NSWorkspace` 開檔啟動 Flow.app，從行程建立量到第一個 `Present`（實際上屏），以 `log stream` 讀 signpost 拆解各階段：模組啟用、收到檔案、影片 view 進入視窗、查詢播放紀錄、`Load`、第一次 `Render`；舊版沒有的階段不報告，故 `FLOW_BENCH_APP` 可指向舊版。`warm` 為 App 未執行、檔案快取仍在，即 PERF-02 的 300 ms；`cold` 每次啟動前 `sudo purge` 清除檔案快取（dyld shared cache 仍常駐），時間多在 dyld 與讀檔，預算只防退化；兩者都先暖機一次，讓空的 home 先建立播放紀錄（見 [Baseline 與 Gate](#baseline-與-gate) 的環境）。須螢幕解鎖且視窗可見。可用 `FLOW_BENCH_APP_ARGUMENTS` 做 A/B（見[競品比較](#競品比較)）。
+    - 整個 App：`launch` 以 `NSWorkspace` 開檔啟動 Flow.app，從行程建立量到第一個 `Present`（實際上屏，與 ScreenCaptureKit 擷取到的時間相差約 10 ms；新 layer 頭兩個 drawable 的上屏不回報，見[執行緒與元件](architecture/rendering.md#執行緒與元件)），以 `log stream` 讀 signpost 拆解各階段：模組啟用、收到檔案、影片 view 進入視窗、查詢播放紀錄、`Load`、第一次 `Render`；舊版沒有的階段不報告，故 `FLOW_BENCH_APP` 可指向舊版。`warm` 為 App 未執行、檔案快取仍在，即 PERF-02 的 300 ms；`cold` 每次啟動前 `sudo purge` 清除檔案快取（dyld shared cache 仍常駐），時間多在 dyld 與讀檔，預算只防退化；兩者都先暖機一次，讓空的 home 先建立播放紀錄（見 [Baseline 與 Gate](#baseline-與-gate) 的環境）。須螢幕解鎖且視窗可見。可用 `FLOW_BENCH_APP_ARGUMENTS` 做 A/B（見[競品比較](#競品比較)）。
     - 記錄：在 gate 機器以 `scripts/bench.sh launch --record` 追加到 `History/Launch/`，獨立 commit；網站的冷啟動首幀取自此處。超過預算仍記錄，環境無效時不記錄。
 - **Seek**：方向鍵式的 exact seek，從指令到目標幀顯示。
 - **模組改選**：播放中交替停用、啟用 VideoToolbox，影像解碼器在 libavcodec 與 VideoToolbox 間換用（見[啟用與停用](architecture/modules.md#啟用與停用)），量從設定 `modules.disabled` 到新世代首幀顯示，與其間同一幀停留最久的時間。換用時時鐘停住，故依播放位置改選；位置離關鍵幀 1 s 以上，每次從前一關鍵幀解碼的長度固定。

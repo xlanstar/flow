@@ -18,9 +18,8 @@
 ## 下一步（建議順序）
 
 1. **暫緩**（Minimal 收尾時延後）
-    - PERF-02：`scripts/bench.sh launch` 的 `warm` 通過預算後勾選（見[效能與量測](#效能與量測)）。
     - 發行 CI：`references/ci.md` §2 的 secrets 已全部設定，`release.yml` 尚未在 CI 跑過。v0.1.0 在本機以 `scripts/build.sh`、`scripts/sign.sh` 建置並 notarize，依 `release.yml` 的步驟手動建立 GitHub Release、更新 tap 並以 `wrangler` 部署網站；下次發行確認 CI 全程通過。
-    - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 未記錄；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
+    - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 與 PERF-02 通過後（`d463992` 起，`warm` p90 約 286 ms）都未記錄，`cold` 也未重量；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩 VideoToolbox 的 AV1 硬解（優化，見[解碼策略](architecture.md#解碼策略)）與以下有需求時再加的項目。
         - RGB 排列（見[幀排列](architecture.md#內建步驟)）：軟解只寫入接受的排列，上線前 RGB 編碼的 H.264／HEVC／VP9 無法播放；目前沒有樣本。
@@ -65,6 +64,7 @@
 
 ### 正確性
 
+- **恢復 vsync 後的第一個 drawable 回報 `presentedTime` 0**：display link 暫停後恢復（如暫停時 seek）的第一個 drawable 照常上屏（螢幕擷取確認），presented handler 卻回報 0，`Present`、`framesPresented` 與延遲估計都漏掉它；同新 layer 的頭兩個 drawable（見[執行緒與元件](../docs/architecture/rendering.md#執行緒與元件)）。處理方式待查（如恢復時先 present 一個重繪的幀，或不依 handler 計數）。
 - **Graph tone mapping 全螢幕掉幀**：`render.tonemap=bt2390` 在 120 Hz 內建螢幕全螢幕播 `bench-2160p60-hevc10-hdr10.mp4` 穩定掉 1/3 幀（約 40 fps），GPU 時間 278 µs、late 0，程式中看不出原因；視窗模式不掉（可能在外接 60 Hz 螢幕上）。重現：開 `mcp.enabled` 並開該檔，經 MCP `set` `render.tonemap` 為 `"bt2390"`、`window.fullscreen` 為 `true`，等 4 s 後相隔 10 s 讀兩次 `statistics`，比較 `framesRendered`、`framesDropped`、`framesPresented`、`display.framesSubmitted`、`display.framesSkipped` 的每秒差值與 `display.maxInFlight`、`presentationLatency`；對照組為內建螢幕的視窗模式與全螢幕的 `render.tonemap=system`。假設：display link 每秒只回呼約 40 次（`framesRendered` 約 40/s、`display.framesSkipped` 不增）；沒有 drawable 或 slot，約 20 次 `render` 回傳 `deferred`（`display.framesSkipped` 約 20/s）；`WindowServer` 合成全螢幕的 `rgba16Float` layer 超過一個 refresh，丟棄或合併 drawable（`display.framesSubmitted` 約 60/s、`framesPresented` 約 40/s）。與[合成成本優化](#下一步建議順序)的 Graph tone mapping drawable 一起查。
 - **多聲道降混的方式**：libswresample 輸出 Float32 時不正規化降混矩陣，超過滿刻度的部分由核心限制峰值（見[音訊圖](../docs/architecture/audio.md#音訊圖)）。各編碼一致的降混方式仍待訂定（PLAY-14）：可設 `rematrix_maxval` 為 1（響度低 7.7 dB），或由解碼器降混（AC-3 每個 packet 配置 13 → 4、指令 −31%，但響度低 7.4 dB 且係數依碼流，解碼器須隨輸出聲道數重開）。超過 1.0 的樣本在輸出裝置是否確實削波未實測（部分 HAL 路徑先以浮點套用軟體音量再轉為整數）。
 - **MPEG-TS 開檔漏掉的時鐘跳動**：開檔取樣漏掉的跳動（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)）不計入 `Track.duration`，讀到之前 seek 到其後的段，落點差該跳動的量；二分的位置用完後不再取樣（大檔案約只能找出 4 個跳動）。取樣上限與多節目皆無樣本，未以真實廣播錄影驗證；可改為契約允許開檔後更新時長，或背景完整掃描。
@@ -78,13 +78,7 @@
 
 ### 效能與量測
 
-- **PERF-02 未達預算**：`Benchmarks/History/Launch/m4-max.jsonl` 的紀錄（`ab65595`，2026-11-18，各 10 次；`warm` 預算 p90 300 ms、`cold` 1200 ms）`firstFrame` warm p50 314、p90 329 ms，cold p50 1081、p90 1098 ms。分段（p50 相減，warm／cold）：dyld 到 `Activate` 89／268 ms；`Activate` 到 `Load` 開始 151／735 ms，該紀錄沒有 signpost、原因未明（模組啟用、SwiftUI 建立視窗、`application(_:open:)`、播放紀錄查詢、等 attach）；`Load` 41／47 ms；`Load` 結束到第一個 `Present` 約 33 ms（舊紀錄的約 220 ms 已消失）。`AudioStart` 已不在 main actor、`Present` 不等音訊，FriBidi 與 MediaPlayer 的 dylib 已含在此紀錄，兩者不再待量。`launch` 已另報 `activateEndMicroseconds`、`openFileMicroseconds`、`windowMicroseconds`、`historyMicroseconds`（`History` 的長度）與 `firstRenderMicroseconds`，v0.1.0（`ddc1d8f`，`warm`，10 次）p50 依序為 `activateEnd` 88、`window` 204、`openFile` 210、`load` 228、`firstRender` 249、`firstFrame` 381 ms（p90 390，高於上述紀錄的 329，原因未查）；候選依預期收益排序，螢幕解鎖時以 `FLOW_BENCH_APP` 交替跑 `scripts/bench.sh launch` 做 A/B：
-    1. **起播時 display link 用全範圍**：第一次 vsync 前就套用內容幀率（120 Hz 螢幕上 60p 為 60 Hz），33 ms 約為兩個 60 Hz refresh。改為 restart 完成前用螢幕全範圍、偏好最高，`playbackRestart` 後還原；預期 −15～25 ms，Seek 也受惠。
-    2. **預取播放紀錄**：`AppModel.open` 在載入前等 `history.start(for:)`（建立 SwiftData container 與查詢）。改為 `AppModel.init` 呼叫 `PlaybackHistory.prepare` 開始建立 store，與建立視窗重疊；預期 warm 約 −8 ms、cold 更多。先載入、再補續播位置會在首幀後 seek，不採用。
-    3. **Effects 縮放器的 pipeline 準備**：`render.scale=auto` 選到 `FlowEffects` 的縮放器時，`KernelVariant.prewarmed` 不涵蓋，`DisplayBinding.start` 等它準備。改為得知來源格式時即開始準備，或預熱預設的 sampler 變體。
-    4. **bind 前調整視窗**：首個 plan 以預設視窗大小編譯，發布 `video.display-size` 後視窗縮放，再編譯一次並改 `drawableSize`。改為 bind 前發布。
-    5. **控制列在第一次 `Present` 後建立**：目前在 `playbackRestart` 建立（main 約 40 ms），已早於 `Present`；main 的取樣顯示它擋住 `Present` 時再改。
-    6. **HEVC warm-up**：VideoToolbox 的 warm-up 只建 H.264 session，量測片為 HEVC Main10，偶有 session 建立慢 40～80 ms 拉高 p90；`Make` 的 video decoder 區間分布證實時再加。
+- **PERF-02 的餘裕**：`warm` 的 `firstFrame` p90 約 286 ms（預算 300，M4 Max），與 ScreenCaptureKit 量到的上屏時間相差約 10 ms。p50 分段：dyld 到 `Activate` 約 76 ms；模組啟用到影片 view 進入視窗約 120 ms，多為 AppKit 與 SwiftUI（主選單約 20 ms、建立視窗約 20 ms）；`History` 約 14 ms，查詢本身約 1 ms，其餘是 main actor 在做視窗的第一次 CA commit，預先開啟 store 無效；`Load` 到第一次 `Render` 約 20 ms，其中 VideoToolbox 建 HEVC session 與 `AVAudioEngine` 的 output 並行、各約 7～8 ms，只縮短其一無效（HEVC warm-up 加上不等音訊輸出再 bind）；`Render` 到上屏約 25 ms。不在首幀路徑上：bind 前調整視窗（第一次 `Render` 等的是 vsync）、延後建立控制列（在首幀上屏之後）、Effects 縮放器的準備（此情境不發生）。
 - **`ended-1080p24-h264` 偶有高 CPU**：偶有整段 p50 約 10%（重跑為 0.06%），未記錄是哪個指標；有預算的只有 `totalCPUPercentX100`（本行程加 `VTDecoderXPCService`）。假設依可能性：其他 client 的 `VTDecoderXPCService` 只因同名而計入（worker 啟動後出現的 instance 都算，如閒置時的媒體分析）；Flow 自己的 instance 在 drain 後做背景工作；Flow 行程的非引擎執行緒。引擎執行緒的 CPU 以 0 gate，可排除。第一個假設的機制由程式碼確認：worker 一啟動就記下既有的 instance 並排除，之後其他 client 新起的 instance 照樣計入 `totalCPUPercentX100`。螢幕鎖定時連跑 20 次（100 個 worker）未重現：每個 worker 恰一個 instance、在 worker 啟動後 19～35 ms 建立（模組啟用時的 warm-up），`totalCPUPercentX100` 最高 0.11%；同時有 Brave 的 instance 全程存在，已被排除。改以啟動時間落在 worker 啟動到量測結束之間判斷，與現行規則等價，分不出其他 client。下次出現時看 `environment.vtDecoderInstances` 與 `environment.vtDecoder*StartMilliseconds`：多於一個 instance 或啟動時間不在 warm-up 附近，即為其他 client；再以私有 API `responsibility_get_pid_responsible_for_pid` 只計入與 worker 同一 responsible 行程的 instance（實測其他 instance 對到 Brave；命令列工具的 instance 對到啟動它的終端機 App，而非工具本身）。`reselect-1080p24-h264` 停用 VideoToolbox 期間 Flow 的 instance 不結束（各次改選同一 pid）；依 responsible 行程判斷也涵蓋 instance 結束後重啟。
 - **視窗被遮住時仍全速解碼**：遮住時 Flow 不用 GPU、只依時鐘消耗到期的幀，`VTDecoderXPCService` 照常解碼（4K60 HDR 約 82M 指令／秒）。`kVTDecodeFrame_DoNotOutputFrame` 仍要解碼參考幀、只省輸出與轉換，且使幀佇列變空，無助益。與 `VideoDecoder.skip`（見[核心協定](architecture.md#核心協定)）一起做：顯示停住時略過非參考幀，重新可見不需 Seek。以 `powermetrics` 或電池放電量到 media engine 差距達數百 mW 時再處理。
 - **`ended` 時解碼 session 仍保留**：EOF 後 binding 保留（最後一幀留在畫面、可再 seek），4K HEVC 10-bit 的 session 使 `VTDecoderXPCService` 多約 144 MB。只釋放 VT session 省不多：`SurfaceTextureCache` 仍持有 pool 的 IOSurface（unload 時才清空），扣掉畫面上的一幀最多約 120 MB。設計：停在 `ended` 一段時間後由核心停下影像解碼、丟棄 decoder，快取只留目前一幀；`seek`／`play` 時經 `replaceDecoder` 重建，不改契約。以 unload 與 `ended` 的 footprint 相比會高估：unload 另清快取，服務行程也可能結束。屬效能優化，暫緩。
