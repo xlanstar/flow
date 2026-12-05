@@ -35,6 +35,9 @@ struct Dav1dVideoDecoderTests {
         (8, .yuv444, .yuv444p),
         (10, .yuv444, .yuv444p10),
         (8, .monochrome, .gray),
+        (10, .monochrome, .gray10le),
+        (12, .yuv420, .yuv420p12),
+        (12, .yuv444, .yuv444p12),
     ])
     func decodesToPlanarLayouts(_ depth: Int, _ chroma: ChromaFormat, _ expected: VideoPixelFormat) throws {
         let source = format(depth: depth, chroma: chroma)
@@ -45,12 +48,12 @@ struct Dav1dVideoDecoderTests {
     @Test func declinesWhatItCannotWrite() {
         let every = Self.everyLayout
         #expect(factory.support(for: format(), accepting: [.nv12]) == .none(reason: "no accepted layout for 8-bit 4:2:0"))
-        #expect(factory.support(for: format(depth: 12), accepting: every) == .none(reason: "no accepted layout for 12-bit 4:2:0"))
-        #expect(factory.support(for: format(depth: 10, chroma: .monochrome), accepting: every)
+        #expect(factory.support(for: format(depth: 12), accepting: [.yuv420p10]) == .none(reason: "no accepted layout for 12-bit 4:2:0"))
+        #expect(factory.support(for: format(depth: 10, chroma: .monochrome), accepting: [.gray10])
             == .none(reason: "no accepted layout for 10-bit 4:0:0"), "gray10 has its samples in the high bits")
         #expect(factory.support(for: format(chroma: nil, matrix: .identity), accepting: [.yuv444p])
             == .none(reason: "no accepted layout for 8-bit RGB"))
-        #expect(factory.support(for: format(depth: 12, chroma: nil, matrix: .identity), accepting: every)
+        #expect(factory.support(for: format(depth: 12, chroma: nil, matrix: .identity), accepting: [.gbrp10])
             == .none(reason: "no accepted layout for 12-bit RGB"))
         #expect(factory.support(for: format(chroma: nil), accepting: every) == .none(reason: "unknown chroma format"))
         #expect(factory.support(for: format(codec: .vp9), accepting: every) == .none(reason: "vp9 is not supported"))
@@ -79,6 +82,8 @@ struct Dav1dVideoDecoderTests {
         (.tenBitYUV422, .yuv422p10),
         (.gray, .gray),
         (.gbr, .gbrp),
+        (.twelveBit, .yuv420p12),
+        (.tenBitGray, .gray10le),
     ])
     func decodesEveryFrameInOrder(_ clip: Clip, _ layout: VideoPixelFormat) throws {
         let sink = RecordingFrameSink()
@@ -100,13 +105,13 @@ struct Dav1dVideoDecoderTests {
 
     /// Lossless clips of the chroma pattern decode to exactly its codes (scripts/make-fixtures.sh).
     /// The RGB clip holds the pattern as G, B, R where Y', Cb, Cr go.
-    @Test(arguments: [(Clip.yuv444, VideoPixelFormat.yuv444p), (.tenBitYUV422, .yuv422p10), (.gbr, .gbrp)])
+    @Test(arguments: [(Clip.yuv444, VideoPixelFormat.yuv444p), (.tenBitYUV422, .yuv422p10), (.twelveBit, .yuv420p12), (.gbr, .gbrp)])
     func planesHoldTheSourceCodes(_ clip: Clip, _ layout: VideoPixelFormat) throws {
         let sink = RecordingFrameSink()
         let decoder = try factory.make(clip.format, accepting: Self.everyLayout, heldFrames: 8, sink: sink)
         try decodeAll(clip, decoder: decoder)
         let buffer = try #require(sink.snapshot.first?.buffer)
-        let scale = layout.bitDepth == 10 ? 4 : 1
+        let scale = 1 << (layout.bitDepth - 8)
         let chroma = layout.planeSize(1, for: Self.size)
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }

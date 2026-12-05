@@ -22,7 +22,7 @@
     - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 與 PERF-02 通過後（`d463992` 起，`warm` p90 約 286 ms）都未記錄，`cold` 也未重量；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩以下有需求時再加的項目。
-        - alpha、12／16-bit 與低位對齊的單色排列：有需要的編碼（HEVC with alpha、ProRes 4444、12-bit、軟解 HEVC 10-bit 單色）上線時再加。
+        - alpha 排列（HEVC with alpha、ProRes 4444）：顯示 alpha 須先決定合成背景（黑、棋盤格或透明視窗，見[幀排列](architecture.md#內建步驟)），屬產品決策，未定前暫緩；alpha 一律捨去，畫面視為不透明。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。
         - LATM AAC（MPEG-TS type 0x11，部分 DVB、ISDB-Tb 廣播）：loas demuxer 未開時 mpegts 直接標為 `aac_latm`，其解碼器未啟用，列為不支援的音訊；有樣本時再開。
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)）。剩 `FlowCoreAudio` 的 HAL 獨佔輸出（見 [Passthrough](architecture.md#passthrough)），須在接 HDMI 擴大機或電視的實機實作與驗證；完成後勾選 PLAY-16、記入 `CHANGELOG.md`。
@@ -108,6 +108,7 @@
 | Annex B 容器（PLAY-04：mpegts、avi、flv） | `libavformat.framework` +186 KB；FlowFFmpeg symbol +39 KB | — | — |
 | ADTS `.aac`（PLAY-04） | FlowFFmpeg symbol +5.3 KB；`totalBytes` +16 KB（`__TEXT` 多一頁） | — | — |
 | RGB 排列（PLAY-04：`gbrp`、`gbrp10`、identity matrix） | `totalBytes` +0.8 KB；symbol +3.0 KB（FlowModuleAPI +2.1 KB） | — | — |
+| 12／16-bit 與低位對齊的單色排列（PLAY-04） | `totalBytes` +16 B；symbol +3.2 KB（FlowModuleAPI +1.9 KB） | — | — |
 | 縮圖（PLAY-06） | `totalBytes` +108 KB | 快取改用陣列、元件選擇改為迴圈、含 existential 的 struct 改為 class（−17 KB） | 拿掉設定視窗的開關（約 4 KB） |
 | 環繞音訊解碼（PLAY-16 fallback） | `libavcodec.framework` +354 KB（DTS 約 300 KB） | — | AC-3、E-AC-3 改由 `FlowAudioToolbox` 交給系統（見[技術選型](architecture.md#技術選型)） |
 | AV1（`FlowDav1d`） | `totalBytes` +712 KB | `-Os` 與 `trim_dsp`（−82 KB） | 只開 8-bit（約減半，沒有 AV1 硬解的晶片無法播放 10-bit AV1） |

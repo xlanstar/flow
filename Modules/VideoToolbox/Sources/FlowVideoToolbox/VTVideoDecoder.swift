@@ -60,7 +60,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
         }
         let depths = switch format.codec {
         case .hevc, .vp9, .av1: [8, 10]
-        // 4444 is 12-bit; shown at 10 bits until the Display Graph takes 16-bit layouts.
+        // 4444 is 12-bit; both come out in 16 bits.
         case .prores: [10, 12]
         default: [8]
         }
@@ -95,13 +95,15 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
         }
     }
 
-    /// The source's own layout at 8 or 10 bits; monochrome as luma only.
+    /// The source's own layout at 8 or 10 bits, ProRes's in 16; monochrome as luma only.
     private static func layout(_ codec: CodecID, _ chroma: ChromaFormat, highDepth: Bool) throws(Unsupported) -> VideoPixelFormat {
         if chroma == .monochrome, codec != .prores { return highDepth ? .gray10 : .gray }
         switch (codec, ChromaSubsampling(chroma)) {
         case (.h264, .yuv420), (.hevc, .yuv420), (.vp9, .yuv420), (.av1, .yuv420): return highDepth ? .p010 : .nv12
-        case (.hevc, .yuv422), (.prores, .yuv422): return highDepth ? .p210 : .nv16
-        case (.hevc, .yuv444), (.prores, .yuv444): return highDepth ? .p410 : .nv24
+        case (.prores, .yuv422): return .p216
+        case (.prores, .yuv444): return .p416
+        case (.hevc, .yuv422): return highDepth ? .p210 : .nv16
+        case (.hevc, .yuv444): return highDepth ? .p410 : .nv24
         default: throw Unsupported("\(codec) \(chroma) is not supported")
         }
     }
@@ -215,8 +217,8 @@ final class VTVideoDecoder: VideoDecoder {
         outputIsNative = Self.outputIsNative(format)
         requiresHardware = VTVideoDecoderFactory.decodesInHardware(format.codec)
         description = try Self.formatDescription(format, codecType: codecType, atom: atom)
-        // Zero-copy: IOSurface-backed and Metal-compatible. Native layout except 10-bit 4:2:0 to 4:4:4 and ProRes, which
-        // VideoToolbox converts (docs/architecture/engine.md#解碼策略).
+        // Zero-copy: IOSurface-backed and Metal-compatible. Native layout except 10-bit 4:2:0 to 4:4:4, which VideoToolbox
+        // converts (docs/architecture/engine.md#解碼策略).
         imageAttributes = [
             kCVPixelBufferPixelFormatTypeKey: outputFormat.cvPixelFormat(range: format.color.range),
             kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
@@ -244,11 +246,12 @@ final class VTVideoDecoder: VideoDecoder {
         return min(format.reorderDepth ?? maxReorderDepth, maxReorderDepth)
     }
 
-    /// Measured on an M4 Max (docs/architecture/engine.md#解碼策略): monochrome is natively `L008` / `L010`; 10-bit
-    /// otherwise the packed `p420` / `p422` / `p444`, and ProRes the 16-bit `sv22` / `sv44` (`y416` with alpha), which
-    /// VideoToolbox converts.
+    /// Measured on an M4 Max (docs/architecture/engine.md#解碼策略): monochrome is natively `L008` / `L010`, ProRes the
+    /// 16-bit `sv22` / `sv44`; 10-bit otherwise the packed `p420` / `p422` / `p444`, which VideoToolbox converts. ProRes
+    /// 4444 with alpha is natively `y416`, which the format does not tell, so 4444 counts as converted.
     static func outputIsNative(_ format: VideoFormat) -> Bool {
-        format.codec != .prores && (format.bitDepth == 8 || format.chromaFormat == .monochrome)
+        guard format.codec != .prores else { return format.chromaFormat != .yuv444 }
+        return format.bitDepth == 8 || format.chromaFormat == .monochrome
     }
 
     deinit {

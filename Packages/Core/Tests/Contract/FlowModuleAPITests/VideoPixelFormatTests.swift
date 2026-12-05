@@ -12,7 +12,7 @@ struct VideoPixelFormatTests {
             }
         }
         #expect(VideoPixelFormat(cvPixelFormat: kCVPixelFormatType_32BGRA) == nil)
-        #expect(VideoPixelFormat(cvPixelFormat: kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange) == nil)
+        #expect(VideoPixelFormat(cvPixelFormat: kCVPixelFormatType_4444AYpCbCr16) == nil)
     }
 
     @Test(arguments: [
@@ -58,18 +58,51 @@ struct VideoPixelFormatTests {
         if let coreVideo { #expect(format.cvPixelFormat(range: .limited) == coreVideo) }
     }
 
-    /// FFmpeg's 10-bit planar layouts: the code value is the 16-bit sample.
+    /// FFmpeg's 10- and 12-bit planar layouts: the code value is the 16-bit sample.
     @Test(arguments: [
-        (VideoPixelFormat.yuv420p10, ChromaSubsampling.yuv420),
-        (.yuv422p10, .yuv422),
-        (.yuv444p10, .yuv444),
+        (VideoPixelFormat.yuv420p10, ChromaSubsampling.yuv420, 10),
+        (.yuv422p10, .yuv422, 10),
+        (.yuv444p10, .yuv444, 10),
+        (.yuv420p12, .yuv420, 12),
+        (.yuv422p12, .yuv422, 12),
+        (.yuv444p12, .yuv444, 12),
     ])
-    func lowAlignedProperties(format: VideoPixelFormat, subsampling: ChromaSubsampling) {
+    func lowAlignedProperties(format: VideoPixelFormat, subsampling: ChromaSubsampling, bitDepth: Int) {
         #expect(format.planeLayout == .triPlanar)
         #expect(format.chromaSubsampling == subsampling)
-        #expect(format.bitDepth == 10 && format.bytesPerSample == 2)
+        #expect(format.bitDepth == bitDepth && format.bytesPerSample == 2)
         #expect(format.alignment == .low)
         #expect(format.cvPixelFormat(range: .limited) == format.cvPixelFormat(range: .full))
+    }
+
+    /// FFmpeg's luma alone in the low bits, beside CoreVideo's `L010` in the high ones.
+    @Test(arguments: [(VideoPixelFormat.gray10le, 10), (.gray12le, 12)])
+    func lowAlignedLumaProperties(format: VideoPixelFormat, bitDepth: Int) {
+        #expect(format.planeLayout == .luma && format.colorModel == .yCbCr)
+        #expect(format.bitDepth == bitDepth && format.bytesPerSample == 2)
+        #expect(format.alignment == .low)
+        #expect(format.cvPixelFormat(range: .limited) == format.cvPixelFormat(range: .full))
+    }
+
+    /// G, B, R where three-plane 4:4:4 has Y', Cb, Cr: nothing subsampled.
+    @Test(arguments: [(VideoPixelFormat.gbrp, 8), (.gbrp10, 10), (.gbrp12, 12)])
+    func rgbProperties(format: VideoPixelFormat, bitDepth: Int) {
+        #expect(format.planeLayout == .triPlanar && format.colorModel == .rgb)
+        #expect(format.chromaSubsampling == nil)
+        #expect(format.bitDepth == bitDepth)
+        #expect(format.alignment == (bitDepth == 8 ? .high : .low))
+        #expect((0..<3).allSatisfy { format.planeSize($0, for: PixelSize(width: 5, height: 3)) == PixelSize(width: 5, height: 3) })
+    }
+
+    /// ProRes's native 16-bit layouts: the codes fill the samples, video range at 4096...60160 as CoreVideo describes.
+    @Test(arguments: [
+        (VideoPixelFormat.p216, ChromaSubsampling.yuv422, kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange),
+        (.p416, .yuv444, kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange),
+    ])
+    func sixteenBitProperties(format: VideoPixelFormat, subsampling: ChromaSubsampling, cvPixelFormat: OSType) {
+        #expect(format.planeLayout == .biPlanar && format.chromaSubsampling == subsampling)
+        #expect(format.bitDepth == 16 && format.bytesPerSample == 2)
+        #expect(ColorRange.allCases.allSatisfy { format.cvPixelFormat(range: $0) == cvPixelFormat })
     }
 
     /// Software decoders' layouts: three planes, or luma alone, with samples in the low bits.
@@ -81,12 +114,21 @@ struct VideoPixelFormatTests {
         (.yuv422, 10, .yuv422p10),
         (.yuv444, 10, .yuv444p10),
         (nil, 8, .gray),
-        // `gray10` has its samples in the high bits.
-        (nil, 10, nil),
-        (.yuv420, 12, nil),
+        // Not `gray10`, which has its samples in the high bits.
+        (nil, 10, .gray10le),
+        (nil, 12, .gray12le),
+        (.yuv420, 12, .yuv420p12),
+        (.yuv444, 12, .yuv444p12),
+        (.yuv420, 14, nil),
     ])
     func planarLayout(subsampling: ChromaSubsampling?, bitDepth: Int, layout: VideoPixelFormat?) {
         #expect(VideoPixelFormat(planar: subsampling, bitDepth: bitDepth) == layout)
+    }
+
+    @Test(arguments: [(8, VideoPixelFormat?.some(.gbrp)), (10, .gbrp10), (12, .gbrp12), (14, nil)])
+    func planarRGBLayout(bitDepth: Int, layout: VideoPixelFormat?) {
+        #expect(VideoPixelFormat(planar: nil, bitDepth: bitDepth, colorModel: .rgb) == layout)
+        #expect(VideoPixelFormat(planar: .yuv444, bitDepth: bitDepth, colorModel: .rgb) == nil)
     }
 
     @Test func triPlanarPlanes() {

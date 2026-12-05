@@ -89,7 +89,11 @@ struct VideoDecoderTests {
         (.h264, 10, .yuv422, .yuv422p10),
         (.h264, 8, .monochrome, .yuv420p),
         (.hevc, 8, .monochrome, .gray),
+        (.hevc, 10, .monochrome, .gray10le),
+        (.hevc, 12, .monochrome, .gray12le),
         (.hevc, 10, .yuv444, .yuv444p10),
+        (.hevc, 12, .yuv420, .yuv420p12),
+        (.vp9, 12, .yuv444, .yuv444p12),
         (.vp9, 8, .yuv444, .yuv444p),
         (.vp8, 8, .yuv420, .yuv420p),
         (.mpeg2Video, 8, .yuv422, .yuv422p),
@@ -101,7 +105,7 @@ struct VideoDecoderTests {
     }
 
     /// RGB (the identity matrix, no chroma format) decodes to planar G, B, R.
-    @Test(arguments: [(CodecID.h264, 8, VideoPixelFormat.gbrp), (.hevc, 10, .gbrp10), (.vp9, 8, .gbrp), (.vp9, 10, .gbrp10)])
+    @Test(arguments: [(CodecID.h264, 8, VideoPixelFormat.gbrp), (.hevc, 10, .gbrp10), (.vp9, 8, .gbrp), (.vp9, 12, .gbrp12)])
     func decodesRGBToPlanarGBR(_ codec: CodecID, _ depth: Int, _ expected: VideoPixelFormat) throws {
         let source = format(codec, depth: depth, chroma: nil, matrix: .identity)
         #expect(factory.support(for: source, accepting: Self.everyLayout) == .software)
@@ -111,13 +115,13 @@ struct VideoDecoderTests {
     @Test func declinesWhatItCannotWrite() {
         let every = Self.everyLayout
         #expect(factory.support(for: format(.h264), accepting: [.nv12]) == .none(reason: "no accepted layout for 8-bit 4:2:0"))
-        #expect(factory.support(for: format(.hevc, depth: 12), accepting: every) == .none(reason: "no accepted layout for 12-bit 4:2:0"))
-        #expect(factory.support(for: format(.hevc, depth: 10, chroma: .monochrome), accepting: every)
-            == .none(reason: "no accepted layout for 10-bit 4:0:0"), "gray10le has its samples in the low bits")
+        #expect(factory.support(for: format(.h264, depth: 14), accepting: every) == .none(reason: "no accepted layout for 14-bit 4:2:0"))
+        #expect(factory.support(for: format(.hevc, depth: 10, chroma: .monochrome), accepting: [.gray10])
+            == .none(reason: "no accepted layout for 10-bit 4:0:0"), "gray10 has its samples in the high bits")
         #expect(factory.support(for: format(.h264, chroma: nil, matrix: .identity), accepting: [.yuv444p])
             == .none(reason: "no accepted layout for 8-bit RGB"))
-        #expect(factory.support(for: format(.vp9, depth: 12, chroma: nil, matrix: .identity), accepting: every)
-            == .none(reason: "no accepted layout for 12-bit RGB"))
+        #expect(factory.support(for: format(.h264, depth: 14, chroma: nil, matrix: .identity), accepting: every)
+            == .none(reason: "no accepted layout for 14-bit RGB"))
         #expect(factory.support(for: format(.h264, chroma: nil), accepting: every) == .none(reason: "unknown chroma format"))
         #expect(factory.support(for: format(.prores), accepting: every) == .none(reason: "no prores decoder"))
     }
@@ -132,13 +136,17 @@ struct VideoDecoderTests {
         (AV_PIX_FMT_NV12, .nv12),
         (AV_PIX_FMT_P010LE, .p010),
         (AV_PIX_FMT_GRAY8, .gray),
-        (AV_PIX_FMT_GRAY10LE, nil),
+        (AV_PIX_FMT_GRAY10LE, .gray10le),
+        (AV_PIX_FMT_GRAY12LE, .gray12le),
         (AV_PIX_FMT_YUV420P10BE, nil),
-        (AV_PIX_FMT_YUV420P12LE, nil),
+        (AV_PIX_FMT_YUV420P12LE, .yuv420p12),
+        (AV_PIX_FMT_YUV444P12LE, .yuv444p12),
+        (AV_PIX_FMT_YUV420P14LE, nil),
+        (AV_PIX_FMT_P016LE, nil),
         (AV_PIX_FMT_YUVA420P, nil),
         (AV_PIX_FMT_GBRP, .gbrp),
         (AV_PIX_FMT_GBRP10LE, .gbrp10),
-        (AV_PIX_FMT_GBRP12LE, nil),
+        (AV_PIX_FMT_GBRP12LE, .gbrp12),
         (AV_PIX_FMT_GBRAP, nil),
         (AV_PIX_FMT_RGB24, nil),
         (AV_PIX_FMT_YUV440P, nil),
@@ -154,6 +162,7 @@ struct VideoDecoderTests {
         (.hevc10AAC, .yuv420p10, VideoPixelFormat.yuv420p10.cvPixelFormat(range: .limited)),
         (.h264Gray, .yuv420p, kCVPixelFormatType_420YpCbCr8Planar),
         (.hevcGray, .gray, kCVPixelFormatType_OneComponent8),
+        (.hevc10Gray, .gray10le, VideoPixelFormat.gray10le.cvPixelFormat(range: .limited)),
         (.vp9OpusWebM, .yuv420p, kCVPixelFormatType_420YpCbCr8Planar),
         (.vp8WebM, .yuv420p, kCVPixelFormatType_420YpCbCr8Planar),
         (.mpeg2MKV, .yuv420p, kCVPixelFormatType_420YpCbCr8Planar),
@@ -188,6 +197,7 @@ struct VideoDecoderTests {
         (.hevc10YUV444, .yuv444p10),
         (.h264TenBitYUV422, .yuv422p10),
         (.vp9YUV444WebM, .yuv444p),
+        (.hevc12YUV422, .yuv422p12),
         // The RGB pattern: G, B, R where Y', Cb, Cr go.
         (.h264GBR, .gbrp),
         (.hevcGBR, .gbrp),
@@ -203,7 +213,7 @@ struct VideoDecoderTests {
         try feed(clip, to: decoder, generation: 1, limit: 3)
         try decoder.drain()
         let buffer = try #require(sink.snapshot.first?.buffer)
-        let scale = layout.bitDepth == 10 ? 4 : 1
+        let scale = 1 << (layout.bitDepth - 8)
         let chroma = layout.planeSize(1, for: PixelSize(width: 320, height: 180))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }

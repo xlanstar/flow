@@ -42,6 +42,8 @@ extension Metal4Tests {
                 (.nv16, .bgra8Unorm), (.p210, .bgr10a2Unorm), (.nv24, .bgra8Unorm), (.p410, .bgr10a2Unorm),
                 (.yuv420p, .bgra8Unorm), (.yuv422p, .bgra8Unorm), (.yuv444p, .bgra8Unorm),
                 (.yuv420p10, .bgra8Unorm), (.yuv420p10, .bgr10a2Unorm), (.yuv422p10, .bgr10a2Unorm), (.yuv444p10, .bgr10a2Unorm),
+                (.yuv420p12, .bgr10a2Unorm), (.yuv422p12, .bgr10a2Unorm), (.yuv444p12, .bgr10a2Unorm),
+                (.p216, .bgr10a2Unorm), (.p416, .bgr10a2Unorm),
             ]
             for (format, output) in formats {
                 for range in ColorRange.allCases {
@@ -82,7 +84,7 @@ extension Metal4Tests {
         }
 
         /// Luma only: every code is a gray of neutral chroma, whatever the matrix.
-        @Test(arguments: [VideoPixelFormat.gray, .gray10], ColorRange.allCases)
+        @Test(arguments: [VideoPixelFormat.gray, .gray10, .gray10le, .gray12le], ColorRange.allCases)
         func lumaIsGray(format: VideoPixelFormat, range: ColorRange) throws {
             let bitDepth = format.bitDepth
             let shift = bitDepth - 8
@@ -112,7 +114,7 @@ extension Metal4Tests {
 
         /// The identity matrix: G, B, R in the Y', Cb, Cr samples, each quantized at luma's range (H.273); RGB layouts
         /// hold them in those planes.
-        @Test(arguments: [VideoPixelFormat.nv24, .p410, .yuv444p, .yuv444p10, .gbrp, .gbrp10], ColorRange.allCases)
+        @Test(arguments: [VideoPixelFormat.nv24, .p410, .yuv444p, .yuv444p10, .gbrp, .gbrp10, .gbrp12], ColorRange.allCases)
         func identityReadsGBR(format: VideoPixelFormat, range: ColorRange) throws {
             let size = PixelSize(width: Self.bars.count * Self.barWidth, height: 16)
             let color = ColorInfo(primaries: .bt709, transfer: .bt709, matrix: .identity, range: range, chromaLocation: .left)

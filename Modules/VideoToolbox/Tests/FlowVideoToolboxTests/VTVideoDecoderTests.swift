@@ -92,7 +92,7 @@ struct VTVideoDecoderTests {
         let sink = RecordingSink()
         let decoder = try factory.make(clip.format, sink: sink)
         #expect(decoder.outputFormat == layout)
-        #expect(decoder.outputIsNative == native, "10-bit but monochrome is converted from packed p420 / p422 / p444, ProRes from sv22 / sv44 / y416")
+        #expect(decoder.outputIsNative == native, "10-bit but monochrome is converted from packed p420 / p422 / p444, ProRes 4444 maybe from y416")
         try feed(clip, to: decoder, generation: 7)
         try decoder.drain()
 
@@ -108,10 +108,10 @@ struct VTVideoDecoderTests {
         #expect(clip.format.frameRate == FrameRate(30))
     }
 
-    /// ProRes: 4:2:2 and 4:4:4, converted from VideoToolbox's 16-bit layouts.
+    /// ProRes: 4:2:2 and 4:4:4 in VideoToolbox's 16-bit layouts; 4444 with alpha (this clip) converted from `y416`.
     @Test(.requiresVideoToolboxDecoder(for: "prores-422hq.mov", "prores-4444.mov"), arguments: [
-        ("prores-422hq.mov", VideoPixelFormat.p210, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, false),
-        ("prores-4444.mov", .p410, kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, false),
+        ("prores-422hq.mov", VideoPixelFormat.p216, kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange, true),
+        ("prores-4444.mov", .p416, kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange, false),
     ])
     func proResDecodesEveryFrameInOrder(_ fixture: String, _ layout: VideoPixelFormat, _ pixelFormat: OSType, _ native: Bool) async throws {
         try await decodesEveryFrameInOrder(fixture, layout, pixelFormat, native)

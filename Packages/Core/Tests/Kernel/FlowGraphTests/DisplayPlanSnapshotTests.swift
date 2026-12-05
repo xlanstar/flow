@@ -66,6 +66,11 @@ struct DisplayPlanSnapshotTests {
         Case(format: .yuv420p10, scale: ("1x", 1, 1), rotation: .none, pq: true),
         Case(format: .yuv422p10, scale: ("1x", 1, 1), rotation: .none),
         Case(format: .yuv444p10, scale: ("1x", 1, 1), rotation: .none),
+        // 12-bit and low-aligned luma from software decoders, and ProRes's 16 bits: dithered into 10-bit drawables.
+        Case(format: .yuv420p12, scale: ("1x", 1, 1), rotation: .none),
+        Case(format: .gray10le, scale: ("1x", 1, 1), rotation: .none),
+        Case(format: .p216, scale: ("1x", 1, 1), rotation: .none),
+        Case(format: .p416, scale: ("1x", 1, 1), rotation: .none),
         // Software decoders' RGB.
         Case(format: .gbrp, scale: ("1x", 1, 1), rotation: .none, rgb: true),
         Case(format: .gbrp10, scale: ("1x", 1, 1), rotation: .none, rgb: true),

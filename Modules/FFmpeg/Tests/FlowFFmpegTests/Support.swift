@@ -45,6 +45,8 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     case hevc10YUV422 = "hevc10-yuv422.mp4"
     case hevcYUV444 = "hevc-yuv444.mp4"
     case hevc10YUV444 = "hevc10-yuv444.mp4"
+    case hevc12YUV422 = "hevc12-yuv422.mp4"
+    case hevc10Gray = "hevc10-gray.mp4"
     case hevcBPyramid = "hevc-bpyramid-pts-dts.mp4"
     case h264TenBitYUV422 = "h264-10bit-yuv422.mp4"
     case vp9YUV444WebM = "vp9-yuv444.webm"

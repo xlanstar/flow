@@ -269,16 +269,16 @@ struct PlaybackTests {
         await harness.session.shutdown()
     }
 
-    /// ProRes (no configuration record, intra-only): 4:2:2 and 4:4:4 converted from VideoToolbox's 16-bit layouts; the
-    /// 12-bit 4444 shows at 10 bits, without its alpha.
+    /// ProRes (no configuration record, intra-only): 4:2:2 and 4:4:4 in VideoToolbox's native 16-bit layouts; the 12-bit
+    /// 4444 keeps its bits but not its alpha, converted from `y416`.
     @Test(.requiresVideoToolboxDecoder(for: "prores-422hq.mov", "prores-4444.mov"), arguments: [
         RangeExtensionCase(
-            fixture: "prores-422hq.mov", chroma: .yuv422, bitDepth: 10, layout: .p210,
-            pixelFormat: kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, isNative: false
+            fixture: "prores-422hq.mov", chroma: .yuv422, bitDepth: 10, layout: .p216,
+            pixelFormat: kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange, isNative: true
         ),
         RangeExtensionCase(
-            fixture: "prores-4444.mov", chroma: .yuv444, bitDepth: 12, layout: .p410,
-            pixelFormat: kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange, isNative: false
+            fixture: "prores-4444.mov", chroma: .yuv444, bitDepth: 12, layout: .p416,
+            pixelFormat: kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange, isNative: false
         ),
     ])
     func proResPlaysToEnd(_ testCase: RangeExtensionCase) async throws {

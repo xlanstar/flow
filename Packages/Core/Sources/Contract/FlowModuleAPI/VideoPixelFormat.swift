@@ -166,6 +166,39 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
             name: "gbrp10", planeLayout: .triPlanar, chromaSubsampling: nil, bitDepth: 10, alignment: .low, colorModel: .rgb,
             cvLimited: fourCC("Fh44"), cvFull: fourCC("Fh44"), isCustom: true
         ),
+        Properties(
+            name: "yuv420p12", planeLayout: .triPlanar, chromaSubsampling: .yuv420, bitDepth: 12, alignment: .low,
+            cvLimited: fourCC("Fw20"), cvFull: fourCC("Fw20"), isCustom: true
+        ),
+        Properties(
+            name: "yuv422p12", planeLayout: .triPlanar, chromaSubsampling: .yuv422, bitDepth: 12, alignment: .low,
+            cvLimited: fourCC("Fw22"), cvFull: fourCC("Fw22"), isCustom: true
+        ),
+        Properties(
+            name: "yuv444p12", planeLayout: .triPlanar, chromaSubsampling: .yuv444, bitDepth: 12, alignment: .low,
+            cvLimited: fourCC("Fw44"), cvFull: fourCC("Fw44"), isCustom: true
+        ),
+        Properties(
+            name: "gbrp12", planeLayout: .triPlanar, chromaSubsampling: nil, bitDepth: 12, alignment: .low, colorModel: .rgb,
+            cvLimited: fourCC("Fi44"), cvFull: fourCC("Fi44"), isCustom: true
+        ),
+        Properties(
+            name: "gray10le", planeLayout: .luma, chromaSubsampling: nil, bitDepth: 10, alignment: .low,
+            cvLimited: fourCC("Fx00"), cvFull: fourCC("Fx00"), isCustom: true
+        ),
+        Properties(
+            name: "gray12le", planeLayout: .luma, chromaSubsampling: nil, bitDepth: 12, alignment: .low,
+            cvLimited: fourCC("Fw00"), cvFull: fourCC("Fw00"), isCustom: true
+        ),
+        // CoreVideo names them video range; the codes fill 16 bits, so range comes from `ColorInfo` as for the others.
+        Properties(
+            name: "p216", chromaSubsampling: .yuv422, bitDepth: 16,
+            cvLimited: kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange, cvFull: kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange
+        ),
+        Properties(
+            name: "p416", chromaSubsampling: .yuv444, bitDepth: 16,
+            cvLimited: kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange, cvFull: kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange
+        ),
     ]
 
     private static func fourCC(_ code: StaticString) -> OSType {
@@ -187,15 +220,20 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
                     kCVPixelFormatVerticalSubsampling: chroma ? subsampling.verticalFactor : 1,
                 ] as [CFString: Int]
             }
-            let description: [CFString: Any] = [
+            var description: [CFString: Any] = [
                 kCVPixelFormatName: "Flow \(row.name)",
                 kCVPixelFormatConstant: row.cvLimited,
                 kCVPixelFormatContainsYCbCr: row.colorModel == .yCbCr,
                 kCVPixelFormatContainsRGB: row.colorModel == .rgb,
                 kCVPixelFormatContainsAlpha: false,
                 kCVPixelFormatBitsPerComponent: row.bitDepth,
-                kCVPixelFormatPlanes: planes,
             ]
+            // Luma alone is one non-planar image, as CoreVideo's `L008` and `L010` are.
+            if row.planeLayout == .luma {
+                description.merge(planes[0].mapValues { $0 as Any }) { $1 }
+            } else {
+                description[kCVPixelFormatPlanes] = planes
+            }
             CVPixelFormatDescriptionRegisterDescriptionWithPixelFormatType(description as CFDictionary, row.cvLimited)
         }
     }()
@@ -242,6 +280,23 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
     public static let gbrp = Self(index: 14)
     /// 10-bit G, B, R planes, low bits (Flow's `Fh44`), FFmpeg's `gbrp10le`.
     public static let gbrp10 = Self(index: 15)
+    /// 12-bit 4:2:0 three-plane, low bits (Flow's `Fw20`), FFmpeg's `yuv420p12le`.
+    public static let yuv420p12 = Self(index: 16)
+    /// 12-bit 4:2:2 three-plane, low bits (Flow's `Fw22`), FFmpeg's `yuv422p12le`.
+    public static let yuv422p12 = Self(index: 17)
+    /// 12-bit 4:4:4 three-plane, low bits (Flow's `Fw44`), FFmpeg's `yuv444p12le`.
+    public static let yuv444p12 = Self(index: 18)
+    /// 12-bit G, B, R planes, low bits (Flow's `Fi44`), FFmpeg's `gbrp12le`.
+    public static let gbrp12 = Self(index: 19)
+    /// 10-bit luma only, low bits (Flow's `Fx00`), FFmpeg's `gray10le`, whose name it keeps: `gray10` has them in the high
+    /// bits.
+    public static let gray10le = Self(index: 20)
+    /// 12-bit luma only, low bits (Flow's `Fw00`), FFmpeg's `gray12le`.
+    public static let gray12le = Self(index: 21)
+    /// 16-bit 4:2:2 bi-planar (`422YpCbCr16BiPlanarVideoRange`, `sv22`), ProRes 422's native output.
+    public static let p216 = Self(index: 22)
+    /// 16-bit 4:4:4 bi-planar (`444YpCbCr16BiPlanarVideoRange`, `sv44`), ProRes 4444's native output without alpha.
+    public static let p416 = Self(index: 23)
 
     /// Every format the core describes.
     public static let allCases: [Self] = properties.indices.map { Self(index: UInt8($0)) }
@@ -297,7 +352,7 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
 
     /// The planar layout software decoders write at `bitDepth`, samples in the low bits: Y'CbCr in three planes of
     /// `subsampling` (luma alone for `nil`), or G, B, R in three planes (`subsampling` `nil`); `nil` if Flow has none
-    /// (e.g. 12-bit, or 10-bit luma alone).
+    /// (e.g. 14-bit).
     public init?(planar subsampling: ChromaSubsampling?, bitDepth: Int, colorModel: ColorModel = .yCbCr) {
         let layout: PlaneLayout = subsampling == nil && colorModel == .yCbCr ? .luma : .triPlanar
         // A full byte has no alignment, so the 8-bit layouts match.

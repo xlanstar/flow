@@ -75,7 +75,7 @@ final class PicturePool: @unchecked Sendable {
     /// bits).
     static func dav1dLayout(_ pixelFormat: VideoPixelFormat) -> Dav1dPixelLayout? {
         switch (pixelFormat.planeLayout, pixelFormat.chromaSubsampling) {
-        case (.luma, _) where pixelFormat.bitDepth == 8: DAV1D_PIXEL_LAYOUT_I400
+        case (.luma, _) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I400
         case (.triPlanar, .yuv420?) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I420
         case (.triPlanar, .yuv422?) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I422
         case (.triPlanar, .yuv444?) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I444

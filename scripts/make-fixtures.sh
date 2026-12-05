@@ -25,6 +25,7 @@ Default: test clips (each <= 2 s) for module and integration tests
   hevc10-yuv422.mp4    HEVC RExt 4:2:2 10-bit, lossless chroma pattern, no audio
   hevc-yuv444.mp4      HEVC RExt 4:4:4 8-bit, lossless chroma pattern, no audio
   hevc10-yuv444.mp4    HEVC RExt 4:4:4 10-bit, lossless chroma pattern, no audio
+  hevc12-yuv422.mp4    HEVC RExt 4:2:2 12-bit, lossless chroma pattern, no audio
   h264-10bit-yuv422.mp4
                        H.264 High 4:4:4 Predictive 4:2:2 10-bit, lossless chroma pattern, no audio
   vp9-yuv444.webm      VP9 profile 1 4:4:4 8-bit, lossless chroma pattern, no audio
@@ -102,6 +103,9 @@ Default: test clips (each <= 2 s) for module and integration tests
   av1.ivf, av1-10bit-hdr10.ivf, av1-grain.ivf, av1-yuv444.ivf
                        The AV1 clips above in IVF, for FlowDav1d's tests
   av1-10bit-yuv422.ivf AV1 Professional 4:2:2 10-bit (aomenc), lossless chroma pattern
+  av1-12bit.ivf        AV1 Professional 4:2:0 12-bit (aomenc, which takes no 12-bit 4:2:2 or 4:4:4), lossless chroma
+                       pattern
+  av1-10bit-gray.ivf   av1-10bit-gray.mp4 in IVF, for FlowDav1d's tests
   av1-gbr.ivf          AV1 High RGB 8-bit (aomenc; BT.709 primaries, sRGB transfer, identity matrix: full range),
                        lossless RGB pattern
   av1-gray.ivf         AV1 Main 4:0:0 8-bit (monochrome, aomenc)
@@ -116,7 +120,7 @@ clips. VP9 has alt-ref frames instead of B-frames and its color in the vpcC box 
 Field code of the interlaced clips: the top-left 64x32 luma has 16 + 8 * (N mod 25) in the rows of
 the field from source frame N; pic_struct in the picture timing SEI gives the field order.
 
-Chroma pattern (8-bit codes, x4 for 10-bit), still, so decoded planes equal the source exactly:
+Chroma pattern (8-bit codes, x4 for 10-bit, x16 for 12-bit), still, so decoded planes equal the source exactly:
 Y = 60 + row / 2 (integer division); chroma sample column c (in the chroma plane) has Cb 80, Cr 176
 when c is even and Cb 176, Cr 80 when odd. No chroma location is signaled (4:2:2 is co-sited).
 
@@ -270,6 +274,7 @@ hevc_yuv422() { hevc_chroma_pattern "$1" yuv422p 1; }
 hevc10_yuv422() { hevc_chroma_pattern "$1" yuv422p10le 4; }
 hevc_yuv444() { hevc_chroma_pattern "$1" yuv444p 1; }
 hevc10_yuv444() { hevc_chroma_pattern "$1" yuv444p10le 4; }
+hevc12_yuv422() { hevc_chroma_pattern "$1" yuv422p12le 16; }
 
 # Lossless x264 is High 4:4:4 Predictive whatever the chroma format.
 h264_10bit_yuv422() {
@@ -562,6 +567,11 @@ y4m_chroma_pattern() {
 
 av1_yuv444_ivf() { y4m_chroma_pattern yuv444p 1 | aomenc "${AOMENC[@]}" --lossless=1 --profile=1 --i444 -o "$1" -; }
 
+av1_12bit_ivf() {
+    y4m_chroma_pattern yuv420p12le 16 \
+        | aomenc "${AOMENC[@]}" --lossless=1 --profile=2 --i420 --bit-depth=12 --input-bit-depth=12 -o "$1" -
+}
+
 # y4m has no RGB: the RGB pattern is the 4:4:4 chroma pattern, which the identity matrix reads as G, B, R.
 av1_gbr_ivf() {
     y4m_chroma_pattern yuv444p 1 | aomenc "${AOMENC[@]}" --transfer-characteristics=srgb --matrix-coefficients=identity \
@@ -587,6 +597,7 @@ av1_10bit_gray_mp4() {
 }
 
 av1_gray_mp4() { ff -i "$out/av1-gray.ivf" -c copy "$1"; }
+av1_10bit_gray_ivf() { ff -i "$out/av1-10bit-gray.mp4" -c copy "$1"; }
 # Matroska times in milliseconds; MP4 at 1/30 s rounds them back to the frames.
 av1_10bit_hdr10_mp4() { ff -i "$out/av1-10bit-hdr10.mkv" -c copy -video_track_timescale 30 "$1"; }
 av1_yuv444_mkv() { ff -i "$out/av1-yuv444.ivf" -c copy "$1"; }
@@ -706,6 +717,7 @@ fixture hevc-yuv444.mp4 hevc_yuv444
 fixture prores-422hq.mov prores_422hq
 fixture prores-4444.mov prores_4444
 fixture hevc10-yuv444.mp4 hevc10_yuv444
+fixture hevc12-yuv422.mp4 hevc12_yuv422
 fixture h264-10bit-yuv422.mp4 h264_10bit_yuv422
 fixture vp9-yuv444.webm vp9_yuv444_webm
 fixture h264-gbr.mp4 h264_gbr
@@ -762,6 +774,8 @@ fixture av1-gray.ivf av1_gray_ivf
 fixture av1-gray.mp4 av1_gray_mp4
 fixture av1-10bit-hdr10.mp4 av1_10bit_hdr10_mp4
 fixture av1-10bit-gray.mp4 av1_10bit_gray_mp4
+fixture av1-10bit-gray.ivf av1_10bit_gray_ivf
+fixture av1-12bit.ivf av1_12bit_ivf
 fixture av1.ivf av1_ivf
 fixture av1-10bit-hdr10.ivf av1_10bit_hdr10_ivf
 fixture av1-grain.ivf av1_grain_ivf

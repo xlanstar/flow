@@ -172,7 +172,6 @@ public struct VideoFrame: @unchecked Sendable {
 
 ### 解碼策略
 
-- 軟解可用的排列隨[幀排列](#內建步驟)擴充：12-bit 與低位對齊的單色上線後，VP9、HEVC 與 AV1 的 12-bit 與 HEVC、AV1 的 10-bit 單色也可軟解。
 
 ### 時鐘與 A/V 同步
 
@@ -308,11 +307,9 @@ flowchart LR
 
 | 排列 | CoreVideo | 產生者 | 顯示端 |
 | --- | --- | --- | --- |
-| 單平面 luma（16-bit、低位對齊） | `L016`；低位對齊的 10／12-bit 以自訂型別描述 | 軟解單色（FFmpeg HEVC 4:0:0 的 `gray10le` 等；8／10-bit 目前由 VideoToolbox 解碼） | 同 `gray`、`gray10`（見[內建步驟](../docs/architecture/rendering.md#內建步驟)） |
-| 12／16-bit | `sv22`、`sv44`（只有 video range、沒有 4:2:0）；軟解的低位對齊三平面比照 `yuv420p10` 以自訂型別描述 | HEVC RExt 12-bit、ProRes、AV1 Professional | code scale 由位元深度與對齊推得；ProRes 實測為 VideoToolbox 的原生輸出（M4 Max），HEVC RExt 12-bit 待實測 |
 | packed | `y416`、`v210`、`2vuy` | VideoToolbox ProRes 4444 with alpha | `y416` 為單張 `rgba16Unorm`；`v210` 需在 shader 解包 |
 | packed RGB | `BGRA`、`b64a` | PNG、QTRLE | 同三平面 GBR，`yuvToRGB` 以 identity 只做 range 與位元深度 |
-| alpha | `v0a8`、`y416`、`s4as` | VideoToolbox HEVC with alpha、ProRes 4444 | 先決定合成背景（黑、棋盤格或透明視窗） |
+| alpha | `v0a8`、`y416`、`s4as` | VideoToolbox HEVC with alpha、ProRes 4444 | 待決定合成背景（黑、棋盤格或透明視窗，屬產品決策）；之前 alpha 一律捨去，畫面視為不透明 |
 
 - **Shader 特化**：新的平面配置加入 `FLOW_FC_PLANES` 的值，對齊只改變 code scale uniform，色彩模型以 function constant 特化，屬 Shader ABI 變更；組合數增加後 `Metal4Context.prewarm` 只預建常見組合，其餘在首次需要時編譯。
 - **格式協商**：新排列加入 `acceptedPixelFormats` 後，解碼器才能選用（見[解碼策略](../docs/architecture/engine.md#解碼策略)）。
@@ -484,8 +481,8 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 #### VideoToolbox
 
 - **原生排列**：新編碼先不帶 `kCVPixelBufferPixelFormatTypeKey` 建 session，實測 VideoToolbox 的原生輸出，再只要求該排列；已知結果見[解碼策略](../docs/architecture/engine.md#解碼策略)。
-- **HEVC RExt**：12-bit 待[幀排列](#內建步驟)支援後再開放，之前回 `.none`（M4 Max 沒有 12-bit 硬解，要求硬解時建立 session 即失敗）。
-- **ProRes**：現況見[解碼策略](../docs/architecture/engine.md#解碼策略)；16-bit 排列（`sv22`／`sv44`）與 alpha（`y416`）上線後改要求原生輸出，4444 保留 12-bit 與 alpha。
+- **HEVC RExt**：12-bit 硬解的原生排列待有 12-bit HEVC 硬解的晶片實測後再開放，之前回 `.none`、由 FFmpeg 軟解（M4 Max 沒有 12-bit 硬解，要求硬解時建立 session 即失敗）。
+- **ProRes**：現況見[解碼策略](../docs/architecture/engine.md#解碼策略)；alpha（`y416`）上線後 4444 with alpha 改要求原生的 `y416`，保留 alpha。
 
 #### Metal
 

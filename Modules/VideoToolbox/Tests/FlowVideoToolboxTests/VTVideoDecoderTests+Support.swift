@@ -82,8 +82,8 @@ extension VTVideoDecoderTests {
             #expect(VTVideoDecoderFactory.proResCodecType(format(tag)) == tag.utf8.reduce(0) { $0 << 8 | UInt32($1) })
         }
         #expect(factory.support(for: format("ap4h", depth: 12, chroma: .yuv444)) == expected)
-        #expect(try VTVideoDecoderFactory.outputFormat(for: format("ap4x", depth: 12, chroma: .yuv444)) == .p410)
-        #expect(try VTVideoDecoderFactory.outputFormat(for: format("apch")) == .p210)
+        #expect(try VTVideoDecoderFactory.outputFormat(for: format("ap4x", depth: 12, chroma: .yuv444)) == .p416)
+        #expect(try VTVideoDecoderFactory.outputFormat(for: format("apch")) == .p216)
         #expect(factory.support(for: format("aprn")) == .none(reason: "ProRes aprn is not supported"))
         #expect(factory.support(for: format("apch", chroma: .yuv420)) == .none(reason: "prores 4:2:0 is not supported"))
         #expect(factory.support(for: format("apch", depth: 8)) == .none(reason: "8-bit is not supported"))

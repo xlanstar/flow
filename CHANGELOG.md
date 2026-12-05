@@ -12,10 +12,12 @@
 - 在影片上按右鍵播放、暫停（控制列與控制面板上不會）
 - 開啟 ADTS 格式的 AAC 音訊檔（`.aac`），有時長與可拖動的進度列；時長依開頭的位元率估算，VBR 檔可能與實際略有出入
 - 播放 RGB 編碼的影片：H.264（High 4:4:4 Predictive）、HEVC、VP9（Profile 1、3）與 AV1，8-bit 與 10-bit，以軟體解碼（HEVC 在有 4:4:4 硬體解碼器的晶片上以硬體解碼）
+- 播放 12-bit 的 HEVC、VP9 與 AV1，以軟體解碼；沒有對應硬體解碼器時，10-bit 單色的 HEVC 與 AV1 改以軟體解碼
 - `set <property> <值>` Command（同 mpv）：在 `input.conf`、`flow -c` 與 MCP `command` 以文字設定 Property，如 `set sub.track no` 關閉字幕；指令的參數可加引號，含空白或以 `#` 開頭（見 `docs/architecture/player-api.md#按鍵綁定`）
 
 ### Improvement
 
+- ProRes 改用 VideoToolbox 原生的 16-bit 輸出，解碼少一次轉換；ProRes 4444 保留 12-bit，不再降為 10-bit
 - 有 AV1 硬體解碼器的晶片（M3 起）改以硬體解碼 AV1（Main），1080p 的 CPU 用量約為軟體解碼的三分之一；硬體解碼失敗時改以軟體解碼繼續播放。這些晶片也可播放 10-bit 單色 AV1
 - MCP `command` tool 的說明列出各 Command 的用法與說明；設定視窗編輯快捷鍵時，參數不符會列出該 Command 的用法
 - 開檔與 seek 時首幀更快上屏：起播前以螢幕的最高刷新率繪製，ProMotion 螢幕上約快 10 ms

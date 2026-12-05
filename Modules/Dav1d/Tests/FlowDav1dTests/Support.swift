@@ -17,6 +17,8 @@ enum Clip: String, CaseIterable, CustomTestStringConvertible {
     case tenBitYUV422 = "av1-10bit-yuv422.ivf"
     case gray = "av1-gray.ivf"
     case gbr = "av1-gbr.ivf"
+    case twelveBit = "av1-12bit.ivf"
+    case tenBitGray = "av1-10bit-gray.ivf"
 
     var testDescription: String { rawValue }
 
@@ -36,6 +38,8 @@ enum Clip: String, CaseIterable, CustomTestStringConvertible {
         case .tenBitYUV422: (10, .yuv422)
         case .gray: (8, .monochrome)
         case .gbr: (8, .yuv444)
+        case .twelveBit: (12, .yuv420)
+        case .tenBitGray: (10, .monochrome)
         }
         return VideoFormat(
             codec: .av1, bitDepth: depth, chromaFormat: chroma, chromaBitDepth: chroma == .monochrome ? nil : depth,
