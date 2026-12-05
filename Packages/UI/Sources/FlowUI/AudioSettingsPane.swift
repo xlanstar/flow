@@ -1,7 +1,8 @@
 import FlowPlayerAPI
 import SwiftUI
 
-/// The Audio page: volume, mute, loudness normalization, and passthrough, written to settings.json.
+/// The Audio page: volume, mute, and loudness normalization, written to settings.json. `audio.passthrough` is set only in
+/// settings.json until it is verified on a receiver (PLAY-16).
 struct AudioSettingsPane: View {
     @Bindable var model: SettingsModel
 
@@ -22,10 +23,6 @@ struct AudioSettingsPane: View {
                 Toggle(isOn: $model.normalizesLoudness) {
                     Text("Normalize Loudness", bundle: #bundle)
                     Text("Brings quiet and loud videos to a similar level.", bundle: #bundle)
-                }
-                Toggle(isOn: $model.passesThrough) {
-                    Text("Audio Passthrough", bundle: #bundle)
-                    Text("Sends Dolby and DTS audio undecoded to a receiver or TV that supports it, at normal speed.", bundle: #bundle)
                 }
             }
         }

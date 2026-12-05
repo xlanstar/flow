@@ -44,7 +44,7 @@ let token = player.observe(.playbackPosition) { position in … }
 | `audio.volume` | 可寫 | 音量（%） |
 | `audio.mute` | 可寫 | 不改變 `audio.volume` |
 | `audio.normalize` | 可寫 | 播放時量測響度（EBU R128），調到 −18 LUFS；放大時不削波，不壓縮動態。與 `audio.volume` 相乘（見[響度正規化](architecture/audio.md#響度正規化)） |
-| `audio.passthrough` | 可寫 | AC-3、E-AC-3、DTS、TrueHD 不解碼，原樣送到擴大機或電視；只在 `playback.rate` 為 1 且音訊輸出支援直通時，否則照常解碼。直通時 `audio.volume` 與 `audio.normalize` 不作用，`audio.mute` 送出靜音（見 [Passthrough](architecture/audio.md#passthrough)） |
+| `audio.passthrough` | 可寫 | AC-3、E-AC-3、DTS、TrueHD 不解碼，原樣送到擴大機或電視；只在 `playback.rate` 為 1 且音訊輸出支援直通時，否則照常解碼。直通時 `audio.volume` 與 `audio.normalize` 不作用，`audio.mute` 送出靜音（見 [Passthrough](architecture/audio.md#passthrough)）。設定視窗不列出，以 `settings.json` 或 MCP 設定 |
 
 ### 影像
 

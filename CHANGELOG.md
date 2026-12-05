@@ -27,6 +27,7 @@
 
 ### Fixed
 
+- 設定視窗「音訊」頁面不再列出「音訊直通」：內建的音訊輸出不支援直通，開啟它沒有作用；`audio.passthrough` 仍可在 `settings.json` 設定
 - RGB 編碼的 HEVC（4:4:4、matrix identity）在有 HEVC 4:4:4 硬體解碼器的晶片（如 M4 Max）上色彩錯誤，原被當成 Y'CbCr 以 BT.709 轉換；改為直接以 G、B、R 顯示
 - 一個 PES 含多個 AAC 幀的 MPEG-TS 檔（如新版 FFmpeg 的輸出），PES 第一個以外的音訊幀沒有時間；改依幀長接續計時
 - MPEG-1 影片未標示色度位置時改依規格置中（原為靠左），色彩邊緣不再偏移半個色度樣本

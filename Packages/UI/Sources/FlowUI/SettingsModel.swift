@@ -120,12 +120,6 @@ final class SettingsModel {
         }
     }
 
-    /// `audio.passthrough`.
-    var passesThrough: Bool {
-        get { Bool(propertyValue: value(PropertyKey<Bool>.audioPassthrough.name)) ?? false }
-        set { set(PropertyKey<Bool>.audioPassthrough.name, to: .bool(newValue)) }
-    }
-
     /// `video.rotate`, clockwise degrees: 0, 90, 180, or 270, as it reads 450 as 90.
     var rotation: Int {
         get { Int(propertyValue: value(PropertyKey<Int>.videoRotate.name)) ?? 0 }

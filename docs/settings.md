@@ -23,7 +23,7 @@
     | `audio.volume` | 數字 | `100` | 音量（%），0–100 |
     | `audio.mute` | 布林 | `false` | 靜音 |
     | `audio.normalize` | 布林 | `false` | 響度正規化，見 [`properties.md`](properties.md#音訊) |
-    | `audio.passthrough` | 布林 | `false` | 音訊直通，見 [`properties.md`](properties.md#音訊) |
+    | `audio.passthrough` | 布林 | `false` | 音訊直通，不在設定視窗，見 [`properties.md`](properties.md#音訊) |
     | `playback.rate` | 數字 | `1` | 速度，0.25–4 |
     | `video.rotate` | 整數 | `0` | 順時針旋轉，90 的倍數 |
     | `video.brightness` | 整數 | `0` | 亮度，−100–100 |
@@ -62,7 +62,7 @@
 | 播放器 | 介面 | 維持影片長寬比、統計 OSD、進度列縮圖；重設控制列位置 |
 | 影音 | 影像 | 旋轉、色彩調整、縮放器、縮放光域、銳化、HDR tone mapping、dither、同步方式（`video.sync`） |
 | 影音 | 處理 | 預先處理：Frame Graph 的節點清單（`render.frame-nodes`）；使用者 shader：匯入的 shader 與參數（`render.user-shaders`、`render.user-shader-opts`）；流程：目前影片經過的處理；有模組提供節點類型或使用者 shader 時才顯示 |
-| 影音 | 音訊 | 音量、靜音、響度正規化、音訊直通 |
+| 影音 | 音訊 | 音量、靜音、響度正規化 |
 | 影音 | 字幕 | 字幕大小與位置 |
 | 控制 | 快捷鍵 | 編輯 [`input.conf`](#inputconf) |
 | 控制 | MCP | 啟用 [MCP server](mcp.md) 與 port |

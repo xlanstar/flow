@@ -80,7 +80,6 @@ struct SettingsSearch {
                 setting("Volume", PropertyKey<Double>.audioVolume.name),
                 setting("Mute", PropertyKey<Bool>.audioMute.name),
                 setting("Normalize Loudness", PropertyKey<Bool>.audioNormalize.name),
-                setting("Audio Passthrough", PropertyKey<Bool>.audioPassthrough.name),
             ]
         case .subtitles:
             [setting("Size", PropertyKey<Double>.subScale.name), setting("Position", PropertyKey<Int>.subPos.name)]

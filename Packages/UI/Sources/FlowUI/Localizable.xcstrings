@@ -988,53 +988,6 @@
         }
       }
     },
-    "Audio Passthrough" : {
-      "comment" : "Settings window, Audio page: toggle of audio.passthrough.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio-Passthrough"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passthrough de audio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passthrough audio"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オーディオパススルー"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "오디오 패스스루"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音频直通"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音訊直通"
-          }
-        }
-      }
-    },
     "Automatic" : {
       "comment" : "Adjustments panel and settings window choice (render.scale, render.scale-light, render.tonemap, render.dither): Flow picks.",
       "localizations" : {
@@ -9162,53 +9115,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "縮放光域"
-          }
-        }
-      }
-    },
-    "Sends Dolby and DTS audio undecoded to a receiver or TV that supports it, at normal speed." : {
-      "comment" : "Settings window, Audio page: below the passthrough toggle.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sendet Dolby- und DTS-Audio bei normaler Geschwindigkeit undecodiert an einen kompatiblen Receiver oder Fernseher."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envía el audio Dolby y DTS sin decodificar a un receptor o televisor compatible cuando se reproduce a velocidad normal."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "À vitesse normale, envoie l’audio Dolby et DTS sans le décoder à un ampli-tuner ou un téléviseur compatible."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通常速度での再生時に、DolbyとDTSのオーディオをデコードせずに対応するレシーバーやテレビへ送ります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "일반 속도로 재생할 때 Dolby 및 DTS 오디오를 디코딩하지 않고 지원하는 리시버나 TV로 보냅니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以正常速度播放时，将 Dolby 和 DTS 音频不经解码直接发送到支持的功放或电视。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以正常速度播放時，把 Dolby 與 DTS 音訊不經解碼送到支援的擴大機或電視。"
           }
         }
       }

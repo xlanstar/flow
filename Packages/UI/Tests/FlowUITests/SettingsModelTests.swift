@@ -103,15 +103,13 @@ final class SettingsModelTests {
         #expect(settings.value(ofSetting: "render.sharpen") == nil)
     }
 
-    /// The Audio, Video, and Subtitles pages' settings beyond the player controls'.
-    @Test func passthroughRotationAndSubtitles() async throws {
+    /// The Video and Subtitles pages' settings beyond the player controls'.
+    @Test func rotationAndSubtitles() async throws {
         let model = try start(#"{"video.rotate": 450, "audio.volume": 100, "sub.pos": 80}"#)
         #expect(model.rotation == 90, "One of the choices")
         #expect(!model.isAdjusted("audio.volume"), "An integer in the file equals the Double default")
         #expect(model.isAdjusted("sub.pos"))
-        model.passesThrough = true
         model.rotation = 90
-        #expect(controller.value(of: .audioPassthrough))
         #expect(controller.value(of: .videoRotate) == 90)
         model.subtitleScale = 1.2649
         #expect(model.subtitleScale == 1.25, "Steps of 5%")
