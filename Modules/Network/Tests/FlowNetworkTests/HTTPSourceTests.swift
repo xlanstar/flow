@@ -98,6 +98,55 @@ struct HTTPSourceTests {
         #expect(error?.errorDescription?.lowercased() == "\(reason) (HTTP 404)".lowercased())
     }
 
+    /// The URL's user and password answer the server's challenge; without them, or wrong, the 401 fails the connect.
+    @Test func credentialsFromTheURLAnswerTheChallenge() throws {
+        let server = try LoopbackHTTPServer(body: Self.body)
+        defer { server.stop() }
+        var behavior = LoopbackHTTPServer.Behavior()
+        behavior.credentials = "flow:p@ss"
+        server.update(behavior)
+        let url = try #require(URL(string: "http://flow:p%40ss@127.0.0.1:\(server.port)/media.mp4"))
+        let source = HTTPSource(url: url, configuration: Self.quick)
+        try source.connect()
+        #expect(source.url == url)
+        #expect(try read(source, at: 500_000, count: 1000) == expected(at: 500_000, count: 1000))
+        #expect(server.requests.last?.credentials == "flow:p@ss")
+
+        #expect(throws: HTTPSourceError.status(401)) { try connected(server) }
+        let wrong = try #require(URL(string: "http://flow:wrong@127.0.0.1:\(server.port)/media.mp4"))
+        #expect(throws: HTTPSourceError.status(401)) { try HTTPSource(url: wrong, configuration: Self.quick).connect() }
+    }
+
+    /// WebDAV: `dav` reads as `http`, and the source keeps the URL it was opened with.
+    @Test func webDAVReadsAsHTTP() throws {
+        let server = try LoopbackHTTPServer(body: Self.body)
+        defer { server.stop() }
+        let url = try #require(URL(string: "dav://127.0.0.1:\(server.port)/media.mp4"))
+        let source = try WebDAVSourceFactory(configuration: Self.quick).open(url)
+        try source.connect()
+        #expect(source.url == url)
+        #expect(source.length == Int64(Self.body.count))
+        #expect(server.requests.map(\.path) == ["/media.mp4"])
+    }
+
+    struct EndpointCase: Sendable {
+        var url: String
+        var endpoint: String
+        /// `user:password`.
+        var credential: String?
+    }
+
+    @Test(arguments: [
+        EndpointCase(url: "dav://nas.local/a.mkv", endpoint: "http://nas.local/a.mkv"),
+        EndpointCase(url: "DAVS://me:p%40ss@nas.local:8443/d/a.mkv", endpoint: "https://nas.local:8443/d/a.mkv", credential: "me:p@ss"),
+        EndpointCase(url: "https://cdn.example/a.mp4", endpoint: "https://cdn.example/a.mp4"),
+    ])
+    func endpointIsHTTPWithoutTheCredential(_ test: EndpointCase) throws {
+        let (endpoint, credential) = try HTTPSource.endpoint(of: #require(URL(string: test.url)))
+        #expect(endpoint.absoluteString == test.endpoint)
+        #expect(credential.map { "\($0.user ?? ""):\($0.password ?? "")" } == test.credential)
+    }
+
     @Test func unreachableServerFailsTheConnect() throws {
         let server = try LoopbackHTTPServer(body: Self.body)
         let url = server.url()
@@ -248,10 +297,10 @@ struct HTTPSourceTests {
     }
 
     @MainActor
-    @Test func moduleRegistersHTTPSchemes() throws {
+    @Test func moduleRegistersNetworkSchemes() throws {
         let registrar = RecordingComponentRegistrar()
         try NetworkModule().activate(registrar.context)
-        #expect(registrar.mediaSources.map(\.schemes) == [["http", "https"]])
+        #expect(registrar.mediaSources.map(\.schemes) == [["http", "https"], ["dav", "davs"]])
     }
 
     /// Runs `body` while another thread cancels `source` once `ready` holds; `body` must return within a second of it.

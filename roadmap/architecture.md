@@ -24,7 +24,7 @@
 | 層級         | 選擇                                                                                      | 模組                                          | 理由                                                                |
 | ------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
 | 容器解析     | 啟用 MPEG-PS 等 demuxer 與串流協定                                                        | `FlowFFmpeg`                                  | 支援幾乎所有容器與串流協定                                          |
-| 網路來源     | SMB：libsmb2（行程內）；WebDAV                                                            | `FlowNetwork`                                 | 讀取可逾時與取消（見[平台整合](#平台整合)）                         |
+| 網路來源     | SMB：libsmb2（行程內）                                                                   | `FlowNetwork`                                 | 讀取可逾時與取消（見[平台整合](#平台整合)）                         |
 | 音訊解碼     | AudioToolbox（AC-3、E-AC-3 等改由系統解碼）                                               | `FlowAudioToolbox`                            | 專利敏感格式優先交由系統                                            |
 | 音訊輸出     | 空間音訊／多聲道                                                                          | `FlowAVAudio`                                 | AirPods 空間音訊                                                    |
 | 字幕         | 點陣字幕：`libavcodec` 解碼為 RGBA                                                         | `FlowFFmpeg`                                  | 與文字字幕共用解碼路徑                                              |
@@ -127,7 +127,7 @@ Flow/
 │   ├── External/                # FlowExternal：載入外部模組、adapter、安裝、復原
 │   ├── FFmpeg/                  # 另含點陣字幕解碼與渲染
 │   ├── AudioToolbox/            # AudioToolbox AudioDecoder
-│   ├── Network/                 # 另含 SMB（libsmb2）／WebDAV MediaSource
+│   ├── Network/                 # 另含 SMB（libsmb2）MediaSource
 │   ├── Metal/                   # 另含 fallback 節點
 │   ├── DolbyVision/             # libdovi RPU 解析 + reshaping 節點（依賴 Metal）
 │   ├── Effects/                 # 去色帶、去交錯、動態 tone mapping（縮放器見 docs/architecture/modules.md#effects）
@@ -531,7 +531,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 - **視窗**：多視窗、浮動視窗、Spaces。
 - **檔案存取**：播放紀錄（含歡迎視窗的最近播放）改以一般 bookmark 跟著移動、改名的檔案（不啟用 App Sandbox）。
 - **最近播放的選單**（PLAT-13）：Dock 選單與「打開最近使用」與歡迎視窗同一來源（`PlaybackHistory.recent(limit:)`，見[平台整合](../docs/architecture/player-api.md#平台整合)），不用 `NSDocumentController` 的最近文件。
-- **網路來源**：HTTP(S) 見 [Network](../docs/architecture/modules.md#network)；SMB、WebDAV 同為 `FlowNetwork` 的 `MediaSource`，在 `connect()` 連線與認證（見[中斷](../docs/architecture/engine.md#中斷)）；HLS 見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。
+- **網路來源**：HTTP(S) 見 [Network](../docs/architecture/modules.md#network)；WebDAV 見同處；SMB 同為 `FlowNetwork` 的 `MediaSource`，在 `connect()` 連線與認證（見[中斷](../docs/architecture/engine.md#中斷)）；HLS 見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)。SMB 以 `libsmb2` 在行程內實作，讀取可逾時與取消；不掛載（`NetFS` 的核心讀取無法中斷），不用 `libsmbclient`（GPLv3）。
 - **自動化**：App Intents、AppleScript、`flow://` 的其他動作（現有 `flow://open`，見 [`cli.md`](../docs/cli.md#url-scheme)），`flow` 讀取 Property 與等待播放結束；MCP `statistics` 隨 `PlayerStatistics` 補上統計 OSD 的其餘欄位（見[可觀測性](#可觀測性)）。
 - **外接顯示**：多顯示器同時輸出。
 

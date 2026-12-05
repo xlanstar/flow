@@ -41,6 +41,7 @@ final class HTTPResponseStream: NSObject, URLSessionDataDelegate, @unchecked Sen
     let requested: Int64
     private let highWater: Int
     private let lowWater: Int
+    private let credential: URLCredential?
     private let wakeup: SourceWakeup
     private let chunks = SPSCRing<Data>(capacity: chunkCapacity)
     private let queuedBytes = Atomic<Int>(0)
@@ -49,10 +50,11 @@ final class HTTPResponseStream: NSObject, URLSessionDataDelegate, @unchecked Sen
     private var publishedHead: Head?
     private var publishedFailure: HTTPSourceError?
 
-    init(requested: Int64, highWater: Int, lowWater: Int, wakeup: SourceWakeup) {
+    init(requested: Int64, highWater: Int, lowWater: Int, credential: URLCredential? = nil, wakeup: SourceWakeup) {
         self.requested = requested
         self.highWater = highWater
         self.lowWater = lowWater
+        self.credential = credential
         self.wakeup = wakeup
     }
 
@@ -129,6 +131,23 @@ final class HTTPResponseStream: NSObject, URLSessionDataDelegate, @unchecked Sen
         if isDrained, suspended.exchange(false, ordering: .sequentiallyConsistent) {
             dataTask.resume()
         }
+    }
+
+    /// Answers a server's request for a user and password once with `credential`; a second request means they are wrong,
+    /// and its 401 then fails the request.
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+    ) {
+        let asksForUser = [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM]
+            .contains(challenge.protectionSpace.authenticationMethod)
+        guard asksForUser, let credential, challenge.previousFailureCount == 0 else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.useCredential, credential)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {

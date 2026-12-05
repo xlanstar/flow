@@ -38,7 +38,7 @@
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
-    - PLAY-05 網路來源：HTTP(S) 與 HLS 已完成（見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)，來源分兩階段開啟見[中斷](../docs/architecture/engine.md#中斷)，HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)）；剩 SMB 與 WebDAV（見[平台整合](architecture.md#平台整合)），全部完成後勾選 PLAY-05。
+    - PLAY-05 網路來源：HTTP(S) 與 HLS 已完成（見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)，來源分兩階段開啟見[中斷](../docs/architecture/engine.md#中斷)，HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)）；WebDAV 已完成；剩 SMB（見[平台整合](architecture.md#平台整合)），完成後勾選 PLAY-05。
         - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB 與各軌的 packet ring，往回超出 256 KiB 即重新請求。
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：

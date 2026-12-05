@@ -34,7 +34,7 @@ let token = player.observe(.playbackPosition) { position in … }
 | `playback.duration` | 唯讀 | 未開啟媒體或長度未知時為 `nil` |
 | `playback.seekable` | 唯讀 | 能否改變播放位置（同 mpv `seekable`）：直播與不支援 range 的伺服器為 `false`，此時 `seek` 與往回的 `frame-step` 拋 `notSeekable`、播放繼續，App 停用進度列與 seek 快捷鍵；未開啟媒體時為 `false`（見[狀態機與 Seek](architecture/engine.md#狀態機與-seek)） |
 | `playback.tracks` | 唯讀 | 影片、音訊與字幕軌的清單（同 mpv `track-list`），依容器順序，資料與附件串流除外；每項為 `kind`（`video`、`audio`、`subtitle`）、`number`（同類中從 1 起的序號，字幕軌即 `sub.track` 的值）、`codec`（FFmpeg 的編碼名稱，同 `ffprobe -codecs`）、`language`、`title`、`isDefault`（容器的預設旗標）與 `isSelected`（播放中的軌：影音為載入時選用的軌，字幕為 `sub.track` 實際啟用的軌）。開檔時（`fileLoaded` 之前）設定，字幕軌切換完成時更新；未開啟媒體時為空 |
-| `playback.schemes` | 唯讀 | `load` 能開啟的 URL scheme（同 mpv `protocol-list`），即已註冊的 `MediaSourceFactory` 的 scheme，小寫、排序；模組啟用或停用時更新。內建模組為 `file`、`http`、`https` |
+| `playback.schemes` | 唯讀 | `load` 能開啟的 URL scheme（同 mpv `protocol-list`），即已註冊的 `MediaSourceFactory` 的 scheme，小寫、排序；模組啟用或停用時更新。內建模組為 `dav`、`davs`、`file`、`http`、`https` |
 | `playback.paused` | 可寫 | 使用者的暫停意圖，而非播放狀態。`load` 開始載入時寫入其 `paused` 參數（預設 `false`，新檔案直接播放）。播完時變為 `true` 並保留最後一幀（mpv `keep-open`），再設為 `false` 從頭播放。`play`、`pause` Command 即寫入此值 |
 | `playback.rate` | 可寫 | 變速時音調不變 |
 

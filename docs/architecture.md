@@ -30,7 +30,7 @@
 | 語言              | Swift、Metal Shading Language、少量 C（vendored 橋接）                       | —                            | C 只用於 vendored 函式庫邊界                                 |
 | 最低系統          | macOS 26（以 Xcode 27 建置）                                                 | —                            | 可直接使用 Metal 4、新版 SwiftUI；免去大量 `#available` 分支 |
 | 容器解析（Demux） | FFmpeg `libavformat`（LGPL，動態連結），只啟用所需元件，協定全關；格式見 [`codecs.md`](codecs.md#檔案格式) | `FlowFFmpeg` | 擴充容器只需開啟元件；精簡元件以縮小體積與攻擊面 |
-| 網路來源          | URLSession（HTTP(S)，range 請求），不用 FFmpeg 的協定；見 [Network](architecture/modules.md#network) | `FlowNetwork` | 系統的 TLS、proxy 與 HTTP/2；讀取可中斷 |
+| 網路來源          | URLSession（HTTP(S)、WebDAV，range 請求），不用 FFmpeg 的協定；見 [Network](architecture/modules.md#network) | `FlowNetwork` | 系統的 TLS、proxy 與 HTTP/2；讀取可中斷 |
 | 視訊解碼          | VideoToolbox 硬解（VP9 經 supplemental decoder；AV1 限有 AV1 硬解的晶片），`libavcodec` 軟解為其備援；AV1 的備援為 dav1d（BSD，靜態）軟解；格式見 [`codecs.md`](codecs.md#影像) | `FlowVideoToolbox`、`FlowFFmpeg`、`FlowDav1d` | 硬解省電；硬解不支援的編碼由軟解補足                         |
 | 音訊解碼          | `libavcodec` + `libswresample`；格式見 [`codecs.md`](codecs.md#音訊)            | `FlowFFmpeg`                 | 軟解涵蓋常見編碼，並重取樣到輸出格式                         |
 | 字幕解碼          | `libavcodec`，文字字幕轉為 ASS 事件；格式見 [`codecs.md`](codecs.md#字幕)        | `FlowFFmpeg`                 | 涵蓋多數字幕格式並統一為 ASS，renderer 只需處理一種文字格式  |

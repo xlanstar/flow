@@ -3,8 +3,8 @@ public import Foundation
 import Synchronization
 
 /// An HTTP/1.1 server on 127.0.0.1 for network source tests, so they need no network: serves one body, or files by path,
-/// answering range requests unless told not to, and can answer a status, stall, pause, or drop the connection as a
-/// failing server would. One request per connection.
+/// answering range requests unless told not to, and can ask for a user and password, answer a status, stall, pause, or
+/// drop the connection as a failing server would. One request per connection.
 ///
 /// ```swift
 /// let server = try LoopbackHTTPServer(body: data)
@@ -29,6 +29,8 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         public var pausesAt: Int64?
         /// Closes the connection once a response reaches this body offset; then cleared.
         public var dropsAt: Int64?
+        /// Answers 401 with a Basic challenge unless the request's `Authorization` carries this `user:password`.
+        public var credentials: String?
 
         public init() {}
     }
@@ -38,10 +40,13 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         public var path: String
         /// The first byte of its `Range`; `nil` without one.
         public var rangeStart: Int64?
+        /// The `user:password` of its Basic `Authorization`; `nil` without one.
+        public var credentials: String?
 
-        public init(path: String, rangeStart: Int64?) {
+        public init(path: String, rangeStart: Int64?, credentials: String? = nil) {
             self.path = path
             self.rangeStart = rangeStart
+            self.credentials = credentials
         }
     }
 
@@ -175,6 +180,10 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         let path = String(request.path.prefix { $0 != "?" })
         guard wait(while: { $0.stallsBeforeResponse || $0.stalledPaths.contains(path) }) else { return }
         let (behavior, files) = state.withLock { ($0.behavior, $0.files) }
+        if let credentials = behavior.credentials, request.credentials != credentials {
+            _ = send(connection, "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Flow\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            return
+        }
         let body: Data? = if let files { files[path] } else { body }
         guard let body, behavior.status == nil else {
             _ = send(connection, "HTTP/1.1 \(behavior.status ?? 404) Status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -245,13 +254,20 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
             let parts = lines.first?.split(separator: " ") ?? []
             guard parts.count >= 2 else { return nil }
             var rangeStart: Int64?
-            for line in lines.dropFirst() where line.lowercased().hasPrefix("range:") {
-                let value = line.dropFirst("range:".count).trimmingCharacters(in: .whitespaces)
-                if value.hasPrefix("bytes="), let dash = value.firstIndex(of: "-") {
-                    rangeStart = Int64(value[value.index(value.startIndex, offsetBy: 6)..<dash])
+            var credentials: String?
+            for line in lines.dropFirst() {
+                let lowercased = line.lowercased()
+                if lowercased.hasPrefix("range:") {
+                    let value = line.dropFirst("range:".count).trimmingCharacters(in: .whitespaces)
+                    if value.hasPrefix("bytes="), let dash = value.firstIndex(of: "-") {
+                        rangeStart = Int64(value[value.index(value.startIndex, offsetBy: 6)..<dash])
+                    }
+                } else if lowercased.hasPrefix("authorization: basic ") {
+                    credentials = Data(base64Encoded: String(line.dropFirst("authorization: basic ".count)))
+                        .map { String(decoding: $0, as: UTF8.self) }
                 }
             }
-            return Request(path: String(parts[1]), rangeStart: rangeStart)
+            return Request(path: String(parts[1]), rangeStart: rangeStart, credentials: credentials)
         }
         return nil
     }

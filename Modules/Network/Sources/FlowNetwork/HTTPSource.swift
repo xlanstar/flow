@@ -4,7 +4,7 @@ import Foundation
 import os
 import Synchronization
 
-/// HTTP(S) `MediaSource` (docs/architecture/modules.md#network).
+/// HTTP(S) and WebDAV `MediaSource` (docs/architecture/modules.md#network).
 ///
 /// `connect()` asks for the body from byte 0 and waits for the response; reads then take it as it arrives. A read that
 /// steps back past what is kept, or ahead past `maximumSkip`, cancels the request and asks for a range from there. A
@@ -52,6 +52,9 @@ final class HTTPSource: MediaSource, @unchecked Sendable {
     let url: URL
     private(set) var isSeekable = false
     private(set) var length: Int64?
+    /// `url` as requests ask for it: HTTP(S), without the user and password, which answer the server's challenge.
+    private let endpoint: URL
+    private let credential: URLCredential?
     private let configuration: Configuration
     private let session: URLSession
     private let wakeup = SourceWakeup()
@@ -62,6 +65,7 @@ final class HTTPSource: MediaSource, @unchecked Sendable {
     /// Control plane; sends nothing until `connect()`.
     init(url: URL, configuration: Configuration = Configuration()) {
         self.url = url
+        (endpoint, credential) = Self.endpoint(of: url)
         self.configuration = configuration
         let settings = URLSessionConfiguration.ephemeral
         settings.urlCache = nil
@@ -159,7 +163,7 @@ final class HTTPSource: MediaSource, @unchecked Sendable {
     @discardableResult
     private func request(from offset: Int64) -> HTTPResponseStream {
         close()
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: endpoint)
         request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
         // Offsets count the bytes of the resource, not of a compressed transfer.
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
@@ -167,6 +171,7 @@ final class HTTPSource: MediaSource, @unchecked Sendable {
             requested: offset,
             highWater: configuration.highWater,
             lowWater: configuration.lowWater,
+            credential: credential,
             wakeup: wakeup
         )
         let task = session.dataTask(with: request)
@@ -180,6 +185,20 @@ final class HTTPSource: MediaSource, @unchecked Sendable {
     private func close() {
         connection?.task.cancel()
         connection = nil
+    }
+
+    /// WebDAV's `dav` and `davs` URLs read as HTTP and HTTPS; the URL's user and password become the credential.
+    static func endpoint(of url: URL) -> (URL, URLCredential?) {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return (url, nil) }
+        switch components.scheme?.lowercased() {
+        case "dav": components.scheme = "http"
+        case "davs": components.scheme = "https"
+        default: break
+        }
+        let credential = components.user.map { URLCredential(user: $0, password: components.password ?? "", persistence: .forSession) }
+        components.user = nil
+        components.password = nil
+        return (components.url ?? url, credential)
     }
 
     private func pull() -> Pull {

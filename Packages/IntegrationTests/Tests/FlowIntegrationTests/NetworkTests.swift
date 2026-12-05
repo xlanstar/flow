@@ -10,7 +10,7 @@ import FlowTestSupport
 import Foundation
 import Testing
 
-/// HTTP playback end to end (PLAY-05): `FlowNetwork` against a loopback server, so no test needs the network.
+/// HTTP and WebDAV playback end to end (PLAY-05): `FlowNetwork` against a loopback server, so no test needs the network.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct NetworkTests {
@@ -48,6 +48,24 @@ struct NetworkTests {
         let seekGeneration = try #require(harness.rendered.last?.generation)
         #expect(harness.rendered.first { $0.generation == seekGeneration }?.pts == MediaTime(seconds: 1.5))
         try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 0.2), mode: .exact))
+        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(harness.events.last == .endFile(.endOfFile))
+        #expect(harness.rendered.last?.pts == MediaTime(value: 59, timescale: 30))
+        await harness.session.shutdown()
+    }
+
+    /// WebDAV: a `dav` URL plays as HTTP, its user and password answering the server's challenge.
+    @Test func playsOverWebDAVWithCredentials() async throws {
+        let server = try serving("h264-aac.mp4")
+        defer { server.stop() }
+        var behavior = LoopbackHTTPServer.Behavior()
+        behavior.credentials = "flow:secret"
+        server.update(behavior)
+        let harness = harness()
+        let url = try #require(URL(string: "dav://flow:secret@127.0.0.1:\(server.port)/h264-aac.mp4"))
+        try await load(harness, url)
+        #expect(harness.session.activeComponents.mediaSource == "webdav")
+        #expect(harness.player.value(of: .playbackSeekable))
         #expect(await harness.wait { harness.session.state == .ended })
         #expect(harness.events.last == .endFile(.endOfFile))
         #expect(harness.rendered.last?.pts == MediaTime(value: 59, timescale: 30))

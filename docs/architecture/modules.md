@@ -175,7 +175,7 @@ try context.components.register(VTVideoDecoderFactory())
 | 模組 | 註冊 | 說明 |
 | --- | --- | --- |
 | `FlowFile` | `FileSourceFactory`（`file`） | 本機檔案 `MediaSource` |
-| `FlowNetwork` | `HTTPSourceFactory`（`http`、`https`） | 見 [Network](#network) |
+| `FlowNetwork` | `HTTPSourceFactory`（`http`、`https`）、`WebDAVSourceFactory`（`dav`、`davs`） | 見 [Network](#network) |
 | `FlowFFmpeg` | `FFmpegDemuxerFactory`、`FFmpegVideoDecoderFactory`（`.software`）、`FFmpegAudioDecoderFactory`、`FFmpegSubtitleDecoderFactory` | 見 [FFmpeg](#ffmpeg) |
 | `FlowVideoToolbox` | `VTVideoDecoderFactory`（`.hardware`） | 硬解（格式見 [`codecs.md`](../codecs.md#影像)；VP9 經 supplemental decoder，見 [VP9](engine.md#解碼策略)；AV1 限有 AV1 硬解的晶片，見 [AV1](engine.md#解碼策略)），IOSurface-backed 輸出，`FrameReorder` 依 POC 重排並修正 PTS；啟用時背景預熱；縮圖的 session 不標 realtime |
 | `FlowDav1d` | `Dav1dVideoDecoderFactory`（`.software`） | 見 [Dav1d](#dav1d) |
@@ -197,6 +197,9 @@ try context.components.register(VTVideoDecoderFactory())
 - **中斷**：`cancel()` 設旗標並喚醒等待中的 `connect` 或讀取，它取消請求後拋錯（見[中斷](engine.md#中斷)）。
 - **錯誤**：`HTTPSourceError` 的 `errorDescription` 為系統的說明（`URLError`、`HTTPURLResponse.localizedString(forStatusCode:)`），由提示顯示（見[錯誤](player-api.md#錯誤)）；`description` 為英文，供 log 與 `detail`。
 - App 以 `NSAllowsArbitraryLoads` 允許 `http`。
+- **WebDAV**：`WebDAVSourceFactory`（id `webdav`）以 `HTTPSource` 把 `dav`、`davs` 網址讀成 `http`、`https`（GNOME、Kodi 的寫法）：讀檔只需 range 請求，不用 `PROPFIND`。`url` 仍為原網址，相對網址據此解析。
+- **認證**：網址的使用者與密碼（`dav://user:pass@host/…`，`http`、`https` 亦同）不放進請求，在伺服器要求時（Basic、Digest、NTLM）回應一次；錯誤或沒有時，伺服器的 401 使開啟失敗。
+
 
 ### FFmpeg
 
