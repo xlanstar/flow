@@ -11,6 +11,7 @@
 - 拖放檔案到播放視窗時顯示放開即播放的提示
 - 在影片上按右鍵播放、暫停（控制列與控制面板上不會）
 - 開啟 ADTS 格式的 AAC 音訊檔（`.aac`），有時長與可拖動的進度列；時長依開頭的位元率估算，VBR 檔可能與實際略有出入
+- 播放 RGB 編碼的影片：H.264（High 4:4:4 Predictive）、HEVC、VP9（Profile 1、3）與 AV1，8-bit 與 10-bit，以軟體解碼（HEVC 在有 4:4:4 硬體解碼器的晶片上以硬體解碼）
 - `set <property> <值>` Command（同 mpv）：在 `input.conf`、`flow -c` 與 MCP `command` 以文字設定 Property，如 `set sub.track no` 關閉字幕；指令的參數可加引號，含空白或以 `#` 開頭（見 `docs/architecture/player-api.md#按鍵綁定`）
 
 ### Improvement

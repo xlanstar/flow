@@ -22,7 +22,6 @@
     - Launch 紀錄：`launch --record` 的 `cold` 須 `sudo purge`，無終端機時無法輸入密碼，v0.1.0 與 PERF-02 通過後（`d463992` 起，`warm` p90 約 286 ms）都未記錄，`cold` 也未重量；在終端機執行 `scripts/bench.sh launch --record` 後獨立 commit `History/Launch/`。
 2. **逐步擴展**（每項附情境與 plan golden，守住抽象化稅）
     - PLAY-04 其他容器與軟解：已勾選（見[解碼策略](../docs/architecture/engine.md#解碼策略)）；剩以下有需求時再加的項目。
-        - RGB 排列（見[幀排列](architecture.md#內建步驟)）：軟解只寫入接受的排列，上線前 RGB 編碼的 H.264／HEVC／VP9 無法播放；目前沒有樣本。
         - alpha、12／16-bit 與低位對齊的單色排列：有需要的編碼（HEVC with alpha、ProRes 4444、12-bit、軟解 HEVC 10-bit 單色）上線時再加。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。
         - LATM AAC（MPEG-TS type 0x11，部分 DVB、ISDB-Tb 廣播）：loas demuxer 未開時 mpegts 直接標為 `aac_latm`，其解碼器未啟用，列為不支援的音訊；有樣本時再開。
@@ -38,7 +37,7 @@
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
-        8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
+        8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
     - PLAY-05 網路來源（讀取的中斷見[中斷](../docs/architecture/engine.md#中斷)）。ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - `Metal4FrameRuntime` 實作 `FrameRuntime`，以第二個 runtime 驗證介面（見[主要風險](architecture.md#主要風險)）。
@@ -108,6 +107,7 @@
 | 軟解（PLAY-04） | `libavcodec.framework` +3.1 MB；FlowFFmpeg symbol 91.6 → 129 KB | — | 拿掉 VideoToolbox 已涵蓋的 HEVC（只剩硬解失敗時的 fallback 與無 RExt 硬解的晶片）或 H.264（只為 High 10／4:2:2／4:4:4） |
 | Annex B 容器（PLAY-04：mpegts、avi、flv） | `libavformat.framework` +186 KB；FlowFFmpeg symbol +39 KB | — | — |
 | ADTS `.aac`（PLAY-04） | FlowFFmpeg symbol +5.3 KB；`totalBytes` +16 KB（`__TEXT` 多一頁） | — | — |
+| RGB 排列（PLAY-04：`gbrp`、`gbrp10`、identity matrix） | `totalBytes` +0.8 KB；symbol +3.0 KB（FlowModuleAPI +2.1 KB） | — | — |
 | 縮圖（PLAY-06） | `totalBytes` +108 KB | 快取改用陣列、元件選擇改為迴圈、含 existential 的 struct 改為 class（−17 KB） | 拿掉設定視窗的開關（約 4 KB） |
 | 環繞音訊解碼（PLAY-16 fallback） | `libavcodec.framework` +354 KB（DTS 約 300 KB） | — | AC-3、E-AC-3 改由 `FlowAudioToolbox` 交給系統（見[技術選型](architecture.md#技術選型)） |
 | AV1（`FlowDav1d`） | `totalBytes` +712 KB | `-Os` 與 `trim_dsp`（−82 KB） | 只開 8-bit（約減半，沒有 AV1 硬解的晶片無法播放 10-bit AV1） |

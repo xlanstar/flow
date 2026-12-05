@@ -118,6 +118,9 @@ public struct VideoFormat: Sendable, Equatable {
         self.reorderDepth = reorderDepth
         self.extradata = extradata
     }
+
+    /// Coded as R'G'B': the identity matrix, without a chroma format (H.273 allows the identity with 4:4:4 alone).
+    public var isRGB: Bool { color.matrix == .identity && chromaFormat == nil }
 }
 
 /// Compressed audio stream parameters.

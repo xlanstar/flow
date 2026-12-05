@@ -28,6 +28,12 @@ Default: test clips (each <= 2 s) for module and integration tests
   h264-10bit-yuv422.mp4
                        H.264 High 4:4:4 Predictive 4:2:2 10-bit, lossless chroma pattern, no audio
   vp9-yuv444.webm      VP9 profile 1 4:4:4 8-bit, lossless chroma pattern, no audio
+  h264-gbr.mp4         H.264 High 4:4:4 Predictive RGB 8-bit (identity matrix, full range), lossless RGB pattern
+                       (below), no audio
+  hevc-gbr.mp4         HEVC RExt RGB 8-bit, lossless RGB pattern, no audio
+  hevc10-gbr.mp4       HEVC RExt RGB 10-bit, lossless RGB pattern, no audio
+  vp9-gbr.webm         VP9 profile 1 RGB 8-bit, lossless RGB pattern, no audio
+  vp9-10bit-gbr.webm   VP9 profile 3 RGB 10-bit, lossless RGB pattern, no audio
   vp8.webm             VP8, no audio
   mpeg2.mkv            MPEG-2 Main with B-frames, no audio
   mpeg4.mp4            MPEG-4 Part 2 Advanced Simple with B-frames, no audio
@@ -96,6 +102,8 @@ Default: test clips (each <= 2 s) for module and integration tests
   av1.ivf, av1-10bit-hdr10.ivf, av1-grain.ivf, av1-yuv444.ivf
                        The AV1 clips above in IVF, for FlowDav1d's tests
   av1-10bit-yuv422.ivf AV1 Professional 4:2:2 10-bit (aomenc), lossless chroma pattern
+  av1-gbr.ivf          AV1 High RGB 8-bit (aomenc; BT.709 primaries, sRGB transfer, identity matrix: full range),
+                       lossless RGB pattern
   av1-gray.ivf         AV1 Main 4:0:0 8-bit (monochrome, aomenc)
   av1-gray.mp4         av1-gray.ivf in MP4, for VideoToolbox's tests
   av1-10bit-hdr10.mp4  av1-10bit-hdr10.mkv in MP4, for VideoToolbox's tests
@@ -111,6 +119,9 @@ the field from source frame N; pic_struct in the picture timing SEI gives the fi
 Chroma pattern (8-bit codes, x4 for 10-bit), still, so decoded planes equal the source exactly:
 Y = 60 + row / 2 (integer division); chroma sample column c (in the chroma plane) has Cb 80, Cr 176
 when c is even and Cb 176, Cr 80 when odd. No chroma location is signaled (4:2:2 is co-sited).
+
+RGB pattern: the chroma pattern in G, B, R, the planes Y', Cb, Cr take (4:4:4): G = 60 + row / 2; column c has
+B 80, R 176 when even and B 176, R 80 when odd.
 
 --bench: Playback benchmark clips (Benchmarks/Corpus/corpus.json `generated` items), testsrc2 with
 temporal noise at a fixed bitrate so decoding costs like real content (~320 MB total)
@@ -266,6 +277,29 @@ h264_10bit_yuv422() {
 }
 
 vp9_yuv444_webm() { chroma_pattern "$1" yuv444p 1 -c:v libvpx-vp9 -lossless 1 -g 15 -deadline good -cpu-used 4; }
+
+# The RGB pattern in planar GBR format $2 at code scale $3, tagged with the identity matrix and full range, losslessly
+# coded by the rest.
+rgb_pattern() {
+    local path="$1" format="$2" scale="$3"
+    shift 3
+    ff -f lavfi -i "color=size=320x180:rate=30:duration=$DURATION" \
+        -vf "format=$format,geq=g='$scale*(60+trunc(Y/2))':b='$scale*if(mod(X,2),176,80)':r='$scale*if(mod(X,2),80,176)',setparams=color_primaries=bt709:color_trc=bt709:colorspace=gbr:range=pc" \
+        -pix_fmt "$format" "$@" -an "$path"
+}
+
+# One keyframe: each lossless one takes x264 about 180 KB.
+h264_gbr() { rgb_pattern "$1" gbrp 1 -c:v libx264rgb -preset veryfast -qp 0 -g 60 -bf 2 -movflags +write_colr; }
+
+hevc_rgb_pattern() {
+    rgb_pattern "$1" "$2" "$3" -c:v libx265 -preset veryfast -tag:v hvc1 \
+        -x265-params "log-level=error:keyint=15:bframes=2:lossless=1" -movflags +write_colr
+}
+
+hevc_gbr() { hevc_rgb_pattern "$1" gbrp 1; }
+hevc10_gbr() { hevc_rgb_pattern "$1" gbrp10le 4; }
+vp9_gbr_webm() { rgb_pattern "$1" gbrp 1 -c:v libvpx-vp9 -lossless 1 -g 15 -deadline good -cpu-used 4; }
+vp9_10bit_gbr_webm() { rgb_pattern "$1" gbrp10le 4 -c:v libvpx-vp9 -lossless 1 -g 15 -deadline good -cpu-used 4; }
 
 vp8_webm() {
     ff -f lavfi -i "$VIDEO_SOURCE" -vf "$TAG_BT709" -c:v libvpx -g 15 -b:v 300k -deadline good -cpu-used 4 -an "$1"
@@ -528,6 +562,12 @@ y4m_chroma_pattern() {
 
 av1_yuv444_ivf() { y4m_chroma_pattern yuv444p 1 | aomenc "${AOMENC[@]}" --lossless=1 --profile=1 --i444 -o "$1" -; }
 
+# y4m has no RGB: the RGB pattern is the 4:4:4 chroma pattern, which the identity matrix reads as G, B, R.
+av1_gbr_ivf() {
+    y4m_chroma_pattern yuv444p 1 | aomenc "${AOMENC[@]}" --transfer-characteristics=srgb --matrix-coefficients=identity \
+        --lossless=1 --profile=1 --i444 -o "$1" -
+}
+
 av1_10bit_yuv422_ivf() {
     y4m_chroma_pattern yuv422p10le 4 \
         | aomenc "${AOMENC[@]}" --lossless=1 --profile=2 --i422 --bit-depth=10 --input-bit-depth=10 -o "$1" -
@@ -668,6 +708,11 @@ fixture prores-4444.mov prores_4444
 fixture hevc10-yuv444.mp4 hevc10_yuv444
 fixture h264-10bit-yuv422.mp4 h264_10bit_yuv422
 fixture vp9-yuv444.webm vp9_yuv444_webm
+fixture h264-gbr.mp4 h264_gbr
+fixture hevc-gbr.mp4 hevc_gbr
+fixture hevc10-gbr.mp4 hevc10_gbr
+fixture vp9-gbr.webm vp9_gbr_webm
+fixture vp9-10bit-gbr.webm vp9_10bit_gbr_webm
 fixture vp8.webm vp8_webm
 fixture mpeg2.mkv mpeg2_mkv
 fixture mpeg4.mp4 mpeg4_mp4
@@ -712,6 +757,7 @@ fixture av1-grain.webm av1_grain_webm
 fixture av1-yuv444.ivf av1_yuv444_ivf
 fixture av1-yuv444.mkv av1_yuv444_mkv
 fixture av1-10bit-yuv422.ivf av1_10bit_yuv422_ivf
+fixture av1-gbr.ivf av1_gbr_ivf
 fixture av1-gray.ivf av1_gray_ivf
 fixture av1-gray.mp4 av1_gray_mp4
 fixture av1-10bit-hdr10.mp4 av1_10bit_hdr10_mp4

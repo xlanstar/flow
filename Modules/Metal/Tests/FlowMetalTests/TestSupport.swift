@@ -158,7 +158,9 @@ func fill(
             store(pixel(x, y).y, in: luma, at: y * lumaStride + x * bytes)
         }
     }
-    guard let subsampling = format.chromaSubsampling, let cb = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return }
+    // RGB: G, B, R in the planes of y, cb, cr, none subsampled.
+    let subsampling = format.colorModel == .rgb ? .yuv444 : format.chromaSubsampling
+    guard let subsampling, let cb = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return }
     // Interleaved CbCr in plane 1, or Cr in plane 2.
     let separate = format.planeLayout.planeCount > 2
     let cr = separate ? CVPixelBufferGetBaseAddressOfPlane(buffer, 2) : cb

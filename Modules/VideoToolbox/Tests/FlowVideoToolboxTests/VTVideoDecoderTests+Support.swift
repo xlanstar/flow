@@ -127,6 +127,21 @@ extension VTVideoDecoderTests {
         #expect(VTVideoDecoder.outputIsNative(format) == native)
     }
 
+    /// RGB (the identity matrix, no chroma format) comes out as HEVC 4:4:4 does, G, B, R in the Y', Cb, Cr planes;
+    /// H.264 and VP9 code it only in profiles VideoToolbox does not take.
+    @Test func rgbAsYCbCrPlanes() throws {
+        func format(_ codec: CodecID, profile: Int, depth: Int) -> VideoFormat {
+            VideoFormat(
+                codec: codec, profile: profile, bitDepth: depth, chromaFormat: nil, chromaBitDepth: nil,
+                size: PixelSize(width: 1920, height: 1080), color: ColorInfo(matrix: .identity, range: .full), extradata: [1]
+            )
+        }
+        #expect(try VTVideoDecoderFactory.outputFormat(for: format(.hevc, profile: 4, depth: 8)) == .nv24)
+        #expect(try VTVideoDecoderFactory.outputFormat(for: format(.hevc, profile: 4, depth: 10)) == .p410)
+        #expect(factory.support(for: format(.h264, profile: 244, depth: 8)) == .none(reason: "H.264 profile 244 is not supported"))
+        #expect(factory.support(for: format(.vp9, profile: 1, depth: 8)) == .none(reason: "VP9 profile 1 is not supported"))
+    }
+
     /// 4:1:1, 4:4:0, and unknown; H.264 also 4:2:2 and 4:4:4 (High 4:2:2 / 4:4:4 profiles are not taken).
     @Test(arguments: [CodecID.h264, .hevc], [
         ChromaFormat?.some(.subsampled(log2Horizontal: 2, log2Vertical: 0)), .subsampled(log2Horizontal: 0, log2Vertical: 1),
@@ -177,7 +192,8 @@ extension VTVideoDecoderTests {
 
     /// The chroma pattern of scripts/make-fixtures.sh arrives as encoded: interleaved CbCr, one pair per chroma sample,
     /// 10-bit in the high bits.
-    @Test(arguments: ["hevc-yuv422.mp4", "hevc10-yuv422.mp4", "hevc-yuv444.mp4", "hevc10-yuv444.mp4"])
+    /// The RGB pattern arrives the same way: G, B, R where Y', Cb, Cr go.
+    @Test(arguments: ["hevc-yuv422.mp4", "hevc10-yuv422.mp4", "hevc-yuv444.mp4", "hevc10-yuv444.mp4", "hevc-gbr.mp4", "hevc10-gbr.mp4"])
     func rangeExtensionPlanesHoldTheSource(_ fixture: String) async throws {
         let clip = try await open(fixture)
         let sink = RecordingSink()

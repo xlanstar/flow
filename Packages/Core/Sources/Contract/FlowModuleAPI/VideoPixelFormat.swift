@@ -30,8 +30,8 @@ public enum ChromaSubsampling: String, Sendable, Hashable, CaseIterable {
     }
 }
 
-/// Memory arrangement of decoded Y'CbCr frames without alpha in IOSurface-backed `CVPixelBuffer`s, described by its
-/// properties (docs/architecture/rendering.md#內建步驟); consumers read the properties, never branch on `name`.
+/// Memory arrangement of decoded frames without alpha in IOSurface-backed `CVPixelBuffer`s, described by its properties
+/// (docs/architecture/rendering.md#內建步驟); consumers read the properties, never branch on `name`.
 ///
 /// Range is carried by `ColorInfo.range`, not by the format.
 public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
@@ -41,7 +41,7 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
         case biPlanar
         /// Y' plane only (monochrome); chroma is neutral.
         case luma
-        /// Y', Cb, and Cr planes.
+        /// Y', Cb, and Cr planes; G, B, and R for `ColorModel.rgb`.
         case triPlanar
 
         public var planeCount: Int {
@@ -60,13 +60,21 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
             }
         }
 
-        /// Whether plane `index` holds chroma, at the subsampled size.
+        /// Whether plane `index` holds chroma (B or R for `ColorModel.rgb`), at the subsampled size.
         public func isChroma(plane index: Int) -> Bool {
             switch self {
             case .biPlanar, .triPlanar: index > 0
             case .luma: false
             }
         }
+    }
+
+    /// What the planes hold.
+    public enum ColorModel: String, Sendable, Hashable {
+        /// Y', then Cb and Cr.
+        case yCbCr
+        /// G, B, R, in the planes Y', Cb, Cr would take (H.273's identity matrix), none subsampled.
+        case rgb
     }
 
     /// Where the `bitDepth` bits sit in a sample wider than them.
@@ -84,6 +92,7 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
         var chromaSubsampling: ChromaSubsampling?
         var bitDepth: Int
         var alignment = SampleAlignment.high
+        var colorModel = ColorModel.yCbCr
         var cvLimited: OSType
         var cvFull: OSType
         /// CoreVideo has no type for it: `cvLimited` (both ranges) is Flow's, described to CoreVideo by `registered`.
@@ -149,6 +158,14 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
             name: "yuv444p10", planeLayout: .triPlanar, chromaSubsampling: .yuv444, bitDepth: 10, alignment: .low,
             cvLimited: fourCC("Fx44"), cvFull: fourCC("Fx44"), isCustom: true
         ),
+        Properties(
+            name: "gbrp", planeLayout: .triPlanar, chromaSubsampling: nil, bitDepth: 8, colorModel: .rgb,
+            cvLimited: fourCC("Fg44"), cvFull: fourCC("Fg44"), isCustom: true
+        ),
+        Properties(
+            name: "gbrp10", planeLayout: .triPlanar, chromaSubsampling: nil, bitDepth: 10, alignment: .low, colorModel: .rgb,
+            cvLimited: fourCC("Fh44"), cvFull: fourCC("Fh44"), isCustom: true
+        ),
     ]
 
     private static func fourCC(_ code: StaticString) -> OSType {
@@ -173,7 +190,8 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
             let description: [CFString: Any] = [
                 kCVPixelFormatName: "Flow \(row.name)",
                 kCVPixelFormatConstant: row.cvLimited,
-                kCVPixelFormatContainsYCbCr: true,
+                kCVPixelFormatContainsYCbCr: row.colorModel == .yCbCr,
+                kCVPixelFormatContainsRGB: row.colorModel == .rgb,
                 kCVPixelFormatContainsAlpha: false,
                 kCVPixelFormatBitsPerComponent: row.bitDepth,
                 kCVPixelFormatPlanes: planes,
@@ -220,6 +238,10 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
     public static let yuv422p10 = Self(index: 12)
     /// 10-bit 4:4:4 three-plane, low bits (Flow's `Fx44`), FFmpeg's `yuv444p10le`.
     public static let yuv444p10 = Self(index: 13)
+    /// 8-bit G, B, R planes (Flow's `Fg44`), FFmpeg's `gbrp`.
+    public static let gbrp = Self(index: 14)
+    /// 10-bit G, B, R planes, low bits (Flow's `Fh44`), FFmpeg's `gbrp10le`.
+    public static let gbrp10 = Self(index: 15)
 
     /// Every format the core describes.
     public static let allCases: [Self] = properties.indices.map { Self(index: UInt8($0)) }
@@ -227,8 +249,9 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
     /// Short name, e.g. `nv12`; how plans and statistics show the format.
     public var name: String { row.name }
     public var planeLayout: PlaneLayout { row.planeLayout }
-    /// `nil` without chroma planes.
+    /// `nil` without chroma planes, or for RGB.
     public var chromaSubsampling: ChromaSubsampling? { row.chromaSubsampling }
+    public var colorModel: ColorModel { row.colorModel }
     public var bitDepth: Int { row.bitDepth }
     public var alignment: SampleAlignment { row.alignment }
 
@@ -272,12 +295,14 @@ public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {
         self.init(index: UInt8(index))
     }
 
-    /// The planar layout software decoders write: three planes of `subsampling` (luma alone for `nil`) at `bitDepth`,
-    /// samples in the low bits; `nil` if Flow has none (e.g. 12-bit, or 10-bit luma alone).
-    public init?(planar subsampling: ChromaSubsampling?, bitDepth: Int) {
+    /// The planar layout software decoders write at `bitDepth`, samples in the low bits: Y'CbCr in three planes of
+    /// `subsampling` (luma alone for `nil`), or G, B, R in three planes (`subsampling` `nil`); `nil` if Flow has none
+    /// (e.g. 12-bit, or 10-bit luma alone).
+    public init?(planar subsampling: ChromaSubsampling?, bitDepth: Int, colorModel: ColorModel = .yCbCr) {
+        let layout: PlaneLayout = subsampling == nil && colorModel == .yCbCr ? .luma : .triPlanar
         // A full byte has no alignment, so the 8-bit layouts match.
         guard let index = Self.properties.firstIndex(where: {
-            $0.planeLayout == (subsampling == nil ? .luma : .triPlanar) && $0.chromaSubsampling == subsampling
+            $0.planeLayout == layout && $0.chromaSubsampling == subsampling && $0.colorModel == colorModel
                 && $0.bitDepth == bitDepth && (bitDepth % 8 == 0 || $0.alignment == .low)
         }) else { return nil }
         self.init(index: UInt8(index))

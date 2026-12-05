@@ -173,21 +173,24 @@ final class SurfacePool: @unchecked Sendable {
 }
 
 extension VideoPixelFormat {
-    /// The layout of libavcodec's `format`, matched by properties; `nil` for formats Flow does not describe (RGB, alpha,
-    /// big-endian, packed, or hardware).
+    /// The layout of libavcodec's `format`, matched by properties; `nil` for formats Flow does not describe (packed RGB,
+    /// alpha, big-endian, packed, or hardware).
     init?(_ format: AVPixelFormat) {
         guard let descriptor = av_pix_fmt_desc_get(format)?.pointee else { return nil }
-        let excluded = AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_RGB
+        let excluded = AV_PIX_FMT_FLAG_BE | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_HWACCEL
             | AV_PIX_FMT_FLAG_ALPHA | AV_PIX_FMT_FLAG_BAYER | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_XYZ | AV_PIX_FMT_FLAG_BITSTREAM
         guard descriptor.flags & UInt64(excluded) == 0 else { return nil }
-        let (luma, cb, cr) = (descriptor.comp.0, descriptor.comp.1, descriptor.comp.2)
+        let isRGB = descriptor.flags & UInt64(AV_PIX_FMT_FLAG_RGB) != 0
+        let components = (descriptor.comp.0, descriptor.comp.1, descriptor.comp.2)
+        // RGB's components are R, G, B; planar GBR stores G, B, R where Y', Cb, Cr go.
+        let (luma, cb, cr) = isRGB ? (components.1, components.2, components.0) : components
         let layout: PlaneLayout
         switch descriptor.nb_components {
-        case 1: layout = .luma
+        case 1 where !isRGB: layout = .luma
         case 3 where cb.depth == luma.depth && cr.depth == luma.depth:
             if luma.plane == 0, cb.plane == 1, cr.plane == 2 {
                 layout = .triPlanar
-            } else if luma.plane == 0, cb.plane == 1, cr.plane == 1 {
+            } else if luma.plane == 0, cb.plane == 1, cr.plane == 1, !isRGB {
                 layout = .biPlanar
             } else {
                 return nil
@@ -207,7 +210,9 @@ extension VideoPixelFormat {
         }
         // A full byte has no alignment, so the 8-bit layouts match either.
         guard let match = Self.allCases.first(where: {
-            $0.planeLayout == layout && $0.chromaSubsampling == subsampling && $0.bitDepth == depth
+            $0.planeLayout == layout && $0.colorModel == (isRGB ? .rgb : .yCbCr)
+                && (isRGB ? subsampling == .yuv444 && $0.chromaSubsampling == nil : $0.chromaSubsampling == subsampling)
+                && $0.bitDepth == depth
                 && $0.bytesPerSample * 8 == sampleBits && (depth == sampleBits || $0.alignment == alignment)
         }) else { return nil }
         self = match

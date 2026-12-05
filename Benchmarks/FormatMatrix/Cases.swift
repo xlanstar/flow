@@ -78,6 +78,8 @@ struct ColorSpec {
     static let bt2020 = ColorSpec(primaries: .bt2020, transfer: .bt2020_10, matrix: .bt2020NCL)
     static let hdr10 = ColorSpec(primaries: .bt2020, transfer: .smpte2084, matrix: .bt2020NCL, hdr10: true)
     static let hlg = ColorSpec(primaries: .bt2020, transfer: .aribStdB67, matrix: .bt2020NCL)
+    /// RGB: the identity matrix, full range.
+    static let gbr = ColorSpec(primaries: .bt709, transfer: .bt709, matrix: .identity, range: .full)
 
     func with(_ change: (inout Self) -> Void) -> Self {
         var copy = self
@@ -214,10 +216,9 @@ extension Case {
         make("hevc-400", .codec, "HEVC RExt 4:0:0 8-bit", hvc1, "gray", .supported),
         make("hevc-400-10", .codec, "HEVC RExt 4:0:0 10-bit", hvc1, "gray10le", .supported),
         make("hevc-400-12", .codec, "HEVC RExt 4:0:0 12-bit", hvc1, "gray12le", .unsupported),
-        make(
-            "hevc-gbr", .codec, "HEVC RExt GBR 4:4:4 (RGB)", hvc1, "gbrp", .unsupported,
-            color: ColorSpec(primaries: .bt709, transfer: .bt709, matrix: .identity, range: .full)
-        ),
+        make("h264-gbr", .codec, "H.264 High 4:4:4 Predictive RGB", .x264, "gbrp", .supported, color: .gbr),
+        make("hevc-gbr", .codec, "HEVC RExt GBR 4:4:4 (RGB)", hvc1, "gbrp", .supported, color: .gbr),
+        make("hevc-gbr-10", .codec, "HEVC RExt GBR 4:4:4 10-bit (RGB)", hvc1, "gbrp10le", .supported, color: .gbr),
         make("prores-proxy", .codec, "ProRes 422 Proxy", .prores(0), "yuv422p10le", .supported, container: .mov),
         make("prores-lt", .codec, "ProRes 422 LT", .prores(1), "yuv422p10le", .supported, container: .mov),
         make("prores-422", .codec, "ProRes 422", .prores(2), "yuv422p10le", .supported, container: .mov),
@@ -231,6 +232,8 @@ extension Case {
         make("vp9-422", .codec, "VP9 Profile 1 4:2:2 8-bit", .vp9, "yuv422p", .unsupported),
         make("vp9-444", .codec, "VP9 Profile 1 4:4:4 8-bit", .vp9, "yuv444p", .unsupported),
         make("vp9-444-10", .codec, "VP9 Profile 3 4:4:4 10-bit", .vp9, "yuv444p10le", .unsupported),
+        make("vp9-gbr", .codec, "VP9 Profile 1 RGB", .vp9, "gbrp", .supported, color: .gbr),
+        make("vp9-gbr-10", .codec, "VP9 Profile 3 RGB 10-bit", .vp9, "gbrp10le", .supported, color: .gbr),
         make("av1-420", .codec, "AV1 Main 4:2:0 8-bit", .av1, "yuv420p", .supported),
         make("av1-420-10", .codec, "AV1 Main 4:2:0 10-bit", .av1, "yuv420p10le", .supported),
         make("mpeg2", .codec, "MPEG-2 4:2:0", .mpeg2, "yuv420p", .unsupported),

@@ -172,7 +172,7 @@ public struct VideoFrame: @unchecked Sendable {
 
 ### 解碼策略
 
-- 軟解可用的排列隨[幀排列](#內建步驟)擴充：12-bit、RGB 與低位對齊的單色上線後，VP9、HEVC 與 AV1 的 12-bit、RGB 編碼與 HEVC、AV1 的 10-bit 單色也可軟解。
+- 軟解可用的排列隨[幀排列](#內建步驟)擴充：12-bit 與低位對齊的單色上線後，VP9、HEVC 與 AV1 的 12-bit 與 HEVC、AV1 的 10-bit 單色也可軟解。
 
 ### 時鐘與 A/V 同步
 
@@ -311,7 +311,7 @@ flowchart LR
 | 單平面 luma（16-bit、低位對齊） | `L016`；低位對齊的 10／12-bit 以自訂型別描述 | 軟解單色（FFmpeg HEVC 4:0:0 的 `gray10le` 等；8／10-bit 目前由 VideoToolbox 解碼） | 同 `gray`、`gray10`（見[內建步驟](../docs/architecture/rendering.md#內建步驟)） |
 | 12／16-bit | `sv22`、`sv44`（只有 video range、沒有 4:2:0）；軟解的低位對齊三平面比照 `yuv420p10` 以自訂型別描述 | HEVC RExt 12-bit、ProRes、AV1 Professional | code scale 由位元深度與對齊推得；ProRes 實測為 VideoToolbox 的原生輸出（M4 Max），HEVC RExt 12-bit 待實測 |
 | packed | `y416`、`v210`、`2vuy` | VideoToolbox ProRes 4444 with alpha | `y416` 為單張 `rgba16Unorm`；`v210` 需在 shader 解包 |
-| RGB | `BGRA`、`b64a`、三平面 GBR | PNG、QTRLE、H.264／VP9 RGB（matrix identity） | 省略 `yuvToRGB` |
+| packed RGB | `BGRA`、`b64a` | PNG、QTRLE | 同三平面 GBR，`yuvToRGB` 以 identity 只做 range 與位元深度 |
 | alpha | `v0a8`、`y416`、`s4as` | VideoToolbox HEVC with alpha、ProRes 4444 | 先決定合成背景（黑、棋盤格或透明視窗） |
 
 - **Shader 特化**：新的平面配置加入 `FLOW_FC_PLANES` 的值，對齊只改變 code scale uniform，色彩模型以 function constant 特化，屬 Shader ABI 變更；組合數增加後 `Metal4Context.prewarm` 只預建常見組合，其餘在首次需要時編譯。
@@ -351,7 +351,7 @@ flowchart LR
 
 現況（各 hook 的排序、單選、綁定、平面、規格與縮放光域）見 [Hook Points](../docs/architecture/rendering.md#hook-points)，紋理命名空間（`BIND`、`SAVE`）見[紋理表](../docs/architecture/rendering.md#紋理表)，以下為其餘：
 
-- **RGB 來源**：`VideoPixelFormat` 加入 RGB 排列時，`plane` 只有 `RGB` 觸發（同 mpv）；`plane`、`plane-scaled`、`native` 須 runtime 能從紋理讀 Y'CbCr 才綁定。
+- **RGB 來源**：`plane(rgb)`（同 mpv 只有 RGB 來源觸發）的節點讀合併的 R'G'B'；目前與 `plane`、`plane-scaled`、`native` 的節點一併略過。
 - **縮放器分方向**：`render.scale` 同時用於升頻與降頻；mpv 另有 `dscale`（預設 hermite，降頻不振鈴），需要時加 `render.dscale`。
 - **座標**：另加 mpv `NAME_rot`。
 - **色彩轉換**：節點在 descriptor 宣告的色彩空間與 hook 不同時，`FlowGraph` 決定插入位置，轉換節點由 runtime 提供（現在略過該節點）。
@@ -510,7 +510,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 - **Seek 成本**：QTGMC 等重腳本的求值時間未量（本機沒有 plugin）；簡單腳本的量測與不沿用 VS 圖的理由見[成本](../docs/architecture/modules.md#vapoursynth)。若重腳本的求值超出 seek 的預算，改沿用 VS 圖（序號跨 generation 延續，來源 filter 在 generation 起點補邊界幀），前提是能確認舊 generation 的快取幀不會被取用。
 - **全域狀態**：未量的項目：VS plugin（ffms2、bestsource 等）連結 Homebrew 的 FFmpeg，與 Flow 隨附的 FFmpeg 同時載入（install name 不同，two-level namespace 下符號不衝突，但多佔一份記憶體，`av_log` 等全域設定各自獨立）；QTGMC 等常見 plugin 的相容性。
-- **輸出排列**：RGB 與浮點等[幀排列](#內建步驟)上線後再開放，不再轉換為三平面 Y'CbCr。
+- **輸出排列**：RGB 改輸出 GBR 排列（`gbrp`、`gbrp10`），浮點[幀排列](#內建步驟)上線後一併開放，不再轉換為三平面 Y'CbCr。
 - **節點**：選配預設節點（QTGMC 等，宣告參數，以 `VapourSynthScript.arguments` 傳入腳本）。
 - **UI**：設定頁面另加腳本編輯、VS plugin 管理。
 

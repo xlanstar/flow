@@ -109,12 +109,17 @@ final class Dav1dVideoDecoder: VideoDecoder {
     }
 
     /// The layout dav1d decodes `format` to, if `accepting` has it. dav1d writes planar Y'CbCr with samples in the low
-    /// bits, and luma alone for 4:0:0.
+    /// bits, and luma alone for 4:0:0; RGB, 4:4:4 with the identity matrix, as planes in G, B, R order.
     static func outputFormat(for format: VideoFormat, accepting: Set<VideoPixelFormat>) throws(Dav1dError) -> VideoPixelFormat {
         guard format.codec == .av1 else { throw .unsupported("\(format.codec) is not supported") }
         guard !format.size.isEmpty else { throw .unsupported("unknown picture size") }
-        // AV1 codes RGB as 4:4:4 with the identity matrix, planes in G, B, R order.
-        guard format.color.matrix != .identity else { throw .unsupported("RGB is not supported") }
+        if format.isRGB {
+            let layout = VideoPixelFormat(planar: nil, bitDepth: format.bitDepth, colorModel: .rgb)
+            guard let layout, PicturePool.dav1dLayout(layout) != nil, accepting.contains(layout) else {
+                throw .unsupported("no accepted layout for \(format.bitDepth)-bit RGB")
+            }
+            return layout
+        }
         guard let chroma = format.chromaFormat else { throw .unsupported("unknown chroma format") }
         let monochrome = chroma == .monochrome
         let subsampling = monochrome ? nil : ChromaSubsampling(chroma)

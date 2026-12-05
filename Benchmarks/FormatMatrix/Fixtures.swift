@@ -130,7 +130,8 @@ enum Fixtures {
     private static func encoderArguments(_ testCase: Case) -> [String] {
         switch testCase.encoder {
         case .x264:
-            return ["-c:v", "libx264", "-preset", "medium", "-crf", "1", "-g", "12", "-bf", "2"]
+            // libx264 codes RGB only as libx264rgb, 8-bit.
+            return ["-c:v", testCase.isRGB ? "libx264rgb" : "libx264", "-preset", "medium", "-crf", "1", "-g", "12", "-bf", "2"]
         case .x265(let tag):
             var params = "log-level=error:keyint=12:min-keyint=12:bframes=2"
             if testCase.color.hdr10 { params += ":hdr10=1:repeat-headers=1:master-display=\(displayColorVolume):max-cll=1000,400" }

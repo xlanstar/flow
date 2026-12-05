@@ -53,8 +53,9 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
         guard !format.size.isEmpty else { throw Unsupported("unknown picture size") }
         // ProRes needs none: each frame header carries its parameters.
         guard !format.extradata.isEmpty || format.codec == .prores else { throw Unsupported("no configuration record") }
-        guard let chroma = format.chromaFormat else { throw Unsupported("unknown chroma format") }
-        if chroma != .monochrome, format.chromaBitDepth != format.bitDepth {
+        // RGB comes out as 4:4:4 planes holding G, B, R, which the identity matrix reads as such.
+        guard let chroma = format.isRGB ? .yuv444 : format.chromaFormat else { throw Unsupported("unknown chroma format") }
+        if !format.isRGB, chroma != .monochrome, format.chromaBitDepth != format.bitDepth {
             throw Unsupported("chroma bit depth \(format.chromaBitDepth.map(String.init) ?? "unknown") differs from luma \(format.bitDepth)")
         }
         let depths = switch format.codec {

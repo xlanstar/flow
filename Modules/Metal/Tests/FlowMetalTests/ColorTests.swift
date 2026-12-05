@@ -110,8 +110,9 @@ extension Metal4Tests {
             }
         }
 
-        /// The identity matrix: G, B, R in the Y', Cb, Cr samples, each quantized at luma's range (H.273).
-        @Test(arguments: [VideoPixelFormat.nv24, .p410, .yuv444p, .yuv444p10], ColorRange.allCases)
+        /// The identity matrix: G, B, R in the Y', Cb, Cr samples, each quantized at luma's range (H.273); RGB layouts
+        /// hold them in those planes.
+        @Test(arguments: [VideoPixelFormat.nv24, .p410, .yuv444p, .yuv444p10, .gbrp, .gbrp10], ColorRange.allCases)
         func identityReadsGBR(format: VideoPixelFormat, range: ColorRange) throws {
             let size = PixelSize(width: Self.bars.count * Self.barWidth, height: 16)
             let color = ColorInfo(primaries: .bt709, transfer: .bt709, matrix: .identity, range: range, chromaLocation: .left)

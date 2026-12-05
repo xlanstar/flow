@@ -195,8 +195,11 @@ final class PlanInvariants {
         }
         expect(steps.yuvToRGB.bitDepth == source.pixelFormat.bitDepth, .sourceSteps, "yuvToRGB \(steps.yuvToRGB.bitDepth)-bit")
         if steps.yuvToRGB.matrix == .identity {
-            expect(source.pixelFormat.chromaSubsampling == .yuv444, .sourceSteps, "identity matrix for \(source.pixelFormat)")
+            let format = source.pixelFormat
+            expect(format.chromaSubsampling == .yuv444 || format.colorModel == .rgb, .sourceSteps, "identity matrix for \(format)")
             expect(planes == nil, .sourceSteps, "textures in place of R'G'B' planes")
+        } else {
+            expect(source.pixelFormat.colorModel == .yCbCr, .sourceSteps, "\(steps.yuvToRGB.matrix) matrix for R'G'B'")
         }
         if let adjustment = steps.colorAdjust {
             expect(adjustment.transfer == source.color.transfer, .sourceSteps, "colorAdjust in \(adjustment.transfer)")

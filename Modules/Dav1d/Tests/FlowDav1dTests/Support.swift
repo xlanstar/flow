@@ -16,17 +16,26 @@ enum Clip: String, CaseIterable, CustomTestStringConvertible {
     case yuv444 = "av1-yuv444.ivf"
     case tenBitYUV422 = "av1-10bit-yuv422.ivf"
     case gray = "av1-gray.ivf"
+    case gbr = "av1-gbr.ivf"
 
     var testDescription: String { rawValue }
 
     /// What a demuxer would report from the sequence header.
     var format: VideoFormat {
+        if self == .gbr {
+            // BT.709 primaries, sRGB transfer, and the identity matrix: full range, no chroma format.
+            return VideoFormat(
+                codec: .av1, profile: 1, bitDepth: 8, chromaFormat: nil, chromaBitDepth: nil, size: PixelSize(width: 320, height: 180),
+                color: ColorInfo(primaries: .bt709, transfer: .srgb, matrix: .identity, range: .full), frameRate: FrameRate(30)
+            )
+        }
         let (depth, chroma): (Int, ChromaFormat) = switch self {
         case .main, .grain: (8, .yuv420)
         case .tenBitHDR10: (10, .yuv420)
         case .yuv444: (8, .yuv444)
         case .tenBitYUV422: (10, .yuv422)
         case .gray: (8, .monochrome)
+        case .gbr: (8, .yuv444)
         }
         return VideoFormat(
             codec: .av1, bitDepth: depth, chromaFormat: chroma, chromaBitDepth: chroma == .monochrome ? nil : depth,

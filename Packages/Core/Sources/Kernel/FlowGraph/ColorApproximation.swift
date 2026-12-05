@@ -20,9 +20,10 @@ enum ColorApproximation {
         }
     }
 
-    /// `matrix(_:)` for frames of `format`: H.273 allows the identity with 4:4:4 alone, so subsampled or luma-only frames
-    /// that claim it take BT.709.
+    /// `matrix(_:)` for frames of `format`: the identity for RGB layouts; H.273 allows it with 4:4:4 alone, so subsampled
+    /// or luma-only frames that claim it take BT.709.
     static func matrix(_ matrix: MatrixCoefficients, format: VideoPixelFormat) -> DisplayStep.YUVMatrix {
+        if format.colorModel == .rgb { return .identity }
         let step = Self.matrix(matrix)
         return step == .identity && format.chromaSubsampling != .yuv444 ? .bt709 : step
     }

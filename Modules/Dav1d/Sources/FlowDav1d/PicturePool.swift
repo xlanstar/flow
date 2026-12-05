@@ -79,6 +79,8 @@ final class PicturePool: @unchecked Sendable {
         case (.triPlanar, .yuv420?) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I420
         case (.triPlanar, .yuv422?) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I422
         case (.triPlanar, .yuv444?) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I444
+        // RGB: G, B, R where 4:4:4 has Y', Cb, Cr.
+        case (.triPlanar, nil) where pixelFormat.bitDepth == 8 || pixelFormat.alignment == .low: DAV1D_PIXEL_LAYOUT_I444
         default: nil
         }
     }

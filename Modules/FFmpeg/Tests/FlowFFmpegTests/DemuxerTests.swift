@@ -164,6 +164,16 @@ struct DemuxerTests {
         #expect(video.chromaBitDepth == nil)
     }
 
+    /// RGB has no chroma format: H.264 and HEVC code it as 4:4:4 with the identity matrix, VP9 in its own color space.
+    @Test(arguments: [(Fixture.h264GBR, 8), (.hevcGBR, 8), (.hevc10GBR, 10), (.vp9GBRWebM, 8), (.vp9TenBitGBRWebM, 10)])
+    func rgbHasNoChromaFormat(_ fixture: Fixture, depth: Int) throws {
+        let video = try videoFormat(open(fixture))
+        #expect(video.isRGB)
+        #expect(video.chromaFormat == nil && video.chromaBitDepth == nil)
+        #expect(video.bitDepth == depth)
+        #expect(video.color.matrix == .identity && video.color.range == .full)
+    }
+
     @Test func hdr10MetadataFromSEI() throws {
         let video = try videoFormat(open(.hevc10HDR10))
         #expect(video.color.primaries == .bt2020)

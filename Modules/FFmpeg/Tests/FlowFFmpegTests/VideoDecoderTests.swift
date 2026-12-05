@@ -100,13 +100,24 @@ struct VideoDecoderTests {
         #expect(try FFmpegVideoDecoder.outputFormat(for: source, accepting: Self.everyLayout) == expected)
     }
 
+    /// RGB (the identity matrix, no chroma format) decodes to planar G, B, R.
+    @Test(arguments: [(CodecID.h264, 8, VideoPixelFormat.gbrp), (.hevc, 10, .gbrp10), (.vp9, 8, .gbrp), (.vp9, 10, .gbrp10)])
+    func decodesRGBToPlanarGBR(_ codec: CodecID, _ depth: Int, _ expected: VideoPixelFormat) throws {
+        let source = format(codec, depth: depth, chroma: nil, matrix: .identity)
+        #expect(factory.support(for: source, accepting: Self.everyLayout) == .software)
+        #expect(try FFmpegVideoDecoder.outputFormat(for: source, accepting: Self.everyLayout) == expected)
+    }
+
     @Test func declinesWhatItCannotWrite() {
         let every = Self.everyLayout
         #expect(factory.support(for: format(.h264), accepting: [.nv12]) == .none(reason: "no accepted layout for 8-bit 4:2:0"))
         #expect(factory.support(for: format(.hevc, depth: 12), accepting: every) == .none(reason: "no accepted layout for 12-bit 4:2:0"))
         #expect(factory.support(for: format(.hevc, depth: 10, chroma: .monochrome), accepting: every)
             == .none(reason: "no accepted layout for 10-bit 4:0:0"), "gray10le has its samples in the low bits")
-        #expect(factory.support(for: format(.h264, chroma: .yuv444, matrix: .identity), accepting: every) == .none(reason: "RGB is not supported"))
+        #expect(factory.support(for: format(.h264, chroma: nil, matrix: .identity), accepting: [.yuv444p])
+            == .none(reason: "no accepted layout for 8-bit RGB"))
+        #expect(factory.support(for: format(.vp9, depth: 12, chroma: nil, matrix: .identity), accepting: every)
+            == .none(reason: "no accepted layout for 12-bit RGB"))
         #expect(factory.support(for: format(.h264, chroma: nil), accepting: every) == .none(reason: "unknown chroma format"))
         #expect(factory.support(for: format(.prores), accepting: every) == .none(reason: "no prores decoder"))
     }
@@ -125,7 +136,11 @@ struct VideoDecoderTests {
         (AV_PIX_FMT_YUV420P10BE, nil),
         (AV_PIX_FMT_YUV420P12LE, nil),
         (AV_PIX_FMT_YUVA420P, nil),
-        (AV_PIX_FMT_GBRP, nil),
+        (AV_PIX_FMT_GBRP, .gbrp),
+        (AV_PIX_FMT_GBRP10LE, .gbrp10),
+        (AV_PIX_FMT_GBRP12LE, nil),
+        (AV_PIX_FMT_GBRAP, nil),
+        (AV_PIX_FMT_RGB24, nil),
         (AV_PIX_FMT_YUV440P, nil),
     ])
     func mapsLibavcodecPixelFormats(_ format: AVPixelFormat, _ expected: VideoPixelFormat?) {
@@ -173,6 +188,12 @@ struct VideoDecoderTests {
         (.hevc10YUV444, .yuv444p10),
         (.h264TenBitYUV422, .yuv422p10),
         (.vp9YUV444WebM, .yuv444p),
+        // The RGB pattern: G, B, R where Y', Cb, Cr go.
+        (.h264GBR, .gbrp),
+        (.hevcGBR, .gbrp),
+        (.hevc10GBR, .gbrp10),
+        (.vp9GBRWebM, .gbrp),
+        (.vp9TenBitGBRWebM, .gbrp10),
     ])
     func planesHoldTheSourceCodes(_ fixture: Fixture, _ layout: VideoPixelFormat) throws {
         let clip = try open(fixture)
@@ -183,7 +204,7 @@ struct VideoDecoderTests {
         try decoder.drain()
         let buffer = try #require(sink.snapshot.first?.buffer)
         let scale = layout.bitDepth == 10 ? 4 : 1
-        let chroma = try #require(layout.chromaSubsampling).chromaSize(for: PixelSize(width: 320, height: 180))
+        let chroma = layout.planeSize(1, for: PixelSize(width: 320, height: 180))
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         func sample(_ plane: Int, _ x: Int, _ y: Int) -> Int {

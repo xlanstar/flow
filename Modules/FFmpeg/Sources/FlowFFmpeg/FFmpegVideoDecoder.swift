@@ -134,12 +134,17 @@ final class FFmpegVideoDecoder: VideoDecoder {
     }
 
     /// The layout libavcodec decodes `format` to, if `accepting` has it. libavcodec's software decoders write planar
-    /// Y'CbCr with samples in the low bits, and luma alone for 4:0:0, except H.264, which fills neutral chroma.
+    /// Y'CbCr with samples in the low bits, and luma alone for 4:0:0, except H.264, which fills neutral chroma; RGB as
+    /// planar G, B, R.
     static func outputFormat(for format: VideoFormat, accepting: Set<VideoPixelFormat>) throws(FFmpegError) -> VideoPixelFormat {
         guard decoder(for: format.codec) != nil else { throw .unsupported("no \(format.codec) decoder") }
         guard !format.size.isEmpty else { throw .unsupported("unknown picture size") }
-        // libavcodec decodes the identity matrix to planar GBR.
-        guard format.color.matrix != .identity else { throw .unsupported("RGB is not supported") }
+        if format.isRGB {
+            guard let layout = VideoPixelFormat(planar: nil, bitDepth: format.bitDepth, colorModel: .rgb), accepting.contains(layout) else {
+                throw .unsupported("no accepted layout for \(format.bitDepth)-bit RGB")
+            }
+            return layout
+        }
         guard let chroma = format.chromaFormat else { throw .unsupported("unknown chroma format") }
         let monochrome = chroma == .monochrome && format.codec != .h264
         let subsampling = chroma == .monochrome ? ChromaSubsampling.yuv420 : ChromaSubsampling(chroma)

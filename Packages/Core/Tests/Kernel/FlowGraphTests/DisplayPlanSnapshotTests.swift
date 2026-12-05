@@ -66,6 +66,9 @@ struct DisplayPlanSnapshotTests {
         Case(format: .yuv420p10, scale: ("1x", 1, 1), rotation: .none, pq: true),
         Case(format: .yuv422p10, scale: ("1x", 1, 1), rotation: .none),
         Case(format: .yuv444p10, scale: ("1x", 1, 1), rotation: .none),
+        // Software decoders' RGB.
+        Case(format: .gbrp, scale: ("1x", 1, 1), rotation: .none, rgb: true),
+        Case(format: .gbrp10, scale: ("1x", 1, 1), rotation: .none, rgb: true),
         Case(format: .nv12, scale: ("down2-3x", 2, 3), rotation: .none, image: true),
         Case(format: .p010, scale: ("down2-3x", 2, 3), rotation: .none, pq: true, image: true),
         Case(format: .nv12, scale: ("1x", 1, 1), rotation: .none, adjusted: true),

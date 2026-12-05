@@ -118,6 +118,8 @@ enum TrackMapping {
             format.bitDepth = Int(descriptor.pointee.comp.0.depth)
             (format.chromaFormat, format.chromaBitDepth) = chroma(descriptor.pointee)
         }
+        // H.264 and HEVC code RGB as 4:4:4 with the identity matrix; RGB has no chroma format (as VP9's and AV1's headers say).
+        if format.color.matrix == .identity, format.chromaFormat == .yuv444 { (format.chromaFormat, format.chromaBitDepth) = (nil, nil) }
         return CodecSampling.fillingChromaLocation(format)
     }
 

@@ -63,6 +63,9 @@ struct SoftwareDecodingTests {
         ("mpeg4.mp4", .yuv420p),
         ("vp9-yuv444.webm", .yuv444p),
         ("h264-10bit-yuv422.mp4", .yuv422p10),
+        ("h264-gbr.mp4", .gbrp),
+        ("vp9-gbr.webm", .gbrp),
+        ("vp9-10bit-gbr.webm", .gbrp10),
     ])
     func playsToEnd(_ fixture: String, _ layout: VideoPixelFormat) async throws {
         let harness = Harness()

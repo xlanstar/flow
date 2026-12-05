@@ -1,0 +1,68 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 12441600,
+    "bytesWrittenPerFrame": 8294400,
+    "passCount": 1,
+    "textureBytesPeak": 0
+  },
+  "geometry": {
+    "destination": {
+      "height": 1080,
+      "width": 1920,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "standard",
+      "primaries": "bt709",
+      "toneMapping": "none",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "bgr10a2Unorm",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "passes": [
+    {
+      "fused": {
+        "fetch": {
+          "source": {
+            "yuvToRGB": {
+              "bitDepth": 10,
+              "matrix": "identity",
+              "range": "full"
+            }
+          }
+        },
+        "output": "target",
+        "scale": true
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "left",
+      "matrix": "identity",
+      "primaries": "bt709",
+      "range": "full",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "gbrp10",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [],
+  "writesOutput": false
+}
