@@ -59,7 +59,6 @@ final class SMBSource: MediaSource, @unchecked Sendable {
     func connect() throws {
         try checkCancelled()
         do {
-            try SMBHostLookup.resolve(location.host, cancellation: cancellation, timeout: configuration.timeout)
             let connection = try makeConnection()
             self.connection = connection
             length = connection.length
@@ -125,7 +124,10 @@ final class SMBSource: MediaSource, @unchecked Sendable {
         return connection
     }
 
+    /// Every connection, reconnects too, resolves the host first: a cold cache after a network change must not leave the
+    /// reader in libsmb2's lookup, which `cancel()` cannot end.
     private func makeConnection() throws(SMBSourceError) -> SMBConnection {
+        try SMBHostLookup.resolve(location.host, cancellation: cancellation, timeout: configuration.timeout)
         let connection = try SMBConnection(cancellation: cancellation, timeout: configuration.timeout)
         try connection.open(location)
         return connection

@@ -43,20 +43,21 @@ final class LoopbackSMBServer: @unchecked Sendable {
     private let handlers = makeHandlers()
     private let done = DispatchSemaphore(value: 0)
 
-    /// Serves `files` by path in `share`; to `user` with `password`, or to anyone as a guest without `user`.
-    init(share: String = "media", files: [String: Data], user: String? = nil, password: String? = nil) throws {
+    /// Serves `files` by path in `share`; to `user` with `password`, or to anyone as a guest without `user`. On `port`, as
+    /// a restarted server, or else on a free one.
+    init(share: String = "media", files: [String: Data], user: String? = nil, password: String? = nil, port: UInt16? = nil) throws {
         self.share = share
         self.files = files
         names = files.keys.sorted()
         self.user = user
         self.password = password
-        port = try Self.freePort()
+        self.port = try port ?? Self.freePort()
         let stride = MemoryLayout<smb2_server>.stride
         server = .allocate(byteCount: stride + MemoryLayout<UnsafeRawPointer>.size, alignment: 16)
         let typed = server.bindMemory(to: smb2_server.self, capacity: 1)
         typed.initialize(to: smb2_server())
         typed.pointee.handlers = handlers
-        typed.pointee.port = port
+        typed.pointee.port = self.port
         typed.pointee.allow_anonymous = user == nil ? 1 : 0
         // A logged-on client signs its requests.
         typed.pointee.signing_enabled = 1
@@ -85,11 +86,11 @@ final class LoopbackSMBServer: @unchecked Sendable {
         handlers.deallocate()
     }
 
-    /// `smb://[user:password@]127.0.0.1:<port>/<share>/<path>`.
-    func url(_ path: String = "media.mp4", user: String? = nil, password: String? = nil) -> URL {
+    /// `smb://[user:password@]<host>:<port>/<share>/<path>`.
+    func url(_ path: String = "media.mp4", user: String? = nil, password: String? = nil, host: String = "127.0.0.1") -> URL {
         var credentials = user.map { "\($0)@" } ?? ""
         if let user, let password { credentials = "\(user):\(password)@" }
-        return URL(string: "smb://\(credentials)127.0.0.1:\(port)/\(share)/\(path)").unsafelyUnwrapped
+        return URL(string: "smb://\(credentials)\(host):\(port)/\(share)/\(path)").unsafelyUnwrapped
     }
 
     func update(_ behavior: Behavior) {

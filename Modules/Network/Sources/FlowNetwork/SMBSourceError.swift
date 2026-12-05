@@ -26,10 +26,13 @@ enum SMBSourceError: LocalizedError, Sendable, Equatable, CustomStringConvertibl
         code.flatMap { (POSIXError($0) as NSError).localizedFailureReason }
     }
 
-    /// A new connection may succeed: this one broke, or went silent.
+    /// A new connection may succeed: this one broke or went silent, or the server was unreachable or refused it (a
+    /// network change, a restarting server). Only reconnects retry; `connect()` fails at once.
     var isTransient: Bool {
         guard let code else { return false }
-        return [.ECONNRESET, .ECONNABORTED, .EPIPE, .ENOTCONN, .ETIMEDOUT, .ENETDOWN, .ENETUNREACH, .ENETRESET, .EHOSTDOWN, .EHOSTUNREACH]
-            .contains(code)
+        return [
+            .ECONNRESET, .ECONNABORTED, .EPIPE, .ENOTCONN, .ETIMEDOUT, .ENETDOWN, .ENETUNREACH, .ENETRESET, .EHOSTDOWN,
+            .EHOSTUNREACH, .ECONNREFUSED,
+        ].contains(code)
     }
 }

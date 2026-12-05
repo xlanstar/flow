@@ -19,8 +19,13 @@ struct SMBSourceTests {
         return configuration
     }()
 
-    func served(user: String? = nil, password: String? = nil) throws -> LoopbackSMBServer {
-        try LoopbackSMBServer(files: ["media.mp4": Self.body, "dir/clip.mkv": Data(Self.body.prefix(1000))], user: user, password: password)
+    func served(user: String? = nil, password: String? = nil, port: UInt16? = nil) throws -> LoopbackSMBServer {
+        try LoopbackSMBServer(
+            files: ["media.mp4": Self.body, "dir/clip.mkv": Data(Self.body.prefix(1000))],
+            user: user,
+            password: password,
+            port: port
+        )
     }
 
     func connected(_ url: URL, _ configuration: SMBSource.Configuration = quick) throws -> SMBSource {
@@ -163,6 +168,42 @@ struct SMBSourceTests {
         #expect(try read(source, at: 0, count: Self.body.count) == Self.body)
         let dropped = server.reads.filter { $0.offset >= 300_000 && $0.offset < 300_000 + Int64(Self.quick.blockSize) }
         #expect(dropped.count == 2, "\(server.reads)")
+    }
+
+    /// A server that went away and refuses connections for a while (restarting, a NAS waking) is retried after growing
+    /// delays, resolving the host name each time, until it serves again.
+    @Test func reconnectWaitsForARefusingServer() throws {
+        let server = try served()
+        var configuration = Self.quick
+        configuration.retryDelay = 0.05
+        configuration.maximumRetryDelay = 0.2
+        let source = try connected(server.url(host: "localhost"), configuration)
+        #expect(try read(source, at: 0, count: 1000) == expected(at: 0, count: 1000))
+        server.stop()
+        let restarted = Mutex<LoopbackSMBServer?>(nil)
+        let restarter = Thread {
+            Thread.sleep(forTimeInterval: 0.3)
+            restarted.withLock { $0 = try? served(port: server.port) }
+        }
+        restarter.start()
+        defer { restarted.withLock { $0?.stop() } }
+        #expect(try read(source, at: 900_000, count: 5000) == expected(at: 900_000, count: 5000))
+        let again = try #require(restarted.withLock { $0 })
+        #expect(again.reads.contains { $0.offset == 900_000 })
+    }
+
+    /// docs/architecture/engine.md#中斷: a cancel ends the wait between reconnects.
+    @Test func cancelEndsAReconnect() throws {
+        let server = try served()
+        var configuration = Self.quick
+        configuration.retryDelay = 5
+        configuration.maximumRetryDelay = 5
+        let source = try connected(server.url(host: "localhost"), configuration)
+        #expect(try read(source, at: 0, count: 1000) == expected(at: 0, count: 1000))
+        server.stop()
+        try cancelLater(source) {
+            #expect(throws: SMBSourceError.cancelled) { try read(source, at: 900_000, count: 1000) }
+        }
     }
 
     /// A server silent for `timeout` counts as lost; once reconnects run out, the read fails with the timeout.
