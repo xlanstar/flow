@@ -5,8 +5,8 @@ import Synchronization
 ///
 /// Single producer (`FrameSink`, or the Frame Graph's task) and single consumer (Render thread); lock- and
 /// allocation-free. After a seek the consumer drops frames of old generations instead of clearing under a lock.
-/// Taking frames down to `EngineConfiguration.videoFrameLowWater` wakes the Video decode thread, or the Frame Graph's
-/// task, to refill (docs/architecture/engine.md#批次喚醒).
+/// Taking frames down to `EngineConfiguration.videoFrameLowWater` wakes the Video decode thread, or down to the Frame
+/// Graph's own low water its task, to refill (docs/architecture/engine.md#批次喚醒).
 @_spi(Benchmark) public final class FrameQueue: Sendable {
     @usableFromInline let ring: WakingRing<VideoFrame, NoWakeup>
     /// The Frame Graph's task waits on it (`waitForRefill`); without one nothing does.
@@ -14,6 +14,9 @@ import Synchronization
     /// The Video decode thread writes the queue, not a Frame Graph's task: only then do taking frames and the writer wake
     /// it, as with a Frame Graph it waits on the root queue. Switched while neither producer runs.
     private let decoderWrites: Atomic<Bool>
+    /// Taking frames down to it wakes the writer: the queue's low water while the Video decode thread writes, the one
+    /// the Frame Graph's task last waited with while it does.
+    private let refillLevel: Atomic<Int>
 
     /// For Benchmarks: nothing waits on the producer side unless a task calls `waitForRefill`.
     public convenience init(capacity: Int, lowWater: Int = 0) {
@@ -26,11 +29,13 @@ import Synchronization
     init(capacity: Int, lowWater: Int, producerWakeup: Wakeup, decoderWrites: Bool = true) {
         ring = WakingRing(capacity: capacity, lowWater: lowWater, producer: producerWakeup, waitsWhenFull: false, consumer: NoWakeup())
         self.decoderWrites = Atomic(decoderWrites)
+        refillLevel = Atomic(lowWater)
     }
 
     /// Control plane, while neither the Video decode thread nor a Frame Graph's task writes: which of them writes from
     /// now on (the first node added to the Frame Graph, or the last removed).
     func setDecoderWrites(_ writes: Bool) {
+        if writes { refillLevel.store(ring.lowWater, ordering: .relaxed) }
         decoderWrites.store(writes, ordering: .releasing)
     }
 
@@ -64,11 +69,12 @@ import Synchronization
         if decoderWrites.load(ordering: .relaxed) { ring.wakeProducerIfLow() }
     }
 
-    /// The Frame Graph's task: at `highWater` or above, suspends until the Render thread takes the queue down to the low
-    /// water, so it refills once per batch; returns at once below it, or when the task is cancelled.
-    public func waitForRefill(highWater: Int) async {
+    /// The Frame Graph's task: at `highWater` or above, suspends until the Render thread takes the queue down to
+    /// `lowWater`, so it refills once per batch; returns at once below it, or when the task is cancelled.
+    public func waitForRefill(highWater: Int, lowWater: Int) async {
+        refillLevel.store(lowWater, ordering: .relaxed)
         guard ring.count >= highWater else { return }
-        await frameGraphWakeup.wait { ring.count <= ring.lowWater }
+        await frameGraphWakeup.wait { ring.count <= lowWater }
     }
 
     // MARK: Consumer
@@ -92,7 +98,7 @@ import Synchronization
     @usableFromInline
     @inline(never)
     func didTake() {
-        guard ring.count <= ring.lowWater else { return }
+        guard ring.count <= refillLevel.load(ordering: .relaxed) else { return }
         // `ring.didTake()` but one fence for both producers: the Video decode thread, or with a Frame Graph its task.
         atomicMemoryFence(ordering: .sequentiallyConsistent)
         if ring.refill.producer.waiting.load(ordering: .relaxed), decoderWrites.load(ordering: .relaxed) { ring.refill.producer.wakeWaiter() }

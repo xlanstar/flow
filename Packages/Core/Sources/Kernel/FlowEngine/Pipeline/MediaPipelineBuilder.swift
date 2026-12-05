@@ -330,15 +330,16 @@ extension MediaPipelineBuilder {
             runtimes: request.frameRuntimes,
             display: request.acceptedPixelFormats,
             highWater: configuration.videoFrameHighWater,
-            displayFramesInFlight: request.displayFramesInFlight
+            displayFramesInFlight: request.displayFramesInFlight,
+            preread: FramePreread(configuration)
         )
         let plan = await offPool { setup.compile(excluded: [:]) }
         let paths = VideoPathFactory(
             format: format,
             packets: packets,
-            // Sized by the display's part of the budget, the same with or without a Frame Graph.
+            // For the decoder and a Frame Graph's read-ahead: either may write it, from load or later.
             queue: FrameQueue(
-                capacity: setup.budget(for: FramePlan()).display.queueCapacity,
+                capacity: VideoFrameBudget.frameQueueCapacity(highWater: setup.highWater, displayFramesInFlight: setup.displayFramesInFlight),
                 lowWater: configuration.videoFrameLowWater,
                 producerWakeup: packets.consumerWakeup
             ),

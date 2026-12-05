@@ -51,7 +51,7 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 - 佇列決定何時喚醒誰：`PacketQueue`、`FrameQueue`、`OverlayQueue` 與 `PCMBuffer` 的標記都是 `WakingRing`（`SPSCRing` 加兩端的 `Wakeup`），`PCMBuffer` 的樣本依同一規則（`RefillWakeup`）：
     - push 使 ring 由空轉為非空時喚醒消費端；由 display link 或音訊回呼驅動的 Render、Audio render 執行緒不需喚醒（`NoWakeup`，泛型參數，push 不多做任何事）。
     - 取出後剩餘量 ≤ 低水位時喚醒生產端。生產端在佇列滿時等待者（`PacketQueue`、`PCMBuffer` 的標記）取出前已滿也喚醒：Demux 執行緒在任一軌的 ring 滿時等待，一有空位就繼續讀，另一軌不因交錯差而耗盡；其餘佇列滿了只是一批結束，仍等到低水位。
-- 有 Frame Graph 時 Video decode 執行緒寫入根佇列（`RootFrameQueue`），第一段取到低水位時喚醒它；寫入 `FrameQueue` 的是 Frame Graph 的 task，Render 執行緒取到低水位時以 `TaskWakeup` resume 它、不喚醒 Video decode 執行緒；播放中加入第一個或移除最後一個節點時，`FrameQueue` 隨之切換喚醒的對象（見 [Frame Graph](rendering.md#frame-graph)）。
+- 有 Frame Graph 時 Video decode 執行緒寫入根佇列（`RootFrameQueue`），第一段取到低水位時喚醒它；寫入 `FrameQueue` 的是 Frame Graph 的 task，它補到預讀深度，Render 執行緒取到預讀深度減一批（`videoFrameHighWater − videoFrameLowWater`）時以 `TaskWakeup` resume 它、不喚醒 Video decode 執行緒；播放中加入第一個或移除最後一個節點時，`FrameQueue` 隨之切換喚醒的對象（見 [Frame Graph](rendering.md#frame-graph)）。
 - 其他喚醒：`VideoFrameSink` 丟棄舊世代的幀、`SeekLandingFilter` 暫存落點前的幀（exact seek 與[逐幀](#逐幀)）時喚醒 Video decode 執行緒，`framesInFlightDidDecrease` 只在 `FrameQueue` ≤ 低水位時喚醒（重排序暫留的幀不白醒）；Render 執行緒依顯示時間（`refillAt`）喚醒 Subtitle 執行緒，Subtitle 執行緒以 `RunLoopWakeup` 喚醒暫停中的 Render 執行緒（見[字幕](subtitles.md#overlay-佇列)）。
 - 生產端只決定要不要補：Video decode、Audio decode 的遲滯由 `Refill` 實作，只由生產端執行緒讀寫；Demux 執行緒補到 `packetReadahead`，Subtitle 執行緒繪製到 `overlayLookahead` 或佇列滿。
 - 消耗 packet 的 Video decode、Audio decode、Subtitle 執行緒共用 `PacketConsumerLoop`（以各自的 stage 為泛型參數）：停止與暫停、等待、世代同步、丟棄舊世代的 packet（stage 不接收 packet 時也丟棄排在前面的，如暫停的 Audio decode，否則 seek 後 ring 滿了會使 Demux 執行緒停止）、失敗只回報一次，之後 stage 仍接受的 packet 取出即丟（Audio decode、Subtitle 如此，不卡住 Demux）；stage 決定何時取 packet、如何解碼，以及 packet 以外的工作（寫入結束標記、預先繪製字幕）。
@@ -65,7 +65,7 @@ main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組
 - **佇列**：呼叫前佇列低於高水位，一次呼叫最多送出一幀加全部暫留的幀，落點（`SeekLandingFilter`）另暫存一幀，故 `FrameQueue` 最多 `videoFrameHighWater + maxOutputDelay + 1` 幀，容量取不小於它的 2 的冪（預設 32 格），任何突發都不溢出（`framesOverflowed` 僅為防呆）。以上限而非當下解碼器的延遲計算：佇列在載入時建立、由 Render 執行緒讀取，換用的解碼器延遲可能較長。
 - **不分批送出**：解碼中的一次呼叫同樣可能送出全部暫留的幀（如 IDR 結束前一個 epoch 的重排序、HEVC 的 bumping），`drain` 分批只解決 EOF；逐幀背壓則須每個解碼器暫存推不出的幀。佇列格只是 `VideoFrame`，surface 本就由解碼器或佇列持有，加大容量不多佔像素記憶體。
 - **Surface**：`VideoDecoderFactory.make` 的 `heldFrames`（`decoderHeldFrames`）是核心同時持有的幀：佇列的上述上限、runtime 的 `maxFramesInFlight`（GPU 未完成，`FlowMetal` 為 3）與顯示中的一幀；縮圖為 `ThumbnailSink` 的 4 格。有固定 pool 的解碼器以它加自己的參考幀與解碼中的幀為上限（見[軟解](#解碼策略)）；VideoToolbox 自管 pool，不使用它，`VideoDecoder.usesHeldFrames` 為 `false`。
-- **Frame Graph**：第一個佇列是根佇列（`videoFrameHighWater + maxOutputDelay` 幀，容量取 2 的冪），`FrameQueue` 照舊；`VideoFrameBudget` 自最後一段往前逐段推算各段的 `maxHeldFrames`：最後一段同沒有 Frame Graph 時解碼器的 `heldFrames`，其他段為下一段的上限、`heldInputFrames` 與其 `next()` 中的一幀之和（段可把輸入幀直接當輸出）；`decoderHeldFrames` 為根佇列加第一段的上述和；`render.frame-nodes` 或顯示 runtime 改變後它大於目前解碼器的 `heldFrames`、且解碼器的 `usesHeldFrames` 為 `true` 時換用解碼器。
+- **Frame Graph**：第一個佇列是根佇列（`videoFrameHighWater + maxOutputDelay` 幀，容量取 2 的冪）；`FrameQueue` 由 Frame Graph 的 task 每次寫入一幀，至多預讀 `maxPrereadFrames`（63）幀加落點暫存的一幀，載入時即取兩種寫入者所需較大的容量（預設 64 格，格中只是 `VideoFrame`），之後加入節點也不重建。`VideoFrameBudget` 自最後一段往前逐段推算各段的 `maxHeldFrames`：最後一段為上述 64 幀加 `maxFramesInFlight` 與顯示中的一幀（pool 的上限，實際持有的幀由預讀深度決定，見 [Frame Graph](rendering.md#frame-graph)），其他段為下一段的上限、`heldInputFrames` 與其 `next()` 中的一幀之和（段可把輸入幀直接當輸出）；`decoderHeldFrames` 為根佇列加第一段的上述和；`render.frame-nodes` 或顯示 runtime 改變後它大於目前解碼器的 `heldFrames`、且解碼器的 `usesHeldFrames` 為 `true` 時換用解碼器。
 
 ### 執行緒分級
 

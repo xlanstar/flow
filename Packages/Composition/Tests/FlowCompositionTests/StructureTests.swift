@@ -93,11 +93,22 @@ struct StructureTests {
 
         /// A sanity bound on the decoder's surfaces, not a derived maximum: VideoToolbox may also keep reference frames.
         /// The frames Flow holds without a seek (docs/architecture/engine.md#幀數預算): queued (the high water and the
-        /// decoder's reorder depth), on the GPU, and on screen; plus the one being decoded.
+        /// decoder's reorder depth, or a Frame Graph's read-ahead and the landing's frame), on the GPU, and on screen;
+        /// plus the one being decoded.
         var decodedSurfaceLimit: Int {
             get throws {
-                let reorderDepth = try #require(player.api.statistics.video?.source.reorderDepth)
-                return EngineConfiguration().videoFrameHighWater + reorderDepth + Metal4DisplayRuntime.maxFramesInFlight + 1 + 1
+                let statistics = player.api.statistics
+                let source = try #require(statistics.video?.source)
+                let configuration = EngineConfiguration()
+                let queued: Int
+                if statistics.frameSegments.isEmpty {
+                    queued = try configuration.videoFrameHighWater + #require(source.reorderDepth)
+                } else {
+                    // docs/architecture/rendering.md#frame-graph: its byte cap only lowers it.
+                    let fps = try #require(source.frameRate?.perSecond)
+                    queued = max(Int((configuration.frameGraphPrereadSeconds * fps).rounded(.up)), configuration.videoFrameHighWater) + 1
+                }
+                return queued + Metal4DisplayRuntime.maxFramesInFlight + 1 + 1
             }
         }
 

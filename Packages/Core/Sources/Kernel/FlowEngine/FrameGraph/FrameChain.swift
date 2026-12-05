@@ -29,6 +29,7 @@ struct FrameGraphSetup: Sendable {
     /// `EngineConfiguration.videoFrameHighWater` and the display runtime's `maxFramesInFlight`, for `VideoFrameBudget`.
     var highWater: Int
     var displayFramesInFlight: Int
+    var preread: FramePreread
 
     /// `excluded`: entries left out, with why (`FramePlan.compile`).
     func compile(excluded: [Int: String]) -> FramePlan {
@@ -62,14 +63,20 @@ final class FrameChain: Sendable {
     /// What the stage pulls: the last segment's output, or without segments the root's.
     let tail: SegmentInput
     let state: FrameChainState
+    /// Frames the stage reads ahead into the `FrameQueue` for its output (`FramePreread`).
+    let prereadFrames: Int
 
-    private init(plan: FramePlan, input: StreamSpec, root: RootFrameQueue, segments: [any FrameSource], tail: SegmentInput, state: FrameChainState) {
+    private init(
+        plan: FramePlan, input: StreamSpec, root: RootFrameQueue, segments: [any FrameSource], tail: SegmentInput, state: FrameChainState,
+        prereadFrames: Int
+    ) {
         self.plan = plan
         self.input = input
         self.root = root
         self.segments = segments
         self.tail = tail
         self.state = state
+        self.prereadFrames = prereadFrames
     }
 
     /// The Frame Graph's output, which the display compiles for and syncs to.
@@ -155,7 +162,8 @@ final class FrameChain: Sendable {
                 // Without segments the root's frames go to the display.
                 if plan.segments.isEmpty, !setup.display.contains(input.pixelFormat) { return .needsDecoder }
                 let tail = SegmentInput(plan.segments.count, upstream: upstream, state: state)
-                return .chain(FrameChain(plan: plan, input: input, root: root, segments: segments, tail: tail, state: state))
+                let preread = setup.preread.frames(for: tail.spec)
+                return .chain(FrameChain(plan: plan, input: input, root: root, segments: segments, tail: tail, state: state, prereadFrames: preread))
             }
             FlowLog.engine.publish(.error, "frame segment \(skip.segment.runtime.id) skipped: \(skip.reason)")
             build.exclude(skip.segment.entries, reason: skip.reason)

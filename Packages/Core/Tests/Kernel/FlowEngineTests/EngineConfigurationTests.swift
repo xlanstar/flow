@@ -22,6 +22,8 @@ struct EngineConfigurationTests {
         ("audioLowWater", changed { $0.audioLowWater = -0.1 }),
         ("overlayLowWater", changed { $0.overlayLowWater = 8 }),
         ("overlayLookahead", changed { $0.overlayLookahead = 0 }),
+        ("frameGraphPrereadSeconds", changed { $0.frameGraphPrereadSeconds = 0 }),
+        ("frameGraphPrereadSeconds", changed { $0.frameGraphPrereadBytes = 0 }),
     ])
     func reportsBrokenConstraint(field: String, config: EngineConfiguration) {
         #expect(config.violations.count == 1)

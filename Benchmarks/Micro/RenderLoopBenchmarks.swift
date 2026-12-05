@@ -137,7 +137,7 @@ private final class RenderLoopFixture {
             refill = Task.detached(priority: .userInitiated) {
                 var next = 0
                 while next < frames.count, !Task.isCancelled {
-                    await queue.waitForRefill(highWater: Self.frameGraphHighWater)
+                    await queue.waitForRefill(highWater: Self.frameGraphHighWater, lowWater: Self.frameGraphLowWater)
                     while queue.count < Self.frameGraphHighWater, next < frames.count {
                         _ = queue.push(frames[next])
                         next += 1

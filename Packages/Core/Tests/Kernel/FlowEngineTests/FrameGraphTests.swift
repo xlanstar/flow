@@ -69,6 +69,23 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
+    /// docs/architecture/rendering.md#frame-graph: paused, the Frame Graph reads half a second of its output ahead into
+    /// the `FrameQueue`, within the byte cap and never below the high water (`MockMedia`: 64×36 NV12, 3456 bytes).
+    @Test(arguments: [(nil, 15), (8 * 3456, 8), (3456, 5)])
+    func readsAheadWithinTheMemoryCap(bytes: Int?, frames: Int) async throws {
+        let harness = Self.harness(media: MockMedia(duration: 2), [MockFrameRuntime()]) { configuration in
+            if let bytes { configuration.frameGraphPrereadBytes = bytes }
+        }
+        try await harness.start(paused: true)
+        #expect(harness.session.pipeline?.video?.frameGraph.map { $0.prereadFrames } == frames)
+        // The frame on screen was taken from the queue, before or after it filled.
+        try #require(await harness.wait { harness.player.statistics.prereadFrames >= frames - 1 })
+        try await Task.sleep(for: .milliseconds(100))
+        #expect((frames - 1...frames).contains(harness.player.statistics.prereadFrames), "\(harness.player.statistics.prereadFrames)")
+        #expect(harness.session.state == .ready)
+        await harness.session.shutdown()
+    }
+
     /// docs/architecture/rendering.md#frame-graph: without entries, or with none that compile, nothing is made.
     @Test(arguments: [[], [["type": PropertyValue.string("unregistered")] as PropertyObject]])
     func noSegmentsMakesNoFrameGraph(entries: [PropertyObject]) async throws {

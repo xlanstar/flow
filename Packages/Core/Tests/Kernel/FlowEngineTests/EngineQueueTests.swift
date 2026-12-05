@@ -243,9 +243,9 @@ struct QueueWakeupTests {
     @Test func framePopResumesFrameGraphTaskAtLowWater() async throws {
         let queue = FrameQueue(capacity: 8, lowWater: 2)
         let buffer = try makePixelBuffer()
-        await queue.waitForRefill(highWater: 5)
+        await queue.waitForRefill(highWater: 5, lowWater: 2)
         for pts in 0..<5 { #expect(queue.push(frame(buffer, pts: pts, generation: 1))) }
-        let refill = Task { await queue.waitForRefill(highWater: 5) }
+        let refill = Task { await queue.waitForRefill(highWater: 5, lowWater: 2) }
         try await eventually { queue.frameGraphWakeup.hasWaiter }
         _ = queue.pop()
         _ = queue.pop()
@@ -255,11 +255,36 @@ struct QueueWakeupTests {
         #expect(!queue.frameGraphWakeup.hasWaiter)
     }
 
+    /// docs/architecture/rendering.md#frame-graph: the read-ahead's own low water, above the decoder's, wakes the task; the
+    /// decoder's applies again once it writes.
+    @Test func frameGraphTaskRefillsAtItsOwnLowWater() async throws {
+        let producer = Wakeup()
+        let queue = FrameQueue(capacity: 8, lowWater: 2, producerWakeup: producer, decoderWrites: false)
+        let buffer = try makePixelBuffer()
+        for pts in 0..<7 { #expect(queue.push(frame(buffer, pts: pts, generation: 1))) }
+        let refill = Task { await queue.waitForRefill(highWater: 7, lowWater: 4) }
+        try await eventually { queue.frameGraphWakeup.hasWaiter }
+        _ = queue.pop()
+        _ = queue.pop()
+        #expect(queue.frameGraphWakeup.hasWaiter, "Above its low water")
+        _ = queue.pop()
+        await refill.value
+
+        queue.setDecoderWrites(true)
+        let sleeper = Sleeper(on: producer) { queue.count <= 2 }
+        try await sleeper.asleep()
+        _ = queue.pop()
+        #expect(producer.hasWaiter, "Above the decoder's low water")
+        _ = queue.pop()
+        #expect(!producer.hasWaiter)
+        try await sleeper.finish()
+    }
+
     @Test func cancellingFrameGraphTaskEndsItsWait() async throws {
         let queue = FrameQueue(capacity: 8, lowWater: 2)
         let buffer = try makePixelBuffer()
         for pts in 0..<5 { #expect(queue.push(frame(buffer, pts: pts, generation: 1))) }
-        let refill = Task { await queue.waitForRefill(highWater: 5) }
+        let refill = Task { await queue.waitForRefill(highWater: 5, lowWater: 2) }
         try await eventually { queue.frameGraphWakeup.hasWaiter }
         refill.cancel()
         await refill.value

@@ -43,7 +43,7 @@
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
     - Frame Graph 與使用者 shader 的後續（現況見 [Frame Graph](../docs/architecture/rendering.md#frame-graph)、[UserShaders](../docs/architecture/modules.md#usershaders)、[VapourSynth](../docs/architecture/modules.md#vapoursynth)）：
         - Metal 4 的 Frame Graph 節點（現況見 [Metal](../docs/architecture/modules.md#metal)）：時間窗與改幀率（見 [Metal](architecture.md#metal)），隨第一個需要前後幀的 GPU 節點（如 AI-02）做；出貨的節點上線時加 Metal 段的 playback 情境，與 `play-1080p24-h264-frame-node` 對照。
-        - Frame Graph：參數變更沿用實例、預讀深度與記憶體上限、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
+        - Frame Graph：參數變更沿用實例、GPU 段的工作量上限（見 [Frame Graph](architecture.md#frame-graph)）；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
         - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
         - VapourSynth：預設節點（QTGMC 等）、重腳本的 seek 成本、RGB 與浮點輸出、腳本編輯與 plugin 管理（見 [VapourSynth](architecture.md#vapoursynth)）。
         - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
@@ -137,6 +137,7 @@
 | 能否 seek（`playback.seekable`、`MediaOpener.cancel()`） | FlowEngine symbol +4.6 KB（含 HLS 的 `cannotOpen`）、FlowUI +1.2 KB、`FlowPlayerAPI` 的翻譯 +1.7 KB | — | — |
 | Frame Graph 與使用者 shader | `totalBytes` 約 +4.2 MB（SPIRV-Cross 1.59 MB、glslang 1.50 MB）；`executable.dylibCount` 55 → 56（libc++，AppKit 已載入） | CryptoKit 改用 CommonCrypto | 不用 GLSL 前端時延遲載入（改為 dynamic framework）；SPIRV-Cross 只留 MSL 後端 |
 | 第三方模組（MOD-01） | symbol：FlowExternal 125 KB、FlowModuleFormat 59 KB，`totalBytes` 增量未單獨量測；`Security.framework`（AppKit 已載入） | `FlowExternal` 以 `-disable-reflection-metadata`（symbol −10 KB）；`FlowModuleFormat` 以 `-Osize` 只少 2.6 KB、主執行檔不變且違反 link 順序，未採用 | 控制平面另成 `-Osize` 的 target（見[分層](architecture.md#分層)） |
+| Frame Graph 的預讀（0.5 s、至多 256 MiB）、換用解碼器的條件與幀率改變 | `totalBytes` +16 KB（`__TEXT` 多一頁）；FlowEngine symbol +8.9 KB；`executable.dylibCount` 不變。轉送輸入的段（VideoToolbox 的 surface 屬 `VTDecoderXPCService`）：1080p24 預讀 5 → 12 幀，解碼 surface 13 → 20 個（40.8 → 62.7 MB）；4K60 HDR10 預讀 5 → 10 幀，13 → 18 個（323.6 → 448.1 MB）；本行程 footprint 不變（±2 MB） | — | 調低 `EngineConfiguration.frameGraphPrereadSeconds`、`frameGraphPrereadBytes` |
 | Metal 4 的 Frame Graph 段（`Metal4FrameSegment`、`Metal4FilterNode`） | `totalBytes` +16 KB（`__TEXT` 多一頁）；FlowMetal symbol +25 KB（段 15 KB、測試用的 `InvertFilterNode` 3.2 KB）；`executable.dylibCount` 不變 | 輸出平面與輸入共用 `SurfaceTextureCache<SourceTextures>` 的特化（−3.7 KB） | `InvertFilterNode`、`InvertNode` 移到只供測試與 Benchmarks 的 target |
 
 ---

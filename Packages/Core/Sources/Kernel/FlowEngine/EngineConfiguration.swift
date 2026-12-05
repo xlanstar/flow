@@ -51,6 +51,12 @@ public struct EngineConfiguration: Sendable, Hashable {
     /// As `frameGraphFirstFrameTimeout`, for each later frame: a hung or far too slow segment, not one that only drops
     /// frames (VapourSynth at 4K, copies included: at most about 5 ms).
     public var frameGraphFrameTimeout = 1.0
+    /// How far a Frame Graph reads ahead of the display, in seconds of its output, to absorb its segments' jitter
+    /// (docs/architecture/rendering.md#frame-graph); within `frameGraphPrereadBytes`, never below `videoFrameHighWater`
+    /// frames.
+    public var frameGraphPrereadSeconds = 0.5
+    /// Most bytes of a Frame Graph's output frames its read-ahead holds: about 10 frames of 4K 10-bit 4:2:0.
+    public var frameGraphPrereadBytes = 256 << 20
 
     public init() {}
 
@@ -74,6 +80,9 @@ public struct EngineConfiguration: Sendable, Hashable {
         }
         if !(overlayLookahead > 0) {
             result.append("overlayLookahead \(overlayLookahead) must be positive")
+        }
+        if !(frameGraphPrereadSeconds > 0 && frameGraphPrereadBytes > 0) {
+            result.append("frameGraphPrereadSeconds \(frameGraphPrereadSeconds) and frameGraphPrereadBytes \(frameGraphPrereadBytes) must be positive")
         }
         if !(frameGraphFirstFrameTimeout > 0 && frameGraphFrameTimeout > 0) {
             result.append("frameGraphFirstFrameTimeout \(frameGraphFirstFrameTimeout) and frameGraphFrameTimeout \(frameGraphFrameTimeout) must be positive")

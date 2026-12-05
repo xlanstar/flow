@@ -59,7 +59,8 @@ final class FrameGraphStage: PipelineStage, Sendable {
     private let landing: SeekLandingFilter<FrameQueueWriter>
     private let queue: FrameQueue
     private let shared: PlaybackAtomics
-    private let highWater: Int
+    /// `FramePreread.batch`.
+    private let refillBatch: Int
     private let timeouts: Timeouts
     private let onRebuilt: @Sendable (FrameGraphRebuild) -> Void
     /// The supervisor waits on it for a seek, a stop, or a pull task's end.
@@ -83,7 +84,7 @@ final class FrameGraphStage: PipelineStage, Sendable {
         self.landing = landing
         queue = landing.writer.queue
         self.shared = shared
-        highWater = configuration.videoFrameHighWater
+        refillBatch = FramePreread(configuration).batch
         timeouts = Timeouts(configuration)
         self.onRebuilt = onRebuilt
         state = Mutex(State(chain: chain, setup: setup, excluded: excluded))
@@ -94,6 +95,9 @@ final class FrameGraphStage: PipelineStage, Sendable {
 
     /// The plan running, with what was left out and why.
     var plan: FramePlan { state.withLock { $0.chain.plan } }
+
+    /// Frames it reads ahead into the `FrameQueue` for the running chain's output.
+    var prereadFrames: Int { state.withLock { $0.chain.prereadFrames } }
 
     /// What the chain is built from, and the entries left out of it with why.
     var setup: (setup: FrameGraphSetup, excluded: [Int: String]) { state.withLock { ($0.setup, $0.excluded) } }
@@ -250,7 +254,7 @@ final class FrameGraphStage: PipelineStage, Sendable {
         var limit = timeouts.firstFrame
         do {
             while true {
-                await queue.waitForRefill(highWater: highWater)
+                await queue.waitForRefill(highWater: chain.prereadFrames, lowWater: chain.prereadFrames - refillBatch)
                 try Task.checkCancellation()
                 chain.state.beginPull(limit: limit)
                 let frame = try await chain.tail.next()
