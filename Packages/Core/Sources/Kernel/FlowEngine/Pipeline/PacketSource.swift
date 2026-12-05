@@ -24,6 +24,9 @@ public import FlowModuleAPI
         try demuxer.readPacket()
     }
 
+    /// `Demuxer.isSeekable`: otherwise `seek` must not be called.
+    var isSeekable: Bool { demuxer.isSeekable }
+
     /// Demux thread.
     func seek(to time: MediaTime, mode: SeekMode) throws {
         try demuxer.seek(to: time, mode: mode)

@@ -130,7 +130,9 @@ import os
         }
     }
 
+    /// Unseekable (a live stream): the new generation goes on from the packets read next, from each track's next keyframe.
     private func apply(_ command: DemuxSeek) {
+        guard source.isSeekable else { return router.begin(command.generation, fromKeyframes: true) }
         router.begin(command.generation)
         do {
             try source.seek(to: command.target, mode: command.mode)
@@ -139,12 +141,12 @@ import os
         }
     }
 
-    /// Enables the new subtitle track and, unless a seek is about to reposition anyway, re-reads from the keyframe before
-    /// the router's `rereadTarget`.
+    /// Enables the new subtitle track and, unless a seek is about to reposition anyway or the source cannot, re-reads from
+    /// the keyframe before the router's `rereadTarget`; unseekable, the track starts with the packets read next.
     private func apply(_ route: SubtitleRoute) {
         router.setSubtitle(route.queue, slot: route.slot)
         source.setEnabledTracks(router.enabledTracks)
-        guard route.queue != nil, let refresh = route.refresh, !seeks.hasValue else { return }
+        guard route.queue != nil, let refresh = route.refresh, !seeks.hasValue, source.isSeekable else { return }
         do {
             try source.seek(to: router.rereadTarget(from: refresh), mode: .keyframe)
         } catch {

@@ -370,7 +370,7 @@ playing → ended
 - 完成後的狀態依 `playback.paused`：未暫停為 `playing`；暫停時為 `paused`，seek 前為 `ready` 則仍為 `ready`。從 `ended` seek 也依此規則。
 - `SeekMode`：`.keyframe`（拖動時即時預覽）與 `.exact`（放開後精準定位，從前一關鍵幀解碼至目標）。
 - 相對 seek 以進行中 seek 的目標為基準（到 `playbackRestart` 為止），否則以目前位置；連按方向鍵因此累加（同 mpv）。目標一律 clamp 到 0 與長度之間。
-- **無法 seek**：`Demuxer.isSeekable` 為 `false`（直播，或以位元組讀取、來源不可 seek，如不支援 range 的伺服器）時 `playback.seekable` 為 `false`：`seek` 與往回逐幀拋 `notSeekable`、播放繼續，往前逐幀只取佇列中的幀；`load` 的起點與播完後 `play` 的從頭播放不作用。
+- **無法 seek**：`Demuxer.isSeekable` 為 `false`（直播，或以位元組讀取、來源不可 seek，如不支援 range 的伺服器）時 `playback.seekable` 為 `false`：`seek` 與往回逐幀拋 `notSeekable`、播放繼續，往前逐幀只取佇列中的幀；`load` 的起點與播完後 `play` 的從頭播放不作用。核心也不呼叫 `Demuxer.seek`：重新解碼（換用、重設解碼器，音訊格式變更等）的新世代從 Demux 執行緒接著讀的 packet 開始，各軌從下一個關鍵幀起（`PacketRouter`），時鐘從其第一幀起，不回到原位置；切換字幕軌不重讀（見[軌道選擇](subtitles.md#軌道選擇)）。
 - `Demuxer` 拋錯（`readPacket`、`seek`）不當作 EOF：Demux 執行緒停止，控制平面以 `demuxFailed` 進入 `error` 並發出 `endFile(.error)`；解碼器錯誤見[解碼策略](#解碼策略)。
 
 ### 逐幀

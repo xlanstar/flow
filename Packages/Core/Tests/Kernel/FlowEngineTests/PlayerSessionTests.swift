@@ -298,6 +298,34 @@ struct PlayerSessionTests {
         await session.shutdown()
     }
 
+    /// Unseekable media: restarting decoding (a decoder fallback) and switching subtitles go on from the packets read next,
+    /// the new generation from a keyframe, without `Demuxer.seek` (which throws, as for a live stream) failing playback.
+    @Test func unseekableMediaRestartsWithoutSeeking() async throws {
+        let fallback = MockVideoDecoderFactory(id: "sw", support: .software)
+        let cues = MockSubtitleTrack(isDefault: false, cues: [.init(start: 0, duration: 4, text: "Live")])
+        let harness = Harness(
+            media: MockMedia(duration: 4, subtitles: [cues], isSeekable: false),
+            videoDecoders: [MockVideoDecoderFactory(id: "hw", support: .hardware, failsAfterPackets: 10), fallback]
+        )
+        try await harness.start()
+        let renders = harness.runtime.renders
+        #expect(await harness.wait { harness.session.activeComponents.videoDecoder == "sw" }, harness.waitContext)
+        #expect(await harness.wait { renders.firstPTSByGeneration.withLock { $0[2] } != nil }, harness.waitContext)
+        let first = try #require(renders.firstPTSByGeneration.withLock { $0[2] })
+        let frame = Int64((Double(first) * Double(MockMedia.frameRate) / 1e9).rounded())
+        #expect(frame % MockMedia.keyframeInterval == 0, "Starts at a keyframe: frame \(frame)")
+        #expect(frame >= 10, "Goes on, not back: frame \(frame)")
+
+        try harness.player.set(.subTrack, to: 1)
+        #expect(await harness.wait { harness.player.value(of: .subTrack) == 1 })
+        let position = harness.position
+        #expect(await harness.wait { harness.position > position + 0.3 }, harness.waitContext)
+        #expect(harness.session.state == .playing)
+        #expect(!harness.events.contains { if case .endFile = $0 { true } else { false } }, "\(harness.events)")
+        #expect(renders.generationRegressions.load(ordering: .relaxed) == 0)
+        await harness.session.shutdown()
+    }
+
     @Test func seekableMediaPublishesIt() async throws {
         let harness = Harness()
         try await harness.start(paused: true)

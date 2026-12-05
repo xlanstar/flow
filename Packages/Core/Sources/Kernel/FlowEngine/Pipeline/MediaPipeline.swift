@@ -230,10 +230,13 @@ extension MediaPipeline {
 
     /// Decodes again in a new generation (decoder fallback, reset, format change). A seek still `pending` (before
     /// `playbackRestart`) is issued again with its landing, as its clock may not hold at its frame yet; otherwise an exact
-    /// seek to the position.
+    /// seek to the position. Unseekable media cannot go back: the generation goes on from what the Demux thread reads
+    /// next, at its keyframes, and the clock from its first frame.
     func restartDecoding(pending: Bool) {
         let seek = shared.seek
-        if pending {
+        if !isSeekable {
+            self.seek(to: position, landing: .keyframe)
+        } else if pending {
             self.seek(to: MediaTime(nanoseconds: seek.target), landing: seek.landing)
         } else {
             self.seek(to: position, mode: .exact)

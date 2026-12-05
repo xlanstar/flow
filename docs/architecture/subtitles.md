@@ -81,7 +81,7 @@ public struct OverlayFrame: @unchecked Sendable {
 - **清單**：唯讀 Property `playback.tracks` 列出各軌的序號、編碼、語言、標題、預設旗標與是否選用，供 UI 選單與 MCP（見 [`properties.md`](../properties.md#播放)）。
 - **UI**：`Subtitles` 選單寫入 `sub.track`（見[平台整合](player-api.md#平台整合)）；J／⇧J 為 `cycle sub.track`（`up`／`down`），在各軌與關閉間循環。
 - **切換**：播放中改 `sub.track` 時，先請 Demux 執行緒停用原軌（否則它寫滿無人讀取的 ring 後停住，影音斷糧），再停止原本的 Subtitle 執行緒，以當下註冊的 factory 在背景建立新的解碼器與 renderer；完成後寫入實際啟用的軌與 `playback.tracks`，再發出 Event `trackSwitched`。連續變更與解碼器換用、音訊格式變更依序處理（`PipelineCommandQueue`），尚未開始就被後來的變更取代者略過；輪到時才與正在播放的軌比較，切換中改回原軌也生效。
-- **重讀**：新軌的 packet 已被 Demux 執行緒略過。`DemuxWorker` 收到字幕槽的新佇列後以 `setEnabledTracks` 啟用該軌，並以 `.keyframe` 重新定位到 min(播放位置, 各影音軌已讀到的時間)；之後 `PacketRouter` 丟棄影音軌時間不超過已讀者的 packet，字幕軌的 packet 送進新佇列。不遞增 generation，影音不中斷（同 mpv 的 refresh seek）；已送出結束標記的軌不再送出。
+- **重讀**：新軌的 packet 已被 Demux 執行緒略過。`DemuxWorker` 收到字幕槽的新佇列後以 `setEnabledTracks` 啟用該軌，並以 `.keyframe` 重新定位到 min(播放位置, 各影音軌已讀到的時間)；之後 `PacketRouter` 丟棄影音軌時間不超過已讀者的 packet，字幕軌的 packet 送進新佇列。不遞增 generation，影音不中斷（同 mpv 的 refresh seek）；已送出結束標記的軌不再送出。無法 seek 的媒體不重讀，新軌從之後讀到的 packet 起。
 - **零成本**：沒有字幕軌、`sub.track` 為 `nil`、沒有影像或沒有 presenter 時，不建立 Subtitle 執行緒、字幕的 packet 佇列與 overlay 佇列，demuxer 不啟用字幕軌，Render 執行緒的 overlay 選取只有一次 `nil` 判斷。
 
 ## 調整

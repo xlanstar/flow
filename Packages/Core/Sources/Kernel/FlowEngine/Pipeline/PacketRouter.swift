@@ -24,6 +24,8 @@ final class PacketRouter {
     @exclusivity(unchecked) private var lastRead: [MediaTime?]
     /// Set by a re-read: packets at or before it were already read; cleared at the first later one.
     @exclusivity(unchecked) private var skipThrough: [MediaTime?]
+    /// Set by a generation that starts without a seek: packets before the ring's next keyframe cannot be decoded.
+    @exclusivity(unchecked) private var awaitsKeyframe: [Bool]
 
     init(queues: [PacketQueue], subtitles: [PacketQueue?]) {
         self.queues = queues
@@ -33,6 +35,7 @@ final class PacketRouter {
         endPushed = Array(repeating: false, count: queues.count)
         lastRead = Array(repeating: nil, count: queues.count)
         skipThrough = Array(repeating: nil, count: queues.count)
+        awaitsKeyframe = Array(repeating: false, count: queues.count)
     }
 
     /// The tracks to read.
@@ -59,6 +62,10 @@ final class PacketRouter {
                 // Without a timestamp it cannot be told apart from a packet read before the re-read.
                 guard let time, time > skip else { return }
                 skipThrough[index] = nil
+            }
+            if awaitsKeyframe[index] {
+                guard packet.isKeyframe else { return }
+                awaitsKeyframe[index] = false
             }
             lastRead[index] = time
             queue = queues[index]
@@ -123,8 +130,9 @@ final class PacketRouter {
 
     // MARK: Seeks and routes
 
-    /// After a seek: packets from now on are `generation`'s, and nothing read before is pending.
-    func begin(_ generation: Generation) {
+    /// After a seek: packets from now on are `generation`'s, and nothing read before is pending. `fromKeyframes` without a
+    /// seek (unseekable media): each ring starts at its next keyframe.
+    func begin(_ generation: Generation, fromKeyframes: Bool = false) {
         self.generation = generation
         pending = nil
         atEnd = false
@@ -133,6 +141,7 @@ final class PacketRouter {
             endPushed[index] = false
             lastRead[index] = nil
             skipThrough[index] = nil
+            awaitsKeyframe[index] = fromKeyframes
         }
     }
 
