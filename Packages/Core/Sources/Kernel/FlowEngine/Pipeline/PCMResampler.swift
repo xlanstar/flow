@@ -245,9 +245,9 @@ import Darwin
                 Self.tap(row, 48, slopes, weight), Self.tap(row, 64, slopes, weight), Self.tap(row, 80, slopes, weight),
                 Self.tap(row, 96, slopes, weight), Self.tap(row, 112, slopes, weight)
             )
-            let start = index &+ Int(truncatingIfNeeded: offset >> 32)
+            let first = window + (index &+ Int(truncatingIfNeeded: offset >> 32))
             for channel in 0..<channels {
-                let source = UnsafeRawPointer(window + (channel &* windowFrames &+ start))
+                let source = UnsafeRawPointer(first + channel &* windowFrames)
                 var even = taps.0 * source.loadUnaligned(as: SIMD4<Float>.self)
                 var odd = taps.1 * source.loadUnaligned(fromByteOffset: 16, as: SIMD4<Float>.self)
                 even.addProduct(taps.2, source.loadUnaligned(fromByteOffset: 32, as: SIMD4<Float>.self))
