@@ -46,7 +46,7 @@
         - Frame Graph（見 [Frame Graph](architecture.md#frame-graph)）：參數變更沿用實例，待第一個不必重新求值即可換參數的節點類型；GPU 段的工作量上限，待第一個出貨的昂貴 Metal 節點（AI-02）實測；拖動預覽時 bypass 昂貴的段（見「核心介面與設計待辦」）。
         - 依刷新率的輸出幀率（見[時間](architecture.md#時間)），補幀（AI-04）時一起做。
         - VapourSynth：浮點輸出；預設節點 QTGMC 排在下方 Deinterlace 的前置之後；重腳本的 seek 成本待有 QTGMC 依賴的機器量測（見 [VapourSynth](architecture.md#vapoursynth)）。
-        - 使用者 shader：`//!BUFFER` 與 storage 紋理（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
+        - 使用者 shader：`.metal` 的 `//!BUFFER`，配置規則待定（見 [GLSL 與使用者 Shader](architecture.md#glsl-與使用者-shader)）。
         - Deinterlace／IVTC 節點前：`VideoFormat`／`VideoFrame` 帶 field order 與交錯資訊、確認 VideoToolbox 能解 `h264-1080i-tff.mp4` 等 MBAFF 樣本、補 soft pulldown、MPEG-2 480i 與 MPEG-TS 1080i 樣本。
     - AI-01～03、VID-07：Frame Graph 已就緒，可開始；Governor（AI-03）依各段與 Display 節點的計時決定品質層級。
 3. **合成成本優化**（不用 AVPlayer、`AVSampleBufferDisplayLayer`，原因與數據見 [Presenter](architecture.md#presenter)；量測見[合成](../docs/benchmark.md#合成)）：`MetalLayerPresenter` 的畫面每幀由 `WindowServer` 以 GPU 合成（M4 Max、1280×720 pt：1080p24 約 1.75%、4K HDR10 60p 約 4.5%），QuickTime Player 則由顯示硬體直接疊合、幾乎為 0。逐項以探針 A/B，`WindowServer` GPU、GPU 能耗與 DRAM 頻寬下降，且 pass 數、pacing 與畫質不退步才採用；不擋「逐步擴展」。
