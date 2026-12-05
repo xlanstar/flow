@@ -42,7 +42,7 @@ import Synchronization
     }
 
     /// Any thread (Metal presentation callback). `presentedTime` (`CACurrentMediaTime` seconds) 0 means the drawable
-    /// was dropped; nothing is reported.
+    /// was dropped, or its presentation went unreported (`MetalLayerPresenter.primeLayer`); nothing is reported.
     public func presented(drawableID: Int, presentedTime: Double) {
         guard presentedTime > 0,
               let record = records.first(where: { $0.drawableID.load(ordering: .acquiring) == drawableID }) else { return }

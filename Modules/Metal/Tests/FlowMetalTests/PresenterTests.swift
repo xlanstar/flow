@@ -219,7 +219,7 @@ extension Metal4Tests {
             #expect(connection.surface === presenter)
         }
 
-        @Test("Priming takes the dropped drawables once, only with a device and before any plan sets the drawable size")
+        @Test("Priming presents the unreported drawables once, only with a device and before any plan sets the drawable size")
         func primesBeforeThePlan() throws {
             let runtime = try Metal4DisplayRuntime(context: requireContext())
             let view = MetalVideoView(frame: NSRect(x: 0, y: 0, width: 320, height: 180))
