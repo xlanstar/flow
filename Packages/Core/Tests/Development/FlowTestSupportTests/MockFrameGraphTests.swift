@@ -116,6 +116,7 @@ struct MockFrameGraphTests {
         #expect(try await pull.value == nil)
         gate.open()
         #expect(try await segment.next()?.pts == root.frames[1].pts, "The overtaken pull dropped its frame")
+        #expect(segment.overlaps.load(ordering: .relaxed) == 1, "A reset the core never makes is counted")
     }
 
     @Test(.timeLimit(.minutes(1)))

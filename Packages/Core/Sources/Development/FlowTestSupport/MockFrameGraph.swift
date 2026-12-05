@@ -210,6 +210,10 @@ public final class MockFrameSegment: FrameSource {
     public let outputWaits = Atomic<Int>(0)
     /// Frames `next()` returned.
     public let outputs = Atomic<Int>(0)
+    /// `next()` and `reset()` calls made while a `next()` ran, which the core never makes (`FrameSource`).
+    public let overlaps = Atomic<Int>(0)
+    /// `next()` calls running.
+    private let running = Atomic<Int>(0)
     /// At most `maxHeldFrames` outputs alive at once.
     private let pool: PixelBufferPool?
     private let state = Mutex(State())
@@ -238,6 +242,8 @@ public final class MockFrameSegment: FrameSource {
 
     /// A `next()` that a `reset` overtakes returns `nil`.
     public func next() async throws -> VideoFrame? {
+        if running.wrappingAdd(1, ordering: .relaxed).oldValue > 0 { overlaps.wrappingAdd(1, ordering: .relaxed) }
+        defer { running.wrappingSubtract(1, ordering: .relaxed) }
         let (epoch, pull) = state.withLock { state in
             state.pulls += 1
             return (state.epoch, state.pulls)
@@ -266,6 +272,7 @@ public final class MockFrameSegment: FrameSource {
 
     /// Drops the retiming state; does not reset the input, which `FlowGraph` resets itself.
     public func reset() {
+        if running.load(ordering: .relaxed) > 0 { overlaps.wrappingAdd(1, ordering: .relaxed) }
         resets.wrappingAdd(1, ordering: .relaxed)
         state.withLock { state in state = State(epoch: state.epoch + 1) }
     }

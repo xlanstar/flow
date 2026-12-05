@@ -98,6 +98,7 @@ struct FrameGraphTests {
         #expect(await harness.wait { harness.runtime.renders.firstPTSByGeneration.withLock { $0[3] } == Self.nanoseconds(30) })
         let segment = try #require(runtime.makes.withLock { $0.first?.segment })
         #expect(segment.resets.load(ordering: .relaxed) >= 3)
+        #expect(segment.overlaps.load(ordering: .relaxed) == 0, "Reset only between pulls")
         await harness.session.shutdown()
     }
 
@@ -234,6 +235,8 @@ struct FrameGraphTests {
         #expect(statistics.nodes.first?.skippedReason?.contains(failure.reason) == true)
         #expect(harness.runtime.renders.generationRegressions.load(ordering: .relaxed) == 0)
         #expect(harness.runtime.renders.lastPTS.load(ordering: .relaxed) == Self.nanoseconds(59))
+        let segments = (failing.makes.withLock { $0 } + kept.makes.withLock { $0 }).compactMap(\.segment)
+        #expect(segments.allSatisfy { $0.overlaps.load(ordering: .relaxed) == 0 }, "One pull at a time, through the bypass")
         gate.open()
         await harness.session.shutdown()
     }
@@ -606,6 +609,8 @@ struct FrameGraphTests {
         #expect(harness.runtime.renders.firstPTSByGeneration.withLock { $0[2] } == 1_000_000_000)
         #expect(runtime.makes.withLock { $0.count } == 1, "Not a failure")
         #expect(harness.session.pipeline?.video?.frameGraph?.plan.skipped == [])
+        let segment = try #require(runtime.makes.withLock { $0.first?.segment })
+        #expect(segment.overlaps.load(ordering: .relaxed) == 0, "The cancelled pull returned before the reset")
         await harness.session.shutdown()
     }
 
