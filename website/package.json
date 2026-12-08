@@ -58,7 +58,7 @@
     "vite": "^8.3.8",
     "wrangler": "^4.160.0"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "patchedDependencies": {
     "@tanstack/start-server-core@1.169.45": "patches/@tanstack%2Fstart-server-core@1.169.45.patch"
   }

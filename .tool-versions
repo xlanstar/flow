@@ -1,18 +1,18 @@
 # 開發工具版本；App 本身只需 Xcode（見 .xcode-version）
 # scripts/ 建置 Vendor XCFramework
-cmake 4.4.5
+cmake 4.5.1
 ninja 1.13.2
 meson 1.12.1
 python 3.15.2
-rust 1.98.1
-prek 0.5.9
+rust 1.100.1
+prek 0.6.1
 # prek hooks
-swiftformat 0.64.5
+swiftformat 0.64.8
 swiftlint 0.65.1
 # Xcode 專案產生
-xcodegen 2.46.0
+xcodegen 2.49.0
 # website/
-bun 1.4.4
+bun 1.4.5
 # 品牌素材 SVG 最佳化（scripts/generate-brand.py）
 svgo 4.1.0
 # sourcekit-lsp 讀取 Xcode build settings
