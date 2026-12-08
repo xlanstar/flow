@@ -133,7 +133,7 @@ struct PassthroughPackerTests {
         #expect(sink.samples.map { UInt16(bitPattern: Int16($0 * 32_768)) } == words)
     }
 
-    @Test func otherFormatsAreRefused() throws {
+    @Test func otherFormatsAreRefused() {
         let format = AudioFormat(codec: .ac3, sampleRate: 48_000, channelLayout: .unknown(count: 6))
         let wrong = PCMFormat(sampleRate: 192_000, channelCount: 2, passthrough: .ac3)
         #expect(throws: FFmpegError.self) {

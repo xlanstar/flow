@@ -253,7 +253,7 @@ struct VSRuntimeTests {
         #expect(try await third.value != nil)
     }
 
-    @Test func reportsPythonExceptions() throws {
+    @Test func reportsPythonExceptions() {
         let error = #expect(throws: VapourSynthError.self) {
             try runtime.makeSegment([scriptNode("raise ValueError('boom')", name: "boom.vpy")], input: makeSource(.nv12, count: 1),
                                     maxHeldFrames: 1)
@@ -262,7 +262,7 @@ struct VSRuntimeTests {
         #expect(message.contains("ValueError: boom"))
     }
 
-    @Test func rejectsScriptsWithoutOutputOrWithVariableRate() throws {
+    @Test func rejectsScriptsWithoutOutputOrWithVariableRate() {
         #expect(throws: VapourSynthError.noOutput(name: "test.vpy")) {
             try runtime.makeSegment([scriptNode("x = video_in")], input: makeSource(.nv12, count: 1), maxHeldFrames: 1)
         }
@@ -272,7 +272,7 @@ struct VSRuntimeTests {
         }
     }
 
-    @Test func hasNoFramesWhileEvaluating() throws {
+    @Test func hasNoFramesWhileEvaluating() {
         let error = #expect(throws: VapourSynthError.self) {
             try runtime.makeSegment([scriptNode("video_in.get_frame(0)\nvideo_in.set_output()")], input: makeSource(.nv12, count: 1),
                                     maxHeldFrames: 1)
@@ -281,14 +281,14 @@ struct VSRuntimeTests {
         #expect(message.contains("video_in has no frames while the script is evaluated"))
     }
 
-    @Test func rejectsSizesVapourSynthCannotSubsample() throws {
+    @Test func rejectsSizesVapourSynthCannotSubsample() {
         #expect(throws: VapourSynthError.self) {
             try runtime.makeSegment([passthrough], input: makeSource(.nv12, size: PixelSize(width: 63, height: 36), count: 1),
                                     maxHeldFrames: 1)
         }
     }
 
-    @Test func rejectsNodesOfOtherRuntimes() throws {
+    @Test func rejectsNodesOfOtherRuntimes() {
         #expect(throws: VapourSynthError.foreignNode("mock")) {
             try runtime.makeSegment([MockShaderNode("mock")], input: makeSource(.nv12, count: 1), maxHeldFrames: 1)
         }

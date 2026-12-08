@@ -43,7 +43,7 @@ final class VapourSynthScriptsTests {
         #expect(try scripts.refresh() == ["a 9.VPY", "a 10.vpy"])
     }
 
-    @Test func rejectsWhatIsNotAnImportedScript() throws {
+    @Test func rejectsWhatIsNotAnImportedScript() {
         #expect(throws: VapourSynthError.notAScript("notes.txt")) { try scripts.importScript(from: file("notes.txt")) }
         #expect(throws: VapourSynthError.noScript) { try scripts.script(named: "") }
         #expect(throws: VapourSynthError.scriptNotImported("gone.vpy")) { try scripts.script(named: "gone.vpy") }

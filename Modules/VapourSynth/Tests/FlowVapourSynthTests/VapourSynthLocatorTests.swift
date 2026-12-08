@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 struct VapourSynthLocatorTests {
-    @Test func reportsWhereItLookedWithoutAnInstall() throws {
+    @Test func reportsWhereItLookedWithoutAnInstall() {
         let locator = VapourSynthLocator(homebrewPrefix: "/nonexistent")
         #expect(throws: VapourSynthUnavailable.notInstalled(searched: [
             "/nonexistent/opt/vapoursynth/libexec/lib/python3.*/site-packages/vapoursynth/libvsscript.dylib",

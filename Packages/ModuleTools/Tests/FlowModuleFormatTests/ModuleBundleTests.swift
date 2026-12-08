@@ -169,7 +169,7 @@ struct ModuleBundleTests {
         "@rpath/libdep.dylib", "@executable_path/../Frameworks/libdep.dylib", "/opt/homebrew/lib/libdep.dylib",
         "/usr/lib/../../opt/homebrew/lib/libdep.dylib", "/System/Volumes/Data/opt/homebrew/lib/libdep.dylib",
     ])
-    func rejectsADependencyFlowCouldProvide(_ installName: String) throws {
+    func rejectsADependencyFlowCouldProvide(_ installName: String) {
         #expect(throws: ModuleFormatError.invalidDependency(path: "Contents/MacOS/Module.dylib", dependency: installName)) {
             try validate(fixture(dependency: installName))
         }

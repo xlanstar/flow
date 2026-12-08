@@ -445,7 +445,7 @@ struct ModuleHostTests {
         ModuleEntry(id: type.id, name: type.name, isFirstParty: false) { type.init() }
     }
 
-    @Test func addRejectsDuplicateAndReservedIDs() throws {
+    @Test func addRejectsDuplicateAndReservedIDs() {
         let host = ModuleHost(entries: [ModuleEntry(AlphaModule.self)], store: store, player: player, required: [])
         #expect(throws: ModuleHostError.duplicateModule(AlphaModule.id)) { try host.add(ModuleEntry(AlphaModule.self)) }
         let reserved = ModuleEntry(id: "dev.lanstar.flow.x", name: "X", isFirstParty: false) { BetaModule() }
@@ -558,7 +558,7 @@ struct ModuleHostTests {
     }
 
     /// Kinds already missing do not block a deactivation: only what the module alone provides counts.
-    @Test func kindsMissingBeforeDoNotBlockDeactivation() throws {
+    @Test func kindsMissingBeforeDoNotBlockDeactivation() {
         let host = ModuleHost(entries: [ModuleEntry(BetaModule.self)], store: store, player: player)
         host.activateAll()
         #expect(store.missing(ComponentKind.required).contains(.displayRuntime))
@@ -579,7 +579,7 @@ struct ModuleHostTests {
         #expect(host.modules.first.map { !$0.isActive && $0.failure != nil } == true)
     }
 
-    @Test func failedModuleLeavesNoRegistrationsAndKeepsItsReason() throws {
+    @Test func failedModuleLeavesNoRegistrationsAndKeepsItsReason() {
         let host = ModuleHost(entries: [ModuleEntry(AlphaModule.self), ModuleEntry(BrokenModule.self)], store: store, player: player)
         host.activateAll()
         #expect(store.demuxerFactories.map(\.id) == ["alpha"])

@@ -118,7 +118,7 @@ struct SMBSourceTests {
         #expect(error?.code == .ECONNREFUSED)
     }
 
-    @Test func unknownHostFailsTheConnect() throws {
+    @Test func unknownHostFailsTheConnect() {
         let error = #expect(throws: SMBSourceError.self) { try connected(#require(URL(string: "smb://flow-test.invalid/media/media.mp4"))) }
         #expect(error?.code == .EHOSTUNREACH)
     }
@@ -251,7 +251,7 @@ struct SMBSourceTests {
         #expect(SMBLocation(host: "fe80::1", port: 4450, share: "s", path: "p").server == "[fe80::1]:4450")
     }
 
-    @Test func factoryRefusesURLsWithoutAFile() throws {
+    @Test func factoryRefusesURLsWithoutAFile() {
         #expect(throws: SMBSourceError.invalidURL) { try SMBSourceFactory().open(#require(URL(string: "smb://nas.local/media"))) }
     }
 

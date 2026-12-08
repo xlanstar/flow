@@ -28,7 +28,7 @@ struct PlayerControllerTests {
         #expect(throws: PropertyError.invalidValue("playback.rate")) { try player.set(.playbackRate, to: .nan) }
     }
 
-    @Test func readOnlyPropertiesOnlyAcceptPublish() throws {
+    @Test func readOnlyPropertiesOnlyAcceptPublish() {
         let player = PlayerController()
         #expect(throws: PropertyError.readOnly("playback.position")) {
             try player.set(.playbackPosition, to: MediaTime(seconds: 1))
@@ -87,7 +87,7 @@ struct PlayerControllerTests {
         ])
     }
 
-    @Test func vocabularyPropertiesFollowTheBuiltins() throws {
+    @Test func vocabularyPropertiesFollowTheBuiltins() {
         let key = PropertyKey<Int>("app.level")
         let player = PlayerController(vocabulary: FrontendVocabulary(properties: [
             PropertyDescriptor(key, default: 1, savable: true, summary: "A frontend's property.") { (0...3).contains($0) ? $0 : nil },

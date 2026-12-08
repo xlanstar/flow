@@ -32,7 +32,7 @@ extension Metal4Tests {
     @MainActor
     struct PresenterTests {
         @Test("Factory accepts only MetalVideoView")
-        func factoryRejectsOtherSurfaces() throws {
+        func factoryRejectsOtherSurfaces() {
             let factory = MetalLayerPresenterFactory()
             #expect(throws: MetalError.unsupportedSurface) {
                 try factory.make(PresentationSurface(CAMetalLayer()), client: RecordingClient())

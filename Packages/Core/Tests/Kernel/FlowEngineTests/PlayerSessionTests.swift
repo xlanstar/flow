@@ -263,7 +263,7 @@ struct PlayerSessionTests {
 
     /// Without media they would only change `playback.paused`, which reads as success.
     @Test(arguments: ["play", "pause", "frame-step", "frame-step -1"])
-    func transportNeedsMedia(line: String) async throws {
+    func transportNeedsMedia(line: String) async {
         let harness = Harness()
         await #expect(throws: PlayerError(.notLoaded)) { try await harness.player.execute(line: line) }
         #expect(!harness.player.value(of: .playbackPaused))
@@ -578,7 +578,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    @Test func noAudioOutputForAudioOnlyListsItsReason() async throws {
+    @Test func noAudioOutputForAudioOnlyListsItsReason() async {
         let harness = Harness(media: MockMedia(hasVideo: false), audioOutputFails: true)
         await #expect(throws: PlayerError(.noPlayableTrack, detail: "audio output: mock-audio-output: no output device")) {
             try await harness.start()
@@ -1480,7 +1480,7 @@ struct PlayerSessionTests {
     }
 
     /// docs/architecture/rendering.md#runtime-介面: a runtime without a step the plan needs fails the load with why.
-    @Test func loadFailsWithoutARequiredStep() async throws {
+    @Test func loadFailsWithoutARequiredStep() async {
         let runtime = MockDisplayRuntime(supportedSteps: Set(DisplayStep.Kind.allCases).subtracting([.scale]))
         let harness = Harness(media: MockMedia(duration: 1), runtime: runtime)
         await #expect(throws: PlayerError(.displayFailed, detail: "the display runtime has no scale step")) {

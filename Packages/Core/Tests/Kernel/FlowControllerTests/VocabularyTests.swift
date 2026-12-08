@@ -97,7 +97,7 @@ struct VocabularyTests {
         #expect(throws: PropertyError.invalidValue(quality.name)) { try player.set(property: quality.name, to: .string("medium")) }
     }
 
-    @Test func namesAreTakenOnce() throws {
+    @Test func namesAreTakenOnce() {
         player.register(.load) { _ in }
         let module = player.makeRegistrar(owner: "module")
         #expect(throws: RegistrationError.duplicate("audio.volume")) {
