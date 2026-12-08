@@ -37,7 +37,6 @@ public struct Metal4FramePass {
 public struct Metal4FramePlanes {
     let planes: SourceTextures
 
-    public var pixelFormat: VideoPixelFormat { planes.format }
     public var count: Int { planes.count }
 
     /// `plane` below `count`.

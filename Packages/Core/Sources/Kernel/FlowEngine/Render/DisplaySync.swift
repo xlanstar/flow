@@ -96,8 +96,6 @@ final class DisplaySync {
         seenDriftLimits = shared.displaySyncDriftLimits.load(ordering: .relaxed)
     }
 
-    var isLocked: Bool { lattice != nil }
-
     /// The cadence the display is paced at; `nil` without one. A new one leaves and starts the hold over.
     func setCadence(_ cadence: DisplayCadence?) {
         guard cadence != self.cadence else { return }

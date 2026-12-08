@@ -113,10 +113,6 @@ public import Synchronization
         anchor().media(at: host)
     }
 
-    public func mediaTime(at host: HostTime) -> MediaTime {
-        MediaTime(nanoseconds: media(at: host))
-    }
-
     public func now() -> MediaTime {
         // The anchor before the time: a write between the two reads (a start heard in the future) then reads as the
         // anchor it replaced, not as the new one before it was written, which is earlier than either.

@@ -38,7 +38,6 @@ struct ThumbnailCache {
     }
 
     var keyframes: [MediaTime] { entries.map(\.thumbnail.time) }
-    var count: Int { entries.count }
 
     /// Empties the cache unless it holds thumbnails for `key`.
     mutating func use(_ key: Key) {

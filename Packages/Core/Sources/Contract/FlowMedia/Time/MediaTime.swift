@@ -118,7 +118,6 @@ extension MediaTime {
     }
 
     public static func += (lhs: inout MediaTime, rhs: MediaTime) { lhs = lhs + rhs }
-    public static func -= (lhs: inout MediaTime, rhs: MediaTime) { lhs = lhs - rhs }
 
     /// `count` repetitions of `time`, e.g. frame index × frame duration.
     public static func * (time: MediaTime, count: Int64) -> MediaTime {

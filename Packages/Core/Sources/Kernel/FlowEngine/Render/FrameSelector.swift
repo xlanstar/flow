@@ -79,11 +79,4 @@ public import FlowModuleAPI
         dropped = 0
         return true
     }
-
-    /// Forgets the current frame (new media).
-    public mutating func reset() {
-        current = nil
-        currentPTS = 0
-        advancesAtBoundary = nil
-    }
 }

@@ -122,13 +122,6 @@ public enum PropertyError: Error, Sendable, Equatable {
     case notSavable(String)
     /// A list or object, which the `set` command cannot write as text.
     case notText(String)
-
-    /// The property's name.
-    public var name: String {
-        switch self {
-        case .unknown(let name), .readOnly(let name), .invalidValue(let name), .notSavable(let name), .notText(let name): name
-        }
-    }
 }
 
 public enum CommandError: Error, Sendable, Equatable {

@@ -111,8 +111,6 @@ public final class LoopbackHTTPServer: @unchecked Sendable {
         URL(string: "http://127.0.0.1:\(port)/\(name)").unsafelyUnwrapped
     }
 
-    public var behavior: Behavior { state.withLock(\.behavior) }
-
     public func update(_ behavior: Behavior) {
         state.withLock { $0.behavior = behavior }
     }

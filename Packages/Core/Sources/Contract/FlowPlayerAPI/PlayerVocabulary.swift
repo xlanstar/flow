@@ -282,10 +282,6 @@ public struct SetRequest: Sendable, Equatable {
         self.property = property
         self.text = text
     }
-
-    public init(_ key: PropertyKey<some Any>, to text: String) {
-        self.init(key.name, to: text)
-    }
 }
 
 /// Arguments of the `add` command.

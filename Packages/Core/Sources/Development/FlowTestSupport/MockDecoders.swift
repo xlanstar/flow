@@ -196,8 +196,6 @@ public struct MockAudioDecoderFactory: AudioDecoderFactory {
     public let counters = Counters()
 
     public final class Counters: Sendable {
-        /// Decoders made, released or not.
-        public let makes = Atomic<Int>(0)
         /// Decoders made and not yet released.
         public let live = Atomic<Int>(0)
         /// Output format of each decoder made, in order.
