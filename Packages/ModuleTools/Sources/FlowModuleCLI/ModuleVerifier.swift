@@ -15,7 +15,11 @@ enum ModuleVerifier {
     static func withExtracted<Result>(_ archive: URL, _ body: (URL) throws(ToolError) -> Result) throws(ToolError) -> Result {
         let directory = FileManager.default.temporaryDirectory.appending(path: "flow-module-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try ModuleArchive.extract(archive, to: directory)
+        do {
+            try ModuleArchive.extract(archive, to: directory)
+        } catch {
+            throw ToolError("\(archive.lastPathComponent): \(error)")
+        }
         return try body(directory)
     }
 }

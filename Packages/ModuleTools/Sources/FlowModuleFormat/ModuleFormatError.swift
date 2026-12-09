@@ -1,4 +1,4 @@
-/// Why a `.flowmodule` bundle or its manifest was rejected. Paths are relative to the bundle.
+/// Why a `.flowmodule` file, bundle, or manifest was rejected. Paths are relative to the bundle.
 public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertible {
     /// `Contents/flowmodule.json` is missing, unreadable, or not a JSON object.
     case unreadableManifest(String)
@@ -30,6 +30,8 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
     case invalidSignature(path: String, status: Int32)
     /// An archive entry or symlink that would reach outside the bundle.
     case unsafePath(String)
+    /// The `.flowmodule` file cannot be read or extracted.
+    case invalidArchive(String)
 
     public var description: String {
         switch self {
@@ -48,6 +50,7 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
         case .duplicateInstallName(let name): "install name \(name) is used twice"
         case .invalidSignature(let path, let status): "\(path) has no valid signature (\(status))"
         case .unsafePath(let path): "unsafe path \(path)"
+        case .invalidArchive(let reason): "invalid archive: \(reason)"
         }
     }
 }

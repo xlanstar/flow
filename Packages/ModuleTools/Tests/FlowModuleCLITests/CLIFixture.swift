@@ -79,39 +79,3 @@ struct FixtureError: Error, CustomStringConvertible {
     let message: String
     var description: String { message }
 }
-
-/// A zip of empty `entries` written by hand, for archives no tool writes; `madeBy` is the zipper's system (3: Unix).
-func handMadeZip(_ entries: [(name: String, isSymbolicLink: Bool)], madeBy: Int = 3) -> Data {
-    var local = Data()
-    var central = Data()
-    func append16(_ value: Int, to data: inout Data) { data.append(contentsOf: [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF)]) }
-    func append32(_ value: Int, to data: inout Data) {
-        append16(value & 0xFFFF, to: &data)
-        append16(value >> 16 & 0xFFFF, to: &data)
-    }
-    for entry in entries {
-        let name = Data(entry.name.utf8)
-        let offset = local.count
-        append32(0x0403_4B50, to: &local)
-        for value in [20, 0, 0, 0, 0] { append16(value, to: &local) }
-        for _ in 0..<3 { append32(0, to: &local) }
-        append16(name.count, to: &local)
-        append16(0, to: &local)
-        local.append(name)
-
-        append32(0x0201_4B50, to: &central)
-        for value in [madeBy << 8 | 20, 20, 0, 0, 0, 0] { append16(value, to: &central) }
-        for _ in 0..<3 { append32(0, to: &central) }
-        for value in [name.count, 0, 0, 0, 0] { append16(value, to: &central) }
-        append32((entry.isSymbolicLink ? 0o120755 : 0o100644) << 16, to: &central)
-        append32(offset, to: &central)
-        central.append(name)
-    }
-    var end = Data()
-    append32(0x0605_4B50, to: &end)
-    for value in [0, 0, entries.count, entries.count] { append16(value, to: &end) }
-    append32(central.count, to: &end)
-    append32(local.count, to: &end)
-    append16(0, to: &end)
-    return local + central + end
-}
