@@ -85,17 +85,20 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 
 `FlowExternal` 的 `ExternalModuleInstaller` 實作安裝；`FlowComposition` 把它包成 `FlowSettingsAPI` 的 `ModuleInstaller`（`FlowExternal` 不依賴 `-Osize` 的 `FlowSettingsAPI`，見[最佳化等級](packages.md#最佳化等級)），App 經 `FlowPlayer.moduleInstaller` 取得（Benchmarks 的 player 沒有）。
 
-- **兩段式**：`prepare(_:)` 在背景解開並檢查 `.flowmodule`，回傳供使用者確認的 `PreparedModule`：id、名稱、版本、來源、`requires`、`provides`（codec、scheme、runtime）、`placement`、相對已安裝版本的 `change`（安裝、升級、降級、重新安裝），以及 `hasOtherSourceData`；之後 `install(_:)` 或 `cancel(_:)`（刪除解開的檔案）。
+- **兩段式**：`prepare(_:)` 在背景解開並檢查 `.flowmodule`（檔案或 GitHub URL），回傳供使用者確認的 `PreparedModule`：id、名稱、版本、來源、`requires`、`provides`（codec、scheme、runtime）、`placement`、相對已安裝版本的 `change`（安裝、升級、降級、重新安裝）、`hasOtherSourceData`，以及 `replacesOtherSource`（已安裝的版本來自其他來源，確認時再提醒）；之後 `install(_:)` 或 `cancel(_:)`（刪除解開的檔案）。
 - **流程**：
     1. 解到 `Installed Modules/.staging/<pid>-<uuid>/`（`ModuleArchive.extract`，同 `flow-module verify`：拒絕絕對路徑、`..`、重複與位於 symlink 項目之下的項目）。
     2. 以 `ModuleBundle.validate` 依 `HostSupport.flow` 驗證，`placement` 的 `before`、`after` 須為已加入的模組（否則每次加入都失敗）；不通過時刪除解開的檔案並拋 `.invalidModule`。
     3. `install` 移除 `com.apple.quarantine`（Gatekeeper 可能在 `dlopen` 時拒絕被隔離、未公證的程式碼），rename 到 `<id>/<version>/`（同版本已在時，原目錄移入 `.staging/`：它可能已載入；rename 失敗時移回），寫入 `receipt.json`（失敗時刪除不是 `active` 的新版本）。
     4. 未加入過的 id 以 `FlowPlayer.add` 加入並依 `modules.disabled` 啟用；已加入的（含 `--module`）以 `retire` 停用並標 `needsRestart`，新版本在下次啟動載入。安全模式不加入也不 `retire`，下次一般啟動才載入，`placement` 也不檢查。
-- **`receipt.json`**：`active`（載入的版本）、`source`（`file`）、`sha256`（`.flowmodule` 檔的）、`added`（第一次安裝的時間，升級時保留）。
+- **`receipt.json`**：`active`（載入的版本）、`source`（`file` 或 `github:<owner>/<repo>`）、`sha256`（`.flowmodule` 檔的）、`added`（第一次安裝的時間，升級時保留）。
 - **解除安裝**：`uninstall(_:)` 以 `retire` 停用，receipt 只留 `source`，刪除 `<id>/<version>/`。
 - **資料**：停用與解除安裝都不刪除 `Modules/<id>/`（`ModuleContext.storage`），重新安裝沿用；該資料夾有檔案而 receipt 記錄的來源不同（或沒有 receipt）時，`hasOtherSourceData` 為 `true`。
 - **清理**：`FlowPlayer` 啟動時刪除 `.staging/` 中行程已結束者的項目（同時開著的另一個 Flow 的保留）與各 id 非 `active` 的版本目錄（如升級前的版本）。
 - **`modules.list`**：`PlayerModule` 另有外部模組的 `version` 與 `source`（`--module` 的為 `development`），執行中升級的模組顯示載入中的版本。
+- **GitHub URL**：`prepare(_:)` 接受 `https://github.com/<owner>/<repo>`（latest release）、`…/releases/tag/<tag>` 與 `…/releases/download/<tag>/<file>.flowmodule`；前兩者以 GitHub REST API（`URLSession`）取 release，取名稱以 `.flowmodule` 結尾的唯一附件。下載到暫存檔後同檔案的流程，Task 取消即中止下載。來源為 `github:<owner>/<repo>`（小寫：GitHub 不分大小寫）。
+- **GitHub 的錯誤**：`ModuleInstallError` 的 `.unsupportedURL`、`.noModuleAsset`、`.multipleModuleAssets`、`.httpStatus`（如 404、rate limit 的 403）、`.network`（連線失敗或回應無法解讀）與 `.cancelled`。
+- **檢查更新**：`checkForUpdates()` 依各已安裝模組 receipt 的 `github:` 來源查 latest release，tag（可有 `v` 前綴）依 SemVer 比已安裝版本新者回傳 `ModuleUpdate`（id、版本、新版本與附件 URL）；安裝仍經 `prepare(update.url)`、確認、`install`。沒有 release（404）、沒有唯一的 `.flowmodule` 附件或 tag 不是版本的略過並記 log，其他錯誤中止檢查。
 
 #### SDK
 

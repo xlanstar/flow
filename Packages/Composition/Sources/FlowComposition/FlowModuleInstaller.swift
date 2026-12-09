@@ -13,9 +13,9 @@ final class FlowModuleInstaller: ModuleInstaller {
         self.installer = installer
     }
 
-    func prepare(_ file: URL) async throws(ModuleInstallError) -> PreparedModule {
+    func prepare(_ url: URL) async throws(ModuleInstallError) -> PreparedModule {
         do {
-            return try await PreparedModule(installer.prepare(file))
+            return try await PreparedModule(installer.prepare(url))
         } catch {
             throw ModuleInstallError(error)
         }
@@ -36,6 +36,16 @@ final class FlowModuleInstaller: ModuleInstaller {
     func uninstall(_ id: String) throws(ModuleInstallError) {
         do {
             try installer.uninstall(id)
+        } catch {
+            throw ModuleInstallError(error)
+        }
+    }
+
+    func checkForUpdates() async throws(ModuleInstallError) -> [ModuleUpdate] {
+        do {
+            return try await installer.checkForUpdates().map {
+                ModuleUpdate(id: $0.id, version: $0.version, newVersion: $0.newVersion, url: $0.url)
+            }
         } catch {
             throw ModuleInstallError(error)
         }
@@ -68,7 +78,8 @@ extension PreparedModule {
             runtimes: module.runtimes,
             placement: placement,
             change: change,
-            hasOtherSourceData: module.hasOtherSourceData
+            hasOtherSourceData: module.hasOtherSourceData,
+            replacesOtherSource: module.replacesOtherSource
         )
     }
 }
@@ -80,6 +91,12 @@ extension ModuleInstallError {
         case .notPrepared: .notPrepared
         case .notInstalled(let id): .notInstalled(id)
         case .failed(let reason): .failed(reason)
+        case .unsupportedURL: .unsupportedURL
+        case .noModuleAsset: .noModuleAsset
+        case .multipleModuleAssets(let names): .multipleModuleAssets(names)
+        case .httpStatus(let status): .httpStatus(status)
+        case .network(let reason): .network(reason)
+        case .cancelled: .cancelled
         }
     }
 }

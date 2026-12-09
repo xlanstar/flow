@@ -64,8 +64,8 @@ public struct InstalledModules: Sendable {
             guard !(pid.map(LoadingRecord.isRunning) ?? false) else { continue }
             try? FileManager.default.removeItem(at: entry)
         }
-        for module in subdirectories(of: directory) {
-            guard let receipt = try? ModuleReceipt(contentsOf: module.appending(path: ModuleReceipt.fileName)) else { continue }
+        for (id, receipt) in receipts() {
+            let module = folder(of: id)
             for version in subdirectories(of: module) where version.lastPathComponent != receipt.active?.description {
                 do {
                     try FileManager.default.removeItem(at: version)
@@ -74,6 +74,13 @@ public struct InstalledModules: Sendable {
                 }
             }
         }
+    }
+
+    /// The receipts that read, of modules installed and uninstalled, sorted by id.
+    func receipts() -> [(id: String, receipt: ModuleReceipt)] {
+        subdirectories(of: directory).compactMap { module in
+            (try? ModuleReceipt(contentsOf: module.appending(path: ModuleReceipt.fileName))).map { (module.lastPathComponent, $0) }
+        }.sorted { $0.id < $1.id }
     }
 
     /// `.staging/`, where `ExternalModuleInstaller` extracts modules: on the same volume, so installing is a rename.

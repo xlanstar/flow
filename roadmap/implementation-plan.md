@@ -31,7 +31,7 @@
         2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
         3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
         4. **安裝與 UI**（MOD-03、MOD-06）：
-            - `ModuleInstaller` 的 GitHub release（本機 `.flowmodule` 的安裝見[安裝](../docs/architecture/modules.md#安裝)）。
+            - `ModuleInstaller`（`.flowmodule` 檔案與 GitHub release 的安裝、檢查更新）已完成（見[安裝](../docs/architecture/modules.md#安裝)）。
             - 「模組」頁面：安裝（開檔、拖放、GitHub URL）、確認對話框、`placement` 標示、解除安裝、在 Finder 中顯示資料；`Info.plist` 的 UTType 與 `CFBundleDocumentTypes`。
             - 載入中崩潰而停用（`.loading`）與 MetricKit 的崩潰提示、連續崩潰時提示安全模式；`docs/settings.md` 的保存位置與 `docs/properties.md` 的 `modules.list`。
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。

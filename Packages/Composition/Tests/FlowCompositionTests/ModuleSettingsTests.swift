@@ -367,6 +367,10 @@ final class ModuleSettingsTests {
         #expect(module.version == "1.0.0", "The loaded version")
         #expect(module.needsRestart)
         #expect(throws: ModuleInstallError.notPrepared) { try installer.install(upgrade) }
+        #expect(try await installer.checkForUpdates().isEmpty, "Not from GitHub: no request")
+        await #expect(throws: ModuleInstallError.unsupportedURL) {
+            try await installer.prepare(#require(URL(string: "https://example.com/installed.flowmodule")))
+        }
 
         try installer.uninstall("com.example.installed")
         #expect(modules(player)["com.example.installed"]?.needsRestart == true)

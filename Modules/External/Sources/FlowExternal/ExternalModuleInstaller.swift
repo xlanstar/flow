@@ -1,12 +1,14 @@
 import CommonCrypto
 import Darwin
+import FlowDiagnostics
 public import FlowModuleAPI
 import FlowModuleFormat
 public import Foundation
+import os
 
-/// Installs `.flowmodule` files into `Installed Modules/` (docs/architecture/modules.md#安裝): extracted to
-/// `.staging/<preparation>/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition root
-/// offers it to the app as `ModuleInstaller`, whose fields and errors these mirror.
+/// Installs `.flowmodule` files, from disk or GitHub, into `Installed Modules/` (docs/architecture/modules.md#安裝):
+/// extracted to `.staging/<preparation>/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition
+/// root offers it to the app as `ModuleInstaller`, whose fields and errors these mirror.
 @MainActor
 public final class ExternalModuleInstaller {
     /// A checked module waiting for `install(_:)` or `cancel(_:)`.
@@ -24,6 +26,17 @@ public final class ExternalModuleInstaller {
         public let change: Change
         /// `Modules/<id>/` holds files and the receipt names another source, or none.
         public let hasOtherSourceData: Bool
+        /// A version from another source is installed.
+        public let replacesOtherSource: Bool
+    }
+
+    /// An installed module whose repository's latest release is newer.
+    public struct Update: Sendable, Equatable {
+        public let id: String
+        public let version: String
+        public let newVersion: String
+        /// The release's `.flowmodule` asset, for `prepare(_:)`.
+        public let url: URL
     }
 
     /// What installing does to the version installed now.
@@ -40,13 +53,24 @@ public final class ExternalModuleInstaller {
         case notPrepared
         case notInstalled(String)
         case failed(String)
+        case unsupportedURL
+        case noModuleAsset
+        case multipleModuleAssets([String])
+        case httpStatus(Int)
+        case network(String)
+        case cancelled
 
         public var description: String {
             switch self {
             case .invalidModule(let reason): "invalid module: \(reason)"
             case .notPrepared: "not prepared"
             case .notInstalled(let id): "\(id) is not installed"
-            case .failed(let reason): reason
+            case .failed(let reason), .network(let reason): reason
+            case .unsupportedURL: "not a file or GitHub URL"
+            case .noModuleAsset: "the release has no .flowmodule asset"
+            case .multipleModuleAssets(let names): "the release has more than one .flowmodule asset: \(names.joined(separator: ", "))"
+            case .httpStatus(let status): "HTTP \(status)"
+            case .cancelled: "cancelled"
             }
         }
     }
@@ -63,6 +87,7 @@ public final class ExternalModuleInstaller {
     private let isAdded: @MainActor (String) -> Bool
     private let didInstall: @MainActor (ExternalModule) -> Void
     private let didUninstall: @MainActor (String) -> Void
+    private let session: URLSession
     private var staged: [UUID: Staged] = [:]
 
     /// - Parameters:
@@ -70,27 +95,65 @@ public final class ExternalModuleInstaller {
     ///   - isAdded: Whether the module with the id is added, as a placement next to it needs.
     ///   - didInstall: Adds the module installed, or retires the one with its id added already.
     ///   - didUninstall: Retires the module with the id.
+    ///   - session: Asks GitHub and downloads.
     public init(
         installed: InstalledModules,
         storage: URL?,
         isAdded: @escaping @MainActor (String) -> Bool,
         didInstall: @escaping @MainActor (ExternalModule) -> Void,
-        didUninstall: @escaping @MainActor (String) -> Void
+        didUninstall: @escaping @MainActor (String) -> Void,
+        session: URLSession = .shared
     ) {
         self.installed = installed
         self.storage = storage
         self.isAdded = isAdded
         self.didInstall = didInstall
         self.didUninstall = didUninstall
+        self.session = session
     }
 
-    /// Extracts and checks the `.flowmodule` at `file` into `.staging/`.
-    public func prepare(_ file: URL) async throws(Failure) -> Prepared {
-        try await prepare(file, source: "file")
+    /// Extracts and checks the `.flowmodule` at a file URL, or one a GitHub URL names (`GitHubRelease`), downloaded,
+    /// into `.staging/`. Cancelling the task stops the download.
+    public func prepare(_ url: URL) async throws(Failure) -> Prepared {
+        if url.isFileURL { return try await prepare(url, source: "file") }
+        guard let release = GitHubRelease(url) else { throw .unsupportedURL }
+        let asset = try await release.asset(using: session)
+        let file = try await GitHubRelease.download(asset.url, using: session)
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard !Task.isCancelled else { throw .cancelled }
+        return try await prepare(file, source: release.source)
+    }
+
+    /// Asks GitHub for the latest release of each module installed from there. A repository without a release or a
+    /// `.flowmodule` asset to install, or whose tag is not a version, offers no update.
+    public func checkForUpdates() async throws(Failure) -> [Update] {
+        var updates: [Update] = []
+        for (id, receipt) in installed.receipts() {
+            guard let active = receipt.active, let release = receipt.source.flatMap(GitHubRelease.init(source:)) else { continue }
+            let asset: GitHubRelease.Asset
+            do {
+                asset = try await release.asset(using: session)
+            } catch {
+                switch error {
+                case .httpStatus(404), .noModuleAsset, .multipleModuleAssets:
+                    FlowLog.modules.failure(.default, "checking \(id) for updates", error)
+                    continue
+                default:
+                    throw error
+                }
+            }
+            guard let version = SemanticVersion(String(asset.tag.trimmingPrefix("v"))) else {
+                FlowLog.modules.publish(.default, "checking \(id) for updates: tag \(asset.tag) is not a version")
+                continue
+            }
+            guard active.precedes(version) else { continue }
+            updates.append(Update(id: id, version: active.description, newVersion: version.description, url: asset.url))
+        }
+        return updates
     }
 
     /// `source` goes into the receipt and `PlayerModule.source`.
-    func prepare(_ file: URL, source: String) async throws(Failure) -> Prepared {
+    private func prepare(_ file: URL, source: String) async throws(Failure) -> Prepared {
         let preparation = UUID()
         let (bundle, sha256) = try await Self.stage(file, at: installed.stagingEntry(preparation))
         let manifest = bundle.manifest
@@ -123,7 +186,8 @@ public final class ExternalModuleInstaller {
             runtimes: manifest.provides.runtimes,
             placement: ExternalModule.Placement(manifest.placement),
             change: change,
-            hasOtherSourceData: receipt?.source != source && hasData(manifest.id)
+            hasOtherSourceData: receipt?.source != source && hasData(manifest.id),
+            replacesOtherSource: receipt?.active != nil && receipt?.source != source
         )
     }
 

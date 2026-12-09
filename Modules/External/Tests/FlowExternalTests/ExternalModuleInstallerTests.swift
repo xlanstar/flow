@@ -31,7 +31,8 @@ final class ExternalModuleInstallerTests {
             storage: root.appending(path: "Modules", directoryHint: .isDirectory),
             isAdded: { record.added.contains($0) },
             didInstall: { record.installed.append($0) },
-            didUninstall: { record.uninstalled.append($0) }
+            didUninstall: { record.uninstalled.append($0) },
+            session: GitHubStub.session
         )
     }
 
