@@ -98,17 +98,26 @@ final class StepReferences {
     /// The texture the pass that ends with the step writes apart from the picture, which stays as it was: a plane's,
     /// or one a node saves; `nil` writes the picture, named by the hook it reached.
     let output: DisplayTextureName?
+    /// A node's `NodePass.scratch`.
+    let scratch: [ScratchTexture]
 
-    init(input: PictureRef? = nil, bindings: [PictureRef] = [], planes: PlaneRefs? = nil, output: DisplayTextureName? = nil) {
+    init(
+        input: PictureRef? = nil,
+        bindings: [PictureRef] = [],
+        planes: PlaneRefs? = nil,
+        output: DisplayTextureName? = nil,
+        scratch: [ScratchTexture] = []
+    ) {
         self.input = input
         self.bindings = bindings
         self.planes = planes
         self.output = output
+        self.scratch = scratch
     }
 
     /// Refers to nothing: the step reads and writes the picture.
     var isEmpty: Bool {
-        input == nil && bindings.isEmpty && planes == nil && output == nil
+        input == nil && bindings.isEmpty && planes == nil && output == nil && scratch.isEmpty
     }
 }
 
@@ -182,7 +191,8 @@ enum PassSplitter {
                             starting: step,
                             input: refs.input.map(layout.name(of:)) ?? layout.picture,
                             planes: layout.planes(refs.planes),
-                            bindings: refs.bindings.map(layout.name(of:))
+                            bindings: refs.bindings.map(layout.name(of:)),
+                            scratch: refs.scratch
                         )
                     } else {
                         PendingPass(starting: step, input: layout.picture)
@@ -268,8 +278,14 @@ private struct PendingPass {
     private(set) var transform: TextureTransform
 
     /// A pass that starts with `step`, reading `input`, the picture or what a node reads, or for a fetch of planes
-    /// `planes`, `nil` for the decoded ones; a node binds `bindings`.
-    init(starting step: LogicalStep, input: DisplayTextureName?, planes: FusedPass.SourcePlanes? = nil, bindings: [DisplayTextureName] = []) {
+    /// `planes`, `nil` for the decoded ones; a node binds `bindings` and uses `scratch`.
+    init(
+        starting step: LogicalStep,
+        input: DisplayTextureName?,
+        planes: FusedPass.SourcePlanes? = nil,
+        bindings: [DisplayTextureName] = [],
+        scratch: [ScratchTexture] = []
+    ) {
         size = step.size
         format = step.format
         transform = step.transform
@@ -287,7 +303,7 @@ private struct PendingPass {
             // As if its last field were set: no step joins a merge.
             body = .fused(FusedPass(fetch: .planes(merge), output: .target), last: .dither)
         case .node(let node) where !node.isSampler:
-            body = .node(NodePass(node: node, input: texture(), output: .target, bindings: bindings))
+            body = .node(NodePass(node: node, input: texture(), output: .target, bindings: bindings, scratch: scratch))
         // A sampler decides the sampling, so a bilinear `scale` after it starts a pass.
         case .node(let node):
             body = .fused(FusedPass(fetch: .sampler(node: node, input: texture()), output: .target), last: .scale)

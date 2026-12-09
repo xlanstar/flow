@@ -395,9 +395,15 @@ struct SDKDisplayNodeTests {
             targetPeak: 203.5,
             bindings: [.main: main]
         )
-        #expect(try node("probe").configure(input: input, context: context) == NodeSpec(
-            texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
-            transform: TextureTransform(offset: SIMD2(0.25, -0.5))
+        #expect(try node("probe").configure(input: input, context: context) == NodeTextures(
+            output: NodeSpec(
+                texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
+                transform: TextureTransform(offset: SIMD2(0.25, -0.5))
+            ),
+            scratch: [
+                ScratchTexture(size: PixelSize(width: 160, height: 90), format: .r16Float),
+                ScratchTexture(size: PixelSize(width: 640, height: 360), format: .rgba32Float),
+            ]
         ))
         #expect(module.fixture.text("probe_context") == [
             "input 640x360 bgr10a2Unorm 0.0,0.125", "hook scaled scaled 1280x720",
@@ -415,7 +421,7 @@ struct SDKDisplayNodeTests {
     @Test func resourcesAreTheBundles() throws {
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
         let context = NodeContext(hook: .main, scaledSize: spec.texture.size)
-        #expect(try node("invert").configure(input: spec, context: context) == spec)
+        #expect(try node("invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: module.fixture.bundle.url.appending(path: "Contents/Resources/Invert.metallib"))
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
             try node("invert").configure(input: spec, context: context)

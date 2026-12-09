@@ -48,9 +48,10 @@ final class PlaneCopyNode: Metal4ShaderNode, @unchecked Sendable {
         table = try device.makeArgumentTable(descriptor: tableDescriptor)
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         let size = input.texture.size
-        return NodeSpec(texture: TextureSpec(size: PixelSize(width: size.width * factor, height: size.height * factor), pixelFormat: .rgba16Float))
+        let output = TextureSpec(size: PixelSize(width: size.width * factor, height: size.height * factor), pixelFormat: .rgba16Float)
+        return NodeTextures(output: NodeSpec(texture: output))
     }
 
     func setQuality(_ level: Int) {}

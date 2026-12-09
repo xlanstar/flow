@@ -178,7 +178,7 @@ struct StepBuilder {
             format: node.output.texture.pixelFormat,
             transform: node.output.transform
         )
-        let references = StepReferences(input: input, bindings: node.bindings, output: node.savedTexture ?? output)
+        let references = StepReferences(input: input, bindings: node.bindings, output: node.savedTexture ?? output, scratch: node.scratch)
         append(step, references: references.isEmpty ? nil : references)
         if let saved = node.savedTexture {
             namespace[saved] = Picture(ref: .step(entries.count - 1), spec: node.output)

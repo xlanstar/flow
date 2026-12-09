@@ -22,6 +22,9 @@ enum NativeDisplayNode {
         ("yCbCr", .yCbCr), ("nonlinearRGB", .nonlinearRGB), ("linearRGB", .linearRGB),
     ]
 
+    /// Scratch textures configure has room for.
+    static let scratchCapacity = 32
+
     /// Wraps `node` for its runtime, given the capabilities Flow and the module share.
     static func make(
         info: ComponentInfo, node: ModuleObject<FlowDisplayNode>, capabilities: Set<String>, releases: MainThreadRelease
@@ -67,16 +70,31 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
         releases.push(node)
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         if let failure = failure.withLock({ $0 }) { throw NativeModuleError.prepareFailed(failure) }
         let json = try context.abiJSON()
         var spec = FlowNodeSpec(input)
         var output = FlowNodeSpec.empty()
-        let (code, message) = withFlowStr(json) { json in
-            withModuleError { vtable.configure?(vtable.ctx, &spec, json, &output, $0) ?? FLOW_ERROR_FAILED }
+        var scratch = [FlowScratchTexture](repeating: .empty(), count: NativeDisplayNode.scratchCapacity)
+        let (code, message, count) = withUnsafeMutablePointer(to: &output) { output in
+            scratch.withUnsafeMutableBufferPointer { scratch in
+                let base = scratch.baseAddress.unsafelyUnwrapped
+                let pointers: [UnsafeMutablePointer<FlowScratchTexture>?] = scratch.indices.map { base + $0 }
+                return pointers.withUnsafeBufferPointer { pointers in
+                    var textures = FlowNodeTextures.empty()
+                    textures.output = output
+                    textures.scratch = pointers.baseAddress
+                    textures.scratch_capacity = UInt32(pointers.count)
+                    let (code, message) = withFlowStr(json) { json in
+                        withModuleError { vtable.configure?(vtable.ctx, &spec, json, &textures, $0) ?? FLOW_ERROR_FAILED }
+                    }
+                    return (code, message, Int(textures.scratch_count))
+                }
+            }
         }
         guard code == FLOW_OK else { throw NativeModuleError.failed(code: code, message: message) }
-        return try NodeSpec(output)
+        guard count <= scratch.count else { throw NativeModuleError.invalid("\(count) scratch textures, room for \(scratch.count)") }
+        return try NodeTextures(output: NodeSpec(output), scratch: scratch.prefix(count).map(ScratchTexture.init))
     }
 
     func setQuality(_ level: Int) {
@@ -131,7 +149,14 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
                     flow.headroom = pass.headroom
                     flow.frame_info = UnsafeRawPointer(frameInfo)
                     flow.frame_info_length = UInt32(Metal4NodePass.frameInfoLength)
-                    metal4.encode?(vtable.ctx, encoder, &flow)
+                    // An array of Objective-C protocol existentials is an array of object pointers, as C's.
+                    pass.scratch.withUnsafeBufferPointer { scratch in
+                        scratch.withMemoryRebound(to: (any MTLTexture)?.self) { scratch in
+                            flow.scratch = scratch.baseAddress
+                            flow.scratch_count = UInt32(scratch.count)
+                            metal4.encode?(vtable.ctx, encoder, &flow)
+                        }
+                    }
                 }
             }
         }
@@ -252,6 +277,31 @@ extension NodeSpec {
             texture: TextureSpec(size: PixelSize(width: Int(spec.width), height: Int(spec.height)), pixelFormat: format),
             transform: TextureTransform(offset: SIMD2(spec.offset_x, spec.offset_y))
         )
+    }
+}
+
+extension ScratchTexture {
+    /// What configure wrote: a positive size and a FLOW_SCRATCH_FORMAT_*.
+    init(_ texture: FlowScratchTexture) throws(NativeModuleError) {
+        guard texture.width > 0, texture.height > 0 else { throw .invalid("scratch size \(texture.width) × \(texture.height)") }
+        guard let format = Format.allCases.first(where: { FlowScratchTexture.code(of: $0) == texture.format }) else {
+            throw .invalid("scratch format \(texture.format)")
+        }
+        self.init(size: PixelSize(width: Int(texture.width), height: Int(texture.height)), format: format)
+    }
+}
+
+extension FlowScratchTexture {
+    /// FLOW_SCRATCH_FORMAT_*.
+    static func code(of format: ScratchTexture.Format) -> Int32 {
+        switch format {
+        case .r16Float: FLOW_SCRATCH_FORMAT_R16F
+        case .rg16Float: FLOW_SCRATCH_FORMAT_RG16F
+        case .rgba16Float: FLOW_SCRATCH_FORMAT_RGBA16F
+        case .r32Float: FLOW_SCRATCH_FORMAT_R32F
+        case .rg32Float: FLOW_SCRATCH_FORMAT_RG32F
+        case .rgba32Float: FLOW_SCRATCH_FORMAT_RGBA32F
+        }
     }
 }
 

@@ -27,7 +27,7 @@ private final class StubFrameRuntime: FrameRuntime {
 private final class StubShaderNode: ShaderNode {
     let descriptor = NodeDescriptor(id: "stub", placement: .display(.main))
     let runtime = RuntimeID("display")
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { input }
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
     func setQuality(_ level: Int) {}
 }
 

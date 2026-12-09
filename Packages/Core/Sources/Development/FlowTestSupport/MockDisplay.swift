@@ -462,13 +462,13 @@ public final class MockShaderNode: ShaderNode {
         self.runtime = runtime
     }
 
-    public func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    public func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         configured.withLock { $0.append(context.properties) }
         if let name = descriptor.properties.first, (context.properties[name].flatMap(Double.init(propertyValue:)) ?? 0) == 0 {
             throw Off()
         }
-        guard descriptor.placement == .display(.scale) else { return input }
-        return NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat))
+        guard descriptor.placement == .display(.scale) else { return NodeTextures(output: input) }
+        return NodeTextures(output: NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat)))
     }
 
     public func setQuality(_ level: Int) {}

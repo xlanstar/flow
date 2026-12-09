@@ -55,6 +55,8 @@ struct NodeScheduler {
         var bindings: [PictureRef]
         /// `NodeDescriptor.savedTexture`.
         var savedTexture: DisplayTextureName?
+        /// `NodeTextures.scratch`.
+        var scratch: [ScratchTexture]
     }
 
     /// A texture a node can bind (docs/architecture/rendering.md#紋理表).
@@ -181,7 +183,7 @@ struct NodeScheduler {
                 skipped.append(SkippedNode(id: id, reason: "binds \(descriptor.bindings[refs.count]), which is not available"))
                 continue
             }
-            guard let output = configure(node, at: hook, input: input, space: space, bindings: bindings) else { continue }
+            guard let textures = configure(node, at: hook, input: input, space: space, bindings: bindings) else { continue }
             if hook.isExclusive { drop(hook, takenBy: id) }
             let step = DisplayStep.Node(
                 index: bound.count,
@@ -190,7 +192,13 @@ struct NodeScheduler {
                 readsInput: descriptor.readsInput
             )
             bound.append(node)
-            return BoundNode(step: step, output: output, bindings: refs, savedTexture: descriptor.savedTexture)
+            return BoundNode(
+                step: step,
+                output: textures.output,
+                bindings: refs,
+                savedTexture: descriptor.savedTexture,
+                scratch: textures.scratch
+            )
         }
         return nil
     }
@@ -235,25 +243,25 @@ struct NodeScheduler {
         return saved.decodedPlane == nil ? nil : "saves as decoded plane \(saved)"
     }
 
-    /// `node`'s output, if it binds at `hook` (docs/architecture/rendering.md#hook-points).
+    /// What `node` writes, if it binds at `hook` (docs/architecture/rendering.md#hook-points).
     private mutating func configure(
         _ node: any ShaderNode,
         at hook: Hook,
         input: NodeSpec,
         space: NodeColorSpace?,
         bindings: [DisplayTextureName: NodeSpec]
-    ) -> NodeSpec? {
+    ) -> NodeTextures? {
         let descriptor = node.descriptor
-        func skip(_ reason: String) -> NodeSpec? {
+        func skip(_ reason: String) -> NodeTextures? {
             skipped.append(SkippedNode(id: descriptor.id, reason: reason))
             return nil
         }
         if let problem = Self.problem(descriptor, at: hook, space: space) { return skip(problem) }
-        let output: NodeSpec
+        let textures: NodeTextures
         do {
             let values = properties.filter { descriptor.properties.contains($0.key) }
             let peaks = hook == .tonemap ? toneMapPeaks : nil
-            output = try node.configure(input: input, context: NodeContext(
+            textures = try node.configure(input: input, context: NodeContext(
                 hook: hook,
                 scaledSize: scaledSize,
                 properties: values,
@@ -264,12 +272,16 @@ struct NodeScheduler {
         } catch {
             return skip("configure failed: \(error)")
         }
+        let output = textures.output
         if output.texture.size.isEmpty { return skip("empty output") }
+        if textures.scratch.contains(where: \.size.isEmpty) { return skip("empty scratch texture") }
+        // A sampler runs inside a pass of the runtime's.
+        if descriptor.isSampler, !textures.scratch.isEmpty { return skip("a sampler has no scratch textures") }
         if descriptor.isPointwise, output.texture.size != input.texture.size || output.transform != input.transform {
             return skip("pointwise but resamples")
         }
         // A saved texture leaves the picture as it was, so its size and offset are free.
-        if descriptor.savedTexture != nil { return output }
+        if descriptor.savedTexture != nil { return textures }
         // After `scale` every pass works at the output size, which the placement already fixed.
         if hook == .scale, output.texture.size != scaledSize { return skip("scales to \(output.texture.size), not \(scaledSize)") }
         // The `scale` step places a sampler's output directly; nothing reads an offset.
@@ -277,7 +289,7 @@ struct NodeScheduler {
         if hook > .scale, output.texture.size != outputSize || output.transform != .identity {
             return skip("changes the output size or offset")
         }
-        return output
+        return textures
     }
 }
 

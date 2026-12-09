@@ -93,8 +93,8 @@ public final class ScalerNode: Metal4SamplerNode, @unchecked Sendable {
         try self.init(filter, shaders: EffectsShaders())
     }
 
-    public func configure(input: NodeSpec, context: NodeContext) -> NodeSpec {
-        NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat))
+    public func configure(input: NodeSpec, context: NodeContext) -> NodeTextures {
+        NodeTextures(output: NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat)))
     }
 
     public func setQuality(_ level: Int) {}

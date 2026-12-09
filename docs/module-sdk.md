@@ -139,8 +139,8 @@ final class InvertNode: Metal4ShaderNode {
     }
 
     // 主執行緒：回傳輸出的規格；拋錯即略過這個節點。
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
-        input
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        NodeTextures(output: input)
     }
 
     // 任一執行緒，可能同時：建立並快取 pipeline state。
@@ -170,9 +170,10 @@ final class InvertNode: Metal4ShaderNode {
 ```
 
 - **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。
-- **輸出**：`configure` 回傳的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
+- **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
 - **略過**：`configure` 拋錯時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
-- **多個 pass**：一個節點只有一個 pass，其中可有多次 dispatch（自己的資源被多次寫入時自行加 barrier）；需要依輸入尺寸而定的中間紋理時，每個 pass 一個節點：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。名稱與使用者 shader 及其他模組共用，取不易撞名的名稱（如加模組名稱的前綴）。
+- **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（`encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`）。`pass.scratch`、`pass.bindings` 以索引讀取：`first`、`for … in` 在 debug build 會配置記憶體。
+- **跨 hook 的紋理**：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後（含其他 hook）的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。名稱與 Flow、使用者 shader 及其他模組共用，Flow 不加前綴：同 id 與 Property 名稱，以模組 id 為前綴（如 `com.example.hello.STATS`）。
 - **參數**：`properties` 列出的 Property 值在 `context.properties`（同 MCP 的 JSON：整數的 `double` 可能讀成 `.int`，用 `value.double` 取數值），改變時重新 `configure`。
 - **資源**：自己的 buffer 與 texture 放進 `residencySet` 回傳的 residency set；每幀的常數寫進 `pass.uniforms`（`pass.uniformLength` bytes），在 `pass.uniformAddress` 綁定。
 - **幀資訊**：`pass.storeFrameInfo(at:)` 寫入 `FlowFrameInfo`（來源尺寸、幀數、亂數等，見 SDK 的 `Shaders/Include/Flow/ShaderABI.h`），shader 以 `#include "Flow/ShaderABI.h"` 讀取。
@@ -211,7 +212,7 @@ struct HelloTests {
 
 - 入口以 closure 傳入，不要直接傳 `flowModuleV0`，否則測試裡會重複定義 `flow_module_v0`。
 - `mediaSources`、`demuxers`、`videoDecoders`、`audioDecoders`、`subtitleDecoders` 是註冊的元件，會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
-- `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:output:)` 在 GPU 上跑一次 pass 並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
+- `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:textures:)` 以 `configure` 的結果在 GPU 上跑一次 pass（含 scratch 紋理）並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
 - `TestHost(entry:capabilities:storage:resources:)` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾（如測試編好的 metallib 所在）。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 

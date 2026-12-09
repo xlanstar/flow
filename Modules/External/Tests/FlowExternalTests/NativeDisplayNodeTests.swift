@@ -151,7 +151,7 @@ struct NativeDisplayNodeTests {
         #expect(fixture.text("library") == library.path(percentEncoded: false))
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
         let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2))
-        #expect(try registrar.node("invert").configure(input: spec, context: context) == spec)
+        #expect(try registrar.node("invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: library)
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
             try registrar.node("invert").configure(input: spec, context: context)
@@ -179,16 +179,45 @@ struct NativeDisplayNodeTests {
             properties: ["com.example.strength": .int(40)],
             bindings: [.main: input]
         )
-        let output = try registrar.node("probe").configure(input: input, context: context)
-        #expect(output == NodeSpec(
-            texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
-            transform: TextureTransform(offset: SIMD2(0.25, -0.5))
+        let textures = try registrar.node("probe").configure(input: input, context: context)
+        #expect(textures == NodeTextures(
+            output: NodeSpec(
+                texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
+                transform: TextureTransform(offset: SIMD2(0.25, -0.5))
+            ),
+            scratch: [
+                ScratchTexture(size: PixelSize(width: 160, height: 90), format: .r16Float),
+                ScratchTexture(size: PixelSize(width: 640, height: 360), format: .rgba32Float),
+            ]
         ))
         #expect(fixture.counter("probe_spec_width") == 640)
         #expect(fixture.counter("probe_spec_height") == 360)
         #expect(fixture.counter("probe_spec_format") == Int64(FLOW_DISPLAY_FORMAT_BGR10A2))
         #expect(fixture.counter("probe_spec_offset_y") == 125)
         #expect(try fixture.text("probe_context") == (context.abiJSON()))
+    }
+
+    @Test func moreScratchTexturesThanRoomFail() async throws {
+        let (_, registrar) = try await Self.activate()
+        let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 33, height: 4), pixelFormat: .rgba16Float))
+        let context = NodeContext(hook: .scaled, scaledSize: input.texture.size, bindings: [.main: input, .native: input])
+        #expect(throws: NativeModuleError.invalid("33 scratch textures, room for 32")) {
+            try registrar.node("probe").configure(input: input, context: context)
+        }
+    }
+
+    @Test func scratchTexturesNeedASizeAndAFormat() throws {
+        func texture(_ width: Int32, _ height: Int32, _ format: Int32) -> FlowScratchTexture {
+            var texture = FlowScratchTexture.empty()
+            texture.width = width
+            texture.height = height
+            texture.format = format
+            return texture
+        }
+        #expect(try ScratchTexture(texture(3, 2, FLOW_SCRATCH_FORMAT_RG32F)) == ScratchTexture(size: PixelSize(width: 3, height: 2), format: .rg32Float))
+        #expect(throws: NativeModuleError.invalid("scratch size 0 × 2")) { try ScratchTexture(texture(0, 2, FLOW_SCRATCH_FORMAT_R16F)) }
+        #expect(throws: NativeModuleError.invalid("scratch format 6")) { try ScratchTexture(texture(1, 1, 6)) }
+        #expect(Set(ScratchTexture.Format.allCases.map(FlowScratchTexture.code(of:))).count == ScratchTexture.Format.allCases.count)
     }
 
     @Test func setQualityReachesTheNode() async throws {

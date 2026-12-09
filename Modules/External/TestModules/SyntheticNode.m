@@ -44,6 +44,7 @@ enum {
     COUNTER_PROBE_HEADROOM,
     COUNTER_PROBE_FRAME_INFO_LENGTH,
     COUNTER_PROBE_FRAME,
+    COUNTER_PROBE_SCRATCH,
     COUNTER_COUNT
 };
 
@@ -54,7 +55,7 @@ static const char *const counter_names[COUNTER_COUNT] = {
     "probe_spec_width", "probe_spec_height", "probe_spec_format", "probe_spec_offset_y", "probe_quality",
     "probe_prepare", "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y",
     "probe_binding_multiplier", "probe_input_offset_x", "probe_input_multiplier", "probe_uniforms", "probe_headroom",
-    "probe_frame_info_length", "probe_frame",
+    "probe_frame_info_length", "probe_frame", "probe_scratch",
 };
 
 static _Atomic int64_t counters[COUNTER_COUNT];
@@ -89,10 +90,10 @@ static int32_t fail(FlowError *error, const char *message) {
     return FLOW_ERROR_FAILED;
 }
 
-static void copy_spec(const FlowNodeSpec *input, FlowNodeSpec *output) {
-    uint32_t size = output->size;
-    *output = *input;
-    output->size = size;
+static void copy_spec(const FlowNodeSpec *input, FlowNodeTextures *textures) {
+    uint32_t size = textures->output->size;
+    *textures->output = *input;
+    textures->output->size = size;
 }
 
 static void node_destroy(void *ctx) {
@@ -111,13 +112,13 @@ static id<MTLDevice> invert_device;
 static id<MTLComputePipelineState> invert_state;
 static id<MTL4ArgumentTable> invert_table;
 
-static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output,
+static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures,
                                 FlowError *error) {
     (void)ctx;
     (void)context;
     synthetic_check_alive();
     if (library_path[0] == 0 || access(library_path, R_OK) != 0) return fail(error, "no Invert.metallib");
-    copy_spec(input, output);
+    copy_spec(input, textures);
     return FLOW_OK;
 }
 
@@ -180,7 +181,7 @@ static const FlowDisplayNode invert_node = {
 
 static id<MTLResidencySet> probe_residency;
 
-static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output,
+static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures,
                                FlowError *error) {
     (void)ctx;
     (void)error;
@@ -193,11 +194,21 @@ static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr con
     size_t length = context.length < sizeof(probe_context) - 1 ? (size_t)context.length : sizeof(probe_context) - 1;
     memcpy(probe_context, context.data, length);
     probe_context[length] = 0;
+    FlowNodeSpec *output = textures->output;
     output->width = input->width * 2;
     output->height = input->height;
     output->pixel_format = FLOW_DISPLAY_FORMAT_RGBA16F;
     output->offset_x = 0.25;
     output->offset_y = -0.5;
+    // A single-channel statistic at a quarter of the input, and a full-size intermediate.
+    textures->scratch[0]->width = input->width / 4;
+    textures->scratch[0]->height = input->height / 4;
+    textures->scratch[0]->format = FLOW_SCRATCH_FORMAT_R16F;
+    textures->scratch[1]->width = input->width;
+    textures->scratch[1]->height = input->height;
+    textures->scratch[1]->format = FLOW_SCRATCH_FORMAT_RGBA32F;
+    // An input 33 wide asks for more than Flow has room for, which it must refuse.
+    textures->scratch_count = input->width == 33 ? 33 : 2;
     return FLOW_OK;
 }
 
@@ -227,8 +238,10 @@ static void probe_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const
     count(COUNTER_PROBE_ENCODE);
     int textures = pass->input != nil && pass->output != nil;
     for (uint32_t index = 0; index < pass->binding_count; index++) textures &= pass->bindings[index]->texture != nil;
+    for (uint32_t index = 0; index < pass->scratch_count; index++) textures &= pass->scratch[index] != nil;
     store(COUNTER_PROBE_TEXTURES, textures);
     store(COUNTER_PROBE_BINDINGS, pass->binding_count);
+    store(COUNTER_PROBE_SCRATCH, pass->scratch_count);
     if (pass->binding_count > 1) {
         store(COUNTER_PROBE_BINDING_OFFSET_Y, llround(pass->bindings[1]->offset_y * 1000));
         store(COUNTER_PROBE_BINDING_MULTIPLIER, llround(pass->bindings[1]->multiplier * 1000));
@@ -266,12 +279,12 @@ static const FlowDisplayNode probe_node = {
 
 // MARK: broken
 
-static int32_t broken_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output,
+static int32_t broken_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures,
                                 FlowError *error) {
     (void)ctx;
     (void)context;
     (void)error;
-    copy_spec(input, output);
+    copy_spec(input, textures);
     return FLOW_OK;
 }
 

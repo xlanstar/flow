@@ -347,12 +347,21 @@ public struct NodePass: Sendable, Equatable {
     public var output: PassOutput
     /// `NodeDescriptor.bindings`, each resolved to the texture it names now (docs/architecture/rendering.md#紋理表).
     public var bindings: [DisplayTextureName]
+    /// `NodeTextures.scratch`, alive only during this pass.
+    public var scratch: [ScratchTexture]
 
-    public init(node: DisplayStep.Node, input: DisplayTextureName, output: PassOutput, bindings: [DisplayTextureName] = []) {
+    public init(
+        node: DisplayStep.Node,
+        input: DisplayTextureName,
+        output: PassOutput,
+        bindings: [DisplayTextureName] = [],
+        scratch: [ScratchTexture] = []
+    ) {
         self.node = node
         self.input = input
         self.output = output
         self.bindings = bindings
+        self.scratch = scratch
     }
 }
 

@@ -17,7 +17,7 @@ public import Metal
         kernel = try InvertKernel(context: context)
     }
 
-    public func configure(input: NodeSpec, context: NodeContext) -> NodeSpec { input }
+    public func configure(input: NodeSpec, context: NodeContext) -> NodeTextures { NodeTextures(output: input) }
 
     public func setQuality(_ level: Int) {}
 

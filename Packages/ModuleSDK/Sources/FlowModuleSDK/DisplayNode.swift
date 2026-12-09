@@ -121,6 +121,50 @@ public struct NodeSpec: Sendable, Hashable {
     }
 }
 
+/// What a node's pass writes (`ShaderNode.configure`).
+public struct NodeTextures: Sendable, Hashable {
+    public var output: NodeSpec
+    /// Textures Flow makes for the pass alone, e.g. between its dispatches (`Metal4NodePass.scratch`).
+    public var scratch: [ScratchTexture]
+
+    public init(output: NodeSpec, scratch: [ScratchTexture] = []) {
+        self.output = output
+        self.scratch = scratch
+    }
+}
+
+/// A texture of a node's own within its pass: private, shader read and write. Its memory holds other textures outside
+/// the pass, so its contents are undefined when the pass starts.
+public struct ScratchTexture: Sendable, Hashable {
+    public enum Format: Sendable, Hashable, CaseIterable {
+        case r16Float
+        case rg16Float
+        case rgba16Float
+        case r32Float
+        case rg32Float
+        case rgba32Float
+
+        public var metal: MTLPixelFormat {
+            switch self {
+            case .r16Float: .r16Float
+            case .rg16Float: .rg16Float
+            case .rgba16Float: .rgba16Float
+            case .r32Float: .r32Float
+            case .rg32Float: .rg32Float
+            case .rgba32Float: .rgba32Float
+            }
+        }
+    }
+
+    public var size: PixelSize
+    public var format: Format
+
+    public init(size: PixelSize, format: Format) {
+        self.size = size
+        self.format = format
+    }
+}
+
 /// A Property's value as JSON, as MCP shows it (docs/mcp.md#播放狀態): times in seconds, sizes `{width, height}`.
 public enum PropertyValue: Sendable, Hashable {
     case null
@@ -173,15 +217,16 @@ public struct NodeContext: Sendable, Hashable {
 }
 
 /// A Display Graph node: one pass of GPU work at its hook, run by the runtime its protocol names. A pass of several
-/// dispatches is one node; passes that save textures for each other are a node each, as an mpv shader's.
+/// dispatches is one node, its intermediate textures scratch textures; nodes at other hooks share textures by
+/// `savedTexture` and `bindings`.
 public protocol ShaderNode: AnyObject, Sendable {
     /// Read once, at registration.
     var descriptor: NodeDescriptor { get }
     /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
-    /// `input`, e.g. twice its size to upscale (from `scale` on, only `scaledSize`). Throw to leave the node out of this
-    /// plan, e.g. when `context.scaledSize` needs no upscaling; check here what needs no device, such as the shader
-    /// library in `ModuleHost.resourcesDirectory()`.
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec
+    /// `input`, e.g. twice its size to upscale (from `scale` on, only `scaledSize`), and the scratch textures its pass
+    /// uses. Throw to leave the node out of this plan, e.g. when `context.scaledSize` needs no upscaling; check here what
+    /// needs no device, such as the shader library in `ModuleHost.resourcesDirectory()`.
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
     /// Render thread, between two frames: the level to run at, 0 the highest, below `descriptor.qualityLevels`; levels
     /// keep the output. Must not block or allocate.
     func setQuality(_ level: Int)
@@ -200,9 +245,10 @@ public protocol Metal4ShaderNode: ShaderNode {
     func prepare(device: any MTLDevice) throws
     /// Render thread, once per frame; must not block or allocate. Sets its own pipeline state and argument table on
     /// `encoder`, dispatches, reads `pass.input` (only with `readsInput`) and writes all of `pass.output`. Flow orders the
-    /// pass after those that write what it reads, or read or write what it writes, among the plan's textures; other
-    /// passes may run meanwhile, so a resource of its own that several of its dispatches write needs a barrier of its
-    /// own. `configure` may run meanwhile on the main thread.
+    /// pass after those that write what it reads, or read or write what it writes, among the plan's textures and its
+    /// scratch textures; other passes may run meanwhile, so a resource of its own that several of its dispatches write
+    /// needs a barrier of its own, as does a dispatch that reads what an earlier one wrote. `configure` may run meanwhile
+    /// on the main thread.
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass)
     /// Main thread, after `prepare`: buffers and textures of its own the GPU uses, made resident for each frame that
     /// runs the node; valid until the node is released. `nil` if none.
@@ -229,7 +275,8 @@ public struct Metal4NodeTexture {
     }
 }
 
-/// The textures of `NodeDescriptor.bindings` in one frame, in its order; reading them allocates nothing.
+/// The textures of `NodeDescriptor.bindings` in one frame, in its order; reading them by index allocates nothing, but
+/// generic members such as `first` and `for … in` may in debug builds.
 public struct Metal4NodeBindings: RandomAccessCollection {
     private let list: UnsafePointer<UnsafePointer<FlowMetal4NodeTexture>?>?
     public let endIndex: Int
@@ -252,6 +299,25 @@ public struct Metal4NodeBindings: RandomAccessCollection {
     }
 }
 
+/// `NodeTextures.scratch` in one frame, in its order; reading them by index allocates nothing, but generic members such
+/// as `first` and `for … in` may in debug builds.
+public struct Metal4ScratchTextures: RandomAccessCollection {
+    private let list: UnsafePointer<(any MTLTexture)?>?
+    public let endIndex: Int
+
+    package init(_ list: UnsafePointer<(any MTLTexture)?>?, count: Int) {
+        self.list = list
+        endIndex = list == nil ? 0 : count
+    }
+
+    public var startIndex: Int { 0 }
+
+    public subscript(position: Int) -> any MTLTexture {
+        // swiftlint:disable:next force_unwrapping - Flow passes `count` textures.
+        list.unsafelyUnwrapped[position]!
+    }
+}
+
 /// One frame of a node's pass; valid only during `Metal4ShaderNode.encode`.
 public struct Metal4NodePass {
     /// Bytes of `FlowFrameInfo` in this SDK's `Shaders/Include/Flow/ShaderABI.h`: what `storeFrameInfo(at:)` writes.
@@ -261,6 +327,8 @@ public struct Metal4NodePass {
     public let input: Metal4NodeTexture
     /// The textures of `NodeDescriptor.bindings`, in its order.
     public let bindings: Metal4NodeBindings
+    /// The textures of `NodeTextures.scratch`, in its order.
+    public let scratch: Metal4ScratchTextures
     /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
     public let output: any MTLTexture
     /// `uniformLength` bytes of shared memory the GPU reads only for this frame; bind them at `uniformAddress`.
@@ -280,6 +348,7 @@ public struct Metal4NodePass {
             multiplier: pass.input_multiplier
         )
         bindings = Metal4NodeBindings(pass.bindings, count: Int(pass.binding_count))
+        scratch = Metal4ScratchTextures(pass.scratch, count: Int(pass.scratch_count))
         output = pass.output.takeUnretainedValue()
         // swiftlint:disable:next force_unwrapping - Flow passes uniforms with every pass.
         uniforms = pass.uniforms!
@@ -302,6 +371,8 @@ public struct Metal4NodePass {
 // MARK: ABI
 
 extension FlowNodeSpec: ABIStruct {}
+extension FlowScratchTexture: ABIStruct {}
+extension FlowNodeTextures: ABIStruct {}
 extension FlowDisplayNode: ABIStruct {}
 extension FlowDisplayNode: ModuleVTable {}
 extension FlowMetal4Node: ABIStruct {}
@@ -343,6 +414,73 @@ extension DisplayPixelFormat {
     package init?(abiCode: Int32) {
         guard let format = Self.allCases.first(where: { $0.abiCode == abiCode }) else { return nil }
         self = format
+    }
+}
+
+extension ScratchTexture.Format {
+    /// FLOW_SCRATCH_FORMAT_*.
+    package var abiCode: Int32 {
+        switch self {
+        case .r16Float: FLOW_SCRATCH_FORMAT_R16F
+        case .rg16Float: FLOW_SCRATCH_FORMAT_RG16F
+        case .rgba16Float: FLOW_SCRATCH_FORMAT_RGBA16F
+        case .r32Float: FLOW_SCRATCH_FORMAT_R32F
+        case .rg32Float: FLOW_SCRATCH_FORMAT_RG32F
+        case .rgba32Float: FLOW_SCRATCH_FORMAT_RGBA32F
+        }
+    }
+
+    package init?(abiCode: Int32) {
+        guard let format = Self.allCases.first(where: { $0.abiCode == abiCode }) else { return nil }
+        self = format
+    }
+}
+
+extension ScratchTexture {
+    package init(_ texture: FlowScratchTexture) throws(ModuleError) {
+        guard texture.width > 0, texture.height > 0 else { throw ModuleError(.failed, "scratch size \(texture.width) × \(texture.height)") }
+        guard let format = Format(abiCode: texture.format) else { throw ModuleError(.failed, "scratch format \(texture.format)") }
+        self.init(size: PixelSize(width: Int(texture.width), height: Int(texture.height)), format: format)
+    }
+
+    package var abi: FlowScratchTexture {
+        var texture = FlowScratchTexture.empty()
+        texture.width = Int32(clamping: size.width)
+        texture.height = Int32(clamping: size.height)
+        texture.format = format.abiCode
+        return texture
+    }
+}
+
+extension NodeTextures {
+    /// Fills `textures` as configure does; throws for more scratch textures than it has room for.
+    package func write(to textures: UnsafeMutablePointer<FlowNodeTextures>) throws(ModuleError) {
+        var flow = FlowNodeTextures(reading: textures)
+        guard scratch.count <= Int(flow.scratch_capacity) else {
+            throw ModuleError(.failed, "\(scratch.count) scratch textures, Flow takes \(flow.scratch_capacity)")
+        }
+        guard let output = flow.output else { throw ModuleError(.failed, "no output") }
+        self.output.abi.write(to: output)
+        for (index, texture) in scratch.enumerated() {
+            guard let slot = flow.scratch.flatMap({ $0[index] }) else { throw ModuleError(.failed, "no scratch texture \(index)") }
+            texture.abi.write(to: slot)
+        }
+        flow.scratch_count = UInt32(scratch.count)
+        flow.write(to: textures)
+    }
+
+    /// What configure filled in `textures`.
+    package init(_ textures: FlowNodeTextures) throws(ModuleError) {
+        guard let output = textures.output else { throw ModuleError(.failed, "no output") }
+        guard textures.scratch_count <= textures.scratch_capacity else {
+            throw ModuleError(.failed, "\(textures.scratch_count) scratch textures, room for \(textures.scratch_capacity)")
+        }
+        var scratch: [ScratchTexture] = []
+        for index in 0..<Int(textures.scratch_count) {
+            guard let texture = textures.scratch.flatMap({ $0[index] }) else { throw ModuleError(.failed, "no scratch texture \(index)") }
+            try scratch.append(ScratchTexture(FlowScratchTexture(reading: texture)))
+        }
+        try self.init(output: NodeSpec(FlowNodeSpec(reading: output)), scratch: scratch)
     }
 }
 

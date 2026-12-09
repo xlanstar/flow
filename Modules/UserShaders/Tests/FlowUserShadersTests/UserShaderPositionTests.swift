@@ -43,7 +43,7 @@ struct UserShaderPositionTests {
             transform: TextureTransform(offset: SIMD2(-0.0625, 0))
         )
         let context = NodeContext(hook: .plane(.chroma), scaledSize: PixelSize(width: 8, height: 4))
-        let offsets = try nodes.map { try $0.configure(input: input, context: context).transform.offset }
+        let offsets = try nodes.map { try $0.configure(input: input, context: context).output.transform.offset }
         #expect(offsets == [SIMD2(-0.0625 - 0.125, 0.5), .zero, .zero, SIMD2(-0.0625, 0)])
     }
 
@@ -75,7 +75,7 @@ struct UserShaderPositionTests {
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 8, height: 8), pixelFormat: .rgba16Float))
         let native = NodeSpec(texture: TextureSpec(size: PixelSize(width: 6, height: 8), pixelFormat: .rgba16Float))
         let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 8, height: 8), bindings: [.luma: native, .native: native])
-        #expect(try node.configure(input: input, context: context).texture.size == PixelSize(width: 6, height: 8))
+        #expect(try node.configure(input: input, context: context).output.texture.size == PixelSize(width: 6, height: 8))
         // One the graph did not give leaves the node out, as libplacebo skips a pass reading a texture that is not there.
         #expect(throws: UserShaderNode.Skip.self) {
             try node.configure(input: input, context: NodeContext(hook: .main, scaledSize: PixelSize(width: 8, height: 8)))

@@ -27,3 +27,12 @@ static_assert(sizeof(flow::FlowFrameInfo) == 48, "Metal4NodePass.frameInfoLength
     }
     output.write(input.read(pixel / 2), pixel);
 }
+
+// A copy, the second dispatch of SampleDoubleNode's pass.
+[[kernel]] void sample_copy(texture2d<float, access::read> input [[texture(0)]],
+                            texture2d<float, access::write> output [[texture(1)]], uint2 pixel [[thread_position_in_grid]]) {
+    if (any(pixel >= uint2(output.get_width(), output.get_height()))) {
+        return;
+    }
+    output.write(input.read(pixel), pixel);
+}

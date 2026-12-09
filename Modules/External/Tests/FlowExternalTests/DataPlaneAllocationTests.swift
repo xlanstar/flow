@@ -52,7 +52,7 @@ struct DataPlaneAllocationTests {
         let module = NativeModule(bundle: fixture.bundle)
         try module.activate(#require(registrar).context)
         var probe: (any Metal4ShaderNode)? = try #require(registrar?.node("probe") as? any Metal4ShaderNode)
-        try Self.expectEncodingAllocatesNothing(#require(probe), in: fixture)
+        try Self.expectEncodingAllocatesNothing(#require(probe), in: fixture, scratch: 2)
         #expect(fixture.counter("probe_textures") == 1)
 
         // The last reference goes here, as on the Render thread: `destroy` waits for the main run loop.
@@ -69,11 +69,13 @@ struct DataPlaneAllocationTests {
     /// The SDK's bridge adds none either.
     @Test(.requiresMetal4) func encodingSDKNodesAllocatesNothing() async throws {
         let module = try await ActivatedSDKModule()
-        try Self.expectEncodingAllocatesNothing(#require(module.registrar.node("probe") as? any Metal4ShaderNode), in: module.fixture)
+        // The SDK's probe also reads the last scratch texture's width.
+        try Self.expectEncodingAllocatesNothing(#require(module.registrar.node("probe") as? any Metal4ShaderNode), in: module.fixture, scratch: 2004)
     }
 
-    /// Encodes a probe node 200 times, with two bindings, and checks what it recorded.
-    private static func expectEncodingAllocatesNothing(_ probe: any Metal4ShaderNode, in fixture: TestModule) throws {
+    /// Encodes a probe node 200 times, with two bindings and two scratch textures, and checks what it recorded, `scratch`
+    /// as `probe_scratch`.
+    private static func expectEncodingAllocatesNothing(_ probe: any Metal4ShaderNode, in fixture: TestModule, scratch expected: Int64) throws {
         let runner = try NodePassRunner()
         let input = try runner.texture(width: 4, height: 4)
         let output = try runner.texture(width: 8, height: 4)
@@ -81,11 +83,12 @@ struct DataPlaneAllocationTests {
             Metal4NodeBindings.Entry(source: .decoded(0), transform: .identity, multiplier: 1),
             Metal4NodeBindings.Entry(source: .decoded(1), transform: TextureTransform(offset: SIMD2(0, 0.5)), multiplier: 1.5),
         ], source: runner.decodedPlanes(), resources: nil)
+        let scratch = try [runner.texture(width: 1, height: 1), runner.texture(width: 4, height: 4)]
         let pass = runner.pass(
             input: input, output: output, inputTransform: TextureTransform(offset: SIMD2(0.25, 0)), inputMultiplier: 2,
-            headroom: 4, bindings: bindings, frame: 7
+            headroom: 4, bindings: bindings, scratch: scratch, frame: 7
         )
-        let encoder = try runner.begin(textures: [input, output])
+        let encoder = try runner.begin(textures: [input, output] + scratch)
         // Warm up: lazily made statics.
         probe.encode(encoder, pass: pass)
         let allocations = fixture.allocations {
@@ -107,5 +110,6 @@ struct DataPlaneAllocationTests {
         for (name, value) in recorded {
             #expect(fixture.counter(name) == value, "\(name)")
         }
+        #expect(fixture.counter("probe_scratch") == expected)
     }
 }

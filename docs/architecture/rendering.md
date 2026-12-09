@@ -175,8 +175,8 @@ public protocol RenderNode: AnyObject, Sendable {
 }
 /// Display Graph 節點：由 runtime 同步編碼 GPU 指令、不得阻塞；獨占一個 pass，sampler（`NodeDescriptor.isSampler`）除外
 public protocol ShaderNode: RenderNode {
-    /// 控制平面，每次編譯；回傳輸出規格，供 FlowGraph 規劃紋理；拋錯則此 plan 略過該節點
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec
+    /// 控制平面，每次編譯；回傳輸出規格與 pass 內用的 scratch 紋理，供 FlowGraph 規劃紋理；拋錯則此 plan 略過該節點
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
 }
 /// Frame Graph 節點：可非同步、用 CPU 或外部 runtime；只能放 Frame Graph，輸出與需要的前後幀由段決定
 public protocol FilterNode: RenderNode {}
@@ -190,6 +190,16 @@ public struct NodeSpec: Sendable, Equatable {
     public var texture: TextureSpec          // 尺寸與格式
     /// 取樣點相對來源的 offset（正規化，對應 mpv `NAME_off`），由縮放器補償
     public var transform: TextureTransform
+}
+
+public struct NodeTextures: Sendable, Equatable {
+    public var output: NodeSpec
+    public var scratch: [ScratchTexture]     // 只在節點的 pass 內存活（見紋理表）；sampler 沒有
+}
+
+public struct ScratchTexture: Sendable, Equatable {
+    public var size: PixelSize
+    public var format: Format                // r16Float、rg16Float、rgba16Float、r32Float、rg32Float、rgba32Float
 }
 
 /// runtime 與一個 presenter 的配對；核心在其所有 pipeline 之後、於控制平面釋放
@@ -373,7 +383,7 @@ flowchart LR
 - **平面的尺寸**：chroma 升取樣以 `plane` 之後的 luma 尺寸為目標，同尺寸則略過（如 KrigBilateral 輸出 luma 尺寸的 chroma）；取樣位置依解碼平面的尺寸與 chroma location 換算，與 luma 紋理的尺寸無關。解碼與合併的 `CHROMA` 的 `TextureTransform` 含 chroma location（`DisplayStep.ChromaUpsample.transform(chromaSize:)`，同 libplacebo；解碼的平面不在紋理表，runtime 依來源算出同一值），轉換與合併依 luma、chroma 紋理各自的 offset 取樣，故節點可移動 chroma（如 `//!OFFSET ALIGN` 輸出對齊來源的 chroma）。`main` 的畫面為 luma（或 `NATIVE`）的尺寸與 offset，`scale` 只處理剩餘倍率（如 luma 預放大 2 倍後降到輸出）。
 - **合併**：有節點掛在，或在該 hook 之後綁定（單選 hook 的節點須為所選者）`CHROMA_SCALED`、`NATIVE`，或三平面時的 `CHROMA`，才加合併平面的 pass（`FusedPass.Fetch.planes`）；沒有時 plan 與現況相同。`CHROMA_SCALED` 已是 luma 尺寸的一張紋理（4:4:4 雙平面、或節點輸出）時不合併。
 - **縮放器**：Property `render.scale` 選 `scale` 的實作：`bilinear`（預設）為內建的 fallback，`auto` 為偏好順序中第一個綁定的 `scale` 節點，其他值為該 id 的節點，不存在或綁定失敗時為 bilinear。唯讀的 `render.scalers` 依偏好順序列出已註冊的 `scale` 節點 id（模組啟用、停用時更新）。不需縮放（輸入已是 `scaledSize` 且 offset 為 0）時 `scale` 節點略過。
-- **規格**：依序呼叫 `configure`，輸入為前一步的 `NodeSpec`（解碼的平面為其尺寸的 `rgba16Float`），`NodeContext.bindings` 為綁定紋理的 `NodeSpec`。`scale` 的 sampler 輸出須沒有 offset（`scale` 步驟直接放置它）。`scale` 之後的節點須維持輸出尺寸、offset 為 0；逐像素節點須維持尺寸與 offset；`configure` 拋錯或違反者略過。
+- **規格**：依序呼叫 `configure`，輸入為前一步的 `NodeSpec`（解碼的平面為其尺寸的 `rgba16Float`），`NodeContext.bindings` 為綁定紋理的 `NodeSpec`。`scale` 的 sampler 輸出須沒有 offset（`scale` 步驟直接放置它）。`scale` 之後的節點須維持輸出尺寸、offset 為 0；逐像素節點須維持尺寸與 offset；scratch 紋理須有尺寸，sampler 不得有；`configure` 拋錯或違反者略過。
 - **座標**：節點輸出的 `TextureTransform` 登記在紋理表（`DisplayTexture.transform`），由讀它的 `scale` 補償。
 - **Pass**：非 sampler 的 `ShaderNode` 獨占一個 pass；其餘步驟照 [Pass 切分](#pass-切分) 合併。沒有節點時 plan 與 Minimal 相同。
     - **Sampler**：`NodeDescriptor.isSampler` 的節點不另成 pass，而是一個 pass 的取樣（fetch）：讀 hook 的紋理，之後的步驟併入同一 pass，其輸出不寫成紋理（如 `scaled` 的銳化與其後的步驟同一 pass）。即 fused pass 的 fetch（`FusedPass.Fetch.sampler`）：在 `scale` 為 `scale` 步驟的濾波器，以輸出座標取樣，旋轉、置中一併完成，省下寫出、讀回 `SCALED`（升頻到 4K 每幀約 133 MB）；其他 hook 為 1:1 取樣。sampler 的輸出不寫成紋理；hook 的紋理只在 pass 結束處寫出。
@@ -520,7 +530,8 @@ pass 之間的紋理以名稱登記在 `DisplayPlan.textures`（名稱、尺寸�
 - **綁定**（mpv `BIND`）：節點以 `NodeDescriptor.bindings` 列出輸入之外要讀的紋理名稱：hook 的名稱（`LUMA`、`CHROMA`、`CHROMA_SCALED`、`NATIVE`、`MAIN`、`LINEAR`、`SIGMOID`、`PREKERNEL`、`POSTKERNEL`、`SCALED`、`OUTPUT`）指該 hook 目前為止最後的畫面，或之前節點存下的名稱；編譯時解析成 plan 中的紋理（`NodePass.bindings`），沒有的名稱（尚未到達的 hook、不存在的平面）使該節點略過。綁定的畫面在 fused pass 中間時，pass 在該處切開並寫出（只有被綁定才寫出）；未合併的解碼平面直接綁定，不另加 pass。sampler 不綁定、不存紋理，也不掛在 `main` 之前（其 pass 以 R'G'B' 讀輸入，不換算解碼的平面）。
 - **存下**（mpv `SAVE`）：`NodeDescriptor.savedTexture` 使節點的輸出以該名稱存下，hook 的畫面不變，尺寸不受 hook 限制；單選 hook 的節點不存，以解碼平面的名稱存下者略過。名稱與 hook 相同時同樣不取代畫面，只是之後綁定該名稱取得存下的紋理；mpv 的 `//!SAVE` 為所掛 hook 的名稱時等同取代畫面，前端應改為不存下。沒有節點綁定而它結束 plan 時，另加一個 pass 把畫面寫到 target。
 - **格式**：內建步驟寫 `rgba16Float`，節點寫 `NodeSpec` 的格式。
-- **生命週期**：從寫出的 pass 到最後一個讀取（含綁定，不含不讀輸入的節點的輸入）的 pass（`DisplayPlan.lifetime(of:)`，核心與 runtime 共用）；`DisplayCost.textureBytesPeak` 為同一個 pass 期間存活的紋理總和，其餘可 aliasing。每幀讀取量依每個讀取的 pass 計算。
+- **Scratch**：節點在 pass 內的中間紋理（如多次 dispatch 之間）由 `configure` 回傳的 `NodeTextures.scratch` 宣告尺寸與格式（含單通道），不具名、不在紋理表，記在 `NodePass.scratch`；只在該 pass 存活，內容在 pass 開始時未定義。節點不必依尺寸自行配置或保留每個 plan 的狀態。
+- **生命週期**：從寫出的 pass 到最後一個讀取（含綁定，不含不讀輸入的節點的輸入）的 pass（`DisplayPlan.lifetime(of:)`，核心與 runtime 共用），scratch 紋理為其節點的 pass；`DisplayCost.textureBytesPeak` 為同一個 pass 期間存活的紋理總和，其餘可 aliasing。每幀讀取量依每個讀取的 pass 計算，不含 scratch 紋理。
 
 ### DisplayRuntime
 
@@ -530,10 +541,10 @@ pass 之間的紋理以名稱登記在 `DisplayPlan.textures`（名稱、尺寸�
 2. **只用 compute**：所有 pass 皆為 compute kernel，不用 render pass（[ADR 17](../architecture.md#架構決策)）。驅動依行程用過的 encoder 種類配置 GPU context（M4 Max：compute 160 MB、render 224 MB、兩者並用約 290 MB），單一種類最省且路徑單純。kernel 直接寫 drawable，所以 `framebufferOnly = false`；代價是 drawable 失去無損壓縮（IOSurface 由 `&BGA` 變為 `BGRA`），WindowServer 合成時多讀頻寬；HDR tone mapping 的慢路徑以 `rgb10a2Unorm` 避開（見[輸出色彩](#輸出色彩)）。blit 不能寫 `framebufferOnly` 的 drawable，公開 API 也建不出 compute 可寫的壓縮 IOSurface，故接受此代價。
 3. **編碼**：`DisplayEncoder` 由 plan 建立（每個 pass 的 `DisplayProgram` 與 pipeline state；`DisplayProgram` 把一個 `FusedPass` 轉成 `KernelVariant` 與 uniforms，primaries 矩陣、PQ 與 BT.2390 參數取自契約的 `ColorPrimaries.conversion(to:)`、`PerceptualQuantizer` 與 `DisplayStep.ToneMap.eetf(targetPeak:)`），把一幀的 uniforms 寫進 uniform 區段、綁定 argument table 並 dispatch；`Metal4DisplayPipeline` 與縮圖的 `Metal4ImageRenderer` 都經它編碼，只差在 command buffer、argument table 與 uniforms 由誰持有。單 pass 與多 pass 共用同一條編碼路徑與 uniform、overlay 的綁定；單 pass 是只有一個 kernel pass、沒有 `DisplayResources` 與 barrier 的特例，uniforms 寫在呼叫端的區段。
     - **平面**：`FusedPass` 的 fetch 讀解碼的平面，或節點寫出、取代它們的紋理（`FLOW_FC_PLANE_TEXTURES`：luma、合併的 Cb、Cr 各一位，以正規化的 code value 反量化），或 `NATIVE`（`FLOW_INPUT_NATIVE`）；合併平面的 pass 以 `FLOW_FC_MERGE` 寫出正規化的 code value（Y'CbCr，或只有 Cb、Cr；單平面 luma 以中性色度補上）。chroma 的取樣位置依解碼平面的尺寸與 chroma location，加上 luma 紋理、減去 chroma 紋理的 offset；chroma 已在 luma 尺寸時以 luma 座標取樣。
-    - **多 pass**：所有 pass 編進同一個 compute encoder，其間的 `barrier`（含 aliasing 的 `resourceAlias`）在建立 `DisplayEncoder` 時依 plan 決定：pass 讀到上一個 barrier 之後的 pass 寫的記憶體，或寫到它們讀寫的記憶體時，才等之前的 pass，其餘並行。記憶體以紋理在 heap 中的範圍比較，aliasing 共用的也算，target 自成一份；解碼的平面與 overlay 沒有 pass 寫，不計。量各 pass 的幀（見計時）每個 pass 前都等，時間才各自獨立。節點自己的資源由多個 pass 讀寫時（如使用者 shader 的 storage，見 [UserShaders](modules.md#usershaders)），由節點在 dispatch 前自加 barrier。開頭以同樣的 visibility 另等前一幀，因為各幀共用暫存紋理與 `OUTPUT`，換 pipeline 後同一記憶體上是另一種格式與位置的紋理。`FusedPass` 以 `flow_display` 執行，讀來源平面或前一個 pass 的 R'G'B'（`FLOW_FC_INPUT`）；`NodePass` 呼叫 `Metal4ShaderNode.encode(_:pass:)`，`Metal4NodePass` 帶輸入輸出（紋理表的 `MTLTexture`、解碼的平面或 target）、輸入的 offset（`DisplayTexture.transform`）與倍率（`inputMultiplier`，解碼的平面換算為正規化的 code value，其餘為 1）、綁定的紋理（`bindings`，每個帶 offset 與倍率，Render 執行緒建立時不配置），以及該幀專用的一段 uniforms，節點每幀寫入常數不會改到 GPU 仍在讀的幀。
+    - **多 pass**：所有 pass 編進同一個 compute encoder，其間的 `barrier`（含 aliasing 的 `resourceAlias`）在建立 `DisplayEncoder` 時依 plan 決定：pass 讀到上一個 barrier 之後的 pass 寫的記憶體，或寫到它們讀寫的記憶體時，才等之前的 pass，其餘並行。記憶體以紋理在 heap 中的範圍比較，aliasing 共用的也算，target 自成一份；解碼的平面與 overlay 沒有 pass 寫，不計。量各 pass 的幀（見計時）每個 pass 前都等，時間才各自獨立。節點自己的資源由多個 pass 讀寫時（如使用者 shader 的 storage，見 [UserShaders](modules.md#usershaders)），由節點在 dispatch 前自加 barrier。開頭以同樣的 visibility 另等前一幀，因為各幀共用暫存紋理與 `OUTPUT`，換 pipeline 後同一記憶體上是另一種格式與位置的紋理。`FusedPass` 以 `flow_display` 執行，讀來源平面或前一個 pass 的 R'G'B'（`FLOW_FC_INPUT`）；`NodePass` 呼叫 `Metal4ShaderNode.encode(_:pass:)`，`Metal4NodePass` 帶輸入輸出（紋理表的 `MTLTexture`、解碼的平面或 target）、輸入的 offset（`DisplayTexture.transform`）與倍率（`inputMultiplier`，解碼的平面換算為正規化的 code value，其餘為 1）、綁定的紋理（`bindings`，每個帶 offset 與倍率，Render 執行緒建立時不配置）、scratch 紋理（`scratch`，private、可讀寫，節點在自己的 dispatch 之間自加 barrier），以及該幀專用的一段 uniforms，節點每幀寫入常數不會改到 GPU 仍在讀的幀。
     - **節點**：`makePipeline` 只接受 runtime 為 Metal 4 的 `Metal4ShaderNode`，與 sampler 的 `Metal4SamplerNode`，並以 `prepare(device:)` 確認能在該 device 執行；`prepare` 也在背景的 `preparePipeline` 呼叫，可能同時在多個執行緒（Render 除外），節點須以執行緒安全的方式快取自己的狀態。`Metal4Context` 以物件識別（弱參照）記下 `prepare` 成功的節點，節點都已準備且 PSO 都在快取時 plan 才算已準備：同型別與 id 的新實例（如模組重新啟用）仍先在背景準備一次；節點可提供自己的 residency set，每幀加入 command buffer：同一節點可離開 plan 又在之後的 plan 出現，不能像 `PassMemory` 依序移出 queue。測試與 Benchmark 用的 `InvertNode`（1 − R'G'B'）為最小實作。
     - **Sampler**：`Metal4SamplerNode` 不自行 dispatch：`prepare(device:)` 回傳其函式（任意名稱，簽名同 `FlowShader.h` 的 `[[visible]] flow_sample(input, position, scale, uniforms)`，可以 function constant 特化），每幀以 `encode(uniforms:headroom:)` 寫入該 pass 專屬的一段 uniforms（`FLOW_BUFFER_SAMPLER`）。其 pass 的 `flow_display` 以 `FLOW_FC_SAMPLER` 特化，以 static linking（`MTL4StaticLinkingDescriptor.privateFunctionDescriptors`）連入，並以 `specializedName` 改名為 `flow_sample`，所以同一個 library 可有多個 sampler。kernel 每個輸出像素呼叫一次，`position` 為映射到輸入的正規化座標（`scale` 含旋轉與 offset 補償，其他 hook 為 1:1），`scale` 為每個輸出像素對應的輸入 texel 數（依輸入的軸）。pipeline 以節點型別與 id 快取，所以兩者相同時函式須相同，`setQuality` 不得改變它。
-    - **資源**：多 pass 的記憶體為 `PassMemory`：一個 placement `MTLHeap`、每個 pass 每個 in-flight 幀一段的 uniform buffer，與含兩者的 residency set。connection 的 `PassMemoryPool`（只在控制平面）讓其 pipeline 共用：plan 所需不超過現有、且至少為其一半時沿用，否則依所需重新配置，所以視窗縮放（來源尺寸的紋理）與調整色彩不重新配置；只有一個 pass 的 plan 不需要，pool 隨即放掉。`DisplayResources`（每個 pipeline 一份）把紋理表依[紋理表](#紋理表)的生命週期（寫出到最後一個讀取的 pass）放進 heap，不同時存活的紋理共用記憶體；`OUTPUT` 也在 heap，存活於所有 pass。uniform 區段依 pass 再依 slot 排列，與 pass 數無關，故 pipeline 可共用。每幀的 slot 持有 `DisplayResources` 到 GPU 完成，所以 Render 執行緒釋放 pipeline 不會釋放 GPU 仍在讀的記憶體。
+    - **資源**：多 pass 的記憶體為 `PassMemory`：一個 placement `MTLHeap`、每個 pass 每個 in-flight 幀一段的 uniform buffer，與含兩者的 residency set。connection 的 `PassMemoryPool`（只在控制平面）讓其 pipeline 共用：plan 所需不超過現有、且至少為其一半時沿用，否則依所需重新配置，所以視窗縮放（來源尺寸的紋理）與調整色彩不重新配置；只有一個 pass 的 plan 不需要，pool 隨即放掉。`DisplayResources`（每個 pipeline 一份）把紋理表與各節點的 scratch 紋理依[紋理表](#紋理表)的生命週期（寫出到最後一個讀取的 pass，scratch 為其節點的 pass）放進 heap，不同時存活的紋理共用記憶體，scratch 紋理因在 heap 中隨之 resident；節點的 pass 讀寫其 scratch 紋理所在的範圍，barrier 依此排序 aliasing 的前後 pass；`OUTPUT` 也在 heap，存活於所有 pass。uniform 區段依 pass 再依 slot 排列，與 pass 數無關，故 pipeline 可共用。每幀的 slot 持有 `DisplayResources` 到 GPU 完成，所以 Render 執行緒釋放 pipeline 不會釋放 GPU 仍在讀的記憶體。
     - **Residency**：`FrameSubmitter` 在第一個使用某個 `PassMemory` 的幀提交前把它的 residency set 加入 queue，被取代的在最後一個使用它的幀完成後移出（移出前又被使用則留在 queue）。每幀不再 `useResidencySet`，Render 執行緒每幀的配置與單 pass 相同。
     - **重用**：`writesOutput` 的 plan，含 overlay 的 pass 以 `FLOW_FC_WRITES_OUTPUT` 另把 overlay 之前的畫面寫進 `OUTPUT`（格式取自 `DisplayPlan.keptOutputFormat`，不參與 aliasing）。同一幀（同一個 pixel buffer、PTS 與 generation）只有 overlay 改變時只執行 `redrawPasses`，計入 `DisplayCounters.framesRedrawn`；`invalidateKeptOutput` 清掉記住的幀，下一次執行全部 pass；drawable 一律與 `OUTPUT` 同尺寸（見[視窗大小影響縮放的路線](#視窗大小影響縮放的路線)）。單一 pass 時 `writesOutput` 為 false（[Plan 不變式](#plan-不變式)）。
 4. **合併 pass**：每個 `FusedPass` 為單一 kernel `flow_display`，其欄位依序對應 function constant（平面配置 × matrix × range × bitDepth × adjust × overlay × 光域 × toneMap × encode × dither × sampler；`KernelVariant.functionConstants` 依 `ShaderABI.h` 的 `FLOW_FC_*` 逐一設定）特化；平面配置為雙平面、三平面與單平面 luma（沒有 chroma texture，以中性色度代入），不含 `toneMap`、`colorAdjust`、overlay 的各 12 組 pipeline；adjust、overlay、encode 的值同為轉移函數（`FLOW_TRANSFER_*`：無、SDR、PQ、HLG、linear）：`adjust` 為作用的光域，`overlay` 為輸出的編碼，為無時 overlay 的紋理與參數不在 kernel 內，寫定點 drawable 時另以 `FLOW_FC_CLAMPS_UNDER_OVERLAY` 先 clamp overlay 覆蓋處的畫面，`encode` 為 Graph tone mapping 後的輸出編碼（SDR 或 linear）；`dither` 為位元深度（0 為無）；`toneMap` 為 bool，目標峰值依 headroom 時參數由 `render` 收到的 `VSyncTiming.headroom` 每幀算出；光域為 `linearize`、`delinearize` 的轉移函數與 `sigmoidize`、`unsigmoidize` 兩個 bool，只在 scale 節點前後的 pass 出現，`linearize` 另在 Graph tone mapping 之前；色度取樣與色彩調整的值只改變 uniforms（建立 pipeline 時算好），不另特化；可寫入任何 drawable 格式。

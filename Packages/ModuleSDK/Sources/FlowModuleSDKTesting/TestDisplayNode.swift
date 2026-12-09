@@ -40,15 +40,31 @@ public final class TestDisplayNode: @unchecked Sendable {
         DispatchQueue.main.async { withExtendedLifetime(node) {} }
     }
 
+    /// Room for scratch textures Flow gives configure.
+    private static let scratchCapacity = 32
+
     /// As Flow does when the graph compiles, on the main thread.
-    public func configure(input: NodeSpec, context: NodeContext) throws(ModuleError) -> NodeSpec {
+    public func configure(input: NodeSpec, context: NodeContext) throws(ModuleError) -> NodeTextures {
         let vtable = node.vtable
         var spec = input.abi
         var output = FlowNodeSpec.empty()
-        try checked { error in
-            withFlowStr(context.abiJSON) { vtable.configure?(vtable.ctx, &spec, $0, &output, error) ?? FLOW_ERROR_FAILED }
+        var scratch = [FlowScratchTexture](repeating: .empty(), count: Self.scratchCapacity)
+        return try withUnsafeMutablePointer(to: &output) { output throws(ModuleError) in
+            try scratch.withUnsafeMutableBufferPointer { scratch throws(ModuleError) in
+                // swiftlint:disable:next force_unwrapping - A non-empty buffer has an address.
+                let pointers: [UnsafeMutablePointer<FlowScratchTexture>?] = scratch.indices.map { scratch.baseAddress! + $0 }
+                return try pointers.withUnsafeBufferPointer { pointers throws(ModuleError) in
+                    var textures = FlowNodeTextures.empty()
+                    textures.output = output
+                    textures.scratch = pointers.baseAddress
+                    textures.scratch_capacity = UInt32(pointers.count)
+                    try checked { error in
+                        withFlowStr(context.abiJSON) { vtable.configure?(vtable.ctx, &spec, $0, &textures, error) ?? FLOW_ERROR_FAILED }
+                    }
+                    return try NodeTextures(textures)
+                }
+            }
         }
-        return try NodeSpec(output)
     }
 
     public func setQuality(_ level: Int) {
@@ -71,40 +87,50 @@ public final class TestDisplayNode: @unchecked Sendable {
     }
 
     /// Runs the node's pass once on the GPU, as Flow does for a frame: `prepare` on the system's default device, then
-    /// `encode` from `input` to a new shared texture of `output`, which it returns once the GPU finished. `frameInfo` is
-    /// the `FlowFrameInfo` Flow passes, of any length. Throws `.incompatible` without Metal 4.
+    /// `encode` from `input` to a new shared texture of `textures.output`, with new private textures of
+    /// `textures.scratch`, and returns the output once the GPU finished. `frameInfo` is the `FlowFrameInfo` Flow passes,
+    /// of any length. Throws `.incompatible` without Metal 4.
     public func run(
         input: Metal4NodeTexture,
-        output: NodeSpec,
+        textures: NodeTextures,
         bindings: [Metal4NodeTexture] = [],
         headroom: Double = 1,
         frameInfo: [UInt8] = []
     ) throws(ModuleError) -> any MTLTexture {
         let gpu = try GPUPass()
         try prepare(device: gpu.device)
-        let target = try gpu.texture(output)
-        let textures = [input.texture, target] + bindings.map(\.texture)
-        try gpu.run(resident: textures, residencySet: residencySet) { encoder in
+        let target = try gpu.texture(textures.output)
+        var scratch: [any MTLTexture] = []
+        for texture in textures.scratch {
+            try scratch.append(gpu.texture(texture))
+        }
+        let resident = [input.texture, target] + bindings.map(\.texture) + scratch
+        try gpu.run(resident: resident, residencySet: residencySet) { encoder in
             let abiBindings = bindings.map(\.abi)
+            let abiScratch: [(any MTLTexture)?] = scratch
             abiBindings.withUnsafeBufferPointer { textures in
                 let pointers = (0..<textures.count).map { textures.baseAddress.map(UnsafePointer.init)?.advanced(by: $0) }
                 pointers.withUnsafeBufferPointer { pointers in
-                    frameInfo.withUnsafeBytes { frameInfo in
-                        var pass = FlowMetal4NodePass.empty()
-                        pass.input = .passUnretained(input.texture)
-                        pass.input_offset_x = input.offset.x
-                        pass.input_offset_y = input.offset.y
-                        pass.input_multiplier = input.multiplier
-                        pass.bindings = pointers.baseAddress
-                        pass.binding_count = UInt32(pointers.count)
-                        pass.output = .passUnretained(target)
-                        pass.uniforms = gpu.uniforms.contents()
-                        pass.uniform_address = gpu.uniforms.gpuAddress
-                        pass.uniform_length = UInt32(gpu.uniforms.length)
-                        pass.headroom = headroom
-                        pass.frame_info = frameInfo.baseAddress
-                        pass.frame_info_length = UInt32(frameInfo.count)
-                        metal4.encode?(node.vtable.ctx, encoder, &pass)
+                    abiScratch.withUnsafeBufferPointer { abiScratch in
+                        frameInfo.withUnsafeBytes { frameInfo in
+                            var pass = FlowMetal4NodePass.empty()
+                            pass.input = .passUnretained(input.texture)
+                            pass.input_offset_x = input.offset.x
+                            pass.input_offset_y = input.offset.y
+                            pass.input_multiplier = input.multiplier
+                            pass.bindings = pointers.baseAddress
+                            pass.binding_count = UInt32(pointers.count)
+                            pass.output = .passUnretained(target)
+                            pass.uniforms = gpu.uniforms.contents()
+                            pass.uniform_address = gpu.uniforms.gpuAddress
+                            pass.uniform_length = UInt32(gpu.uniforms.length)
+                            pass.headroom = headroom
+                            pass.frame_info = frameInfo.baseAddress
+                            pass.frame_info_length = UInt32(frameInfo.count)
+                            pass.scratch = abiScratch.baseAddress
+                            pass.scratch_count = UInt32(abiScratch.count)
+                            metal4.encode?(node.vtable.ctx, encoder, &pass)
+                        }
                     }
                 }
             }
@@ -141,12 +167,19 @@ private struct GPUPass {
     }
 
     func texture(_ spec: NodeSpec) throws(ModuleError) -> any MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: spec.pixelFormat.metal, width: spec.size.width, height: spec.size.height, mipmapped: false
-        )
+        try texture(spec.pixelFormat.metal, spec.size, storage: .shared)
+    }
+
+    /// Private, as Flow's.
+    func texture(_ scratch: ScratchTexture) throws(ModuleError) -> any MTLTexture {
+        try texture(scratch.format.metal, scratch.size, storage: .private)
+    }
+
+    private func texture(_ format: MTLPixelFormat, _ size: PixelSize, storage: MTLStorageMode) throws(ModuleError) -> any MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size.width, height: size.height, mipmapped: false)
         descriptor.usage = [.shaderRead, .shaderWrite]
-        descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { throw ModuleError(.failed, "cannot make the output") }
+        descriptor.storageMode = storage
+        guard let texture = device.makeTexture(descriptor: descriptor) else { throw ModuleError(.failed, "cannot make a texture") }
         return texture
     }
 

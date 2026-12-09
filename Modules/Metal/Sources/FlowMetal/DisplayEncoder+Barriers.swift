@@ -46,6 +46,9 @@ extension DisplayEncoder {
 
     /// What `pass` of `plan` reads and writes in `resources`' textures and the target.
     static func access(of pass: DisplayPass, writesOutput: Bool, in plan: DisplayPlan, resources: DisplayResources) -> PassAccess {
+        func heap(_ texture: any MTLTexture) -> PassAccess.Memory {
+            .heap(texture.heapOffset..<(texture.heapOffset + texture.allocatedSize))
+        }
         func memory(_ texture: Texture) -> PassAccess.Memory? {
             let placed: (any MTLTexture)?
             switch texture {
@@ -54,10 +57,17 @@ extension DisplayEncoder {
             case .kept: placed = resources.keptOutput
             case .table(let index): placed = resources.textures[index]
             }
-            return placed.map { .heap($0.heapOffset..<($0.heapOffset + $0.allocatedSize)) }
+            return placed.map(heap)
         }
+        var reads = pass.reads.compactMap { memory(Self.texture($0, in: plan)) }
         var writes = memory(Self.texture(pass.output, in: plan)).map { [$0] } ?? []
         if writesOutput, let kept = memory(.kept) { writes.append(kept) }
-        return PassAccess(reads: pass.reads.compactMap { memory(Self.texture($0, in: plan)) }, writes: writes)
+        // A node reads and writes its scratch textures, whose memory other passes' textures share.
+        if case .node(let node) = pass {
+            let scratch = resources.scratch[node.node.index].map(heap)
+            reads += scratch
+            writes += scratch
+        }
+        return PassAccess(reads: reads, writes: writes)
     }
 }

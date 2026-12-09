@@ -24,7 +24,7 @@ struct SharpenNodeTests {
     func node(strength: Int) throws -> SharpenNode {
         let node = try SharpenNode()
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 16, height: 16), pixelFormat: .rgba16Float))
-        #expect(try node.configure(input: input, context: context(strength: strength)) == input)
+        #expect(try node.configure(input: input, context: context(strength: strength)) == NodeTextures(output: input))
         return node
     }
 

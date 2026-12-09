@@ -13,8 +13,9 @@ public protocol Metal4ShaderNode: ShaderNode {
     /// Render thread, once per frame; must not block or allocate. Sets its own pipeline state and argument table on
     /// `encoder` and dispatches, reading `pass.input` (only with `NodeDescriptor.readsInput`) and writing all of
     /// `pass.output`; the runtime orders it only after the passes before that write what it reads, or read or write what
-    /// it writes, and rebinds its own state after. Other passes may run meanwhile, so resources of its own that it
-    /// writes are its alone, or it waits for the passes before with a dispatch barrier of its own.
+    /// it writes, its scratch textures included, and rebinds its own state after. Other passes may run meanwhile, so
+    /// resources of its own that it writes are its alone, or it waits for the passes before with a dispatch barrier of
+    /// its own; between its own dispatches that write and read a texture, scratch or its own, it places barriers.
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass)
     /// Buffers and textures of its own the GPU reads or writes, made resident for each frame that runs it; `nil` if none.
     var residencySet: (any MTLResidencySet)? { get }
@@ -65,6 +66,9 @@ public struct Metal4NodePass {
     public let inputMultiplier: Float
     /// The textures of `NodeDescriptor.bindings`, in its order.
     public let bindings: Metal4NodeBindings
+    /// `NodeTextures.scratch`, in its order: private storage, shader read and write, whose contents are undefined when
+    /// the pass starts.
+    public let scratch: [any MTLTexture]
     /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
     public let output: any MTLTexture
     /// `uniformLength` bytes of shared memory the GPU reads only for this frame, so the node may write them each frame;
@@ -89,6 +93,7 @@ public struct Metal4NodePass {
         headroom: Double,
         inputMultiplier: Float,
         bindings: Metal4NodeBindings,
+        scratch: [any MTLTexture] = [],
         frameInfo: FlowFrameInfo
     ) {
         self.input = input
@@ -99,6 +104,7 @@ public struct Metal4NodePass {
         self.headroom = headroom
         self.inputMultiplier = inputMultiplier
         self.bindings = bindings
+        self.scratch = scratch
         self.frameInfo = frameInfo
     }
 

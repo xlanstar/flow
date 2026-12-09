@@ -168,10 +168,10 @@ struct UserShaderNodeTests {
         """).first)
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 100, height: 50), pixelFormat: .rgba16Float))
         let upscaling = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100))
-        #expect(try node.configure(input: input, context: upscaling).texture.size == PixelSize(width: 200, height: 100))
+        #expect(try node.configure(input: input, context: upscaling).output.texture.size == PixelSize(width: 200, height: 100))
         let options: [String: PropertyValue] = ["render.user-shader-opts": .object(["scale": .int(3)])]
         let tripled = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100), properties: options)
-        #expect(try node.configure(input: input, context: tripled).texture.size == PixelSize(width: 300, height: 100))
+        #expect(try node.configure(input: input, context: tripled).output.texture.size == PixelSize(width: 300, height: 100))
         let same = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 100, height: 50))
         #expect(throws: UserShaderNode.Skip.self) { try node.configure(input: input, context: same) }
         let off = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100), properties: [

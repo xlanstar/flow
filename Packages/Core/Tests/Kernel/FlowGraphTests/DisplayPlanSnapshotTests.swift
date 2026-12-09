@@ -322,8 +322,9 @@ enum CanonicalJSON: Decodable {
                 var members: [String: Self] = [:]
                 for child in mirror.children {
                     guard let label = child.label else { continue }
-                    // Goldens predate bindings: a node pass without them renders as before.
+                    // Goldens predate bindings and scratch textures: a node pass without them renders as before.
                     if value is NodePass, label == "bindings", (child.value as? [DisplayTextureName])?.isEmpty == true { continue }
+                    if value is NodePass, label == "scratch", (child.value as? [ScratchTexture])?.isEmpty == true { continue }
                     // A parameter's `nil` (`Encodable`) stays `null`; a step's is left out.
                     let member = Mirror(reflecting: child.value)
                     if !(child.value is any Encodable), member.displayStyle == .optional {

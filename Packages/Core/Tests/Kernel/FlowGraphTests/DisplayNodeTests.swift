@@ -5,7 +5,7 @@ import FlowPlayerAPI
 import Foundation
 import Testing
 
-/// A node of `runtime` at `hook`; `output` derives its spec (default: unchanged).
+/// A node of `runtime` at `hook`; `output` derives its spec (default: unchanged), with `scratch` textures.
 final class StubNode: ShaderNode {
     struct Failure: Error {}
 
@@ -14,6 +14,7 @@ final class StubNode: ShaderNode {
     let descriptor: NodeDescriptor
     let runtime: RuntimeID
     private let output: @Sendable (NodeSpec, NodeContext) throws -> NodeSpec
+    private let scratch: [ScratchTexture]
 
     convenience init(
         _ id: String,
@@ -27,6 +28,7 @@ final class StubNode: ShaderNode {
         bindings: [DisplayTextureName] = [],
         savedTexture: DisplayTextureName? = nil,
         userOrder: Int? = nil,
+        scratch: [ScratchTexture] = [],
         output: @escaping @Sendable (NodeSpec, NodeContext) throws -> NodeSpec = { input, _ in input }
     ) {
         self.init(
@@ -41,6 +43,7 @@ final class StubNode: ShaderNode {
             bindings: bindings,
             savedTexture: savedTexture,
             userOrder: userOrder,
+            scratch: scratch,
             output: output
         )
     }
@@ -57,6 +60,7 @@ final class StubNode: ShaderNode {
         bindings: [DisplayTextureName] = [],
         savedTexture: DisplayTextureName? = nil,
         userOrder: Int? = nil,
+        scratch: [ScratchTexture] = [],
         output: @escaping @Sendable (NodeSpec, NodeContext) throws -> NodeSpec = { input, _ in input }
     ) {
         descriptor = NodeDescriptor(
@@ -73,10 +77,11 @@ final class StubNode: ShaderNode {
         )
         self.runtime = runtime
         self.output = output
+        self.scratch = scratch
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
-        try output(input, context)
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        try NodeTextures(output: output(input, context), scratch: scratch)
     }
 
     func setQuality(_ level: Int) {}
@@ -174,6 +179,34 @@ struct DisplayNodeTests {
             bytesReadPerFrame: Self.source.area * 3 / 2 + 2 * texture,
             bytesWrittenPerFrame: Self.output.area * 4 + 2 * texture
         ))
+    }
+
+    @Test("A node's scratch textures go to its pass, counted at their peak; empty ones and a sampler's leave it out")
+    func scratchTextures() throws {
+        let scratch = [
+            ScratchTexture(size: Self.source, format: .r16Float),
+            ScratchTexture(size: PixelSize(width: 960, height: 540), format: .rgba32Float),
+        ]
+        let compiled = try Self.compile([StubNode("cnn", at: .main, scratch: scratch)])
+        let main2 = DisplayTextureName("MAIN2")
+        #expect(compiled.plan.passes[1] == .node(NodePass(
+            node: .init(index: 0, id: "cnn"),
+            input: .main,
+            output: .texture(main2),
+            scratch: scratch
+        )))
+        let texture = Self.source.area * 8
+        #expect(compiled.cost.textureBytesPeak == 2 * texture + Self.source.area * 2 + 960 * 540 * 16)
+
+        let empty = [ScratchTexture(size: .zero, format: .r16Float)]
+        let skipped = try Self.compile([
+            StubNode("empty", at: .main, scratch: empty),
+            StubNode("sampler", at: .main, isSampler: true, scratch: scratch),
+        ]).skipped
+        #expect(skipped == [
+            SkippedNode(id: "empty", reason: "empty scratch texture"),
+            SkippedNode(id: "sampler", reason: "a sampler has no scratch textures"),
+        ])
     }
 
     @Test("Nodes run in hook order, then in preference order")

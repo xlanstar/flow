@@ -15,9 +15,9 @@ public protocol RenderNode: AnyObject, Sendable {
 /// A Display Graph node that runs GPU work its runtime encodes synchronously, without blocking; its runtime casts it to
 /// its own node protocol. Runs alone in its pass, unless a sampler (`NodeDescriptor.isSampler`).
 public protocol ShaderNode: RenderNode {
-    /// Control plane, whenever the graph compiles. The output for `input`: `FlowGraph` plans textures from it. Throw to
-    /// leave the node out of this plan.
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec
+    /// Control plane, whenever the graph compiles. The output for `input`, and the scratch textures its pass uses:
+    /// `FlowGraph` plans textures from them. Throw to leave the node out of this plan.
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
 }
 
 /// A Frame Graph node that may run asynchronously, on the CPU or an external runtime; placed only `.frame`. The segment
@@ -245,6 +245,48 @@ public struct NodeSpec: Sendable, Equatable {
     public init(texture: TextureSpec, transform: TextureTransform = .identity) {
         self.texture = texture
         self.transform = transform
+    }
+}
+
+/// What a node's pass writes (`ShaderNode.configure`).
+public struct NodeTextures: Sendable, Equatable {
+    public var output: NodeSpec
+    /// Textures of the node's own within its pass, e.g. between its dispatches; none for a sampler.
+    public var scratch: [ScratchTexture]
+
+    public init(output: NodeSpec, scratch: [ScratchTexture] = []) {
+        self.output = output
+        self.scratch = scratch
+    }
+}
+
+/// A texture the runtime makes for a node's pass alone (docs/architecture/rendering.md#紋理表): its memory may hold other
+/// textures outside the pass, so its contents are undefined when the pass starts.
+public struct ScratchTexture: Sendable, Equatable {
+    public enum Format: Sendable, Hashable, CaseIterable {
+        case r16Float
+        case rg16Float
+        case rgba16Float
+        case r32Float
+        case rg32Float
+        case rgba32Float
+
+        public var bytesPerPixel: Int {
+            switch self {
+            case .r16Float: 2
+            case .rg16Float, .r32Float: 4
+            case .rgba16Float, .rg32Float: 8
+            case .rgba32Float: 16
+            }
+        }
+    }
+
+    public var size: PixelSize
+    public var format: Format
+
+    public init(size: PixelSize, format: Format) {
+        self.size = size
+        self.format = format
     }
 }
 

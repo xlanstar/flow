@@ -49,7 +49,7 @@ public struct DisplayGraphInput: Sendable, Equatable {
 /// Deterministic cost of a `DisplayPlan` (docs/benchmark.md#pass-數); kept out of the plan, which runtimes see.
 public struct DisplayCost: Sendable, Hashable {
     public var passCount: Int
-    /// Peak bytes of `DisplayPlan.textures` alive at once (docs/architecture/rendering.md#紋理表).
+    /// Peak bytes of `DisplayPlan.textures` and scratch textures alive at once (docs/architecture/rendering.md#紋理表).
     public var textureBytesPeak: Int
     /// Texture bytes read per frame, counted for each pass that reads them.
     public var bytesReadPerFrame: Int
@@ -401,11 +401,14 @@ public enum DisplayGraph {
     }
 
     /// Most texture bytes alive during one pass; each texture lives from the pass that writes it to the last that reads
-    /// it, so the rest can alias.
+    /// it, and a node's scratch textures during its pass, so the rest can alias.
     static func textureBytesPeak(_ plan: DisplayPlan) -> Int {
         var peak = 0
         for pass in plan.passes.indices {
             var alive = 0
+            if case .node(let node) = plan.passes[pass] {
+                alive = node.scratch.reduce(0) { $0 + $1.size.area * $1.format.bytesPerPixel }
+            }
             for texture in plan.textures where plan.lifetime(of: texture.name)?.contains(pass) == true {
                 alive += byteCount(texture)
             }

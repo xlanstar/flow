@@ -80,7 +80,7 @@ final class ShaderRunner {
             scaledSize: size,
             bindings: Dictionary(uniqueKeysWithValues: node.descriptor.bindings.map { ($0, luma) })
         )
-        let output = try node.configure(input: spec, context: context).texture.size
+        let output = try node.configure(input: spec, context: context).output.texture.size
         let target = try texture(width: output.width, height: output.height)
         try node.prepare(device: device)
         let entries = node.descriptor.bindings.map { _ in

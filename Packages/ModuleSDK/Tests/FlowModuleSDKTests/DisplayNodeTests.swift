@@ -113,8 +113,11 @@ struct DisplayNodeTests {
     @Test func configureFollowsTheContext() throws {
         let input = NodeSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .bgra8Unorm, offset: SIMD2(0.5, 0))
         let double = try node("double")
-        #expect(try double.configure(input: input, context: NodeContext(hook: .main, scaledSize: PixelSize(width: 1280, height: 720)))
-            == NodeSpec(size: PixelSize(width: 1280, height: 720), pixelFormat: .rgba16Float, offset: SIMD2(0.5, 0)))
+        let size = PixelSize(width: 1280, height: 720)
+        #expect(try double.configure(input: input, context: NodeContext(hook: .main, scaledSize: size)) == NodeTextures(
+            output: NodeSpec(size: size, pixelFormat: .rgba16Float, offset: SIMD2(0.5, 0)),
+            scratch: [ScratchTexture(size: size, format: .rgba16Float)]
+        ))
         #expect(throws: ModuleError(.failed, "no 2× upscale needed")) {
             try double.configure(input: input, context: NodeContext(hook: .main, scaledSize: PixelSize(width: 960, height: 540)))
         }
@@ -125,7 +128,7 @@ struct DisplayNodeTests {
     @Test func resourcesComeFromTheHost() throws {
         let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm)
         let context = NodeContext(hook: .main, scaledSize: input.size)
-        #expect(try node("invert").configure(input: input, context: context) == input)
+        #expect(try node("invert").configure(input: input, context: context) == NodeTextures(output: input))
 
         let without = try TestHost(entry: sampleEntry)
         try without.activate()
@@ -149,6 +152,34 @@ struct DisplayNodeTests {
         #expect(PropertyValue.int(2).double == 2)
     }
 
+    /// As configure fills them and Flow reads them; more than Flow has room for fails, as with a Flow that has none.
+    @Test(arguments: [2, 0]) func scratchTexturesRoundTrip(capacity: Int) throws {
+        let textures = NodeTextures(
+            output: NodeSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .bgra8Unorm),
+            scratch: ScratchTexture.Format.allCases.prefix(2).map { ScratchTexture(size: PixelSize(width: 3, height: 1), format: $0) }
+        )
+        var output = FlowNodeSpec.empty()
+        var scratch = [FlowScratchTexture](repeating: .empty(), count: capacity)
+        try withUnsafeMutablePointer(to: &output) { output in
+            try scratch.withUnsafeMutableBufferPointer { scratch in
+                let pointers: [UnsafeMutablePointer<FlowScratchTexture>?] = scratch.indices.map { index in scratch.baseAddress.map { $0 + index } }
+                try pointers.withUnsafeBufferPointer { pointers in
+                    var flow = FlowNodeTextures.empty()
+                    flow.output = output
+                    flow.scratch = pointers.baseAddress
+                    flow.scratch_capacity = UInt32(capacity)
+                    guard capacity > 0 else {
+                        #expect(throws: ModuleError(.failed, "2 scratch textures, Flow takes 0")) { try textures.write(to: &flow) }
+                        return
+                    }
+                    try textures.write(to: &flow)
+                    #expect(try NodeTextures(flow) == textures)
+                }
+            }
+        }
+        #expect(ScratchTexture.Format.allCases.allSatisfy { ScratchTexture.Format(abiCode: $0.abiCode) == $0 })
+    }
+
     @Test func descriptorRoundTrips() throws {
         let descriptor = NodeDescriptor(
             id: "x", hook: .preKernel, isPointwise: true, readsInput: false, colorSpace: .linearRGB, qualityLevels: 3,
@@ -169,7 +200,7 @@ struct DisplayNodeTests {
         frameInfo[24] = 7
         let output = try node("invert").run(
             input: Metal4NodeTexture(texture: input),
-            output: NodeSpec(size: PixelSize(width: 2, height: 1), pixelFormat: .rgba16Float),
+            textures: NodeTextures(output: NodeSpec(size: PixelSize(width: 2, height: 1), pixelFormat: .rgba16Float)),
             frameInfo: frameInfo
         )
         #expect(pixels(of: output) == [SIMD4(0.75, 0.5, 0, 7), SIMD4(1, 1, 1, 7)])
@@ -179,8 +210,8 @@ struct DisplayNodeTests {
         let input = try texture(width: 2, height: 1, [SIMD4(1, 0, 0, 1), SIMD4(0, 1, 0, 1)])
         let double = try node("double")
         let spec = NodeSpec(size: PixelSize(width: 2, height: 1), pixelFormat: .rgba16Float)
-        let output = try double.configure(input: spec, context: NodeContext(hook: .main, scaledSize: PixelSize(width: 4, height: 2)))
-        let pixels = try pixels(of: double.run(input: Metal4NodeTexture(texture: input), output: output))
+        let textures = try double.configure(input: spec, context: NodeContext(hook: .main, scaledSize: PixelSize(width: 4, height: 2)))
+        let pixels = try pixels(of: double.run(input: Metal4NodeTexture(texture: input), textures: textures))
         let red = SIMD4<Float16>(1, 0, 0, 1)
         let green = SIMD4<Float16>(0, 1, 0, 1)
         #expect(pixels == [red, red, green, green, red, red, green, green])
@@ -264,7 +295,7 @@ final class PlaneScaledLumaNode: Metal4ShaderNode {
 
     init(host: ModuleHost) {}
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { input }
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
     func prepare(device: any MTLDevice) throws {}
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {}
 }

@@ -138,6 +138,8 @@ struct DisplayEncoder {
         /// `Metal4NodePass.inputMultiplier`.
         let inputMultiplier: Float
         let bindings: [Metal4NodeBindings.Entry]
+        /// `DisplayStep.Node.index`, which keys `DisplayResources.scratch`.
+        let index: Int
         let output: Texture
         /// Its uniform region in each frame (`uniformRegion`).
         let uniforms: Int
@@ -383,6 +385,7 @@ struct DisplayEncoder {
             headroom: frame.headroom,
             inputMultiplier: pass.inputMultiplier,
             bindings: Metal4NodeBindings(pass.bindings, source: frame.source, resources: resources),
+            scratch: resources?.scratch[pass.index] ?? [],
             frameInfo: frame.info
         ))
     }
@@ -468,6 +471,7 @@ extension DisplayEncoder {
                     }
                     return .init(source: source, transform: DisplayEncoder.transform(of: name, in: plan), multiplier: multiplier(name))
                 },
+                index: index,
                 output: DisplayEncoder.texture(pass.output, in: plan),
                 uniforms: uniformRegions - 1
             )
@@ -605,6 +609,17 @@ extension MTLPixelFormat {
         case .rgb10a2Unorm: .rgb10a2Unorm
         case .bgr10a2Unorm: .bgr10a2Unorm
         case .rgba16Float: .rgba16Float
+        }
+    }
+
+    init(_ format: ScratchTexture.Format) {
+        self = switch format {
+        case .r16Float: .r16Float
+        case .rg16Float: .rg16Float
+        case .rgba16Float: .rgba16Float
+        case .r32Float: .r32Float
+        case .rg32Float: .rg32Float
+        case .rgba32Float: .rgba32Float
         }
     }
 }

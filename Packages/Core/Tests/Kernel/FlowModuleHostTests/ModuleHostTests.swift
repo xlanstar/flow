@@ -35,7 +35,7 @@ private final class StubNode: ShaderNode {
     let descriptor: NodeDescriptor
     let runtime = RuntimeID("stub")
     init(_ id: String) { descriptor = NodeDescriptor(id: id, placement: .display(.main)) }
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { input }
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
     func setQuality(_ level: Int) {}
 }
 

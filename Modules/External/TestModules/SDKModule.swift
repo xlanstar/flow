@@ -41,11 +41,11 @@ private func store(_ name: String, text: String) {
 
 /// What probe's `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
 private enum Recorded: Int {
-    case encode, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame
+    case encode, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame, scratch
 
     static let names = [
         "probe_encode", "probe_bindings", "probe_binding_offset_y", "probe_binding_multiplier", "probe_input_offset_x",
-        "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame",
+        "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame", "probe_scratch",
     ]
 }
 
@@ -537,11 +537,11 @@ final class SDKInvertNode: Metal4ShaderNode {
         get throws { try host.resourcesDirectory().appending(path: "Invert.metallib") }
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         guard try FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else {
             throw ModuleError(.failed, "no Invert.metallib")
         }
-        return input
+        return NodeTextures(output: input)
     }
 
     func prepare(device: any MTLDevice) throws {
@@ -592,7 +592,7 @@ final class SDKProbeNode: Metal4ShaderNode {
         count("node_destroy")
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         count("probe_configure")
         let main = context.bindings["MAIN"]
         store("probe_context", text: [
@@ -602,9 +602,9 @@ final class SDKProbeNode: Metal4ShaderNode {
             "peaks \(context.sourcePeak.map { "\($0)" } ?? "none") \(context.targetPeak.map { "\($0)" } ?? "none")",
             "MAIN \(main.map { "\($0.size.width)x\($0.size.height) \($0.pixelFormat) \($0.offset.x),\($0.offset.y)" } ?? "none")",
         ].joined(separator: "; "))
-        return NodeSpec(
-            size: PixelSize(width: input.size.width * 2, height: input.size.height), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5)
-        )
+        let output = NodeSpec(size: PixelSize(width: input.size.width * 2, height: input.size.height), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5))
+        let quarter = PixelSize(width: input.size.width / 4, height: input.size.height / 4)
+        return NodeTextures(output: output, scratch: [ScratchTexture(size: quarter, format: .r16Float), ScratchTexture(size: input.size, format: .rgba32Float)])
     }
 
     func setQuality(_ level: Int) {
@@ -619,6 +619,8 @@ final class SDKProbeNode: Metal4ShaderNode {
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
         record(.encode, recorded[Recorded.encode.rawValue] + 1)
         record(.bindings, Int64(pass.bindings.count))
+        // The count, and the width of the last, which reads the texture Flow passed.
+        record(.scratch, Int64(pass.scratch.count) * 1000 + Int64(pass.scratch.isEmpty ? 0 : pass.scratch[pass.scratch.count - 1].width))
         if pass.bindings.count > 1 {
             record(.bindingOffsetY, Int64((pass.bindings[1].offset.y * 1000).rounded()))
             record(.bindingMultiplier, Int64((pass.bindings[1].multiplier * 1000).rounded()))

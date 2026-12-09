@@ -34,11 +34,11 @@ public final class SharpenNode: Metal4SamplerNode, Sendable {
         return -1 / (8 + (5 - 8) * sharpness)
     }
 
-    public func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    public func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         let strength = context.properties[PropertyKey<Int>.renderSharpen.name].flatMap(Int.init(propertyValue:)) ?? 0
         guard strength > 0 else { throw Off() }
         peak.store(Self.peak(strength: min(strength, 100)).bitPattern, ordering: .relaxed)
-        return input
+        return NodeTextures(output: input)
     }
 
     public func setQuality(_ level: Int) {}

@@ -37,7 +37,7 @@ class ShaderNodeBridge {
         self.host = host
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { preconditionFailure("abstract") }
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { preconditionFailure("abstract") }
     func setQuality(_ level: Int) { preconditionFailure("abstract") }
     func prepare(device: any MTLDevice) throws { preconditionFailure("abstract") }
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) { preconditionFailure("abstract") }
@@ -48,12 +48,12 @@ class ShaderNodeBridge {
     static func vtable(_ node: some Metal4ShaderNode, host: ModuleHost) -> FlowDisplayNode {
         var flow = FlowDisplayNode.empty()
         flow.ctx = Unmanaged.passRetained(TypedMetal4ShaderNodeBridge(node, host: host) as ShaderNodeBridge).toOpaque()
-        flow.configure = { ctx, input, context, output, failure in
+        flow.configure = { ctx, input, context, textures, failure in
             let bridge = contextObject(ctx, as: ShaderNodeBridge.self)
             do {
-                guard let input, let output else { throw ModuleError(.failed, "no input or output") }
-                let spec = try bridge.configure(input: NodeSpec(FlowNodeSpec(reading: input)), context: NodeContext(json: context.string))
-                spec.abi.write(to: output)
+                guard let input, let textures else { throw ModuleError(.failed, "no input or textures") }
+                try bridge.configure(input: NodeSpec(FlowNodeSpec(reading: input)), context: NodeContext(json: context.string))
+                    .write(to: textures)
                 return FLOW_OK
             } catch {
                 return bridge.host.fail(failure, error)
@@ -96,7 +96,7 @@ private final class TypedMetal4ShaderNodeBridge<Node: Metal4ShaderNode>: ShaderN
         super.init(host: host)
     }
 
-    override func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    override func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         try node.configure(input: input, context: context)
     }
 

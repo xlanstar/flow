@@ -111,6 +111,8 @@ final class PassMemoryPool {
 final class DisplayResources: @unchecked Sendable {
     /// `DisplayPlan.textures`, in order.
     let textures: [any MTLTexture]
+    /// Each node's `NodePass.scratch`, by `DisplayStep.Node.index`; alive only during its pass, so they alias the rest.
+    let scratch: [[any MTLTexture]]
     let keptOutput: (any MTLTexture)?
     let memory: PassMemory
     let nodes: [RunnableNode]
@@ -125,27 +127,39 @@ final class DisplayResources: @unchecked Sendable {
 
     /// Where `plan`'s textures go in a heap.
     struct Layout {
-        /// `DisplayPlan.textures`, then the kept `OUTPUT` if the plan writes it.
+        /// `DisplayPlan.textures`, the node passes' scratch textures in pass order, then the kept `OUTPUT` if the plan
+        /// writes it.
         let descriptors: [MTLTextureDescriptor]
         let offsets: [Int]
+        /// `DisplayStep.Node.index` of each scratch texture's node.
+        let scratchNodes: [Int]
         let heapBytes: Int
         let textureBytes: Int
 
         init(_ plan: DisplayPlan, device: any MTLDevice) throws(MetalError) {
-            var textures = plan.textures.map { ($0.size, $0.pixelFormat) }
+            var textures = plan.textures.map { ($0.size, MTLPixelFormat($0.pixelFormat)) }
             var lifetimes: [ClosedRange<Int>] = []
             for texture in plan.textures {
                 guard let lifetime = plan.lifetime(of: texture.name) else { throw .unsupportedPlan("no pass writes \(texture.name)") }
                 lifetimes.append(lifetime)
             }
+            var scratchNodes: [Int] = []
+            for (index, pass) in plan.passes.enumerated() {
+                guard case .node(let pass) = pass else { continue }
+                for texture in pass.scratch {
+                    textures.append((texture.size, MTLPixelFormat(texture.format)))
+                    lifetimes.append(index...index)
+                    scratchNodes.append(pass.node.index)
+                }
+            }
             if plan.writesOutput {
                 // Later frames' redraws read it, so it lives through every pass.
-                textures.append((plan.output.size, plan.keptOutputFormat))
+                textures.append((plan.output.size, MTLPixelFormat(plan.keptOutputFormat)))
                 lifetimes.append(0...(plan.passes.count - 1))
             }
             descriptors = textures.map { size, format in
                 let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                    pixelFormat: MTLPixelFormat(format),
+                    pixelFormat: format,
                     width: size.width,
                     height: size.height,
                     mipmapped: false
@@ -157,22 +171,35 @@ final class DisplayResources: @unchecked Sendable {
             }
             let sizes = descriptors.map { device.heapTextureSizeAndAlign(descriptor: $0) }
             offsets = DisplayResources.placements(sizes: sizes.map { ($0.size, $0.align) }, lifetimes: lifetimes)
+            self.scratchNodes = scratchNodes
             heapBytes = zip(offsets, sizes).map { $0 + $1.size }.max() ?? 0
             textureBytes = sizes.reduce(0) { $0 + $1.size }
         }
     }
 
     init(_ plan: DisplayPlan, layout: Layout, memory: PassMemory, nodes: [RunnableNode]) throws(MetalError) {
+        let tableCount = plan.textures.count
         var textures: [any MTLTexture] = []
         for (index, descriptor) in layout.descriptors.enumerated() {
             guard let texture = memory.heap.makeTexture(descriptor: descriptor, offset: layout.offsets[index]) else {
                 throw .commandQueueCreation
             }
-            texture.label = index < plan.textures.count ? plan.textures[index].name.rawValue : DisplayTextureName.output.rawValue
+            texture.label = if index < tableCount {
+                plan.textures[index].name.rawValue
+            } else if index - tableCount < layout.scratchNodes.count {
+                "\(nodes[layout.scratchNodes[index - tableCount]].node.id) scratch"
+            } else {
+                DisplayTextureName.output.rawValue
+            }
             textures.append(texture)
         }
         keptOutput = plan.writesOutput ? textures.removeLast() : nil
-        self.textures = textures
+        var scratch = [[any MTLTexture]](repeating: [], count: nodes.count)
+        for (offset, node) in layout.scratchNodes.enumerated() {
+            scratch[node].append(textures[tableCount + offset])
+        }
+        self.textures = Array(textures[..<tableCount])
+        self.scratch = scratch
         self.memory = memory
         self.nodes = nodes
         nodeResidencySets = nodes.compactMap(\.residencySet)

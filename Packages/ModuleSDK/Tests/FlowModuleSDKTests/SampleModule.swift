@@ -449,10 +449,10 @@ final class SampleInvertNode: Metal4ShaderNode {
         host.log(.info, "invert deinit on main \(pthread_main_np() != 0)")
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         let library = try host.resourcesDirectory().appending(path: "Sample.metallib")
         guard FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else { throw ModuleError(.failed, "no Sample.metallib") }
-        return input
+        return NodeTextures(output: input)
     }
 
     func prepare(device: any MTLDevice) throws {
@@ -469,25 +469,30 @@ final class SampleInvertNode: Metal4ShaderNode {
     }
 }
 
-/// A 2× upscale at `main`, only when the output is at least twice the picture and `com.example.sample.double` is not
-/// `false`; two quality levels, and a residency set of its own.
+/// A 2× upscale at `main` into a scratch texture, then copied to the output, only when the output is at least twice the
+/// picture and `com.example.sample.double` is not `false`; two quality levels, and a residency set of its own.
 final class SampleDoubleNode: Metal4ShaderNode {
     let descriptor = NodeDescriptor(id: "com.example.sample.double", hook: .main, qualityLevels: 2, properties: ["com.example.sample.double"])
     let host: ModuleHost
-    private let kernel: SampleKernelCache
+    private let double: SampleKernelCache
+    private let copy: SampleKernelCache
 
     init(host: ModuleHost) {
         self.host = host
-        kernel = SampleKernelCache("sample_double", host: host)
+        double = SampleKernelCache("sample_double", host: host)
+        copy = SampleKernelCache("sample_copy", host: host)
     }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         if context.properties["com.example.sample.double"] == .bool(false) { throw ModuleError(.failed, "turned off") }
         let size = PixelSize(width: input.size.width * 2, height: input.size.height * 2)
         guard context.scaledSize.width >= size.width, context.scaledSize.height >= size.height else {
             throw ModuleError(.failed, "no 2× upscale needed")
         }
-        return NodeSpec(size: size, pixelFormat: .rgba16Float, offset: input.offset)
+        return NodeTextures(
+            output: NodeSpec(size: size, pixelFormat: .rgba16Float, offset: input.offset),
+            scratch: [ScratchTexture(size: size, format: .rgba16Float)]
+        )
     }
 
     func setQuality(_ level: Int) {
@@ -495,15 +500,23 @@ final class SampleDoubleNode: Metal4ShaderNode {
     }
 
     func prepare(device: any MTLDevice) throws {
-        try kernel.prepare(device: device)
+        try double.prepare(device: device)
+        try copy.prepare(device: device)
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        guard let kernel = kernel.prepared else { return }
-        kernel.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
-        kernel.table.setTexture(pass.output.gpuResourceID, index: 1)
-        kernel.dispatch(encoder, output: pass.output)
+        // Indexed: `first`, generic, allocates in debug builds.
+        guard let double = double.prepared, let copy = copy.prepared, !pass.scratch.isEmpty else { return }
+        let scratch = pass.scratch[0]
+        double.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+        double.table.setTexture(scratch.gpuResourceID, index: 1)
+        double.dispatch(encoder, output: scratch)
+        // The copy reads what the upscale wrote.
+        encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: [.device])
+        copy.table.setTexture(scratch.gpuResourceID, index: 0)
+        copy.table.setTexture(pass.output.gpuResourceID, index: 1)
+        copy.dispatch(encoder, output: pass.output)
     }
 
-    var residencySet: (any MTLResidencySet)? { kernel.prepared?.residency }
+    var residencySet: (any MTLResidencySet)? { double.prepared?.residency }
 }

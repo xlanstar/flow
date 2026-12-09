@@ -63,7 +63,7 @@ final class NodePassRunner {
         return pixels
     }
 
-    /// A pass from `input` to `output`, with `bindings` and this frame's `FlowFrameInfo.frame`.
+    /// A pass from `input` to `output`, with `bindings`, `scratch`, and this frame's `FlowFrameInfo.frame`.
     func pass(
         input: any MTLTexture,
         output: any MTLTexture,
@@ -71,6 +71,7 @@ final class NodePassRunner {
         inputMultiplier: Float = 1,
         headroom: Double = 1,
         bindings: Metal4NodeBindings = Metal4NodeBindings(),
+        scratch: [any MTLTexture] = [],
         frame: UInt32 = 0
     ) -> Metal4NodePass {
         Metal4NodePass(
@@ -82,6 +83,7 @@ final class NodePassRunner {
             headroom: headroom,
             inputMultiplier: inputMultiplier,
             bindings: bindings,
+            scratch: scratch,
             frameInfo: FlowFrameInfo(size: .zero, textureOffset: .zero, frame: frame, random: 0, transfer: FLOW_TRANSFER_SDR)
         )
     }

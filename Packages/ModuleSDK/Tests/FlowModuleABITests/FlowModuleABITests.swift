@@ -17,7 +17,8 @@ struct FlowModuleABITests {
     static void encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
         (void)ctx;
     #ifdef __OBJC__
-        MTLSize size = MTLSizeMake(pass->output.width, pass->output.height, 1);
+        id<MTLTexture> target = pass->scratch_count > 0 ? pass->scratch[0] : pass->output;
+        MTLSize size = MTLSizeMake(target.width, target.height, 1);
         [encoder dispatchThreads:size threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
     #else
         (void)encoder;
@@ -118,9 +119,11 @@ struct FlowModuleABITests {
     /// Swift imports the Objective-C Metal types: unretained in fields, protocol existentials in parameters.
     @Test func swiftSeesTheMetalTypes() {
         let texture: Unmanaged<any MTLTexture>? = FlowMetal4NodePass().input
+        // A pointer to unretained references imports as strong ones, which have the same layout.
+        let scratch: UnsafePointer<(any MTLTexture)?>? = FlowMetal4NodePass().scratch
         let prepare: (@convention(c) (UnsafeMutableRawPointer?, (any MTLDevice)?, UnsafeMutablePointer<FlowError>?) -> Int32)? =
             FlowMetal4Node().prepare
         let residency: (@convention(c) (UnsafeMutableRawPointer?) -> (any MTLResidencySet)?)? = FlowMetal4Node().residency_set
-        #expect(texture == nil && prepare == nil && residency == nil)
+        #expect(texture == nil && scratch == nil && prepare == nil && residency == nil)
     }
 }

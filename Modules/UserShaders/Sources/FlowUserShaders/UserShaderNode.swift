@@ -190,7 +190,7 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
 
     var residencySet: (any MTLResidencySet)? { resources.residencySet }
 
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         let options = context.properties[PropertyKey<PropertyObject>.renderUserShaderOpts.name].flatMap(PropertyObject.init(propertyValue:))
         var values = compiledValues
         for parameter in uniformParameters {
@@ -219,10 +219,10 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         for (index, parameter) in uniformParameters.enumerated() {
             parameterBits[index].store(Self.bits(values[parameter.name] ?? parameter.defaultValue, of: parameter.type), ordering: .relaxed)
         }
-        return NodeSpec(
+        return NodeTextures(output: NodeSpec(
             texture: TextureSpec(size: PixelSize(width: size.width, height: size.height), pixelFormat: .rgba16Float),
             transform: TextureTransform(offset: offset)
-        )
+        ))
     }
 
     /// Its pipeline state belongs to the device it was compiled on.

@@ -104,13 +104,44 @@ final class RecordingNode: Metal4ShaderNode, @unchecked Sendable {
         self.node = node
     }
 
-    func configure(input: NodeSpec, context: NodeContext) -> NodeSpec { input }
+    func configure(input: NodeSpec, context: NodeContext) -> NodeTextures { NodeTextures(output: input) }
     func setQuality(_ level: Int) {}
     func prepare(device: any MTLDevice) throws { try node.prepare(device: device) }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
         passes.append((pass.inputTransform, pass.uniformAddress))
         node.encode(encoder, pass: pass)
+    }
+}
+
+/// Inverts through two scratch textures, a barrier between each of its three dispatches: input → inverted → copied
+/// (inverted twice) → output.
+final class ScratchNode: Metal4ShaderNode, @unchecked Sendable {
+    let descriptor = NodeDescriptor(id: "scratch", placement: .display(.main))
+    private let kernel: InvertKernel
+    private(set) var scratch: [[any MTLTexture]] = []
+
+    init(context: Metal4Context) throws {
+        kernel = try InvertKernel(context: context)
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) -> NodeTextures {
+        NodeTextures(output: input, scratch: [
+            ScratchTexture(size: input.texture.size, format: .rgba16Float),
+            ScratchTexture(size: input.texture.size, format: .rgba32Float),
+        ])
+    }
+
+    func setQuality(_ level: Int) {}
+    func prepare(device: any MTLDevice) throws { try kernel.check(device) }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        scratch.append(pass.scratch)
+        kernel.dispatch(encoder, input: pass.input, output: pass.scratch[0])
+        encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: [.device])
+        kernel.dispatch(encoder, input: pass.scratch[0], output: pass.scratch[1])
+        encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: [.device])
+        kernel.dispatch(encoder, input: pass.scratch[1], output: pass.output)
     }
 }
 
@@ -130,7 +161,7 @@ final class SourceSampler: Metal4SamplerNode, @unchecked Sendable {
         self.uniforms = uniforms
     }
 
-    func configure(input: NodeSpec, context: NodeContext) -> NodeSpec { input }
+    func configure(input: NodeSpec, context: NodeContext) -> NodeTextures { NodeTextures(output: input) }
     func setQuality(_ level: Int) {}
 
     func prepare(device: any MTLDevice) throws -> MTL4FunctionDescriptor {
@@ -157,7 +188,7 @@ final class SourceSampler: Metal4SamplerNode, @unchecked Sendable {
 final class ForeignNode: ShaderNode {
     let descriptor = NodeDescriptor(id: "foreign", placement: .display(.main))
     let runtime = RuntimeID("foreign")
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { input }
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
     func setQuality(_ level: Int) {}
 }
 
@@ -224,6 +255,37 @@ extension Metal4Tests {
             // Three passes, each with a region of its own in each frame; the node's is the second.
             #expect(Set(slots.flatMap { slot in (0..<3).map { region(slot: slot, pass: $0) } }).count == slots.count * 3)
             #expect(node.passes.allSatisfy { pass in slots.contains { region(slot: $0, pass: 1) == pass.uniforms } })
+        }
+
+        @Test("A node's scratch textures are its pass's alone: in the heap, aliasing textures of other passes", arguments: [1, 2])
+        func scratchTextures(count: Int) throws {
+            let source = PixelSize(width: 16, height: 16)
+            let buffer = try makePixelBuffer(.nv12, range: .limited, size: source) { _, _ in Self.color }
+            var plan = MultiPassPlans.main(makePlan(source: source, format: .nv12, color: .bt709, output: Self.size), nodes: count)
+            let scratch = [ScratchTexture(size: source, format: .rgba16Float), ScratchTexture(size: source, format: .rgba32Float)]
+            for index in 1...count {
+                guard case .node(var pass) = plan.passes[index] else { continue }
+                pass.scratch = scratch
+                plan.passes[index] = .node(pass)
+            }
+            let context = try requireContext()
+            let nodes = try (0..<count).map { _ in try ScratchNode(context: context) }
+            let harness = try Harness(plan, nodes: nodes)
+            Self.render(harness, buffer)
+
+            let video = expectedRGB(Self.color, matrix: .bt709, range: .limited, bitDepth: 8, outputBits: 8)
+            #expect(readPixel(harness.presenter, x: 16, y: 8).isClose(to: count == 1 ? Self.invert(video) : video, tolerance: 1))
+            let given = try #require(nodes[0].scratch.first)
+            #expect(given.map(\.pixelFormat) == [.rgba16Float, .rgba32Float])
+            #expect(given.allSatisfy { $0.width == source.width && $0.height == source.height && $0.heap != nil })
+            let resources = try #require(harness.pipeline.encoder.resources)
+            let access = DisplayEncoder.access(of: plan.passes[1], writesOutput: false, in: plan, resources: resources)
+            let ranges = given.map { PassAccess.Memory.heap($0.heapOffset..<($0.heapOffset + $0.allocatedSize)) }
+            #expect(ranges.allSatisfy { access.reads.contains($0) && access.writes.contains($0) })
+            // The second node's scratch textures share memory with MAIN and the first node's, which live in other passes.
+            let scratchBytes = given.reduce(0) { $0 + $1.allocatedSize }
+            let table = resources.textures.reduce(0) { $0 + $1.allocatedSize }
+            #expect(resources.heapBytes == (count == 1 ? table + scratchBytes : resources.textureBytes - scratchBytes - table / 3))
         }
 
         @Test("A node at scaled writes the target: the letterbox is inverted too")
