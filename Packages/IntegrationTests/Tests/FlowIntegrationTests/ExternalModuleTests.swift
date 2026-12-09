@@ -1,35 +1,55 @@
 import CoreVideo
+import FlowComponents
 import FlowController
+import FlowDiagnostics
 import FlowEngine
 import FlowExternal
 import FlowMedia
+@_spi(Benchmark) import FlowMetal
 import FlowModuleAPI
 import FlowModuleHost
 import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
+import IOSurface
 import Testing
 
 /// `Modules/External/TestModules/SyntheticModule.c` as a `.flowmodule` bundle in a temporary directory, built and signed
 /// as authors' tools do; removed on deinit.
 final class SyntheticModuleBundle {
-    static let source = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../Modules/External/TestModules/SyntheticModule.c").standardizedFileURL
+    static let id = "com.example.synthetic"
+    static let sources = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../Modules/External/TestModules").standardizedFileURL
     static let include = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../ModuleSDK/Sources/FlowModuleABI/include").standardizedFileURL
+    static let invertShader = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../Modules/Metal/Shaders/Invert.metal").standardizedFileURL
 
     let root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
 
-    init() throws {
+    /// - Parameter nodes: Also SyntheticNode.m's Display Graph nodes but probe (`TEST_NODE`, `TEST_NO_PROBE`), with
+    ///   FlowMetal's Invert.metal as Contents/Resources/Invert.metallib.
+    init(nodes: Bool = false) async throws {
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
-        let manifest = ["id": "com.example.synthetic", "name": "Synthetic", "version": "1.0.0", "abi": 0] as [String: Any]
+        let manifest = ["id": Self.id, "name": "Synthetic", "version": "1.0.0", "abi": 0] as [String: Any]
         try JSONSerialization.data(withJSONObject: manifest).write(to: root.appending(path: "Contents/flowmodule.json"))
         let binary = root.appending(path: "Contents/MacOS/Module.dylib")
-        try Self.run("clang", [
+        var arguments = [
             "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-O2", "-I", Self.include.path,
-            "-framework", "CoreVideo", "-framework", "CoreFoundation", "-o", binary.path, Self.source.path,
-        ])
-        try Self.run("codesign", ["--force", "--sign", "-", binary.path])
+            "-framework", "CoreVideo", "-framework", "CoreFoundation", "-o", binary.path,
+            Self.sources.appending(path: "SyntheticModule.c").path,
+        ]
+        if nodes {
+            arguments += ["-DTEST_NODE", "-DTEST_NO_PROBE", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal"]
+            arguments.append(Self.sources.appending(path: "SyntheticNode.m").path)
+        }
+        try await Self.run("clang", arguments)
+        try await Self.run("codesign", ["--force", "--sign", "-", binary.path])
+        if nodes {
+            let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+            try await Self.run("metal", ["-std=metal4.0", "-o", resources.appending(path: "Invert.metallib").path, Self.invertShader.path])
+        }
     }
 
     deinit {
@@ -44,15 +64,21 @@ final class SyntheticModuleBundle {
         }
     }
 
-    private static func run(_ tool: String, _ arguments: [String]) throws {
+    /// Awaits the tool rather than blocking: the suites share the main actor, so a blocking build delays the others'
+    /// playback past their checks.
+    private static func run(_ tool: String, _ arguments: [String]) async throws {
+        let errors = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).log")
+        try #require(FileManager.default.createFile(atPath: errors.path, contents: nil))
+        defer { try? FileManager.default.removeItem(at: errors) }
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/xcrun")
         process.arguments = [tool] + arguments
-        let errors = Pipe()
-        process.standardError = errors
-        try process.run()
-        let output = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        process.standardError = try FileHandle(forWritingTo: errors)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            process.terminationHandler = { _ in continuation.resume() }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+        let output = try String(decoding: Data(contentsOf: errors), as: UTF8.self)
         try #require(process.terminationStatus == 0, "\(tool): \(output)")
     }
 }
@@ -63,7 +89,7 @@ final class SyntheticModuleBundle {
 struct ExternalModuleTests {
     /// Source, demuxer, and video decoder from the module: IOSurface-backed frames in order, an exact seek, the end.
     @Test func playsThroughTheModulesDemuxerAndDecoder() async throws {
-        let module = try SyntheticModuleBundle()
+        let module = try await SyntheticModuleBundle()
         let harness = try Harness(audio: false, modules: [module.entry])
         let session = harness.session
         try await session.attach(PresentationSurface(NSObject()))
@@ -85,5 +111,103 @@ struct ExternalModuleTests {
         #expect(harness.rendered.allSatisfy { $0.surfaceID != nil && $0.pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange })
         #expect(harness.rendered.allSatisfy { $0.size == PixelSize(width: 64, height: 48) })
         await session.shutdown()
+    }
+
+    /// The module's `invert` draws what the built-in `InvertNode` draws; disabled, the module leaves the plan as it was
+    /// without nodes.
+    @Test(.requiresMetal4) func nodeDrawsAsInvertNode() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true)
+        let player = try await OffscreenNodePlayer(module: module, enabled: false)
+        let plain = try #require(player.session.displayPlan)
+        #expect(player.nodes.isEmpty)
+
+        // The same id: plans name their nodes.
+        let builtIn = try InvertNode(id: "invert")
+        try player.registrar.register(builtIn)
+        let expected = try await player.picture(running: "invert")
+        let invertPlan = player.session.displayPlan
+        try player.registrar.unregister(builtIn)
+        #expect(await player.harness.wait { player.session.displayPlan == plain })
+
+        try player.harness.host.setEnabled(true, module: SyntheticModuleBundle.id)
+        let drawn = try await player.picture(running: "invert")
+        #expect(player.session.displayPlan == invertPlan)
+        #expect(drawn.count == expected.count)
+        #expect(zip(drawn, expected).count { $0 != $1 } == 0)
+        #expect(zip(drawn, player.plainPicture).count { $0 != $1 } > 0)
+
+        try player.harness.host.setEnabled(false, module: SyntheticModuleBundle.id)
+        #expect(await player.harness.wait { player.session.displayPlan == plain && player.nodes.isEmpty })
+        await player.session.shutdown()
+    }
+
+    /// A node whose `prepare` fails is left out alone: the built-in `InvertNode` and the module's other nodes stay in the
+    /// plan, and the statistics give the reason.
+    @Test(.requiresMetal4) func failedPrepareLeavesOnlyThatNodeOut() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true)
+        let player = try await OffscreenNodePlayer(module: module, enabled: true, nodes: [InvertNode(id: "flow-invert")])
+        #expect(await player.harness.wait { ["flow-invert", "invert"].allSatisfy { id in player.nodes.contains { $0.id == id && $0.pass != nil } } })
+        let broken = player.nodes.first { $0.id == "broken" }
+        #expect(broken?.pass == nil)
+        #expect(broken?.skippedReason == "configure failed: prepare failed: broken on purpose (-1)")
+        await player.session.shutdown()
+    }
+}
+
+/// `h264-video-only.mp4` paused on its first frame, drawn offscreen by the Metal module without dither, with the
+/// synthetic module's nodes and `nodes` registered after it.
+@MainActor
+private final class OffscreenNodePlayer {
+    let harness: Harness
+    let surface = OffscreenSurface(size: PixelSize(width: 320, height: 180))
+    /// Registers what the test adds, after every module.
+    let registrar: ComponentRegistrar
+    /// The first frame drawn, without nodes if the module started disabled.
+    private(set) var plainPicture: [UInt8] = []
+
+    var session: PlayerSession { harness.session }
+    var nodes: [PlayerStatistics.NodeStatus] { harness.player.statistics.nodes }
+
+    init(module: SyntheticModuleBundle, enabled: Bool, nodes: [any RenderNode] = []) async throws {
+        harness = try Harness(display: false, audio: false, modules: [ModuleEntry(MetalModule.self), module.entry])
+        if !enabled { try harness.host.setEnabled(false, module: SyntheticModuleBundle.id) }
+        let owner = RegistrationOwner(id: "test")
+        harness.store.add(owner)
+        registrar = harness.store.makeRegistrar(owner: owner)
+        try registrar.register(OffscreenPresenterFactory())
+        for node in nodes {
+            try registrar.register(node)
+        }
+        try harness.player.set(.renderDither, to: "no")
+        try await session.attach(surface.presentationSurface)
+        try await harness.player.execute(.load, LoadRequest(Fixtures.url("h264-video-only.mp4"), paused: true))
+        try #require(await harness.wait { (harness.player.statistics.display?.framesSubmitted ?? 0) > 0 })
+        plainPicture = try picture()
+    }
+
+    /// The paused frame once drawn with `id`'s pass.
+    func picture(running id: String) async throws -> [UInt8] {
+        try #require(await harness.wait {
+            let statistics = harness.player.statistics
+            return statistics.nodes.contains { $0.id == id && $0.pass != nil }
+                && statistics.display?.lastPassCount == statistics.planPassCount
+        })
+        return try picture()
+    }
+
+    /// The BGRA rows of the target drawn last, once the GPU finished it.
+    private func picture() throws -> [UInt8] {
+        let presenter = try #require(surface.presenter)
+        try #require(presenter.waitUntilIdle())
+        let target = try #require(presenter.lastSurface as? IOSurface)
+        try #require(target.pixelFormat == kCVPixelFormatType_32BGRA)
+        target.lock(options: .readOnly, seed: nil)
+        defer { target.unlock(options: .readOnly, seed: nil) }
+        var bytes: [UInt8] = []
+        for row in 0..<target.height {
+            let start = target.baseAddress.advanced(by: row * target.bytesPerRow).assumingMemoryBound(to: UInt8.self)
+            bytes += UnsafeBufferPointer(start: start, count: target.width * 4)
+        }
+        return bytes
     }
 }

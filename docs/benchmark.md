@@ -161,7 +161,7 @@
 
 新步驟或模組須附情境。例外：只在既有 pass 內加逐像素運算、pass 數與 `DisplayCost` 不變的步驟（如色彩調整），以 `DisplayGraphTests` 驗證，不另立情境：這類步驟的成本小於 GPU 時間的雜訊（見 [GPU](#gpu)），量不出退步。
 
-外部模組（見[外部模組](architecture/modules.md#外部模組)）的 C ABI 以 Micro 的 `SyntheticDecoder.decode.direct` 與 `.cABI` 比較：同一個解碼器（測試模組的 C 解碼器與其 Swift 版，皆推出重用的 pixel buffer）直接註冊與經 adapter 時每個 packet 的指令數，配置次數皆為 0。
+外部模組（見[外部模組](architecture/modules.md#外部模組)）的 C ABI 以 Micro 的 `SyntheticDecoder.decode.direct` 與 `.cABI` 比較：同一個解碼器（測試模組的 C 解碼器與其 Swift 版，皆推出重用的 pixel buffer）直接註冊與經 adapter 時每個 packet 的指令數，配置次數皆為 0。Display Graph 節點以 `Metal4DisplayPipeline.render.node` 與 `.cABI` 比較：同一個 invert（`InvertNode` 與測試模組以 Objective-C 寫、用同一 kernel 的節點）直接註冊與經 adapter 時每幀的指令數，配置次數相同；M4 Max 上經 adapter 每幀約多 290 條指令（+0.5%）。
 
 ### 功能成本
 

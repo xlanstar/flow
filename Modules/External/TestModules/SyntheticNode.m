@@ -330,7 +330,9 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
     }
     host->error_clear(host->ctx, &error);
     store(COUNTER_REGISTER_INVERT, register_node("invert", &invert_node));
+#ifndef TEST_NO_PROBE
     store(COUNTER_REGISTER_PROBE, register_node("probe", &probe_node));
+#endif
     store(COUNTER_REGISTER_BROKEN, register_node("broken", &broken_node));
     store(COUNTER_REGISTER_UNKNOWN_RUNTIME, register_node("unknown-runtime", &unknown_runtime_node));
     store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("bad-descriptor", &bad_descriptor_node));

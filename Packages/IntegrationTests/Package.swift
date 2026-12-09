@@ -17,12 +17,14 @@ let package = Package(
         .package(path: "../../Modules/Libass"),
         .package(path: "../../Modules/VapourSynth"),
         .package(path: "../../Modules/External"),
+        .package(path: "../../Modules/Metal"),
     ],
     targets: [
         .testTarget(
             name: "FlowIntegrationTests",
             dependencies: [
                 .product(name: "FlowMedia", package: "Core"),
+                .product(name: "FlowDiagnostics", package: "Core"),
                 .product(name: "FlowController", package: "Core"),
                 .product(name: "FlowEngine", package: "Core"),
                 .product(name: "FlowModuleAPI", package: "Core"),
@@ -39,6 +41,7 @@ let package = Package(
                 .product(name: "FlowLibass", package: "Libass"),
                 .product(name: "FlowVapourSynth", package: "VapourSynth"),
                 .product(name: "FlowExternal", package: "External"),
+                .product(name: "FlowMetal", package: "Metal"),
             ],
             // FFmpeg and FriBidi frameworks sit next to the products; test bundles (Contents/MacOS) need three levels up.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../.."])]

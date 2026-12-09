@@ -10,7 +10,8 @@
 // Defines: TEST_NO_SUBTITLE_USE leaves subtitles.decoder out of FlowModule.uses; TEST_REQUIRE names a capability the
 // entry point fails without; TEST_ACTIVATE_FAILS makes activate fail; TEST_LOADING_RECORD, a quoted path, counts in
 // "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
-// TEST_NODE also uses display.node and display.node.metal4 and registers SyntheticNode.m's nodes, linked in.
+// TEST_NODE also uses display.node and display.node.metal4 and registers SyntheticNode.m's nodes, linked in; with
+// TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"

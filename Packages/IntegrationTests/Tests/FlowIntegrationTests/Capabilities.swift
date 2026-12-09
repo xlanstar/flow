@@ -1,6 +1,7 @@
 import AVFoundation
 import FlowTestSupport
 import IOKit
+import Metal
 import Synchronization
 import Testing
 import VideoToolbox
@@ -18,6 +19,9 @@ private let paravirtualVideoDecoder = {
     IOObjectRelease(service)
     return true
 }()
+
+/// Cached: the device is looked up once per process.
+private let hasMetal4 = MTLCreateSystemDefaultDevice()?.supportsFamily(.metal4) == true
 
 /// Whether VideoToolbox makes a session for each fixture's video, by name.
 private let sessionsMade = Mutex<[String: Bool]>([:])
@@ -46,6 +50,9 @@ private func videoToolboxMakesSession(for fixture: String) async -> Bool {
 }
 
 extension Trait where Self == ConditionTrait {
+    /// Skips without a Metal 4 GPU, as on a virtual machine's paravirtual GPU.
+    static var requiresMetal4: Self { .enabled(if: hasMetal4, "Requires a Metal 4 GPU") }
+
     /// Skips without a VP9 hardware decoder, or with a paravirtual one: while it decodes, other sessions fail, in any
     /// process.
     static var requiresHardwareVP9: Self {

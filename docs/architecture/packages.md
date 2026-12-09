@@ -28,7 +28,7 @@ Flow/
 │   │       └── FlowTestSupport/ # mock 模組、RecordingComponentRegistrar、fixture、MemorySource
 │   ├── CLI/                     # 命令列工具 flow（FlowCLITool）與它和 App 共用的 FlowCLI：flow://open 連結、Command socket
 │   ├── Composition/             # FlowComposition：唯一組裝 Modules/* 之處；App 與 Benchmarks 共用
-│   ├── IntegrationTests/        # 真實模組 + mock 輸出的端到端播放測試
+│   ├── IntegrationTests/        # 真實模組 + mock 或 offscreen 輸出的端到端播放測試
 │   ├── Library/                 # FlowLibrary：播放紀錄與單檔覆寫（SwiftData）
 │   ├── MCP/                     # FlowMCP：MCP server（Streamable HTTP，僅 loopback）
 │   ├── ModuleSDK/               # FlowModuleABI：外部模組的 C ABI（flow_module.h）；FlowModuleSDK、FlowModuleSDKTesting：作者端的 Swift SDK 與假 host；同步到 flow-module-sdk

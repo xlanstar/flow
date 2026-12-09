@@ -84,37 +84,59 @@ private final class StubSink: FrameSink, @unchecked Sendable {
     func framesInFlightDidDecrease() {}
 }
 
-/// `Modules/External/TestModules/SyntheticModule.c` built with clang into a `.flowmodule` in a temporary directory and
-/// signed ad hoc, as authors' tools do.
-private enum SyntheticModuleBundle {
+/// `Modules/External/TestModules/SyntheticModule.c` with its nodes (`TEST_NODE`) built with clang into a `.flowmodule` in
+/// a temporary directory, with FlowMetal's Invert.metal as Contents/Resources/Invert.metallib, and signed ad hoc, as
+/// authors' tools do.
+enum SyntheticModuleBundle {
     static let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
 
-    /// Built once: each sample runs the benchmark's closure again.
-    @MainActor private static var factory: (any VideoDecoderFactory)?
+    /// Activated once: each sample runs the benchmark's closure again.
+    @MainActor private static var registrar: RecordingComponentRegistrar?
 
     /// The module's video decoder factory, through `NativeModule` as `--module` loads it.
     @MainActor
     static func videoDecoderFactory() throws -> any VideoDecoderFactory {
-        if let factory { return factory }
+        guard let factory = try activated().videoDecoders.first else { throw BundleError(message: "no video decoder") }
+        return factory
+    }
+
+    /// The module's `invert`, FlowMetal's `InvertNode` in Objective-C behind the C ABI.
+    @MainActor
+    static func invertNode() throws -> any ShaderNode {
+        guard let node = try activated().renderNodes.first(where: { $0.descriptor.id == "invert" }) as? any ShaderNode else {
+            throw BundleError(message: "no invert node")
+        }
+        return node
+    }
+
+    @MainActor
+    private static func activated() throws -> RecordingComponentRegistrar {
+        if let registrar { return registrar }
         let root = FileManager.default.temporaryDirectory.appending(path: "Micro-\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+        let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
         let manifest = ["id": "com.example.synthetic", "name": "Synthetic", "version": "1.0.0", "abi": 0] as [String: Any]
         try JSONSerialization.data(withJSONObject: manifest).write(to: root.appending(path: "Contents/flowmodule.json"))
         let binary = root.appending(path: "Contents/MacOS/Module.dylib").path
+        let testModules = sources.appending(path: "Modules/External/TestModules")
         try run("clang", [
-            "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-O2",
+            "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-O2", "-DTEST_NODE", "-fobjc-arc",
             "-I", sources.appending(path: "Packages/ModuleSDK/Sources/FlowModuleABI/include").path,
-            "-framework", "CoreVideo", "-framework", "CoreFoundation",
-            "-o", binary, sources.appending(path: "Modules/External/TestModules/SyntheticModule.c").path,
+            "-framework", "CoreVideo", "-framework", "CoreFoundation", "-framework", "Foundation", "-framework", "Metal",
+            "-o", binary, testModules.appending(path: "SyntheticModule.c").path, testModules.appending(path: "SyntheticNode.m").path,
         ])
         try run("codesign", ["--force", "--sign", "-", binary])
+        try run("metal", [
+            "-std=metal4.0", "-o", resources.appending(path: "Invert.metallib").path,
+            sources.appending(path: "Modules/Metal/Shaders/Invert.metal").path,
+        ])
         let installed = InstalledModules(directory: root.appending(path: "Installed Modules", directoryHint: .isDirectory))
         guard let module = installed.modules(development: [root]).first else { throw BundleError(message: "the bundle does not read") }
         let registrar = RecordingComponentRegistrar()
         try module.make().activate(registrar.context)
-        guard let factory = registrar.videoDecoders.first else { throw BundleError(message: "no video decoder") }
-        self.factory = factory
-        return factory
+        self.registrar = registrar
+        return registrar
     }
 
     private static func run(_ tool: String, _ arguments: [String]) throws {

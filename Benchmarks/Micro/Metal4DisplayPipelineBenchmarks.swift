@@ -23,12 +23,21 @@ func metalDisplayPipelineBenchmarks() {
     renderBenchmark("Metal4DisplayPipeline.render.sampled", overlay: false, sampled: true)
     // Multi-pass: an `InvertNode` at `main`, so three passes (the picture to `MAIN`, the node, `scale` to the target) and
     // the plan's textures, as in `play-1080p24-h264-invert-node`.
-    renderBenchmark("Metal4DisplayPipeline.render.node", overlay: false, node: true)
+    renderBenchmark("Metal4DisplayPipeline.render.node", overlay: false, node: { try InvertNode() })
     // The same while the statistics are read: every frame also times each pass (docs/architecture/rendering.md#displayruntime).
-    renderBenchmark("Metal4DisplayPipeline.render.node.timed", overlay: false, node: true, timed: true)
+    renderBenchmark("Metal4DisplayPipeline.render.node.timed", overlay: false, node: { try InvertNode() }, timed: true)
+    // The abstraction tax of a third-party node (docs/benchmark.md#抽象化稅): the same, the node being the test module's
+    // `invert` behind the C ABI, loaded from a .flowmodule as Flow loads one.
+    renderBenchmark("Metal4DisplayPipeline.render.node.cABI", overlay: false, node: SyntheticModuleBundle.invertNode)
 }
 
-private func renderBenchmark(_ name: String, overlay: Bool, sampled: Bool = false, node: Bool = false, timed: Bool = false) {
+private func renderBenchmark(
+    _ name: String,
+    overlay: Bool,
+    sampled: Bool = false,
+    node: (@MainActor @Sendable () throws -> any ShaderNode)? = nil,
+    timed: Bool = false
+) {
     let holder = RenderFixtureHolder()
     Benchmark(
         name,
@@ -45,7 +54,8 @@ private func renderBenchmark(_ name: String, overlay: Bool, sampled: Bool = fals
             }
             if fixture.skipped != skipped { benchmark.error("frame skipped") }
         },
-        setup: { holder.fixture = try RenderFixture(overlay: overlay, sampled: sampled, node: node) },
+        // On the main actor, as the player compiles: the C ABI calls a node's `configure` and `residency_set` there.
+        setup: { try await MainActor.run { holder.fixture = try RenderFixture(overlay: overlay, sampled: sampled, node: node?()) } },
         teardown: {
             holder.fixture?.waitUntilIdle()
             holder.fixture = nil
@@ -54,7 +64,8 @@ private func renderBenchmark(_ name: String, overlay: Bool, sampled: Bool = fals
 }
 
 /// Built once per run in `setup`: creating the runtime compiles the display pipeline.
-private final class RenderFixtureHolder {
+// @unchecked Sendable: `setup` sets it on the main actor; `closure` and `teardown` read it after, never at once.
+private final class RenderFixtureHolder: @unchecked Sendable {
     var fixture: RenderFixture?
 }
 
@@ -74,10 +85,10 @@ private final class RenderFixture {
     private let overlay: OverlayFrame?
     private var next = 0
 
-    init(overlay: Bool, sampled: Bool, node: Bool) throws {
+    init(overlay: Bool, sampled: Bool, node: (any ShaderNode)?) throws {
         var input = perf01DisplayGraphInput
         input.overlay = overlay
-        let nodes = try node ? DisplayNodes(runtime: Metal4DisplayRuntime.runtimeID, nodes: [InvertNode()]) : nil
+        let nodes = node.map { DisplayNodes(runtime: Metal4DisplayRuntime.runtimeID, nodes: [$0]) }
         let compiled = try DisplayGraph.compile(input, nodes: nodes)
         let plan = compiled.plan
         if sampled {
