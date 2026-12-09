@@ -21,7 +21,8 @@ public struct SettingsView: View {
     /// - Parameters:
     ///   - player: Read only, for what settings.json cannot tell, such as `modules.list`.
     ///   - moduleViews: Their `settingsPanel` views show in the Modules page, their `tab` views as pages after it.
-    ///   - moduleInstall: Installs third-party modules in the Modules page, which shows once it prepares one.
+    ///   - moduleInstall: Installs third-party modules in the Modules page, which shows once it prepares one or
+    ///     `showModulesPage()`.
     ///   - restart: Quits and opens the app again; the Modules page offers it once a module needs a restart.
     public init(
         settings: any UserSettings,
@@ -55,6 +56,11 @@ public struct SettingsView: View {
         .onChange(of: offersProcessing, initial: true, showAvailablePane)
         // A `.flowmodule` opened in Finder confirms its install here.
         .onChange(of: moduleInstall?.isShowingConfirmation == true, initial: true) { if $1 { selection = .modules } }
+        .onChange(of: moduleInstall?.isModulesPageRequested == true, initial: true) {
+            guard $1 else { return }
+            selection = .modules
+            moduleInstall?.isModulesPageRequested = false
+        }
         .alert(Text("Can’t Save the Setting", bundle: #bundle), isPresented: $model.isShowingError, presenting: model.errorMessage) { _ in
         } message: { message in
             Text(message)

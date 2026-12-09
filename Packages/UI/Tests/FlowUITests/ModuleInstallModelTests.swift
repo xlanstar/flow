@@ -230,6 +230,13 @@ struct ModuleInstallModelTests {
         #expect(model.dataFolder(of: "com.example.none") == nil)
     }
 
+    /// A crash alert's “Show Modules”: the settings window shows the page and clears the request.
+    @Test func modulesPageIsRequested() {
+        #expect(!model.isModulesPageRequested)
+        model.showModulesPage()
+        #expect(model.isModulesPageRequested)
+    }
+
     @Test(arguments: [
         ("/tmp/AV1.flowmodule", true), ("/tmp/AV1.FlowModule", true), ("/tmp/movie.mp4", false),
         ("https://example.com/AV1.flowmodule", false),

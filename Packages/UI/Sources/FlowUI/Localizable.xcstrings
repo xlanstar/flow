@@ -2633,6 +2633,53 @@
         }
       }
     },
+    "Continue" : {
+      "comment" : "Alert at launch: button that keeps Flow running as it is instead of restarting in safe mode.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortfahren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "続ける"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계속"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "繼續"
+          }
+        }
+      }
+    },
     "Contrast" : {
       "comment" : "Settings window slider (video.contrast).",
       "localizations" : {
@@ -4654,6 +4701,100 @@
         }
       }
     },
+    "Flow quit unexpectedly soon after opening, more than once in a row. Safe mode opens Flow without third-party modules." : {
+      "comment" : "Alert at launch: message under “Restart in Safe Mode?”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow wurde mehrmals hintereinander kurz nach dem Öffnen unerwartet beendet. Im abgesicherten Modus wird Flow ohne Module von Drittanbietern geöffnet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow se cerró inesperadamente poco después de abrirse varias veces seguidas. El modo seguro abre Flow sin módulos de terceros."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow a quitté de façon inattendue peu après son ouverture, plusieurs fois de suite. Le mode sans échec ouvre Flow sans modules tiers."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flowが起動直後に予期せず終了することが続きました。セーフモードではサードパーティ製モジュールなしでFlowを開きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow가 열린 직후 예기치 않게 종료되는 일이 연속으로 발생했습니다. 안전 모드는 타사 모듈 없이 Flow를 엽니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 连续多次在打开后不久意外退出。安全模式会在不载入第三方模块的情况下打开 Flow。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 連續多次在打開後不久意外結束。安全模式會在不載入第三方模組的情況下打開 Flow。"
+          }
+        }
+      }
+    },
+    "Flow quit unexpectedly while running this module’s code. You can turn it back on in Settings › Modules." : {
+      "comment" : "Alert at launch: message under “Turn Off …?”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow wurde beim Ausführen von Code dieses Moduls unerwartet beendet. Du kannst es unter Einstellungen › Module wieder aktivieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow se cerró inesperadamente al ejecutar código de este módulo. Puedes volver a activarlo en Ajustes › Módulos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow a quitté de façon inattendue en exécutant le code de ce module. Vous pouvez le réactiver dans Réglages › Modules."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このモジュールのコードの実行中にFlowが予期せず終了しました。「設定」›「モジュール」でオンに戻せます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 모듈의 코드를 실행하는 중에 Flow가 예기치 않게 종료되었습니다. 설정 › 모듈에서 다시 켤 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 在运行此模块的代码时意外退出。你可以在“设置”›“模块”中重新打开它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flow 在執行此模組的程式碼時意外結束。你可以在「設定」›「模組」中重新開啟它。"
+          }
+        }
+      }
+    },
     "Flow starts with these values. Changes from the controls or keys last until you quit." : {
       "comment" : "Settings window footer of the playback, audio, and subtitle settings: they are starting values; adjustments in the player are not saved.",
       "localizations" : {
@@ -6064,6 +6205,53 @@
         }
       }
     },
+    "It made Flow quit unexpectedly while loading. You can turn it back on in Settings › Modules." : {
+      "comment" : "Alert at launch: message under “… Was Turned Off”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es hat Flow beim Laden unerwartet beendet. Du kannst es unter Einstellungen › Module wieder aktivieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hizo que Flow se cerrara inesperadamente al cargarse. Puedes volver a activarlo en Ajustes › Módulos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il a fait quitter Flow de façon inattendue pendant son chargement. Vous pouvez le réactiver dans Réglages › Modules."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み込み中にFlowが予期せず終了しました。「設定」›「モジュール」でオンに戻せます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로드 중에 Flow가 예기치 않게 종료되었습니다. 설정 › 모듈에서 다시 켤 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它在载入时导致 Flow 意外退出。你可以在“设置”›“模块”中重新打开它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它在載入時導致 Flow 意外結束。你可以在「設定」›「模組」中重新開啟它。"
+          }
+        }
+      }
+    },
     "It stops now and is removed when Flow restarts. Its data stays." : {
       "comment" : "Settings window, Modules page: message of the dialog that confirms uninstalling a module.",
       "localizations" : {
@@ -6107,6 +6295,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "它會立即停用，並在 Flow 重新啟動時移除。其資料會保留。"
+          }
+        }
+      }
+    },
+    "Keep On" : {
+      "comment" : "Alert at launch: button that leaves the module Flow crashed in turned on.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviert lassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener activado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser activé"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンのままにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "켜 두기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持打开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持開啟"
           }
         }
       }
@@ -7752,6 +7987,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未匯入"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "comment" : "Alert at launch: button that closes the alert.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceptar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "好"
           }
         }
       }
@@ -10388,6 +10670,100 @@
         }
       }
     },
+    "Restart in Safe Mode" : {
+      "comment" : "Alert at launch: button that quits Flow and opens it again in safe mode, without third-party modules.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im abgesicherten Modus neu starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reiniciar en modo seguro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer en mode sans échec"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セーフモードで再起動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안전 모드로 다시 시작"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以安全模式重新启动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以安全模式重新啟動"
+          }
+        }
+      }
+    },
+    "Restart in Safe Mode?" : {
+      "comment" : "Alert at launch: title after Flow quit unexpectedly soon after opening several times in a row.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im abgesicherten Modus neu starten?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reiniciar en modo seguro?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer en mode sans échec ?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セーフモードで再起動しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안전 모드로 다시 시작하겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要以安全模式重新启动吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要以安全模式重新啟動嗎？"
+          }
+        }
+      }
+    },
     "Restore Default" : {
       "comment" : "Settings window, Shortcuts page: menu item that brings back the default binding of a key.",
       "localizations" : {
@@ -11089,6 +11465,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顯示授權檔案"
+          }
+        }
+      }
+    },
+    "Show Modules" : {
+      "comment" : "Alert at launch: button that opens the Modules page of the settings window.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Module anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar módulos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les modules"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モジュールを表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모듈 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示模組"
           }
         }
       }
@@ -12738,6 +13161,100 @@
         }
       }
     },
+    "Turn Off" : {
+      "comment" : "Alert at launch: button that turns off the module Flow crashed in.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deaktivieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끄기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉"
+          }
+        }
+      }
+    },
+    "Turn Off “%@”?" : {
+      "comment" : "Alert at launch: title asking whether to turn off the module Flow crashed in during a past run; the module's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ deaktivieren?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Desactivar “%@”?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver « %@ » ?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」をオフにしますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’을(를) 끄겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要关闭“%@”吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要關閉「%@」嗎？"
+          }
+        }
+      }
+    },
     "URL" : {
       "comment" : "Open URL sheet: label of the field for the web address to play.",
       "localizations" : {
@@ -14379,6 +14896,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "影像 %1$@ · 音訊 %2$@"
+          }
+        }
+      }
+    },
+    "“%@” Was Turned Off" : {
+      "comment" : "Alert at launch: title after a module that made Flow quit while loading was turned off; the module's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ wurde deaktiviert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se desactivó “%@”"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » a été désactivé"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」をオフにしました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’이(가) 꺼졌습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已关闭“%@”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已關閉「%@」"
           }
         }
       }

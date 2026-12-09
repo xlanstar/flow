@@ -2,10 +2,13 @@ import Foundation
 import MachO
 
 /// What validation reads from an arm64 macOS dylib: its install name, the dylibs it loads, its minimum macOS, and its
-/// exports. Reads only the header, load commands, and export trie; a universal file is read at its arm64 slice.
+/// exports; and its UUID, which crash reports name it by. Reads only the header, load commands, and export trie; a
+/// universal file is read at its arm64 slice.
 struct MachOImage {
     /// LC_ID_DYLIB.
     var installName: String?
+    /// LC_UUID.
+    var uuid: UUID?
     /// Paths of every dylib load command (load, weak, reexport, lazy, upward).
     var dependencies: [String] = []
     /// From LC_BUILD_VERSION or LC_VERSION_MIN_MACOSX; `nil` if the image has neither.
@@ -69,6 +72,9 @@ struct MachOImage {
         case _ where Self.dylibCommands.contains(kind):
             guard let name = dylibName(in: range) else { throw fail("malformed dylib load command") }
             dependencies.append(name)
+        case UInt32(LC_UUID):
+            guard let command = command(uuid_command.self, in: range) else { throw fail("malformed LC_UUID") }
+            uuid = UUID(uuid: command.uuid)
         case UInt32(LC_BUILD_VERSION):
             guard let build = command(build_version_command.self, in: range) else { throw fail("malformed LC_BUILD_VERSION") }
             guard build.platform == UInt32(PLATFORM_MACOS) else { throw fail("not built for macOS") }

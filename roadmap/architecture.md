@@ -389,7 +389,7 @@ flowchart LR
 
 #### 外部模組
 
-現況（`ExternalModule`、加入、`retire`、安全模式、分工、ABI 的入口、能力與結構、來源、載入、載入中崩潰的復原、安裝與「模組」頁面）見[外部模組](../docs/architecture/modules.md#外部模組)。第三方模組以 C ABI 在行程內載入，不限語言；不用 ExtensionKit、XPC 與 wasm，內建模組維持靜態連結，library validation 已停用（ADR 28）。
+現況（`ExternalModule`、加入、`retire`、安全模式、分工、ABI 的入口、能力與結構、來源、載入、復原、安裝與「模組」頁面）見[外部模組](../docs/architecture/modules.md#外部模組)。第三方模組以 C ABI 在行程內載入，不限語言；不用 ExtensionKit、XPC 與 wasm，內建模組維持靜態連結，library validation 已停用（ADR 28）。
 
 ##### ABI
 
@@ -428,12 +428,6 @@ flowchart LR
 - **清單**：`community/modules.json`，以 PR 審查；每筆釘住 `version`、附件 URL 與 sha256，並列 `id`、`name`、說明、`repository`、`license`、`abi`。官網建置時發布為 `https://flow.lanstar.dev/modules.json`，並產生列表頁。
 - **檢查**：`bun test` 檢查 schema；macOS 的 CI 下載每個附件，比對 sha256 並以 `flow-module catalog lint` 驗證。
 - **App**：「模組」頁面讀取清單（ETag；失敗時用 `~/Library/Caches/dev.lanstar.flow/` 的快取）；從清單安裝的模組（`source` 為 `catalog`）只依清單更新。
-
-##### 復原
-
-- **載入中崩潰的提示**：因 `.loading` 而停用的模組，下次啟動時提示使用者；目前只記 log。
-- **播放中崩潰**：下次啟動讀 MetricKit 的 `MXCrashDiagnostic`，崩潰執行緒上層的 frame 在 `Installed Modules/` 的 image 中時，提示停用該模組。
-- **連續崩潰**：啟動後短時間內連續崩潰兩次時，提示以安全模式啟動。
 
 ##### SDK 與工具
 

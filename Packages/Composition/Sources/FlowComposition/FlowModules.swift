@@ -56,6 +56,12 @@ import Foundation
         InstalledModules(directory: directory).takeInterruptedLoad()
     }
 
+    /// Records this launch until `FlowPlayer` ends it; the launches in a row before it that crashed soon after starting
+    /// (docs/architecture/modules.md#復原).
+    static func beginLaunch(installedIn directory: URL = installedDirectory) -> Int {
+        InstalledModules(directory: directory).beginLaunch()
+    }
+
     /// Each `--module <dir>`; a relative `dir` is from the working directory.
     static func developmentModules(in arguments: [String]) -> [URL] {
         zip(arguments, arguments.dropFirst()).compactMap { option, value in

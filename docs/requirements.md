@@ -81,7 +81,7 @@
 - [x] MOD-03 安裝、升級與解除安裝模組：`.flowmodule` 檔案或 GitHub URL
 - [ ] MOD-04 Community Modules 清單，從設定視窗快速安裝
 - [x] MOD-05 模組開發工具 `flow-module`，經 Homebrew 安裝
-- [ ] MOD-06 外部模組造成崩潰時停用該模組並提示
+- [x] MOD-06 外部模組造成崩潰時停用該模組並提示
 
 ## PLAT 平台
 

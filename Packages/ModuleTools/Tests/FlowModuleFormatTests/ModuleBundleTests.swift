@@ -161,6 +161,16 @@ struct ModuleBundleTests {
         return fixture
     }
 
+    /// What `dwarfdump` reads: the binary's and the dependency's, not the resource's.
+    @Test func imageUUIDsAreTheBinaryAndFrameworks() throws {
+        let fixture = try fixture(dependency: "@loader_path/../Frameworks/libdep.dylib")
+        try Data("not a dylib".utf8).write(to: fixture.url("Contents/Frameworks/README"))
+        let uuids = try ["Contents/MacOS/Module.dylib", "Contents/Frameworks/libdep.dylib"].map { path in
+            try #require(try ModuleFixture.uuid(of: fixture.url(path)))
+        }
+        #expect(try ModuleBundle(at: fixture.root).imageUUIDs() == Set(uuids))
+    }
+
     @Test func acceptsADependencyInFrameworks() throws {
         try validate(fixture(dependency: "@loader_path/../Frameworks/libdep.dylib"))
     }

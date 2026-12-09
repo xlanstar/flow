@@ -21,6 +21,8 @@ final class AppModel {
     let settings: (any UserSettings)?
     /// Installs third-party modules in the settings window; `nil` without a player.
     let moduleInstall: ModuleInstallModel?
+    /// Crashes of past runs to tell the user about; `nil` without a player.
+    let crashes: CrashNoticeModel?
     /// Set when the modules cannot start, e.g. without a Metal 4 GPU.
     let startupError: String?
     var isImporterPresented = false
@@ -91,6 +93,7 @@ final class AppModel {
             // Applied while the modules were activated, so loads and the MCP server start with them.
             settings = player.settings
             moduleInstall = player.moduleInstaller.map(ModuleInstallModel.init)
+            crashes = player.settings.map { CrashNoticeModel(notices: player.crashNotices, settings: $0, player: player.api) }
             startupError = nil
         } catch {
             Self.log.failure(.fault, "modules failed", error)
@@ -98,6 +101,7 @@ final class AppModel {
             playerModel = nil
             settings = nil
             moduleInstall = nil
+            crashes = nil
             startupError = String(describing: error)
         }
         videoView = player?.makeVideoView() ?? NSView()
@@ -319,13 +323,23 @@ final class AppModel {
     /// Quits, then opens Flow again once this process has exited: modules removed or updated while it runs take a fresh
     /// process (docs/architecture/modules.md#外部模組).
     func restart() {
+        relaunch(arguments: [])
+    }
+
+    /// `restart()` without external modules, after crashes soon after launch (docs/architecture/modules.md#復原).
+    func restartInSafeMode() {
+        relaunch(arguments: ["--safe-mode"])
+    }
+
+    /// Quits, then opens Flow with `arguments`.
+    private func relaunch(arguments: [String]) {
         let relaunch = Process()
         relaunch.executableURL = URL(filePath: "/bin/sh")
         // Waits for this process to exit first: two at once would compete for the engine's devices and the MCP port.
         relaunch.arguments = [
-            "-c", #"while /bin/kill -0 "$0" 2>/dev/null; do /bin/sleep 0.1; done; /usr/bin/open "$1""#,
+            "-c", #"while /bin/kill -0 "$0" 2>/dev/null; do /bin/sleep 0.1; done; app="$1"; shift; /usr/bin/open "$app" --args "$@""#,
             String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path,
-        ]
+        ] + arguments
         do {
             try relaunch.run()
         } catch {

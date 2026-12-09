@@ -21,7 +21,7 @@ private final class DemuxModule: FlowModule {
     func deactivate() {}
 }
 
-private final class SourceModule: FlowModule {
+final class SourceModule: FlowModule {
     static let id = "test.source"
     static let name = "Source"
     init() {}
@@ -67,6 +67,7 @@ final class ModuleSettingsTests {
         modules extra: [ModuleEntry] = [],
         external: [ExternalModule] = [],
         interruptedLoad: String? = nil,
+        launchCrashes: Int = 0,
         safeMode: Bool = false,
         installedDirectory: URL? = nil
     ) throws -> FlowPlayer {
@@ -83,6 +84,7 @@ final class ModuleSettingsTests {
             ] + extra,
             external: external,
             interruptedLoad: interruptedLoad,
+            launchCrashes: launchCrashes,
             safeMode: safeMode,
             vocabulary: FrontendVocabulary(),
             configuration: EngineConfiguration(),

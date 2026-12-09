@@ -98,6 +98,19 @@ public struct ModuleBundle: Sendable {
         }
     }
 
+    /// The UUIDs of the binary and the dylibs in `Contents/Frameworks/`, which crash reports name images by; files that
+    /// do not read as arm64 dylibs are skipped.
+    public func imageUUIDs() -> Set<UUID> {
+        var files = [binary]
+        let frameworks = url.appending(path: "Contents/Frameworks", directoryHint: .isDirectory)
+        if let items = FileManager.default.enumerator(at: frameworks, includingPropertiesForKeys: [.isRegularFileKey]) {
+            for case let file as URL in items where (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                files.append(file)
+            }
+        }
+        return Set(files.compactMap { try? MachOImage(contentsOf: $0, path: $0.lastPathComponent).uuid })
+    }
+
     /// Libraries of the OS, which every process shares: under `/usr/lib/` or `/System/`, but not the data volume's
     /// `/System/Volumes/`, and without `.` or `..` components that could lead elsewhere.
     private static func isSystem(_ path: String) -> Bool {

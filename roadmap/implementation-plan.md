@@ -32,7 +32,7 @@
         3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
         4. **安裝與 UI**（MOD-03、MOD-06）：
             - `ModuleInstaller` 與「模組」頁面的安裝、確認、更新與解除安裝、開啟 `.flowmodule`、`flow-module install` 已完成（MOD-03，見[安裝](../docs/architecture/modules.md#安裝)）。
-            - 載入中崩潰而停用（`.loading`）與 MetricKit 的崩潰提示、連續崩潰時提示安全模式；`docs/settings.md` 的保存位置與 `docs/properties.md` 的 `modules.list`。
+            - 崩潰的復原（載入中、MetricKit、連續崩潰時提示安全模式）已完成（MOD-06，見[復原](../docs/architecture/modules.md#復原)）。
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。

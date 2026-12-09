@@ -125,7 +125,7 @@ Flow 記住每個檔案停止的位置與播放時做的調整，再次開啟時
 | `~/.config/flow/` | `settings.json`、`input.conf`；Flow 啟動時建立此資料夾 |
 | `~/Library/Application Support/dev.lanstar.flow/` | [播放紀錄](#播放紀錄)（SwiftData 的 `Library.store`）；第一次開啟檔案時建立 |
 | `~/Library/Application Support/dev.lanstar.flow/Modules/` | 模組的檔案（如匯入的腳本），每個模組一個以其 id 命名的資料夾；模組第一次使用時建立。使用者 shader 在 `dev.lanstar.flow.user-shaders/` |
-| `~/Library/Application Support/dev.lanstar.flow/Installed Modules/` | 安裝的第三方模組，每個模組一個以其 id 命名的資料夾（`receipt.json` 與各版本的 bundle）；`.staging/` 為安裝中解開的檔案，啟動時清除已結束的行程留下的；`.loading` 記錄載入中的模組，見[外部模組](architecture/modules.md#外部模組)與[安裝](architecture/modules.md#安裝) |
+| `~/Library/Application Support/dev.lanstar.flow/Installed Modules/` | 安裝的第三方模組，每個模組一個以其 id 命名的資料夾（`receipt.json` 與各版本的 bundle）；`.staging/` 為安裝中解開的檔案，啟動時清除已結束的行程留下的；`.loading` 記錄載入中的模組，`.launches/` 記錄啟動不到 10 秒的 Flow，見[復原](architecture/modules.md#復原)與[安裝](architecture/modules.md#安裝) |
 | `~/Library/Caches/dev.lanstar.flow/UserShaders/` | 使用者 shader 編譯結果的快取，可隨時刪除 |
 | `~/Library/Preferences/dev.lanstar.flow.plist` | 控制列位置、語言 |
 | `~/Library/Saved Application State/dev.lanstar.flow.savedState` | macOS 保存的視窗狀態 |

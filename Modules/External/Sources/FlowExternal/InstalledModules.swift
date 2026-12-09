@@ -11,10 +11,12 @@ public struct InstalledModules: Sendable {
     /// `Installed Modules/`: `<id>/receipt.json` and `<id>/<version>/`, the bundle.
     public let directory: URL
     private let loading: LoadingRecord
+    private let launch: LaunchRecord
 
     public init(directory: URL) {
         self.directory = directory
         loading = LoadingRecord(directory: directory)
+        launch = LaunchRecord(installed: directory)
     }
 
     /// The active version of each installed module, in the order they were added, then the bundles of `development`,
@@ -53,6 +55,46 @@ public struct InstalledModules: Sendable {
     /// removes the record.
     public func takeInterruptedLoad() -> String? {
         loading.take()
+    }
+
+    /// How long after launch a crash counts for `beginLaunch()`.
+    public static let launchWindow = LaunchRecord.window
+
+    /// Records this launch until `endLaunch()`; returns how many launches in a row before it crashed within
+    /// `launchWindow` (docs/architecture/modules.md#復原).
+    public func beginLaunch() -> Int {
+        launch.begin()
+    }
+
+    /// `launchWindow` has passed since `beginLaunch()`, or Flow is quitting.
+    public func endLaunch() {
+        launch.end()
+    }
+
+    /// The installed modules, in the order of `callStackTrees` (crashes' `MXCallStackTree.jsonRepresentation()`) and each
+    /// once, with an image among the top frames of a crashed thread above the first in Flow's own code
+    /// (docs/architecture/modules.md#復原). An image more than one module ships tells none.
+    public func crashedModules(_ callStackTrees: [Data]) -> [(id: String, name: String)] {
+        crashedModules(callStackTrees, executable: CrashedThread.flowImage)
+    }
+
+    /// `executable`: the `binaryName` of Flow's code.
+    func crashedModules(_ callStackTrees: [Data], executable: String?) -> [(id: String, name: String)] {
+        var images: [UUID: [ModuleManifest]] = [:]
+        for module in installed() {
+            for uuid in module.bundle.imageUUIDs() {
+                images[uuid, default: []].append(module.bundle.manifest)
+            }
+        }
+        var crashed: [(id: String, name: String)] = []
+        for tree in callStackTrees {
+            let owners = CrashedThread.topImages(in: tree, above: executable).lazy.compactMap { images[$0] }
+            guard let manifest = owners.first(where: { $0.count == 1 })?.first,
+                  !crashed.contains(where: { $0.id == manifest.id })
+            else { continue }
+            crashed.append((manifest.id, manifest.name))
+        }
+        return crashed
     }
 
     /// At launch: removes what runs that ended left in `.staging/` (installs not finished, and versions replaced by

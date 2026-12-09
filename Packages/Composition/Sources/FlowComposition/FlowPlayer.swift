@@ -34,6 +34,9 @@ public final class FlowPlayer {
     /// Installs and uninstalls third-party modules (docs/architecture/modules.md#安裝); `nil` for players Benchmarks
     /// make.
     public var moduleInstaller: (any ModuleInstaller)? { installer }
+    /// Crashes of past runs to tell the user about, each once (docs/architecture/modules.md#復原); for one task to
+    /// iterate. Ends at `shutdown()`.
+    public var crashNotices: AsyncStream<CrashNotice> { crashNoticeStream.stream }
 
     private let store: ComponentStore
     private let controller: PlayerController
@@ -46,6 +49,11 @@ public final class FlowPlayer {
     /// Of the external modules added, for `modules.list`; an upgrade keeps the loaded version's.
     private var placements: [String: ModulePlacement]
     private var installer: FlowModuleInstaller?
+    private let crashNoticeStream = AsyncStream.makeStream(of: CrashNotice.self)
+    /// Ends this launch's record once `InstalledModules.launchWindow` has passed; `nil` for players Benchmarks make.
+    private let installedModules: InstalledModules?
+    private var launchTimer: Task<Void, Never>?
+    private var crashReports: CrashReports?
     private var disabledObserver: ObserverToken?
     private var nodeTypesObserver: ObserverToken?
 
@@ -71,6 +79,7 @@ public final class FlowPlayer {
             modules: FlowModules.all,
             external: safeMode ? [] : FlowModules.external(),
             interruptedLoad: safeMode ? nil : FlowModules.takeInterruptedLoad(),
+            launchCrashes: FlowModules.beginLaunch(),
             safeMode: safeMode,
             vocabulary: vocabulary,
             configuration: configuration,
@@ -79,6 +88,7 @@ public final class FlowPlayer {
             moduleStorageDirectory: Self.moduleStorageDirectory,
             installedDirectory: FlowModules.installedDirectory
         )
+        startCrashReports()
     }
 
     /// Where `ModuleContext.storage` keeps each module's files (docs/settings.md#保存位置).
@@ -107,12 +117,15 @@ public final class FlowPlayer {
     }
 
     /// `external` modules go after `modules` unless placed elsewhere, none in `safeMode`; `interruptedLoad` is added to
-    /// `modules.disabled`; without `settingsDirectory`, reads no settings files; without `moduleStorageDirectory`, modules
-    /// have no `ModuleContext.storage`; without `installedDirectory`, `Installed Modules/`, there is no `moduleInstaller`.
+    /// `modules.disabled`; `launchCrashes`, the launches in a row that crashed soon after starting, may offer safe mode;
+    /// without `settingsDirectory`, reads no settings files; without `moduleStorageDirectory`, modules have no
+    /// `ModuleContext.storage`; without `installedDirectory`, `Installed Modules/`, there is no `moduleInstaller`, and
+    /// this launch's record is not ended.
     init(
         modules: [ModuleEntry],
         external: [ExternalModule],
         interruptedLoad: String? = nil,
+        launchCrashes: Int = 0,
         safeMode: Bool,
         vocabulary: FrontendVocabulary,
         configuration: EngineConfiguration,
@@ -166,10 +179,7 @@ public final class FlowPlayer {
         host.activateAll()
         let missing = store.missing(required)
         guard missing.isEmpty else {
-            let failures = host.modules.compactMap { module in module.failure.map { "\(module.id): \($0)" } }
-            settingsFile?.stop()
-            host.deactivateAll()
-            throw .missingComponents(missing, failures: failures)
+            throw Self.abandon(missing: missing, host: host, settings: settingsFile, installedDirectory: installedDirectory)
         }
         self.store = store
         self.controller = controller
@@ -177,12 +187,14 @@ public final class FlowPlayer {
         self.settingsFile = settingsFile
         self.moduleVocabulary = moduleVocabulary
         self.viewStore = viewStore
+        installedModules = installedDirectory.map(InstalledModules.init)
         placements = Dictionary(external.map { ($0.id, $0.placement) }) { first, _ in first }
         let session = PlayerSession(store: store, player: controller, configuration: configuration)
         self.session = session
         viewStore.publishNodeTypes = { [weak session] in session?.publishNodeTypes() }
         moduleStateChanged()
-        installer = installedDirectory.map { makeInstaller(directory: $0, storage: moduleStorageDirectory, safeMode: safeMode) }
+        installer = installedModules.map { makeInstaller(installed: $0, storage: moduleStorageDirectory, safeMode: safeMode) }
+        noteLaunch(crashes: launchCrashes, interruptedLoad: interruptedLoad, offersSafeMode: !safeMode && !external.isEmpty)
         disabledObserver = controller.observe(.modulesDisabled) { [weak self] in self?.applyDisabled(Set($0)) }
         // Types can come and go apart from module state, e.g. through a registrar a module kept.
         nodeTypesObserver = controller.observe(.renderNodeTypes) { [weak self] _ in self?.settingsFile?.revalidate() }
@@ -220,10 +232,9 @@ public final class FlowPlayer {
         try host.retire(id)
     }
 
-    /// Removes what installs left in `directory`, then makes the installer into it. In `safeMode`, which adds no
+    /// Removes what installs left in `installed`, then makes the installer into it. In `safeMode`, which adds no
     /// external module, a module installed starts at the next launch, and placements are not checked.
-    private func makeInstaller(directory: URL, storage: URL?, safeMode: Bool) -> FlowModuleInstaller {
-        let installed = InstalledModules(directory: directory)
+    private func makeInstaller(installed: InstalledModules, storage: URL?, safeMode: Bool) -> FlowModuleInstaller {
         installed.removeLeftovers()
         return FlowModuleInstaller(ExternalModuleInstaller(
             installed: installed,
@@ -255,7 +266,7 @@ public final class FlowPlayer {
         }
     }
 
-    /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#外部模組): saved in
+    /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#復原): saved in
     /// `settings.json` so it stays off, or else off for this run.
     private static func disable(_ id: String, settings: SettingsFile?, player: PlayerController) {
         var disabled = player.value(of: .modulesDisabled)
@@ -272,6 +283,53 @@ public final class FlowPlayer {
             }
         }
         try? player.set(key, to: disabled)
+    }
+
+    /// Undoes a launch that left the `missing` required kinds without a provider; returns the error to throw.
+    private static func abandon(missing: [ComponentKind], host: ModuleHost, settings: SettingsFile?, installedDirectory: URL?) -> ModuleHostError {
+        let failures = host.modules.compactMap { module in module.failure.map { "\(module.id): \($0)" } }
+        settings?.stop()
+        host.deactivateAll()
+        // Not starting is no crash.
+        if let installedDirectory { InstalledModules(directory: installedDirectory).endLaunch() }
+        return .missingComponents(missing, failures: failures)
+    }
+
+    /// Tells what crashes of the last runs did, then ends this launch's record once `InstalledModules.launchWindow` has
+    /// passed. Safe mode helps only against external modules, and not when a module that crashed loading was the cause.
+    private func noteLaunch(crashes: Int, interruptedLoad: String?, offersSafeMode: Bool) {
+        if let interruptedLoad {
+            let name = host.modules.first { $0.id == interruptedLoad }?.name ?? interruptedLoad
+            crashNoticeStream.continuation.yield(.moduleDisabled(id: interruptedLoad, name: name))
+        } else if crashes >= 2, offersSafeMode {
+            crashNoticeStream.continuation.yield(.repeatedLaunchCrashes)
+        }
+        launchTimer = installedModules.map { installed in
+            Task { @concurrent in
+                guard await (try? Task.sleep(for: InstalledModules.launchWindow)) != nil else { return }
+                installed.endLaunch()
+            }
+        }
+    }
+
+    /// Asks MetricKit for past crashes in an installed module's code (docs/architecture/modules.md#復原); not without
+    /// `Installed Modules/`, as for the launch record.
+    private func startCrashReports() {
+        guard let installedModules, FileManager.default.fileExists(atPath: installedModules.directory.path(percentEncoded: false)) else { return }
+        let reports = CrashReports { [weak self] callStackTrees in
+            let crashed = installedModules.crashedModules(callStackTrees)
+            Task { @MainActor in self?.modulesCrashed(crashed) }
+        }
+        reports.start()
+        crashReports = reports
+    }
+
+    /// Modules a past run crashed in: told unless disabled already, e.g. for crashing while loading.
+    func modulesCrashed(_ modules: [(id: String, name: String)]) {
+        let disabled = controller.value(of: .modulesDisabled)
+        for module in modules where !disabled.contains(module.id) {
+            crashNoticeStream.continuation.yield(.moduleCrashed(id: module.id, name: module.name))
+        }
     }
 
     /// At launch, for `activateAll()`: a module its source describes wrongly is left out and logged.
@@ -360,6 +418,10 @@ public final class FlowPlayer {
     public func shutdown() async {
         settingsFile?.stop()
         disabledObserver = nil
+        launchTimer?.cancel()
+        installedModules?.endLaunch()
+        crashReports?.stop()
+        crashNoticeStream.continuation.finish()
         await session.shutdown()
         host.deactivateAll()
     }

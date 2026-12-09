@@ -5,7 +5,7 @@ import Foundation
 import os
 
 /// `Installed Modules/.loading`: the id of the module being loaded or activated and the process loading it, so the next
-/// launch can tell which one crashed Flow (docs/architecture/modules.md#外部模組).
+/// launch can tell which one crashed Flow (docs/architecture/modules.md#復原).
 struct LoadingRecord: Sendable {
     let url: URL
 

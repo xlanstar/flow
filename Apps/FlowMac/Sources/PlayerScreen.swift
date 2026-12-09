@@ -5,8 +5,8 @@ import FlowUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The player with file opening: the welcome window, drop, Open panel, Open URL sheet, and error alert; and the settings
-/// window, where a `.flowmodule` opened is installed.
+/// The player with file opening: the welcome window, drop, Open panel, Open URL sheet, and error alert; the settings
+/// window, where a `.flowmodule` opened is installed; and the alerts of past crashes.
 struct PlayerScreen: View {
     @Bindable var app: AppModel
     @Bindable var model: PlayerModel
@@ -46,6 +46,12 @@ struct PlayerScreen: View {
         } message: { issues in
             Text(issues.map { String(localized: $0.message) }.joined(separator: "\n"))
         }
+        .crashNoticeAlert(app.crashes, showModules: showModules, restartInSafeMode: app.restartInSafeMode)
+    }
+
+    private func showModules() {
+        app.moduleInstall?.showModulesPage()
+        openSettings()
     }
 
     private func drop(_ urls: [URL], _: CGPoint) -> Bool {

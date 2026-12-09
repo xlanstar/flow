@@ -67,6 +67,19 @@ final class ModuleFixture {
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw FixtureError(message: "\(tool): \(output)") }
     }
+
+    /// The arm64 UUID `dwarfdump` reads from `file`: `UUID: <uuid> (arm64) <path>`.
+    static func uuid(of file: URL) throws -> UUID? {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/xcrun")
+        process.arguments = ["dwarfdump", "--uuid", "--arch", "arm64", file.path]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return text.split(separator: " ").dropFirst().first.flatMap { UUID(uuidString: String($0)) }
+    }
 }
 
 struct FixtureError: Error, CustomStringConvertible {

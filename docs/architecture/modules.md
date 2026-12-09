@@ -30,7 +30,7 @@ import FlowVideoToolbox
 }
 ```
 
-- **FlowPlayer**：`FlowComposition` 以 `FlowPlayer` 組裝 `ComponentStore`、`PlayerController`、`ModuleHost`、`PlayerSession` 與 `SettingsFile`，皆不對外公開。App 只用 `init(vocabulary:settingsDirectory:safeMode:)`（套用設定檔後啟用 `FlowModules.all` 與外部模組，見[啟用與停用](#啟用與停用)、[安全模式](#外部模組)，並以 `frontend` 擁有者登記前端的 `FrontendVocabulary`）、`api`（`PlayerAPI`）、`settings`（`UserSettings`，見[設定](player-api.md#設定)）、`moduleInstaller`（`ModuleInstaller`，見[安裝](#安裝)）、`makeVideoView()`、`attach(_:)`（進行中開始的 load 會等它完成；失敗拋 `PlayerError`）、`shutdown()`，公開 API 不含 Kernel 型別；指定模組、`EngineConfiguration` 與必要元件（`required`）的 init（不讀設定檔）及 `FlowModules` 只以 `@_spi(Benchmark)` 開放；影片 view 由 `PresenterFactory.makeSurface()` 提供，App 與 composition root 都不需知道 presenter 型別。Benchmarks 經同一個 `FlowPlayer` 組裝，量到的就是發行的。
+- **FlowPlayer**：`FlowComposition` 以 `FlowPlayer` 組裝 `ComponentStore`、`PlayerController`、`ModuleHost`、`PlayerSession` 與 `SettingsFile`，皆不對外公開。App 只用 `init(vocabulary:settingsDirectory:safeMode:)`（套用設定檔後啟用 `FlowModules.all` 與外部模組，見[啟用與停用](#啟用與停用)、[安全模式](#外部模組)，並以 `frontend` 擁有者登記前端的 `FrontendVocabulary`）、`api`（`PlayerAPI`）、`settings`（`UserSettings`，見[設定](player-api.md#設定)）、`moduleInstaller`（`ModuleInstaller`，見[安裝](#安裝)）、`crashNotices`（見[復原](#復原)）、`makeVideoView()`、`attach(_:)`（進行中開始的 load 會等它完成；失敗拋 `PlayerError`）、`shutdown()`，公開 API 不含 Kernel 型別；指定模組、`EngineConfiguration` 與必要元件（`required`）的 init（不讀設定檔）及 `FlowModules` 只以 `@_spi(Benchmark)` 開放；影片 view 由 `PresenterFactory.makeSurface()` 提供，App 與 composition root 都不需知道 presenter 型別。Benchmarks 經同一個 `FlowPlayer` 組裝，量到的就是發行的。
 - **`ModuleEntry`**：`ModuleEntry(Type.self)` 以型別的 `id`、`name` 與 `init()` 建立；需要執行期資料的模組用 `ModuleEntry(id:name:make:)`，由 closure 建立。`make` 不拋錯，失敗由 `activate` 拋出，存於 `Status.failure`。
 - **替換**：同一介面的實作可互換，改模組名稱與 import 即可；依賴某 runtime 的模組需隨該 runtime 一起替換。
 - **儲存**：`ComponentStore` 以單一儲存記錄各種元件與其擁有者，依註冊時的協定區分，`components(_:)` 依偏好順序取出；撤銷、`missing(_:excluding:)` 都依同一份儲存。runtime 依 `RuntimeID` 唯一，重複註冊拋 `RegistrationError.duplicate`，`runtime(_:)` 依 id 查詢。每次變更（註冊、撤銷、偏好順序）後通知 `observe(_:)` 的觀察者，如 `PlayerSession` 依 media source 更新 `playback.schemes`。
@@ -65,21 +65,28 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 
 - **加入**：`FlowPlayer` 啟動時在 `activateAll()` 之前以 `ModuleHost.add(_:at:activate:)` 依序加入、不啟用，由 `activateAll()` 在內建模組之後啟用（外部模組因此搶不到內建 runtime 的 id），內建模組補不上時，停用的外部模組也能補上缺少的必要種類；執行中安裝的以 `add(_:at:)` 加入並啟用，不必重新啟動；位置同 `ComponentStore.Position`，`modules.list` 依偏好順序。依 `modules.disabled` 啟用，`setDisabled(_:)` 記下的停用也適用於之後才加入的模組。重複的 id（`.duplicateModule`）與外部模組使用 `dev.lanstar.flow.` 前綴（`.reservedID`）被拒絕，啟動時只記 log 並略過。
 - **不移除**：dlopen 的 Swift image 無法安全卸載，同一模組的新舊版本也不能同時載入；解除安裝與升級以 `ModuleHost.retire(_:)` 停用 slot 且不再啟用（必要元件的唯一提供者如停用般保留到其他模組補上；第一方模組拋 `.firstParty`），`PlayerModule.needsRestart` 標示重新啟動後生效。slot 停用後呼叫一次 `ExternalModule.retire`，讓來源釋放載入時建立的資源；結束 Flow 時不呼叫。
-- **安全模式**：啟動時按住 ⇧ 或以 `--safe-mode` 啟動，`FlowPlayer.init(safeMode:)` 不加入任何外部模組，也不改 `modules.disabled`；供外部模組使啟動崩潰時復原。
+- **安全模式**：啟動時按住 ⇧ 或以 `--safe-mode` 啟動，`FlowPlayer.init(safeMode:)` 不加入任何外部模組，也不改 `modules.disabled`；供外部模組使啟動崩潰時復原（見[復原](#復原)）。
 
 第三方模組以 C ABI 在行程內載入，不限語言：
 
-- **分工**：`flow_module.h`（`Packages/ModuleSDK` 的 C target `FlowModuleABI`）為 ABI，同一 package 的 `FlowModuleSDK` 為作者端的 Swift SDK（見 [SDK](#sdk)）；`FlowModuleFormat`（`Packages/ModuleTools`）讀取並驗證 manifest 與 `.flowmodule`；`FlowExternal`（`Modules/External`）列出並載入 `.flowmodule`，把 vtable 包成 `FlowModuleAPI` 的協定並交出 `ExternalModule`，另含[安裝](#安裝)與復原。`FlowModuleAPI` 重構時需跟著改的只有 adapter。
+- **分工**：`flow_module.h`（`Packages/ModuleSDK` 的 C target `FlowModuleABI`）為 ABI，同一 package 的 `FlowModuleSDK` 為作者端的 Swift SDK（見 [SDK](#sdk)）；`FlowModuleFormat`（`Packages/ModuleTools`）讀取並驗證 manifest 與 `.flowmodule`；`FlowExternal`（`Modules/External`）列出並載入 `.flowmodule`，把 vtable 包成 `FlowModuleAPI` 的協定並交出 `ExternalModule`，另含[安裝](#安裝)與[復原](#復原)。`FlowModuleAPI` 重構時需跟著改的只有 adapter。
 - **來源**：`FlowModules.external()` 列出 `Installed Modules/`（見[保存位置](../settings.md#保存位置)）各 `<id>/receipt.json` 的 `active` 版本（bundle 為 `<id>/<version>/`，依 `added` 排序），再加上啟動參數 `--module <目錄>` 的 bundle（可重複，只在該次執行，取代同 id 的已安裝模組）；id、名稱、版本與 `placement` 取自 manifest，來源取自 receipt 的 `source`（`--module` 為 `development`），不載入程式碼。安全模式不列出。
 - **入口**：每個 major 一個符號 `flow_module_v<major>(const FlowHost *, FlowModule *, FlowError *)`，Flow 取自己支援的最新者。`FLOW_MODULE_ABI_MAJOR` 與 Flow 的版本脫鉤，只有破壞性變更才遞增，manifest 的 `abi` 即它；0 為預覽，可任意變更。
 - **能力**：major 凍結後新增的能力以 capability 字串表示（`<領域>.<元件>[.<功能>]`，header 以 `FLOW_CAP_*` 提供；`x-` 前綴者不受穩定承諾）。Flow 在 `FlowHost`、模組在 `FlowModule.uses` 列出，只有兩者皆有的元件可註冊，其餘回 `FLOW_ERROR_INCOMPATIBLE`；manifest 的 `requires` 有 Flow 缺少的 capability 時不載入。
 - **結構**：每個結構以 `uint32_t size` 開頭，只在結尾追加欄位；vtable 為 `size`、`ctx`、函式指標與 `destroy`，未提供的函式為 `NULL`。只用固定寬度的型別、`FlowStr`、`FlowTime`、CF 物件與外部標準的數值（FourCC、H.273、FFmpeg 的 codec 名稱），header 可以純 C11 與 C++ 編譯。Flow 只讀模組所寫結構 `size` 以內的欄位，其餘視為 0。
 - **所有權與執行緒**：參數只在呼叫期間有效；CF 物件依 CF 規則；Swift error 與 C++ exception 不越過邊界。每個函式沿用 `FlowModuleAPI` 對應方法的執行緒與阻塞規則。
 - **載入**：`ExternalModule.make` 只建立 `NativeModule`，`activate` 時才以 `RTLD_LOCAL` `dlopen` binary 並呼叫入口，停用的模組不載入（啟動時試它補上缺少的必要種類除外）；失敗皆拋出。image 與入口的結果保留到行程結束，入口每個行程只呼叫一次，之後每次啟用只呼叫 `FlowModule.activate`。`ExternalModule.retire` 之後該 binary 在此行程不再啟用（`.retired`；升級的新版本在另一個路徑，照常載入），啟用中的先 `deactivate`，Flow 放開該模組的 factory、它們建立的物件與 `FlowRef` 後，在任一執行緒呼叫 `FlowModule.destroy` 一次；模組交給 Flow 的 CF 物件（如 pixel buffer）可能在其後才釋放。`activate` 的耗時記入模組的 log。
-- **復原**：`dlopen` 與 `activate` 之前把 id 與行程 id 寫入 `Installed Modules/.loading`（fsync），完成或失敗後刪除。下次啟動（安全模式除外）時仍在、且寫入的行程已結束（不是同時開著的另一個 Flow 正在載入），即把該 id 寫入 `settings.json` 的 `modules.disabled`（寫不進時只停用該次）並記 log。
 - **元件**：`FlowComponentRegistry` 把 media source、demuxer、影像、音訊與字幕 decoder 的 vtable 包成 `FlowModuleAPI` 的 factory，交給該次啟用的 `ComponentRegistry`；停用後回 `FLOW_ERROR_REVOKED`。factory 在 Flow 與它建立的物件都放開後才 `destroy`，註冊失敗時由模組保留。
 - **資料平面**：`FlowRef` 即 Flow 計數的物件：`ref_make` 包住模組的 buffer，`Packet.owner` 原樣傳給 decoder。幀與 PCM 直接轉交 sink，除了 `ref_make` 與字幕事件的複製之外不配置（`DataPlaneAllocationTests`）；不是 IOSurface-backed 輸出格式的幀丟棄並記 log。
 - **Host**：`log` 寫入 `FlowLog`，category 為模組 id；`storage_directory` 為 `ModuleContext.storage`；錯誤訊息由 Flow 配置，Flow 傳入的 `FlowError` 由 Flow 釋放，模組傳給 Flow 的以 `error_clear` 釋放。
+
+#### 復原
+
+外部模組使 Flow 崩潰時，下次啟動停用它或提示使用者。`FlowExternal` 偵測，`FlowPlayer.crashNotices` 以 `CrashNotice`（`FlowSettingsAPI`）交給 App，`FlowUI` 的 `CrashNoticeModel` 依序以 alert 各顯示一次。
+
+- **載入中**：`dlopen` 與 `activate` 之前把 id 與行程 id 寫入 `Installed Modules/.loading`（fsync），完成或失敗後刪除。下次啟動（安全模式除外）時仍在、且寫入的行程已結束（不是同時開著的另一個 Flow 正在載入），即把該 id 寫入 `settings.json` 的 `modules.disabled`（寫不進時只停用該次）、記 log，並提示已停用（`.moduleDisabled`），可前往「模組」頁面。
+- **執行中**：有 `Installed Modules/` 時，`FlowPlayer` 在背景執行緒訂閱 MetricKit（`CrashReports`；第一次呼叫約 4 ms，不佔啟動的主執行緒；`metrickitd` 只交給以開發者憑證簽章的 App，ad hoc 簽章的建置如 `scripts/build.sh` 收不到），下次啟動即收到過去的 `MXCrashDiagnostic`，取崩潰執行緒（`threadAttributed`）從頂端往下的前 10 個 frame（`CrashedThread.topFrames`，容得下模組的 frame 之上的 `abort()`、assert 與 C++ 的 terminate handler），到 Flow 程式碼所在 image（主執行檔）的第一個 frame（`binaryName`）為止：崩潰在模組呼叫的 Flow 程式碼（如 sink、host callback）時不歸咎模組。其中第一個 binary UUID 只屬於一個已安裝模組者即崩潰的模組，多個模組附同一個 dylib 時略過；比對 `active` 版本的 binary 與 `Contents/Frameworks/` 各 dylib 的 `LC_UUID`（`ModuleBundle.imageUUIDs()`），故升級後不再對應舊版本，`--module` 的模組不比對。不在 `modules.disabled` 時提示（`.moduleCrashed`，排在安全模式的提示之前：MetricKit 每個崩潰只交一次，重新啟動即遺失），使用者同意才寫入 `modules.disabled`（寫不進時只停用該次）。
+- **連續崩潰**：有 `Installed Modules/` 時，`FlowPlayer` 在啟用模組前（安全模式亦同，中斷連續）寫入 `Installed Modules/.launches/<pid>`（之前連續崩潰的次數），啟動 10 秒後（`InstalledModules.launchWindow`）或 `shutdown()` 時刪除。啟動時行程已結束者的紀錄即崩潰，取其次數的最大值加一後刪除，同時開著的另一個 Flow 的保留。達 2 次、有外部模組、不是安全模式、且這次沒有因載入中崩潰而停用的模組時，提示以安全模式重新啟動（`.repeatedLaunchCrashes`）：同「模組」頁面的重新啟動並加 `--safe-mode`，或繼續。
 
 #### 安裝
 

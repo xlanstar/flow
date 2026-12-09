@@ -46,6 +46,8 @@ public final class ModuleInstallModel {
     private(set) var isCheckingForUpdates = false
     /// Uninstalled while Flow runs: `modules.list` shows them until a restart.
     private(set) var uninstalled: Set<String> = []
+    /// The settings window shows the Modules page, then clears it.
+    var isModulesPageRequested = false
     /// Installed or uninstalled while the check runs, whose answer is older.
     @ObservationIgnored private var changedDuringCheck: Set<String> = []
     /// Tests await these.
@@ -54,6 +56,11 @@ public final class ModuleInstallModel {
 
     public init(installer: any ModuleInstaller) {
         self.installer = installer
+    }
+
+    /// Shows the Modules page in the settings window, now or once it opens.
+    public func showModulesPage() {
+        isModulesPageRequested = true
     }
 
     /// A `.flowmodule` file, which `prepare(_:)` takes rather than playing it.
