@@ -6,7 +6,7 @@ package import FlowModuleABI
 @MainActor
 public struct ComponentRegistry {
     package let vtable: FlowComponentRegistry
-    private let host: ModuleHost
+    let host: ModuleHost
 
     package init(_ vtable: FlowComponentRegistry, host: ModuleHost) {
         self.vtable = vtable

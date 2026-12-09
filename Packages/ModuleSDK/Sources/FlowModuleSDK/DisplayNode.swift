@@ -1,0 +1,371 @@
+package import FlowModuleABI
+public import Metal
+
+// Display Graph nodes (docs/architecture/rendering.md#hook-points), as flow_module.h's FlowDisplayNode carries them.
+
+/// A plane of the decoded picture, by the kind of samples it holds (mpv `LUMA`, `CHROMA`, `ALPHA`, `RGB`, `XYZ`).
+public enum VideoPlane: String, Sendable, Hashable, CaseIterable {
+    case luma
+    /// Cb and Cr in one texture.
+    case chroma
+    case alpha
+    case rgb
+    case xyz
+}
+
+/// Where in the display pipeline a node runs (mpv's hooks, docs/architecture/rendering.md#hook-points); the picture
+/// at it is the node's input.
+public enum Hook: Sendable, Hashable {
+    /// One decoded plane.
+    case plane(VideoPlane)
+    /// One plane at luma size, after chroma upsampling: only `.chroma` and `.alpha`.
+    case planeScaled(VideoPlane)
+    case native
+    case main
+    case linear
+    case sigmoid
+    /// mpv `PREKERNEL`: right before the scaler, in its light.
+    case preKernel
+    /// The scaler: at most one node runs here, and writes `NodeContext.scaledSize`.
+    case scale
+    /// mpv `POSTKERNEL`: right after the scaler, at the output size.
+    case postKernel
+    case scaled
+    case tonemap
+    case output
+    case overlay
+    case dither
+}
+
+public enum NodeColorSpace: String, Sendable, Hashable, CaseIterable {
+    case yCbCr
+    case nonlinearRGB
+    case linearRGB
+}
+
+/// Format of a texture a node reads or writes.
+public enum DisplayPixelFormat: Sendable, Hashable, CaseIterable {
+    case bgra8Unorm
+    case rgb10a2Unorm
+    case bgr10a2Unorm
+    case rgba16Float
+
+    public var metal: MTLPixelFormat {
+        switch self {
+        case .bgra8Unorm: .bgra8Unorm
+        case .rgb10a2Unorm: .rgb10a2Unorm
+        case .bgr10a2Unorm: .bgr10a2Unorm
+        case .rgba16Float: .rgba16Float
+        }
+    }
+}
+
+/// What a node is and where it runs; constant. Textures are named as in mpv (`MAIN`, `NATIVE`, `LUMA`, …,
+/// docs/architecture/rendering.md#紋理表), or as a node saved them; names are shared by every node, the user's shaders'
+/// too.
+public struct NodeDescriptor: Sendable, Hashable {
+    /// Unique among the module's nodes; names the node in Flow's statistics.
+    public var id: String
+    public var hook: Hook
+    /// Each output pixel depends only on the same input pixel, at the same size.
+    public var isPointwise: Bool
+    /// `false` for a node that reads only `bindings`; its input may then hold another texture.
+    public var readsInput: Bool
+    /// The color space it needs; `nil` takes whatever its hook has. A hook in another space leaves the node out.
+    public var colorSpace: NodeColorSpace?
+    /// Number of quality levels (`ShaderNode.setQuality(_:)`).
+    public var qualityLevels: Int
+    /// Properties `configure` reads from `NodeContext.properties`; Flow configures again when one changes.
+    public var properties: [String]
+    /// Textures it reads besides its input (mpv `BIND`), in `Metal4NodePass.bindings`' order; Flow leaves the node out
+    /// while one is not available.
+    public var bindings: [String]
+    /// Writes its output under this name for later nodes to bind (mpv `SAVE`), leaving the picture at its hook as it
+    /// was, at any size; `nil` replaces the picture.
+    public var savedTexture: String?
+
+    public init(
+        id: String,
+        hook: Hook,
+        isPointwise: Bool = false,
+        readsInput: Bool = true,
+        colorSpace: NodeColorSpace? = nil,
+        qualityLevels: Int = 1,
+        properties: [String] = [],
+        bindings: [String] = [],
+        savedTexture: String? = nil
+    ) {
+        self.id = id
+        self.hook = hook
+        self.isPointwise = isPointwise
+        self.readsInput = readsInput
+        self.colorSpace = colorSpace
+        self.qualityLevels = qualityLevels
+        self.properties = properties
+        self.bindings = bindings
+        self.savedTexture = savedTexture
+    }
+}
+
+/// A node's input or output texture.
+public struct NodeSpec: Sendable, Hashable {
+    public var size: PixelSize
+    public var pixelFormat: DisplayPixelFormat
+    /// Where its samples sit relative to the source's, as a fraction of the picture (mpv `NAME_off` in texels).
+    public var offset: SIMD2<Double>
+
+    public init(size: PixelSize, pixelFormat: DisplayPixelFormat, offset: SIMD2<Double> = .zero) {
+        self.size = size
+        self.pixelFormat = pixelFormat
+        self.offset = offset
+    }
+}
+
+/// A Property's value as JSON, as MCP shows it (docs/mcp.md#播放狀態): times in seconds, sizes `{width, height}`.
+public enum PropertyValue: Sendable, Hashable {
+    case null
+    case bool(Bool)
+    case int(Int)
+    case double(Double)
+    case string(String)
+    case array([Self])
+    case object([String: Self])
+
+    /// A number as `Double`, an `int` too.
+    public var double: Double? {
+        switch self {
+        case .int(let value): Double(value)
+        case .double(let value): value
+        default: nil
+        }
+    }
+}
+
+/// What `ShaderNode.configure` knows of the graph.
+public struct NodeContext: Sendable, Hashable {
+    public var hook: Hook
+    /// The video's size in the output, in the stored picture's orientation: what `scale` resamples to.
+    public var scaledSize: PixelSize
+    /// Values of `NodeDescriptor.properties`; a Property not registered is missing.
+    public var properties: [String: PropertyValue]
+    /// At `tonemap`: the brightest light of the picture in cd/m²; `nil` elsewhere.
+    public var sourcePeak: Double?
+    /// At `tonemap`: the target peak in cd/m²; `nil` for `Metal4NodePass.headroom` times SDR white.
+    public var targetPeak: Double?
+    /// The textures of `NodeDescriptor.bindings`, by name.
+    public var bindings: [String: NodeSpec]
+
+    public init(
+        hook: Hook,
+        scaledSize: PixelSize,
+        properties: [String: PropertyValue] = [:],
+        sourcePeak: Double? = nil,
+        targetPeak: Double? = nil,
+        bindings: [String: NodeSpec] = [:]
+    ) {
+        self.hook = hook
+        self.scaledSize = scaledSize
+        self.properties = properties
+        self.sourcePeak = sourcePeak
+        self.targetPeak = targetPeak
+        self.bindings = bindings
+    }
+}
+
+/// A Display Graph node: one pass of GPU work at its hook, run by the runtime its protocol names. A pass of several
+/// dispatches is one node; passes that save textures for each other are a node each, as an mpv shader's.
+public protocol ShaderNode: AnyObject, Sendable {
+    /// Read once, at registration.
+    var descriptor: NodeDescriptor { get }
+    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
+    /// `input`, e.g. twice its size to upscale (from `scale` on, only `scaledSize`). Throw to leave the node out of this
+    /// plan, e.g. when `context.scaledSize` needs no upscaling; check here what needs no device, such as the shader
+    /// library in `ModuleHost.resourcesDirectory()`.
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec
+    /// Render thread, between two frames: the level to run at, 0 the highest, below `descriptor.qualityLevels`; levels
+    /// keep the output. Must not block or allocate.
+    func setQuality(_ level: Int)
+}
+
+extension ShaderNode {
+    public func setQuality(_ level: Int) {}
+}
+
+/// A node Flow's Metal 4 runtime (`metal4`) runs alone in its pass (`ComponentRegistry.register(_:)`, capabilities
+/// `.displayNode` and `.displayNodeMetal4`). Flow releases it on the main thread, after the module was deactivated and
+/// the GPU finished every frame that ran it; until then it may be called after `deactivate`.
+public protocol Metal4ShaderNode: ShaderNode {
+    /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: make
+    /// and cache pipeline states for `device`, thread-safely. Throw to leave the node out of later plans.
+    func prepare(device: any MTLDevice) throws
+    /// Render thread, once per frame; must not block or allocate. Sets its own pipeline state and argument table on
+    /// `encoder`, dispatches, reads `pass.input` (only with `readsInput`) and writes all of `pass.output`. Flow orders the
+    /// pass after those that write what it reads, or read or write what it writes, among the plan's textures; other
+    /// passes may run meanwhile, so a resource of its own that several of its dispatches write needs a barrier of its
+    /// own. `configure` may run meanwhile on the main thread.
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass)
+    /// Main thread, after `prepare`: buffers and textures of its own the GPU uses, made resident for each frame that
+    /// runs the node; valid until the node is released. `nil` if none.
+    var residencySet: (any MTLResidencySet)? { get }
+}
+
+extension Metal4ShaderNode {
+    public var residencySet: (any MTLResidencySet)? { nil }
+}
+
+/// A texture a node binds.
+public struct Metal4NodeTexture {
+    public var texture: any MTLTexture
+    /// Where its samples sit relative to the source's (`NodeSpec.offset`).
+    public var offset: SIMD2<Double>
+    /// Scales its samples to normalized code values (mpv `NAME_mul`): above 1 for a decoded plane whose samples hold
+    /// fewer bits than its format, else 1.
+    public var multiplier: Float
+
+    public init(texture: any MTLTexture, offset: SIMD2<Double> = .zero, multiplier: Float = 1) {
+        self.texture = texture
+        self.offset = offset
+        self.multiplier = multiplier
+    }
+}
+
+/// The textures of `NodeDescriptor.bindings` in one frame, in its order; reading them allocates nothing.
+public struct Metal4NodeBindings: RandomAccessCollection {
+    private let list: UnsafePointer<UnsafePointer<FlowMetal4NodeTexture>?>?
+    public let endIndex: Int
+
+    package init(_ list: UnsafePointer<UnsafePointer<FlowMetal4NodeTexture>?>?, count: Int) {
+        self.list = list
+        endIndex = list == nil ? 0 : count
+    }
+
+    public var startIndex: Int { 0 }
+
+    public subscript(position: Int) -> Metal4NodeTexture {
+        // swiftlint:disable:next force_unwrapping - Flow passes `count` textures.
+        let texture = FlowMetal4NodeTexture(reading: list.unsafelyUnwrapped[position]!)
+        return Metal4NodeTexture(
+            texture: texture.texture.takeUnretainedValue(),
+            offset: SIMD2(texture.offset_x, texture.offset_y),
+            multiplier: texture.multiplier
+        )
+    }
+}
+
+/// One frame of a node's pass; valid only during `Metal4ShaderNode.encode`.
+public struct Metal4NodePass {
+    /// Bytes of `FlowFrameInfo` in this SDK's `Shaders/Include/Flow/ShaderABI.h`: what `storeFrameInfo(at:)` writes.
+    public static let frameInfoLength = 48
+
+    /// The picture at its hook. Without `NodeDescriptor.readsInput`, its memory may hold another texture: do not bind it.
+    public let input: Metal4NodeTexture
+    /// The textures of `NodeDescriptor.bindings`, in its order.
+    public let bindings: Metal4NodeBindings
+    /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
+    public let output: any MTLTexture
+    /// `uniformLength` bytes of shared memory the GPU reads only for this frame; bind them at `uniformAddress`.
+    public let uniforms: UnsafeMutableRawPointer
+    public let uniformAddress: UInt64
+    public let uniformLength: Int
+    /// The display's EDR headroom: a `tonemap` node without `NodeContext.targetPeak` maps to it times SDR white.
+    public let headroom: Double
+    /// Flow's FlowFrameInfo, and its length.
+    private let frameInfo: UnsafeRawPointer?
+    private let givenFrameInfoLength: Int
+
+    package init(_ pass: FlowMetal4NodePass) {
+        input = Metal4NodeTexture(
+            texture: pass.input.takeUnretainedValue(),
+            offset: SIMD2(pass.input_offset_x, pass.input_offset_y),
+            multiplier: pass.input_multiplier
+        )
+        bindings = Metal4NodeBindings(pass.bindings, count: Int(pass.binding_count))
+        output = pass.output.takeUnretainedValue()
+        // swiftlint:disable:next force_unwrapping - Flow passes uniforms with every pass.
+        uniforms = pass.uniforms!
+        uniformAddress = pass.uniform_address
+        uniformLength = Int(pass.uniform_length)
+        headroom = pass.headroom
+        frameInfo = pass.frame_info
+        givenFrameInfoLength = pass.frame_info == nil ? 0 : Int(pass.frame_info_length)
+    }
+
+    /// Writes this frame's `FlowFrameInfo` (`Shaders/Include/Flow/ShaderABI.h`), `frameInfoLength` bytes, at `pointer`:
+    /// what Flow gave, zero past it when Flow is older than the SDK.
+    public func storeFrameInfo(at pointer: UnsafeMutableRawPointer) {
+        let count = min(givenFrameInfoLength, Self.frameInfoLength)
+        if let frameInfo, count > 0 { pointer.copyMemory(from: frameInfo, byteCount: count) }
+        (pointer + count).initializeMemory(as: UInt8.self, repeating: 0, count: Self.frameInfoLength - count)
+    }
+}
+
+// MARK: ABI
+
+extension FlowNodeSpec: ABIStruct {}
+extension FlowDisplayNode: ABIStruct {}
+extension FlowDisplayNode: ModuleVTable {}
+extension FlowMetal4Node: ABIStruct {}
+extension FlowMetal4NodeTexture: ABIStruct {}
+extension FlowMetal4NodePass: ABIStruct {}
+
+extension Hook {
+    /// Names in flow_module.h.
+    package static let names: [(name: String, hook: Hook)] = [
+        ("plane(luma)", .plane(.luma)), ("plane(chroma)", .plane(.chroma)), ("plane(alpha)", .plane(.alpha)),
+        ("plane(rgb)", .plane(.rgb)), ("plane(xyz)", .plane(.xyz)), ("plane-scaled(chroma)", .planeScaled(.chroma)),
+        ("plane-scaled(alpha)", .planeScaled(.alpha)), ("native", .native), ("main", .main), ("linear", .linear),
+        ("sigmoid", .sigmoid), ("pre-kernel", .preKernel), ("scale", .scale), ("post-kernel", .postKernel),
+        ("scaled", .scaled), ("tonemap", .tonemap), ("output", .output), ("overlay", .overlay), ("dither", .dither),
+    ]
+
+    /// Its name in flow_module.h; `nil` for a hook Flow does not run nodes at, e.g. `planeScaled(.luma)`.
+    package var abiName: String? {
+        Self.names.first { $0.hook == self }?.name
+    }
+
+    package init?(abiName: String) {
+        guard let hook = Self.names.first(where: { $0.name == abiName })?.hook else { return nil }
+        self = hook
+    }
+}
+
+extension DisplayPixelFormat {
+    /// FLOW_DISPLAY_FORMAT_*.
+    package var abiCode: Int32 {
+        switch self {
+        case .bgra8Unorm: FLOW_DISPLAY_FORMAT_BGRA8
+        case .rgb10a2Unorm: FLOW_DISPLAY_FORMAT_RGB10A2
+        case .bgr10a2Unorm: FLOW_DISPLAY_FORMAT_BGR10A2
+        case .rgba16Float: FLOW_DISPLAY_FORMAT_RGBA16F
+        }
+    }
+
+    package init?(abiCode: Int32) {
+        guard let format = Self.allCases.first(where: { $0.abiCode == abiCode }) else { return nil }
+        self = format
+    }
+}
+
+extension NodeSpec {
+    package init(_ spec: FlowNodeSpec) throws(ModuleError) {
+        guard spec.width > 0, spec.height > 0 else { throw ModuleError(.failed, "size \(spec.width) × \(spec.height)") }
+        guard let format = DisplayPixelFormat(abiCode: spec.pixel_format) else {
+            throw ModuleError(.failed, "pixel format \(spec.pixel_format)")
+        }
+        self.init(
+            size: PixelSize(width: Int(spec.width), height: Int(spec.height)),
+            pixelFormat: format,
+            offset: SIMD2(spec.offset_x, spec.offset_y)
+        )
+    }
+
+    package var abi: FlowNodeSpec {
+        var spec = FlowNodeSpec.empty()
+        spec.width = Int32(clamping: size.width)
+        spec.height = Int32(clamping: size.height)
+        spec.pixel_format = pixelFormat.abiCode
+        spec.offset_x = offset.x
+        spec.offset_y = offset.y
+        return spec
+    }
+}

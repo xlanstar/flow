@@ -1,8 +1,8 @@
 # 模組開發
 
-> 用 Swift 為 Flow 寫第三方模組，加入新的來源、容器格式或解碼器。
+> 用 Swift 為 Flow 寫第三方模組，加入新的來源、容器格式、解碼器或影像處理。
 
-模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source，或某種編碼的解碼器。你用 Swift SDK（`FlowModuleSDK`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。
+模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。
 
 **注意**：ABI 0 為預覽，任何版本都可能變更（見[版本](#版本)）。
 
@@ -101,6 +101,7 @@ struct HelloSource: MediaSource {
 | `.videoDecoder` | `VideoDecoderFactory` → `VideoDecoder` | 依 `support` 選用；幀須為 IOSurface-backed 的 `CVPixelBuffer`，交給 `FrameSink` |
 | `.audioDecoder` | `AudioDecoderFactory` → `AudioDecoder` | 依 `support` 選用；PCM 寫入 `PCMSink` |
 | `.subtitlesDecoder` | `SubtitleDecoderFactory` → `SubtitleDecoder` | 依 `support` 選用；事件寫入 `SubtitleEventSink` |
+| `.displayNode`、`.displayNodeMetal4` | `Metal4ShaderNode` | 見 [Display Graph 節點](#display-graph-節點) |
 
 - `make`、`open` 拋錯時 Flow 改試下一個實作。
 - 元件的方法都在 Flow 的背景執行緒呼叫，可阻塞；只有 `cancel` 可能來自任何執行緒，用來讓阻塞中的呼叫盡快返回。
@@ -112,7 +113,78 @@ struct HelloSource: MediaSource {
 
 - 拋 `ModuleError` 可指定代碼（如 `.resetRequired`）；其他 error 一律當成 `.failed`，訊息為其描述。
 - `host.log(.info, "…")` 寫入 Flow 的 log，以 `log stream --predicate 'subsystem == "Flow" && category == "com.example.hello"'` 查看。
-- `host.storageDirectory()` 是模組專屬的資料夾。
+- `host.storageDirectory()` 是模組專屬的資料夾，`host.resourcesDirectory()` 是 `.flowmodule` 的 `Contents/Resources/`（如 metallib；不要用 `Bundle.module`，Flow 中解析不到）。
+
+### Display Graph 節點
+
+節點在 Flow 的 Metal 4 runtime 上處理每一幀畫面，如放大、銳化。實作 `Metal4ShaderNode` 並以 `components.register(_:)` 註冊，shader 編成 metallib 放進 `Contents/Resources/`：
+
+```swift
+import FlowModuleSDK
+import Metal
+import Synchronization
+
+struct Kernel: @unchecked Sendable {   // pipeline state 可跨執行緒；argument table 只在 Render 執行緒用
+    let state: any MTLComputePipelineState
+    let table: any MTL4ArgumentTable
+}
+
+final class InvertNode: Metal4ShaderNode {
+    let descriptor = NodeDescriptor(id: "invert", hook: .main, isPointwise: true)
+    let host: ModuleHost
+    private let kernel = Mutex<Kernel?>(nil)
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    // 主執行緒：回傳輸出的規格；拋錯即略過這個節點。
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+        input
+    }
+
+    // 任一執行緒，可能同時：建立並快取 pipeline state。
+    func prepare(device: any MTLDevice) throws {
+        guard kernel.withLock({ $0 }) == nil else { return }
+        let library = try device.makeLibrary(URL: host.resourcesDirectory().appending(path: "Hello.metallib"))
+        guard let function = library.makeFunction(name: "invert") else { throw ModuleError(.failed, "no invert") }
+        let tableDescriptor = MTL4ArgumentTableDescriptor()
+        tableDescriptor.maxTextureBindCount = 2
+        let made = try Kernel(state: device.makeComputePipelineState(function: function), table: device.makeArgumentTable(descriptor: tableDescriptor))
+        kernel.withLock { $0 = $0 ?? made }
+    }
+
+    // Render 執行緒，每幀：不可阻塞或配置記憶體。
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        guard let kernel = kernel.withLock({ $0 }) else { return }
+        kernel.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+        kernel.table.setTexture(pass.output.gpuResourceID, index: 1)
+        encoder.setComputePipelineState(kernel.state)
+        encoder.setArgumentTable(kernel.table)
+        encoder.dispatchThreads(
+            threadsPerGrid: MTLSize(width: pass.output.width, height: pass.output.height, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1)
+        )
+    }
+}
+```
+
+- **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。
+- **輸出**：`configure` 回傳的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
+- **略過**：`configure` 拋錯時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
+- **多個 pass**：一個節點只有一個 pass，其中可有多次 dispatch（自己的資源被多次寫入時自行加 barrier）；需要依輸入尺寸而定的中間紋理時，每個 pass 一個節點：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。名稱與使用者 shader 及其他模組共用，取不易撞名的名稱（如加模組名稱的前綴）。
+- **參數**：`properties` 列出的 Property 值在 `context.properties`（同 MCP 的 JSON：整數的 `double` 可能讀成 `.int`，用 `value.double` 取數值），改變時重新 `configure`。
+- **資源**：自己的 buffer 與 texture 放進 `residencySet` 回傳的 residency set；每幀的常數寫進 `pass.uniforms`（`pass.uniformLength` bytes），在 `pass.uniformAddress` 綁定。
+- **幀資訊**：`pass.storeFrameInfo(at:)` 寫入 `FlowFrameInfo`（來源尺寸、幀數、亂數等，見 SDK 的 `Shaders/Include/Flow/ShaderABI.h`），shader 以 `#include "Flow/ShaderABI.h"` 讀取。
+- **釋放**：停用後到 Flow 放開節點之前仍可能被呼叫；Flow 在主執行緒、GPU 用完之後放開它。
+
+shader 以 SDK 附的標頭編譯，再以 `--resources` 打包：
+
+```sh
+mkdir -p Resources
+xcrun metal -std=metal4.0 -I .build/checkouts/flow-module-sdk/Shaders/Include -o Resources/Hello.metallib Shaders/*.metal
+flow-module build --resources Resources
+```
 
 ## 測試
 
@@ -139,7 +211,8 @@ struct HelloTests {
 
 - 入口以 closure 傳入，不要直接傳 `flowModuleV0`，否則測試裡會重複定義 `flow_module_v0`。
 - `mediaSources`、`demuxers`、`videoDecoders`、`audioDecoders`、`subtitleDecoders` 是註冊的元件，會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
-- `TestHost(entry:capabilities:storage:)` 可模擬較舊、缺少某些 capability 的 Flow。
+- `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:output:)` 在 GPU 上跑一次 pass 並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
+- `TestHost(entry:capabilities:storage:resources:)` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾（如測試編好的 metallib 所在）。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 
 ## 建置與打包
@@ -227,6 +300,7 @@ Contents/
 - **ABI**：`flow_module_v<major>` 的 major，只在破壞性變更時遞增，與 Flow 的版本無關。
 - **Capability**：新功能以新的 capability 加入，舊模組不受影響；`x-` 開頭的不保證穩定。
 - **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability；以 `from:` 引用即可取得同一 ABI 的更新。
+- **Shader 標頭**：SDK 的 `Shaders/Include/Flow/` 與 Flow 的相同，`FLOW_SHADER_ABI_MAJOR` 只表示原始碼的相容；`FlowFrameInfo` 只追加欄位，舊的 Flow 未提供的欄位讀為 0。
 - **`flow-module`**：與 Flow 同版本發行，請使用與目標 Flow 相同的版本。
 
 ## 常見問題

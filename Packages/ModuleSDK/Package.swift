@@ -19,7 +19,8 @@ let package = Package(
         .target(name: "FlowModuleSDK", dependencies: ["FlowModuleABI"]),
         .target(name: "FlowModuleSDKTesting", dependencies: ["FlowModuleABI", "FlowModuleSDK"]),
         .testTarget(name: "FlowModuleABITests", dependencies: ["FlowModuleABI"]),
-        .testTarget(name: "FlowModuleSDKTests", dependencies: ["FlowModuleSDK", "FlowModuleSDKTesting"]),
+        // Sample.metal: compiled by the tests, as authors do.
+        .testTarget(name: "FlowModuleSDKTests", dependencies: ["FlowModuleSDK", "FlowModuleSDKTesting"], exclude: ["Sample.metal"]),
     ],
     swiftLanguageModes: [.v6]
 )

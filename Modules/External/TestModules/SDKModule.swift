@@ -1,7 +1,8 @@
-// A module written with FlowModuleSDK, for FlowExternalTests: an `sdk` media source, a demuxer of synthetic media, and
-// video, audio, and subtitle decoders that make their output from the packet bytes. Tests build it with swiftc into a
-// .flowmodule bundle, the SDK linked statically as authors' builds do, and read its counters through flow_test_counter
-// and flow_test_text, as for SyntheticModule.c.
+// A module written with FlowModuleSDK, for FlowExternalTests: an `sdk` media source, a demuxer of synthetic media,
+// video, audio, and subtitle decoders that make their output from the packet bytes, and the Display Graph nodes `invert`
+// (FlowMetal's flow_invert, from Contents/Resources/Invert.metallib) and `probe` (records what Flow passes and calls no
+// Metal), as SyntheticNode.m's. Tests build it with swiftc into a .flowmodule bundle, the SDK linked statically as
+// authors' builds do, and read its counters through flow_test_counter and flow_test_text, as for SyntheticModule.c.
 //
 // Media at sdk://media (also sdk://broken, sdk://opener): "FLOWSDK", then the packet count per track (4). Packets cycle
 // video (track 0), audio (1), subtitles (2); each is 4 bytes, [index, track, 0, 0], at index / 25 s.
@@ -10,6 +11,7 @@
 import CoreVideo
 import FlowModuleSDK
 import Foundation
+import Metal
 import Synchronization
 
 @_cdecl("flow_module_v0")
@@ -37,13 +39,34 @@ private func store(_ name: String, text: String) {
     texts.withLock { $0[name] = copy }
 }
 
+/// What probe's `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
+private enum Recorded: Int {
+    case encode, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame
+
+    static let names = [
+        "probe_encode", "probe_bindings", "probe_binding_offset_y", "probe_binding_multiplier", "probe_input_offset_x",
+        "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame",
+    ]
+}
+
+/// Zeroed slots, written by the thread that encodes and read by the test after it.
+private nonisolated(unsafe) let recorded = calloc(Recorded.names.count, MemoryLayout<Int64>.size).unsafelyUnwrapped
+    .bindMemory(to: Int64.self, capacity: Recorded.names.count)
+
+private func record(_ slot: Recorded, _ value: Int64) {
+    recorded[slot.rawValue] = value
+}
+
 /// The counter `name`, 0 if never counted.
 @_cdecl("flow_test_counter")
 public func flowTestCounter(_ name: UnsafePointer<CChar>) -> Int64 {
-    counters.withLock { $0[String(cString: name)] ?? 0 }
+    let name = String(cString: name)
+    if let slot = Recorded.names.firstIndex(of: name) { return recorded[slot] }
+    return counters.withLock { $0[name] ?? 0 }
 }
 
-/// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure.
+/// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure;
+/// "probe_context": the context of probe's last configure, as the SDK read it.
 @_cdecl("flow_test_text")
 public func flowTestText(_ name: UnsafePointer<CChar>) -> UnsafePointer<CChar> {
     let address = texts.withLock { $0[String(cString: name)] } ?? UInt(bitPattern: strdup(""))
@@ -94,6 +117,10 @@ final class SDKModule: FlowModule {
         registered("video") { try components.register(SDKVideoDecoderFactory()) }
         registered("audio") { try components.register(SDKAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SDKSubtitleDecoderFactory()) }
+        if let host {
+            registered("invert") { try components.register(SDKInvertNode(host: host)) }
+            registered("probe") { try components.register(SDKProbeNode()) }
+        }
     }
 
     func deactivate() {
@@ -473,4 +500,141 @@ final class SDKSubtitleDecoder: SubtitleDecoder {
     }
 
     func flush() {}
+}
+
+// MARK: Display nodes
+
+/// Holds what `prepare` made; read on the Render thread after it, when the lock is free but for a moment.
+final class Prepared<Value>: @unchecked Sendable {
+    // @unchecked Sendable: the value is guarded by `lock`, and Metal objects may be used on any thread.
+    private let lock = NSLock()
+    private var stored: Value?
+
+    var value: Value? { lock.withLock { stored } }
+
+    /// Keeps the first value `make` returns.
+    func make(_ make: () throws -> Value) rethrows {
+        guard value == nil else { return }
+        let made = try make()
+        lock.withLock { stored = stored ?? made }
+    }
+}
+
+final class SDKInvertNode: Metal4ShaderNode {
+    let descriptor = NodeDescriptor(id: "invert", hook: .main, isPointwise: true)
+    let host: ModuleHost
+    private let kernel = Prepared<(state: any MTLComputePipelineState, table: any MTL4ArgumentTable)>()
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        count("node_destroy")
+    }
+
+    private var library: URL {
+        get throws { try host.resourcesDirectory().appending(path: "Invert.metallib") }
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+        guard try FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else {
+            throw ModuleError(.failed, "no Invert.metallib")
+        }
+        return input
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        count("invert_prepare")
+        try kernel.make {
+            guard let function = try device.makeLibrary(URL: library).makeFunction(name: "flow_invert") else {
+                throw ModuleError(.failed, "no flow_invert")
+            }
+            let descriptor = MTL4ArgumentTableDescriptor()
+            descriptor.maxTextureBindCount = 2
+            return try (device.makeComputePipelineState(function: function), device.makeArgumentTable(descriptor: descriptor))
+        }
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        count("invert_encode")
+        guard let (state, table) = kernel.value else { return }
+        table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+        table.setTexture(pass.output.gpuResourceID, index: 1)
+        encoder.setComputePipelineState(state)
+        encoder.setArgumentTable(table)
+        let width = state.threadExecutionWidth
+        encoder.dispatchThreads(
+            threadsPerGrid: MTLSize(width: pass.output.width, height: pass.output.height, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: width, height: max(state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
+        )
+    }
+}
+
+/// `value` as text, keys sorted.
+private func describe(_ value: PropertyValue) -> String {
+    switch value {
+    case .array(let values): "[\(values.map(describe).joined(separator: ","))]"
+    case .object(let values): "{\(values.sorted { $0.key < $1.key }.map { "\($0.key):\(describe($0.value))" }.joined(separator: ","))}"
+    default: "\(value)"
+    }
+}
+
+/// Records what Flow passes; `encode` must not allocate, as on the Render thread. Fractions are stored × 1000.
+final class SDKProbeNode: Metal4ShaderNode {
+    let descriptor = NodeDescriptor(
+        id: "probe", hook: .scaled, readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+        properties: ["com.example.strength"], bindings: ["MAIN", "NATIVE"], savedTexture: "PROBE"
+    )
+    private let residency = Prepared<any MTLResidencySet>()
+
+    deinit {
+        count("node_destroy")
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+        count("probe_configure")
+        let main = context.bindings["MAIN"]
+        store("probe_context", text: [
+            "input \(input.size.width)x\(input.size.height) \(input.pixelFormat) \(input.offset.x),\(input.offset.y)",
+            "hook \(context.hook) scaled \(context.scaledSize.width)x\(context.scaledSize.height)",
+            "properties \(context.properties.sorted { $0.key < $1.key }.map { "\($0.key)=\(describe($0.value))" }.joined(separator: " "))",
+            "peaks \(context.sourcePeak.map { "\($0)" } ?? "none") \(context.targetPeak.map { "\($0)" } ?? "none")",
+            "MAIN \(main.map { "\($0.size.width)x\($0.size.height) \($0.pixelFormat) \($0.offset.x),\($0.offset.y)" } ?? "none")",
+        ].joined(separator: "; "))
+        return NodeSpec(
+            size: PixelSize(width: input.size.width * 2, height: input.size.height), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5)
+        )
+    }
+
+    func setQuality(_ level: Int) {
+        store("probe_quality", Int64(level))
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        count("probe_prepare")
+        try residency.make { try device.makeResidencySet(descriptor: MTLResidencySetDescriptor()) }
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        record(.encode, recorded[Recorded.encode.rawValue] + 1)
+        record(.bindings, Int64(pass.bindings.count))
+        if pass.bindings.count > 1 {
+            record(.bindingOffsetY, Int64((pass.bindings[1].offset.y * 1000).rounded()))
+            record(.bindingMultiplier, Int64((pass.bindings[1].multiplier * 1000).rounded()))
+        }
+        record(.inputOffsetX, Int64((pass.input.offset.x * 1000).rounded()))
+        record(.inputMultiplier, Int64((pass.input.multiplier * 1000).rounded()))
+        record(.uniforms, Int64(pass.uniformLength))
+        record(.headroom, Int64((pass.headroom * 1000).rounded()))
+        record(.frameInfoLength, Int64(Metal4NodePass.frameInfoLength))
+        withUnsafeTemporaryAllocation(byteCount: Metal4NodePass.frameInfoLength, alignment: 16) { frameInfo in
+            let frameInfo = frameInfo.baseAddress.unsafelyUnwrapped
+            pass.storeFrameInfo(at: frameInfo)
+            // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
+            record(.frame, Int64(frameInfo.load(fromByteOffset: 24, as: UInt32.self)))
+        }
+    }
+
+    var residencySet: (any MTLResidencySet)? { residency.value }
 }

@@ -38,15 +38,22 @@ public final class TestHost {
     public private(set) var videoDecoders: [TestVideoDecoderFactory] = []
     public private(set) var audioDecoders: [TestAudioDecoderFactory] = []
     public private(set) var subtitleDecoders: [TestSubtitleDecoderFactory] = []
+    public private(set) var displayNodes: [TestDisplayNode] = []
 
     let state: HostState
     private let module: FlowModuleABI.FlowModule
     private let registry: RegistryState
 
     /// Calls `entry` with a host listing `capabilities`; `storage` is what `FlowHost.storage_directory` makes and returns
-    /// from the first activation on (none if `nil`).
-    public init(entry: ModuleEntryPoint, capabilities: Set<Capability> = Capability.all, storage: URL? = nil) throws(ModuleError) {
-        let state = HostState(capabilities: capabilities, storage: storage)
+    /// from the first activation on, `resources` what `FlowHost.resources_directory` returns, as the bundle's
+    /// `Contents/Resources/` (none if `nil`).
+    public init(
+        entry: ModuleEntryPoint,
+        capabilities: Set<Capability> = Capability.all,
+        storage: URL? = nil,
+        resources: URL? = nil
+    ) throws(ModuleError) {
+        let state = HostState(capabilities: capabilities, storage: storage, resources: resources)
         var module = FlowModuleABI.FlowModule.empty()
         var error = FlowError.empty()
         let code = withUnsafeMutablePointer(to: &module) { module in
@@ -115,6 +122,7 @@ public final class TestHost {
         videoDecoders = []
         audioDecoders = []
         subtitleDecoders = []
+        displayNodes = []
     }
 
     /// Registers a component the module passed, as Flow's registry does.
@@ -132,6 +140,10 @@ public final class TestHost {
     fileprivate func add(_ factory: TestVideoDecoderFactory) { videoDecoders.append(factory) }
     fileprivate func add(_ factory: TestAudioDecoderFactory) { audioDecoders.append(factory) }
     fileprivate func add(_ factory: TestSubtitleDecoderFactory) { subtitleDecoders.append(factory) }
+    fileprivate func add(_ node: TestDisplayNode) { displayNodes.append(node) }
+
+    /// The capabilities Flow and the module both list.
+    fileprivate var registryCapabilities: Set<String> { registry.capabilities }
 }
 
 /// What `FlowHost.ctx` points to. Never freed, like Flow's: the module may call its host at any time.
@@ -149,9 +161,12 @@ final class HostState: Sendable {
     private let storage: URL?
     private let storagePath = Mutex<UInt>(0)
     private let arena = ABIArena()
+    /// `resources`' path, never freed; empty for none. Immutable, so read on any thread.
+    private nonisolated(unsafe) let resources: FlowStr
 
-    init(capabilities: Set<Capability>, storage: URL?) {
+    init(capabilities: Set<Capability>, storage: URL?, resources: URL?) {
         self.storage = storage
+        self.resources = arena.str(resources?.path(percentEncoded: false))
         let destroyed = destroyed
         lifetime = Unmanaged.passRetained(ModuleLifetime { destroyed.value.store(true, ordering: .relaxed) })
         let names = capabilities.map(\.rawValue).sorted().map(arena.str)
@@ -184,10 +199,14 @@ final class HostState: Sendable {
         flow.storage_directory = { ctx, path, error in
             HostState.from(ctx).storageDirectory(path, error)
         }
-        // No bundle yet: a module that calls it gets a failure, not a NULL function.
-        flow.resources_directory = { _, _, error in
-            HostState.set(error, "no resources")
-            return FLOW_ERROR_FAILED
+        flow.resources_directory = { ctx, path, error in
+            let resources = HostState.from(ctx).resources
+            guard let path, resources.data != nil else {
+                HostState.set(error, "the bundle has no Contents/Resources")
+                return FLOW_ERROR_FAILED
+            }
+            path.pointee = resources
+            return FLOW_OK
         }
         vtable.initialize(to: flow)
         host = ModuleHost(borrowing: vtable)
@@ -329,10 +348,10 @@ final class RegistryState {
                 try host.add(TestSubtitleDecoderFactory(id: id, vtable: factory, lifetime: lifetime))
             }
         }
-        // Display nodes are not run here yet: refused, as by a Flow without the capability.
-        flow.register_display_node = { _, _, _, error in
-            HostState.set(error, "display nodes are not supported by TestHost")
-            return FLOW_ERROR_INCOMPATIBLE
+        flow.register_display_node = { ctx, info, node, error in
+            RegistryState.register(ctx, .displayNode, info, node, error) { host, id, _, node, lifetime throws(ModuleError) in
+                try host.add(TestDisplayNode(id: id, vtable: node, capabilities: host.registryCapabilities, lifetime: lifetime))
+            }
         }
         vtable.initialize(to: flow)
         vtable.pointee.ctx = Unmanaged.passRetained(self).toOpaque()

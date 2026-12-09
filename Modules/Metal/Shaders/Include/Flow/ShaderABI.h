@@ -1,6 +1,7 @@
 // Flow Shader ABI (docs/architecture/modules.md#metal): binding indices, function constants, the uniforms of the
-// built-in display pass, and the frame constants of user shaders. The one copy: Metal shaders include it through FlowShader.h, and Swift imports it as the C
-// module FlowShaderABI. Breaking changes bump FLOW_SHADER_ABI_MAJOR.
+// built-in display pass, and the frame constants of user shaders. Metal shaders include it through FlowShader.h, and
+// Swift imports it as the C module FlowShaderABI. Modules/Metal holds the original; Packages/ModuleSDK an equal copy for
+// third-party modules. Breaking changes bump FLOW_SHADER_ABI_MAJOR.
 #pragma once
 
 #ifdef __METAL_VERSION__

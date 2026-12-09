@@ -19,9 +19,14 @@ public struct Capability: RawRepresentable, Sendable, Hashable, ExpressibleByStr
     public static let videoDecoder = Capability(rawValue: FLOW_CAP_VIDEO_DECODER)
     public static let audioDecoder = Capability(rawValue: FLOW_CAP_AUDIO_DECODER)
     public static let subtitlesDecoder = Capability(rawValue: FLOW_CAP_SUBTITLES_DECODER)
+    /// Display Graph nodes; each runtime's nodes need its capability too, such as `.displayNodeMetal4`.
+    public static let displayNode = Capability(rawValue: FLOW_CAP_DISPLAY_NODE)
+    public static let displayNodeMetal4 = Capability(rawValue: FLOW_CAP_DISPLAY_NODE_METAL4)
 
     /// Every capability of this SDK's ABI.
-    public static let all: Set<Capability> = [.mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitlesDecoder]
+    public static let all: Set<Capability> = [
+        .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitlesDecoder, .displayNode, .displayNodeMetal4,
+    ]
 }
 
 public enum LogLevel: Sendable, Hashable {
@@ -100,6 +105,15 @@ public struct ModuleHost: @unchecked Sendable {
     /// for modules.
     public func storageDirectory() throws(ModuleError) -> URL {
         guard let directory = vtable.pointee.storage_directory else { throw ModuleError(.incompatible, "Flow has no storage") }
+        var path = FlowStr()
+        try check { directory(vtable.pointee.ctx, &path, $0) }
+        return URL(filePath: path.string, directoryHint: .isDirectory)
+    }
+
+    /// The bundle's `Contents/Resources/`, e.g. for a metallib; fails if the bundle has none. Not `Bundle.module`, which
+    /// Flow cannot resolve.
+    public func resourcesDirectory() throws(ModuleError) -> URL {
+        guard let directory = vtable.pointee.resources_directory else { throw ModuleError(.incompatible, "Flow has no resources") }
         var path = FlowStr()
         try check { directory(vtable.pointee.ctx, &path, $0) }
         return URL(filePath: path.string, directoryHint: .isDirectory)

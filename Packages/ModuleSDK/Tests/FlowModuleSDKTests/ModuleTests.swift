@@ -47,18 +47,10 @@ final class FailingModule: FlowModule {
 
 @MainActor
 struct ModuleTests {
-    /// Functions of the ABI that TestHost does not run fail, rather than being NULL.
-    @Test func unsupportedFunctionsFail() throws {
-        let host = try TestHost(entry: unsupportedEntry)
-        try host.activate()
-        #expect(host.logs.contains(TestHost.LogEntry(.info, "resources_directory: failed")))
-        #expect(host.logs.contains(TestHost.LogEntry(.info, "register_display_node: incompatible")))
-    }
-
     @Test func entryListsUsesAndSeesFlowsCapabilities() throws {
         let host = try TestHost(entry: sampleEntry)
         #expect(host.uses == Capability.all.union(["x-unknown-to-flow"]))
-        #expect(host.logs == [TestHost.LogEntry(.info, "capabilities 5")])
+        #expect(host.logs == [TestHost.LogEntry(.info, "capabilities \(Capability.all.count)")])
         #expect(!host.isActive)
     }
 
@@ -77,7 +69,8 @@ struct ModuleTests {
         #expect(host.videoDecoders.map(\.id) == ["com.example.sample.video"])
         #expect(host.audioDecoders.map(\.id) == ["com.example.sample.audio"])
         #expect(host.subtitleDecoders.map(\.id) == ["com.example.sample.subtitle"])
-        for kind in ["source", "demuxer", "video", "audio", "subtitle"] {
+        #expect(host.displayNodes.map(\.id) == ["com.example.sample.invert", "com.example.sample.double"])
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "double"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, "register \(kind) 0")), "\(kind)")
         }
     }
@@ -122,7 +115,7 @@ struct ModuleTests {
         try host.activate()
         host.deactivate()
         #expect(host.videoDecoders.isEmpty)
-        #expect(host.logs.last == TestHost.LogEntry(.info, "deactivate"))
+        #expect(host.logs.contains(TestHost.LogEntry(.info, "deactivate")))
         try host.activate()
         #expect(host.videoDecoders.count == 1)
     }

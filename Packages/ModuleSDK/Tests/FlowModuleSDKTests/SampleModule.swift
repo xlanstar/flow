@@ -1,11 +1,14 @@
 import CoreVideo
+import Darwin
 import FlowModuleSDK
 import FlowModuleSDKTesting
 import Foundation
+import Metal
 import Synchronization
 
-// A module written with the SDK, for the SDK's tests: a `sample` media source, a demuxer of its media, and decoders that
-// make their output from the packet bytes. It logs what tests check through `TestHost.logs`.
+// A module written with the SDK, for the SDK's tests: a `sample` media source, a demuxer of its media, decoders that
+// make their output from the packet bytes, and Display Graph nodes of Sample.metal. It logs what tests check through
+// `TestHost.logs`.
 //
 // Media at sample://media (also sample://broken, sample://opener): "SAMPLE" then the packet count per track (4). Packets
 // cycle video (track 0), audio (1), subtitles (2); each is 2 bytes, [index, track], at index / 25 s.
@@ -33,6 +36,8 @@ final class SampleModule: FlowModule {
         registered("video") { try components.register(SampleVideoDecoderFactory(host: host)) }
         registered("audio") { try components.register(SampleAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SampleSubtitleDecoderFactory()) }
+        registered("invert") { try components.register(SampleInvertNode(host: host)) }
+        registered("double") { try components.register(SampleDoubleNode(host: host)) }
         if let directory = try? host.storageDirectory() { host.log(.debug, "storage \(directory.path(percentEncoded: false))") }
     }
 
@@ -368,4 +373,137 @@ final class SampleSubtitleDecoder: SubtitleDecoder {
     }
 
     func flush() {}
+}
+
+// MARK: Display nodes
+
+/// A kernel of Sample.metallib with its argument table and a residency set for resources of its own (none here), made
+/// once, for one device.
+struct SampleKernel: @unchecked Sendable {
+    // @unchecked Sendable: immutable, and thread-safe but the table, which only the Render thread uses.
+    let device: any MTLDevice
+    let state: any MTLComputePipelineState
+    let table: any MTL4ArgumentTable
+    let residency: any MTLResidencySet
+
+    init(_ function: String, host: ModuleHost, device: any MTLDevice) throws {
+        let library = try device.makeLibrary(URL: host.resourcesDirectory().appending(path: "Sample.metallib"))
+        guard let function = library.makeFunction(name: function) else { throw ModuleError(.failed, "no \(function)") }
+        let descriptor = MTL4ArgumentTableDescriptor()
+        descriptor.maxTextureBindCount = 2
+        descriptor.maxBufferBindCount = 1
+        self.device = device
+        state = try device.makeComputePipelineState(function: function)
+        table = try device.makeArgumentTable(descriptor: descriptor)
+        residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+    }
+
+    /// One thread per pixel of `output`.
+    func dispatch(_ encoder: any MTL4ComputeCommandEncoder, output: any MTLTexture) {
+        encoder.setComputePipelineState(state)
+        encoder.setArgumentTable(table)
+        let width = state.threadExecutionWidth
+        encoder.dispatchThreads(
+            threadsPerGrid: MTLSize(width: output.width, height: output.height, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: width, height: max(state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
+        )
+    }
+}
+
+/// Makes a kernel on the first `prepare`, thread-safely, and refuses other devices.
+final class SampleKernelCache: Sendable {
+    let function: String
+    let host: ModuleHost
+    private let kernel = Mutex<SampleKernel?>(nil)
+
+    init(_ function: String, host: ModuleHost) {
+        self.function = function
+        self.host = host
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        if let made = kernel.withLock({ $0 }) {
+            guard made.device.registryID == device.registryID else { throw ModuleError(.failed, "made for another device") }
+            return
+        }
+        let made = try SampleKernel(function, host: host, device: device)
+        kernel.withLock { $0 = $0 ?? made }
+    }
+
+    /// Render thread: after `prepare`, so the lock is free but for a moment.
+    var prepared: SampleKernel? { kernel.withLock { $0 } }
+}
+
+/// 1 − R'G'B' at `main`, with FlowFrameInfo.frame as alpha.
+final class SampleInvertNode: Metal4ShaderNode {
+    let descriptor = NodeDescriptor(id: "com.example.sample.invert", hook: .main, isPointwise: true)
+    let host: ModuleHost
+    private let kernel: SampleKernelCache
+
+    init(host: ModuleHost) {
+        self.host = host
+        kernel = SampleKernelCache("sample_invert", host: host)
+    }
+
+    deinit {
+        host.log(.info, "invert deinit on main \(pthread_main_np() != 0)")
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+        let library = try host.resourcesDirectory().appending(path: "Sample.metallib")
+        guard FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else { throw ModuleError(.failed, "no Sample.metallib") }
+        return input
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        try kernel.prepare(device: device)
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        guard let kernel = kernel.prepared else { return }
+        pass.storeFrameInfo(at: pass.uniforms)
+        kernel.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+        kernel.table.setTexture(pass.output.gpuResourceID, index: 1)
+        kernel.table.setAddress(pass.uniformAddress, index: 0)
+        kernel.dispatch(encoder, output: pass.output)
+    }
+}
+
+/// A 2× upscale at `main`, only when the output is at least twice the picture and `com.example.sample.double` is not
+/// `false`; two quality levels, and a residency set of its own.
+final class SampleDoubleNode: Metal4ShaderNode {
+    let descriptor = NodeDescriptor(id: "com.example.sample.double", hook: .main, qualityLevels: 2, properties: ["com.example.sample.double"])
+    let host: ModuleHost
+    private let kernel: SampleKernelCache
+
+    init(host: ModuleHost) {
+        self.host = host
+        kernel = SampleKernelCache("sample_double", host: host)
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+        if context.properties["com.example.sample.double"] == .bool(false) { throw ModuleError(.failed, "turned off") }
+        let size = PixelSize(width: input.size.width * 2, height: input.size.height * 2)
+        guard context.scaledSize.width >= size.width, context.scaledSize.height >= size.height else {
+            throw ModuleError(.failed, "no 2× upscale needed")
+        }
+        return NodeSpec(size: size, pixelFormat: .rgba16Float, offset: input.offset)
+    }
+
+    func setQuality(_ level: Int) {
+        host.log(.info, "double quality \(level)")
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        try kernel.prepare(device: device)
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        guard let kernel = kernel.prepared else { return }
+        kernel.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+        kernel.table.setTexture(pass.output.gpuResourceID, index: 1)
+        kernel.dispatch(encoder, output: pass.output)
+    }
+
+    var residencySet: (any MTLResidencySet)? { kernel.prepared?.residency }
 }

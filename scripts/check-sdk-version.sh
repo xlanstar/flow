@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks that Packages/ModuleSDK/VERSION is SemVer whose major is FLOW_MODULE_ABI_MAJOR of flow_module.h
 # (docs/architecture/modules.md#外部模組), that flow-module's templates depend on that version, and that the SDK's
-# LICENSE and NOTICE, which its mirror publishes, equal the repository's. Run by prek.
+# LICENSE and NOTICE, which its mirror publishes, equal the repository's, and its Shader ABI headers FlowMetal's. Run by
+# prek.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,6 +32,16 @@ fi
 for file in LICENSE NOTICE; do
     if ! cmp -s "$file" "Packages/ModuleSDK/$file"; then
         echo "check-sdk-version: Packages/ModuleSDK/$file differs from $file" >&2
+        exit 1
+    fi
+done
+
+readonly SHADERS=Modules/Metal/Shaders/Include/Flow
+readonly SDK_SHADERS=Packages/ModuleSDK/Shaders/Include/Flow
+for file in "$SHADERS"/* "$SDK_SHADERS"/*; do
+    name="${file##*/}"
+    if ! cmp -s "$SHADERS/$name" "$SDK_SHADERS/$name"; then
+        echo "check-sdk-version: $SDK_SHADERS/$name differs from $SHADERS/$name" >&2
         exit 1
     fi
 done

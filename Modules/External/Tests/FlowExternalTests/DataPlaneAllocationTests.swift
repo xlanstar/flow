@@ -52,6 +52,28 @@ struct DataPlaneAllocationTests {
         let module = NativeModule(bundle: fixture.bundle)
         try module.activate(#require(registrar).context)
         var probe: (any Metal4ShaderNode)? = try #require(registrar?.node("probe") as? any Metal4ShaderNode)
+        try Self.expectEncodingAllocatesNothing(#require(probe), in: fixture)
+        #expect(fixture.counter("probe_textures") == 1)
+
+        // The last reference goes here, as on the Render thread: `destroy` waits for the main run loop.
+        module.deactivate()
+        registrar = nil
+        let releasing = fixture.allocations { probe = nil }
+        #expect(releasing == 0)
+        #expect(fixture.counter("node_destroy") == 0)
+        while fixture.counter("node_destroy") < 3 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// The SDK's bridge adds none either.
+    @Test(.requiresMetal4) func encodingSDKNodesAllocatesNothing() async throws {
+        let module = try await ActivatedSDKModule()
+        try Self.expectEncodingAllocatesNothing(#require(module.registrar.node("probe") as? any Metal4ShaderNode), in: module.fixture)
+    }
+
+    /// Encodes a probe node 200 times, with two bindings, and checks what it recorded.
+    private static func expectEncodingAllocatesNothing(_ probe: any Metal4ShaderNode, in fixture: TestModule) throws {
         let runner = try NodePassRunner()
         let input = try runner.texture(width: 4, height: 4)
         let output = try runner.texture(width: 8, height: 4)
@@ -65,36 +87,25 @@ struct DataPlaneAllocationTests {
         )
         let encoder = try runner.begin(textures: [input, output])
         // Warm up: lazily made statics.
-        probe?.encode(encoder, pass: pass)
+        probe.encode(encoder, pass: pass)
         let allocations = fixture.allocations {
             // Not `for … in 0..<n`: unoptimized, its iterator allocates.
             var round = 0
             while round < 200 {
                 round += 1
-                probe?.encode(encoder, pass: pass)
+                probe.encode(encoder, pass: pass)
             }
         }
         try runner.end(encoder, commits: false)
         try #require(allocations != nil, "another malloc logger is installed")
         #expect(allocations == 0)
         let recorded: [(String, Int64)] = [
-            ("probe_encode", 201), ("probe_textures", 1), ("probe_bindings", 2), ("probe_binding_offset_y", 500),
-            ("probe_binding_multiplier", 1500), ("probe_input_offset_x", 250), ("probe_input_multiplier", 2000),
-            ("probe_uniforms", Int64(Metal4NodePass.uniformLength)), ("probe_headroom", 4000),
-            ("probe_frame_info_length", Int64(Metal4NodePass.frameInfoLength)), ("probe_frame", 7),
+            ("probe_encode", 201), ("probe_bindings", 2), ("probe_binding_offset_y", 500), ("probe_binding_multiplier", 1500),
+            ("probe_input_offset_x", 250), ("probe_input_multiplier", 2000), ("probe_uniforms", Int64(Metal4NodePass.uniformLength)),
+            ("probe_headroom", 4000), ("probe_frame_info_length", Int64(Metal4NodePass.frameInfoLength)), ("probe_frame", 7),
         ]
         for (name, value) in recorded {
             #expect(fixture.counter(name) == value, "\(name)")
-        }
-
-        // The last reference goes here, as on the Render thread: `destroy` waits for the main run loop.
-        module.deactivate()
-        registrar = nil
-        let releasing = fixture.allocations { probe = nil }
-        #expect(releasing == 0)
-        #expect(fixture.counter("node_destroy") == 0)
-        while fixture.counter("node_destroy") < 3 {
-            try await Task.sleep(for: .milliseconds(5))
         }
     }
 }

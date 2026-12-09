@@ -398,7 +398,7 @@ flowchart LR
 - **執行緒**：`async` 方法（`preparePipeline`、`FrameSource.next`）改為 completion，恰好呼叫一次、可在任何執行緒，adapter 以 continuation 接回。
 - **兩階段開啟**：`FlowMediaSource` 加 `connect`（同 `MediaSource.connect()`，見[中斷](../docs/architecture/engine.md#中斷)）；ABI 0 的來源在 `open` 內完成連線，連線中無法取消。
 - **涵蓋**：其餘元件：字幕 renderer、audio output、presenter、display、image 與 frame runtime、sampler 與 Frame Graph 的節點、`NodeType`；另有 vocabulary、`player`、UI（`NSView *` 交給 `register(_:name:title:nsView:)`）與計數器。presenter 與 display、frame runtime 先以 `x-` capability 提供。
-- **Metal 4 節點**：`metal4` 的節點介面見[外部模組](../docs/architecture/modules.md#外部模組)；另加 sampler 函式（`display.sampler.metal4`）。SDK 附 Shader ABI 的標頭（`FLOW_SHADER_ABI_MAJOR` 另行版控，見 [Metal](../docs/architecture/modules.md#metal)）。
+- **Metal 4 節點**：`metal4` 的節點介面與 SDK 見[外部模組](../docs/architecture/modules.md#外部模組)；另加 sampler 函式（`display.sampler.metal4`）。
 
 ##### Display
 

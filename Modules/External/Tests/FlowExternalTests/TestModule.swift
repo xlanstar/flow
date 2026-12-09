@@ -33,20 +33,25 @@ final class TestModule {
         let library = defines.contains("TEST_NODE") ? try await Self.invertLibrary.value : nil
         try await self.init(manifest: manifest, validated: validated) { root, output in
             try binary.write(to: output)
-            if let library {
-                let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
-                try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
-                try library.write(to: resources.appending(path: "Invert.metallib"))
-            }
+            if let library { try Self.writeResources(library, in: root) }
         }
     }
 
-    /// SDKModule.swift with FlowModuleSDK linked statically, built once per process and written into each fixture.
+    /// SDKModule.swift with FlowModuleSDK linked statically, and AllocationCounter.c, built once per process and written
+    /// into each fixture with Contents/Resources/Invert.metallib.
     static func sdk(manifest: [String: any Sendable] = TestModule.sdkManifest) async throws -> TestModule {
         let binary = try await sdkBinary.value
-        return try await TestModule(manifest: manifest, validated: true) { _, output in
+        let library = try await invertLibrary.value
+        return try await TestModule(manifest: manifest, validated: true) { root, output in
             try binary.write(to: output)
+            try writeResources(library, in: root)
         }
+    }
+
+    private static func writeResources(_ library: Data, in root: URL) throws {
+        let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try library.write(to: resources.appending(path: "Invert.metallib"))
     }
 
     private init(manifest: [String: any Sendable], validated: Bool, build: (_ root: URL, _ output: URL) async throws -> Void) async throws {
@@ -111,8 +116,8 @@ final class TestModule {
         return try Data(contentsOf: output)
     }
 
-    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then SDKModule.swift against it; the
-    /// signed binary, its build directory removed.
+    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then SDKModule.swift against it with
+    /// AllocationCounter.c; the signed binary, its build directory removed.
     private static func buildSDKModule() async throws -> Data {
         let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -130,11 +135,13 @@ final class TestModule {
             "-emit-module-path", directory.appending(path: "FlowModuleSDK.swiftmodule").path,
             "-emit-library", "-static", "-o", directory.appending(path: "libFlowModuleSDK.a").path,
         ] + sdkSources)
+        let counter = directory.appending(path: "AllocationCounter.o")
+        try await run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, sources.appending(path: "AllocationCounter.c").path])
         let output = directory.appending(path: "Module.dylib")
         try await run("swiftc", common + [
             "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
-            sources.appending(path: "SDKModule.swift").path,
+            sources.appending(path: "SDKModule.swift").path, counter.path,
         ])
         try await run("codesign", ["--force", "--sign", "-", output.path])
         return try Data(contentsOf: output)

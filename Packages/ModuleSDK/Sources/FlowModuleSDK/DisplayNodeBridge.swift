@@ -1,0 +1,107 @@
+import FlowModuleABI
+import Metal
+
+extension ComponentRegistry {
+    /// Needs `.displayNode` and `.displayNodeMetal4`. Flow keeps the node until the module is deactivated, every
+    /// pipeline that ran it is released, and the GPU finished every frame that ran it.
+    public func register(_ node: some Metal4ShaderNode) throws(ModuleError) {
+        let descriptor = node.descriptor
+        guard descriptor.hook.abiName != nil else { throw ModuleError(.failed, "Flow runs no nodes at the hook of \(descriptor.id)") }
+        var flow = ShaderNodeBridge.vtable(node, host: host)
+        guard let function = vtable.register_display_node else {
+            flow.destroy?(flow.ctx)
+            throw ModuleError(.incompatible, "Flow cannot register display nodes")
+        }
+        let arena = ABIArena()
+        var info = FlowComponentInfo.empty()
+        info.id = arena.str(descriptor.id)
+        flow.runtime = arena.str(FLOW_RUNTIME_METAL4)
+        flow.descriptor = arena.str(descriptor.abiJSON)
+        do {
+            try withUnsafePointer(to: ShaderNodeBridge.metal4) { metal4 throws(ModuleError) in
+                flow.runtime_interface = UnsafeRawPointer(metal4)
+                try host.check { function(vtable.ctx, &info, &flow, $0) }
+            }
+        } catch {
+            flow.destroy?(flow.ctx)
+            throw error
+        }
+    }
+}
+
+/// A node as the FlowDisplayNode Flow calls; `ctx` holds it until `destroy`.
+class ShaderNodeBridge {
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec { preconditionFailure("abstract") }
+    func setQuality(_ level: Int) { preconditionFailure("abstract") }
+    func prepare(device: any MTLDevice) throws { preconditionFailure("abstract") }
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) { preconditionFailure("abstract") }
+    func residencySet() -> (any MTLResidencySet)? { preconditionFailure("abstract") }
+
+    /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
+    /// registration.
+    static func vtable(_ node: some Metal4ShaderNode, host: ModuleHost) -> FlowDisplayNode {
+        var flow = FlowDisplayNode.empty()
+        flow.ctx = Unmanaged.passRetained(TypedMetal4ShaderNodeBridge(node, host: host) as ShaderNodeBridge).toOpaque()
+        flow.configure = { ctx, input, context, output, failure in
+            let bridge = contextObject(ctx, as: ShaderNodeBridge.self)
+            do {
+                guard let input, let output else { throw ModuleError(.failed, "no input or output") }
+                let spec = try bridge.configure(input: NodeSpec(FlowNodeSpec(reading: input)), context: NodeContext(json: context.string))
+                spec.abi.write(to: output)
+                return FLOW_OK
+            } catch {
+                return bridge.host.fail(failure, error)
+            }
+        }
+        if node.descriptor.qualityLevels > 1 {
+            flow.set_quality = { ctx, level in contextObject(ctx, as: ShaderNodeBridge.self).setQuality(Int(level)) }
+        }
+        flow.destroy = releaseContext
+        return flow
+    }
+
+    /// FlowDisplayNode.runtime_interface of every node, which Flow copies at registration.
+    static let metal4: FlowMetal4Node = {
+        var flow = FlowMetal4Node.empty()
+        flow.prepare = { ctx, device, failure in
+            let bridge = contextObject(ctx, as: ShaderNodeBridge.self)
+            do {
+                guard let device else { throw ModuleError(.failed, "no device") }
+                try bridge.prepare(device: device)
+                return FLOW_OK
+            } catch {
+                return bridge.host.fail(failure, error)
+            }
+        }
+        flow.encode = { ctx, encoder, pass in
+            guard let encoder, let pass else { return }
+            contextObject(ctx, as: ShaderNodeBridge.self).encode(encoder, pass: Metal4NodePass(FlowMetal4NodePass(reading: pass)))
+        }
+        flow.residency_set = { ctx in contextObject(ctx, as: ShaderNodeBridge.self).residencySet() }
+        return flow
+    }()
+}
+
+private final class TypedMetal4ShaderNodeBridge<Node: Metal4ShaderNode>: ShaderNodeBridge {
+    let node: Node
+
+    init(_ node: Node, host: ModuleHost) {
+        self.node = node
+        super.init(host: host)
+    }
+
+    override func configure(input: NodeSpec, context: NodeContext) throws -> NodeSpec {
+        try node.configure(input: input, context: context)
+    }
+
+    override func setQuality(_ level: Int) { node.setQuality(level) }
+    override func prepare(device: any MTLDevice) throws { try node.prepare(device: device) }
+    override func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) { node.encode(encoder, pass: pass) }
+    override func residencySet() -> (any MTLResidencySet)? { node.residencySet }
+}
