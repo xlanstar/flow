@@ -116,7 +116,7 @@ final class PlayerTools {
     var status: JSONValue {
         var status: [String: JSONValue] = [:]
         for property in player.properties {
-            status[property.name] = player.value(ofProperty: property.name).map(Self.json) ?? .null
+            status[property.name] = player.value(ofProperty: property.name).map { JSONValue(jsonObject: $0.jsonObject) } ?? .null
         }
         return .object(status)
     }
@@ -238,38 +238,7 @@ final class PlayerTools {
         guard writable.contains(property) else {
             throw Failure.invalidArguments("property must be one of \(writable.joined(separator: ", "))")
         }
-        try player.set(property: property, to: Self.propertyValue(value))
-    }
-
-    /// The player decodes numbers to the property's type, so JSON's single number type is enough. Object keys come
-    /// sorted: JSON objects have no order.
-    private static func propertyValue(_ json: JSONValue) -> PropertyValue {
-        switch json {
-        case .null: .null
-        case .bool(let value): .bool(value)
-        case .number(let value): .double(value)
-        case .string(let value): .string(value)
-        case .array(let elements): .array(elements.map(propertyValue))
-        case .object(let members): .object(PropertyObject(members.sorted { $0.key < $1.key }.map { ($0.key, propertyValue($0.value)) }))
-        }
-    }
-
-    static func json(_ value: PropertyValue) -> JSONValue {
-        switch value {
-        case .null: .null
-        case .bool(let value): .bool(value)
-        case .int(let value): .number(Double(value))
-        case .double(let value): .number(value)
-        case .time(let time): seconds(time)
-        case .string(let value): .string(value)
-        case .error(let error): error.json
-        case .size(let value): size(value)
-        case .track(let track): encoded(track)
-        case .module(let module): encoded(module)
-        case .nodeType(let type): type.json
-        case .array(let values): .array(values.map(json))
-        case .object(let object): .object(Dictionary(uniqueKeysWithValues: object.members.map { ($0.key, json($0.value)) }))
-        }
+        try player.set(property: property, to: PropertyValue(jsonObject: value.jsonObject))
     }
 
     /// JSON Schema types; times are seconds.
@@ -343,62 +312,6 @@ final class PlayerTools {
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased() else { throw .invalidArguments(accepted) }
         guard schemes.contains(scheme) else { throw .invalidArguments("\(scheme) URLs are not supported; \(accepted)") }
         return url
-    }
-
-    /// Milliseconds are enough for an agent and keep the JSON short.
-    private static func seconds(_ time: MediaTime) -> JSONValue {
-        .number((time.seconds * 1000).rounded() / 1000)
-    }
-}
-
-extension PlayerError {
-    /// `code` is stable; `message` is the sentence a user would see.
-    var json: JSONValue {
-        ["code": .string(code.rawValue), "message": .string(englishMessage), "detail": .string(detail)]
-    }
-}
-
-@MainActor
-extension PlayerNodeType {
-    /// Titles in English, as `PlayerError.englishMessage`.
-    var json: JSONValue {
-        [
-            "id": .string(id), "title": .english(title), "runtime": .string(runtime), "addable": .bool(isAddable),
-            "parameters": .array(parameters.map { $0.json(files: files[$0.name]) }),
-        ]
-    }
-}
-
-@MainActor
-extension NodeParameter {
-    /// `kind`: `number` or `integer` (with `minimum` and `maximum`), `boolean`, `choice` (with `choices`), or `file` (the
-    /// name of an imported file, with `extensions` and `files`, the names imported).
-    func json(files: [String]?) -> JSONValue {
-        var object: [String: JSONValue] = ["name": .string(name), "title": .english(title), "default": PlayerTools.json(defaultValue)]
-        switch kind {
-        case .number(let range, let isInteger):
-            object["kind"] = isInteger ? "integer" : "number"
-            object["minimum"] = .number(range.lowerBound)
-            object["maximum"] = .number(range.upperBound)
-        case .bool:
-            object["kind"] = "boolean"
-        case .choice(let choices):
-            object["kind"] = "choice"
-            object["choices"] = .array(choices.map(JSONValue.string))
-        case .file(let extensions):
-            object["kind"] = "file"
-            object["extensions"] = .array(extensions.map(JSONValue.string))
-            object["files"] = .array((files ?? []).map(JSONValue.string))
-        }
-        return .object(object)
-    }
-}
-
-extension JSONValue {
-    static func english(_ resource: LocalizedStringResource) -> Self {
-        var resource = resource
-        resource.locale = Locale(identifier: "en")
-        return .string(String(localized: resource))
     }
 }
 

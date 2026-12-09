@@ -43,6 +43,31 @@ enum JSONValue: Sendable, Equatable {
 
     /// Compact JSON text, e.g. a tool result.
     var text: String { String(decoding: encoded(), as: UTF8.self) }
+
+    /// From a `JSONSerialization` object, e.g. `PropertyValue.jsonObject`.
+    init(jsonObject: Any) {
+        switch jsonObject {
+        case let value as String: self = .string(value)
+        // `JSONSerialization` reads long decimals as `NSDecimalNumber`, whose `doubleValue` may round.
+        case let value as NSDecimalNumber: self = .number(Double(value.stringValue) ?? value.doubleValue)
+        case let value as NSNumber: self = CFGetTypeID(value) == CFBooleanGetTypeID() ? .bool(value.boolValue) : .number(value.doubleValue)
+        case let value as [Any]: self = .array(value.map(JSONValue.init(jsonObject:)))
+        case let value as [String: Any]: self = .object(value.mapValues(JSONValue.init(jsonObject:)))
+        default: self = .null
+        }
+    }
+
+    /// As a `JSONSerialization` object, e.g. for `PropertyValue(jsonObject:)`.
+    var jsonObject: Any {
+        switch self {
+        case .null: NSNull()
+        case .bool(let value): value
+        case .number(let value): value
+        case .string(let value): value
+        case .array(let value): value.map(\.jsonObject)
+        case .object(let value): value.mapValues(\.jsonObject)
+        }
+    }
 }
 
 extension JSONValue: Codable {
