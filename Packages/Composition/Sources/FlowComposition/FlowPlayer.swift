@@ -43,6 +43,8 @@ public final class FlowPlayer {
     /// Registers and publishes `modules.list` and `modules.disabled`.
     private let moduleVocabulary: VocabularyRegistrar
     private let viewStore: ModuleViewStore
+    /// Of the external modules added, for `modules.list`; an upgrade keeps the loaded version's.
+    private var placements: [String: ModulePlacement]
     private var installer: FlowModuleInstaller?
     private var disabledObserver: ObserverToken?
     private var nodeTypesObserver: ObserverToken?
@@ -175,6 +177,7 @@ public final class FlowPlayer {
         self.settingsFile = settingsFile
         self.moduleVocabulary = moduleVocabulary
         self.viewStore = viewStore
+        placements = Dictionary(external.map { ($0.id, $0.placement) }) { first, _ in first }
         let session = PlayerSession(store: store, player: controller, configuration: configuration)
         self.session = session
         viewStore.publishNodeTypes = { [weak session] in session?.publishNodeTypes() }
@@ -205,6 +208,7 @@ public final class FlowPlayer {
     /// - Throws: `.duplicateModule`, `.reservedID`, or `.unknownModule` for a placement next to a module not added.
     func add(_ module: ExternalModule) throws(ModuleHostError) {
         try host.add(ModuleEntry(module), at: module.placement.position)
+        placements[module.id] = module.placement
         moduleStateChanged()
     }
 
@@ -290,7 +294,7 @@ public final class FlowPlayer {
 
     /// After modules start, stop, or fail.
     private func moduleStateChanged() {
-        moduleVocabulary.publish(.modulesList, host.modules.map(PlayerModule.init))
+        moduleVocabulary.publish(.modulesList, host.modules.map { PlayerModule($0, placement: placements[$0.id]) })
         // A module's settings are known only while it is active.
         settingsFile?.revalidate()
     }
@@ -375,7 +379,7 @@ extension ModuleEntry {
     }
 }
 
-extension ExternalModule.Placement {
+extension ModulePlacement {
     var position: ComponentStore.Position {
         switch self {
         case .first: .first
@@ -387,12 +391,13 @@ extension ExternalModule.Placement {
 }
 
 extension PlayerModule {
-    init(_ status: ModuleHost.Status) {
+    init(_ status: ModuleHost.Status, placement: ModulePlacement?) {
         self.init(
             id: status.id,
             name: status.name,
             version: status.version,
             source: status.source,
+            placement: placement,
             isDisabled: status.isDisabled,
             isActive: status.isActive,
             needsRestart: status.isRetired,
@@ -409,8 +414,8 @@ extension PropertyDescriptor {
             .modulesList,
             default: [],
             readOnly: true,
-            summary: "Modules in preference order: id, name, version and source (third-party ones), isDisabled, isActive, "
-                + "needsRestart, failure, and onlyProviderOf (required kinds no other module provides, which keep it active)."
+            summary: "Modules in preference order: id, name, version, source, and placement (third-party ones), isDisabled, "
+                + "isActive, needsRestart, failure, and onlyProviderOf (required kinds no other module provides, which keep it active)."
         ),
         PropertyDescriptor(
             .modulesDisabled,

@@ -33,4 +33,9 @@ extension SettingsModel {
         guard canEdit, !module.needsRestart else { return false }
         return module.onlyProviderOf.isEmpty || !self[isModuleEnabled: module.id]
     }
+
+    /// The name `modules.list` gives the module `id`, else the id.
+    func moduleName(_ id: String) -> String {
+        player.value(of: .modulesList).first { $0.id == id }?.name ?? id
+    }
 }

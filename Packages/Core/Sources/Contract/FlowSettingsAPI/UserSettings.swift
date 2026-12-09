@@ -95,7 +95,7 @@ public enum SettingsIssue: Sendable, Hashable {
 extension LocalizedStringResource {
     /// A string from FlowSettingsAPI's String Catalog. One initializer call for every message: each inlined one costs
     /// about 80 bytes.
-    fileprivate static func flowSettingsAPI(_ key: String.LocalizationValue) -> Self {
+    static func flowSettingsAPI(_ key: String.LocalizationValue) -> Self {
         LocalizedStringResource(key, bundle: #bundle)
     }
 }

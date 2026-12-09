@@ -29,7 +29,13 @@ struct FlowApp: App {
         // Flow › Settings… (⌘,): an editor of settings.json.
         Settings {
             if let player = delegate.app.player, let settings = player.settings {
-                SettingsView(settings: settings, player: player.api, moduleViews: player.moduleViews, restart: delegate.app.restart)
+                SettingsView(
+                    settings: settings,
+                    player: player.api,
+                    moduleViews: player.moduleViews,
+                    moduleInstall: delegate.app.moduleInstall,
+                    restart: delegate.app.restart
+                )
             }
         }
         .defaultSize(PlayerDesign.settingsWindowDefaultSize)

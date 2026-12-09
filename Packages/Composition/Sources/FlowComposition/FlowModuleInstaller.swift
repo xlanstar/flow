@@ -50,16 +50,14 @@ final class FlowModuleInstaller: ModuleInstaller {
             throw ModuleInstallError(error)
         }
     }
+
+    func dataFolder(of id: String) -> URL? {
+        installer.dataFolder(of: id)
+    }
 }
 
 extension PreparedModule {
     init(_ module: ExternalModuleInstaller.Prepared) {
-        let placement: Placement = switch module.placement {
-        case .first: .first
-        case .last: .last
-        case .before(let id): .before(id)
-        case .after(let id): .after(id)
-        }
         let change: Change = switch module.change {
         case .install: .install
         case .upgrade(let version): .upgrade(from: version)
@@ -76,7 +74,7 @@ extension PreparedModule {
             codecs: module.codecs,
             schemes: module.schemes,
             runtimes: module.runtimes,
-            placement: placement,
+            placement: module.placement,
             change: change,
             hasOtherSourceData: module.hasOtherSourceData,
             replacesOtherSource: module.replacesOtherSource

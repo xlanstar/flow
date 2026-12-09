@@ -188,7 +188,7 @@ final class ModuleSettingsTests {
 
     // MARK: External modules
 
-    func external(_ id: String, _ placement: ExternalModule.Placement = .last) -> ExternalModule {
+    func external(_ id: String, _ placement: ModulePlacement = .last) -> ExternalModule {
         let made = made
         return ExternalModule(id: id, name: id, placement: placement) {
             made.total += 1
@@ -205,6 +205,7 @@ final class ModuleSettingsTests {
         ])
         #expect(player.api.value(of: .modulesList).map(\.id) == [DemuxModule.id, "ext.early", SourceModule.id, "ext.last"])
         #expect(player.api.value(of: .modulesList).map(\.isActive) == [true, true, true, true])
+        #expect(player.api.value(of: .modulesList).map(\.placement) == [nil, .before(SourceModule.id), nil, .last])
         await player.shutdown()
     }
 

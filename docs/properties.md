@@ -105,6 +105,6 @@ let token = player.observe(.playbackPosition) { position in … }
 
 | Property | 寫入 | 行為 |
 | --- | --- | --- |
-| `modules.list` | 唯讀 | 各模組依偏好順序：`id`、`name`、`version` 與 `source`（第三方模組的版本與來源：`file` 或 `github:<owner>/<repo>`，`--module` 為 `development`；內建模組省略，見[安裝](architecture/modules.md#安裝)）、`isDisabled`（在 `modules.disabled` 中）、`isActive`（元件已註冊）、`needsRestart`（執行中解除安裝或升級，重新啟動後生效）、`failure`（啟用失敗的原因，成功後省略）與 `onlyProviderOf`（只有它提供的必要元件種類，如 `display runtime`）；模組啟用、停用或失敗時更新 |
+| `modules.list` | 唯讀 | 各模組依偏好順序：`id`、`name`、`version`、`source` 與 `placement`（第三方模組的版本、來源與偏好順序：來源為 `file` 或 `github:<owner>/<repo>`，`--module` 為 `development`；`placement` 同 manifest 的 `"first"`、`"last"`、`{"before": id}`、`{"after": id}`；內建模組省略，見[安裝](architecture/modules.md#安裝)）、`isDisabled`（在 `modules.disabled` 中）、`isActive`（元件已註冊）、`needsRestart`（執行中解除安裝或升級，重新啟動後生效）、`failure`（啟用失敗的原因，成功後省略）與 `onlyProviderOf`（只有它提供的必要元件種類，如 `display runtime`）；模組啟用、停用或失敗時更新 |
 | `modules.disabled` | 可寫 | 停用的模組 id，可保存；寫入時依差異啟用或停用，啟動時在模組啟用前讀取，停用的模組不建立。`onlyProviderOf` 不為空的模組照常啟用，其他模組補上該種類後隨即停用（見[啟用與停用](architecture/modules.md#啟用與停用)） |
 | `vapoursynth.path` | 可寫 | VapourSynth 的 `libvsscript.dylib`，可保存；空（預設）為尋找 Homebrew 的安裝。改變時重新尋找；`FlowVapourSynth` 停用時不存在（見 [VapourSynth](architecture/modules.md#vapoursynth)） |

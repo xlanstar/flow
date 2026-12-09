@@ -1,6 +1,7 @@
 import FlowDiagnostics
 public import FlowModuleAPI
 import FlowModuleFormat
+import FlowPlayerAPI
 public import Foundation
 import os
 
@@ -42,7 +43,7 @@ public struct InstalledModules: Sendable {
             name: manifest.name,
             version: manifest.version.description,
             source: source,
-            placement: ExternalModule.Placement(manifest.placement),
+            placement: ModulePlacement(manifest.placement),
             make: { NativeModule(bundle: bundle, loading: loading) },
             retire: { LoadedImage.retire(bundle) }
         )
@@ -186,7 +187,7 @@ struct ModuleReceiptError: Error, CustomStringConvertible {
     }
 }
 
-extension ExternalModule.Placement {
+extension ModulePlacement {
     init(_ placement: ModuleManifest.Placement) {
         self = switch placement {
         case .first: .first

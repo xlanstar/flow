@@ -95,9 +95,12 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 - **解除安裝**：`uninstall(_:)` 以 `retire` 停用，receipt 只留 `source`，刪除 `<id>/<version>/`。
 - **資料**：停用與解除安裝都不刪除 `Modules/<id>/`（`ModuleContext.storage`），重新安裝沿用；該資料夾有檔案而 receipt 記錄的來源不同（或沒有 receipt）時，`hasOtherSourceData` 為 `true`。
 - **清理**：`FlowPlayer` 啟動時刪除 `.staging/` 中行程已結束者的項目（同時開著的另一個 Flow 的保留）與各 id 非 `active` 的版本目錄（如升級前的版本）。
-- **`modules.list`**：`PlayerModule` 另有外部模組的 `version` 與 `source`（`--module` 的為 `development`），執行中升級的模組顯示載入中的版本。
+- **`modules.list`**：`PlayerModule` 另有外部模組的 `version`、`source`（`--module` 的為 `development`）與 `placement`，執行中升級的模組顯示載入中的版本。
 - **GitHub URL**：`prepare(_:)` 接受 `https://github.com/<owner>/<repo>`（latest release）、`…/releases/tag/<tag>` 與 `…/releases/download/<tag>/<file>.flowmodule`；前兩者以 GitHub REST API（`URLSession`）取 release，取名稱以 `.flowmodule` 結尾的唯一附件。下載到暫存檔後同檔案的流程，Task 取消即中止下載。來源為 `github:<owner>/<repo>`（小寫：GitHub 不分大小寫）。
 - **GitHub 的錯誤**：`ModuleInstallError` 的 `.unsupportedURL`、`.noModuleAsset`、`.multipleModuleAssets`、`.httpStatus`（如 404、rate limit 的 403）、`.network`（連線失敗或回應無法解讀）與 `.cancelled`。
+- **入口**：只經前端：設定視窗「模組」頁面（開檔、拖放、GitHub URL）與開啟 `.flowmodule`（Finder、拖到 Dock 圖示、`open`）；不是 Command 或 Property，MCP、`flow` 與 `flow://` 無法安裝（網頁可開啟 `flow://`），交給它們的 `.flowmodule` 只顯示錯誤。App 匯出 UTType `dev.lanstar.flow.module`（conform `public.data`、`public.archive`，不 conform zip，以免被封存工具開啟）並為其 Owner；`AppModel.open` 把 `.flowmodule` 交給 `ModuleInstallModel.prepare(_:)`、開啟設定視窗，不當成影片播放。
+- **確認**：`FlowUI` 的 `ModuleInstallModel`（App 持有，設定視窗尚未開啟時也能接收）準備時切到「模組」頁面並顯示 sheet：準備中可取消（取消 Task，中止下載）；之後列出變化（安裝、更新、降級、重新安裝）、版本、來源、id、`requires`、`provides` 與不為 `.last` 的 `placement`，說明模組未經簽章與審查、以 Flow 的權限（含 TCC）執行，`replacesOtherSource` 與 `hasOtherSourceData` 時另外提醒。GitHub URL 首次安裝即信任該來源。錯誤以 alert 顯示 `ModuleInstallError.message`，使用者取消的不顯示。
+- **「模組」頁面**：外部模組另列版本、來源與不為 `.last` 的 `placement`（`PlayerModule.placement`）；選單可在 Finder 中顯示 `Modules/<id>/`（`ModuleInstaller.dataFolder(of:)`，資料夾存在時）與確認後解除安裝；「檢查更新」後有新版者顯示「更新到」，同樣經準備與確認。偏好順序只來自 manifest，使用者不能調整，沒有 `modules.order`。
 - **檢查更新**：`checkForUpdates()` 依各已安裝模組 receipt 的 `github:` 來源查 latest release，tag（可有 `v` 前綴）依 SemVer 比已安裝版本新者回傳 `ModuleUpdate`（id、版本、新版本與附件 URL）；安裝仍經 `prepare(update.url)`、確認、`install`。沒有 release（404）、沒有唯一的 `.flowmodule` 附件或 tag 不是版本的略過並記 log，其他錯誤中止檢查。
 
 #### SDK

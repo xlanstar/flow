@@ -19,6 +19,8 @@ final class AppModel {
     let playerModel: PlayerModel?
     /// `settings.json`; `nil` without a player.
     let settings: (any UserSettings)?
+    /// Installs third-party modules in the settings window; `nil` without a player.
+    let moduleInstall: ModuleInstallModel?
     /// Set when the modules cannot start, e.g. without a Metal 4 GPU.
     let startupError: String?
     var isImporterPresented = false
@@ -33,6 +35,8 @@ final class AppModel {
     private(set) var recentFiles: [RecentFile] = []
     /// Problems in the settings files the alert shows; `nil` once dismissed.
     var settingsAlert: [SettingsIssue]?
+    /// A `.flowmodule` was opened: the player window opens the settings window, where its install is confirmed.
+    var isSettingsRequested = false
 
     @ObservationIgnored let window = PlayerWindowController()
     /// The engine's video view; attached at launch, placed in the window by `VideoSurface`.
@@ -86,12 +90,14 @@ final class AppModel {
             playerModel = PlayerModel(player: player.api)
             // Applied while the modules were activated, so loads and the MCP server start with them.
             settings = player.settings
+            moduleInstall = player.moduleInstaller.map(ModuleInstallModel.init)
             startupError = nil
         } catch {
             Self.log.failure(.fault, "modules failed", error)
             player = nil
             playerModel = nil
             settings = nil
+            moduleInstall = nil
             startupError = String(describing: error)
         }
         videoView = player?.makeVideoView() ?? NSView()
@@ -168,9 +174,15 @@ final class AppModel {
     }
 
     /// Opens a `flow://open` link (docs/cli.md#url-scheme) or else the first file URL, or URL the player opens (a link
-    /// dropped from a browser); for drops, Finder, and `flow`.
+    /// dropped from a browser); for drops, Finder, and `flow`. A `.flowmodule` file is installed once confirmed in the
+    /// settings window instead (docs/architecture/modules.md#安裝).
     @discardableResult
     func open(_ urls: [URL]) -> Bool {
+        if let moduleInstall, let module = urls.first(where: ModuleInstallModel.isModuleFile) {
+            moduleInstall.prepare(module)
+            isSettingsRequested = true
+            return true
+        }
         if let request = urls.lazy.compactMap(OpenRequest.init(url:)).first {
             open(request)
             return true

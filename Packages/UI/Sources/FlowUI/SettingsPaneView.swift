@@ -6,6 +6,7 @@ struct SettingsPaneView: View {
     let model: SettingsModel
     let pane: SettingsPane
     let catalog: (any ModuleViewCatalog)?
+    let moduleInstall: ModuleInstallModel?
     let restart: (@MainActor () -> Void)?
 
     var body: some View {
@@ -28,7 +29,7 @@ struct SettingsPaneView: View {
             case .mcp:
                 MCPSettingsPane(model: model)
             case .modules:
-                ModulesSettingsPane(model: model, catalog: catalog, restart: restart)
+                ModulesSettingsPane(model: model, catalog: catalog, install: moduleInstall, restart: restart)
             case .module(let id):
                 // Gone with its module: `SettingsView` then picks General.
                 if let view = catalog?.views(at: .tab).first(where: { $0.id == id }) {

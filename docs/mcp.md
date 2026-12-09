@@ -87,7 +87,7 @@ Claude Desktop 等只支援 stdio 的 client，經 [`mcp-remote`](https://www.np
 
 - 時間為秒（精確到毫秒）；`playback.duration` 未知時為 `null`。
 - `playback.tracks`：各軌的 `kind`、`number`、`codec`、`language`、`title`、`isDefault`、`isSelected`（見 [`properties.md`](properties.md#播放)），`language`、`title` 未標示時省略；以 `set` 寫 `sub.track` 為字幕軌的 `number` 即切換字幕，`null` 關閉。
-- `modules.list`：各模組的 `id`、`name`、`version` 與 `source`（第三方模組）、`isDisabled`、`isActive`、`needsRestart`、`failure`、`onlyProviderOf`（見 [`properties.md`](properties.md#模組)），範例只列出第一個；以 `set` 寫 `modules.disabled` 停用模組，`onlyProviderOf` 不為空者照常啟用。
+- `modules.list`：各模組的 `id`、`name`、`version`、`source` 與 `placement`（第三方模組）、`isDisabled`、`isActive`、`needsRestart`、`failure`、`onlyProviderOf`（見 [`properties.md`](properties.md#模組)），範例只列出第一個；以 `set` 寫 `modules.disabled` 停用模組，`onlyProviderOf` 不為空者照常啟用。
 - `playback.error` 只在 `playback.state` 為 `error` 時不為 `null`：`{"code":"cannotOpen","message":"The file can’t be opened.","detail":"…"}`。
 
 ## 統計

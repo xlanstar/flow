@@ -95,6 +95,53 @@
         }
       }
     },
+    "Canceled." : {
+      "comment" : "A module install was canceled.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgebrochen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセルしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취소되었습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已取消。"
+          }
+        }
+      }
+    },
     "Fix the errors in %@ first." : {
       "comment" : "The settings window cannot save while the file (settings.json or input.conf) has a syntax error or cannot be read; the file name.",
       "localizations" : {
@@ -142,6 +189,288 @@
         }
       }
     },
+    "GitHub can’t be reached: %@" : {
+      "comment" : "Installing a module or checking for updates failed reaching GitHub; the reason, in English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub ist nicht erreichbar: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede acceder a GitHub: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre GitHub : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubに接続できません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub에 연결할 수 없습니다: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接 GitHub：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連線 GitHub：%@"
+          }
+        }
+      }
+    },
+    "GitHub returned HTTP %lld." : {
+      "comment" : "Installing a module or checking for updates failed: GitHub answered with this HTTP status, such as 404 or 403.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub hat HTTP %lld zurückgegeben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub ha devuelto HTTP %lld."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub a renvoyé HTTP %lld."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubがHTTP %lldを返しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub가 HTTP %lld을(를) 반환했습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 返回了 HTTP %lld。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 傳回 HTTP %lld。"
+          }
+        }
+      }
+    },
+    "The GitHub release has more than one .flowmodule file: %@" : {
+      "comment" : "Installing a module from GitHub failed: the release has several .flowmodule assets, named after the colon.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das GitHub-Release enthält mehr als eine .flowmodule-Datei: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La versión de GitHub tiene más de un archivo .flowmodule: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La version GitHub contient plusieurs fichiers .flowmodule : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubのリリースに複数の.flowmoduleファイルがあります：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 릴리스에 .flowmodule 파일이 둘 이상 있습니다: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 GitHub 发布版本有多个 .flowmodule 文件：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 GitHub 發行版本有多個 .flowmodule 檔案：%@"
+          }
+        }
+      }
+    },
+    "The GitHub release has no .flowmodule file." : {
+      "comment" : "Installing a module from GitHub failed: the release has no asset whose name ends in .flowmodule.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das GitHub-Release enthält keine .flowmodule-Datei."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La versión de GitHub no tiene ningún archivo .flowmodule."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La version GitHub ne contient aucun fichier .flowmodule."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubのリリースに.flowmoduleファイルがありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 릴리스에 .flowmodule 파일이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该 GitHub 发布版本没有 .flowmodule 文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 GitHub 發行版本沒有 .flowmodule 檔案。"
+          }
+        }
+      }
+    },
+    "The module was already installed or canceled." : {
+      "comment" : "Installing a module failed: it was installed or canceled already.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Modul wurde bereits installiert oder abgebrochen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El módulo ya se ha instalado o cancelado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le module a déjà été installé ou annulé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モジュールはすでにインストールまたはキャンセルされています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모듈이 이미 설치되었거나 취소되었습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该模块已安装或已取消。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此模組已安裝或已取消。"
+          }
+        }
+      }
+    },
+    "The module’s files can’t be read or written: %@" : {
+      "comment" : "Installing or uninstalling a module failed reading or writing its files; the reason, in English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Dateien des Moduls können nicht gelesen oder geschrieben werden: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden leer ni escribir los archivos del módulo: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire ou d’écrire les fichiers du module : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モジュールのファイルを読み書きできません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모듈 파일을 읽거나 쓸 수 없습니다: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读写模块的文件：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀寫模組的檔案：%@"
+          }
+        }
+      }
+    },
     "The value for “%@” is invalid." : {
       "comment" : "A value entered in the settings window is out of range or of the wrong type, such as port 0; the property name.",
       "localizations" : {
@@ -185,6 +514,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」的值無效。"
+          }
+        }
+      }
+    },
+    "This isn’t a module this version of Flow can use: %@" : {
+      "comment" : "Installing a module failed: the file is not a module this Flow loads; the reason, in English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dies ist kein Modul, das diese Version von Flow verwenden kann: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este no es un módulo que esta versión de Flow pueda usar: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n’est pas un module utilisable par cette version de Flow : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このバージョンのFlowで使用できるモジュールではありません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 버전의 Flow에서 사용할 수 있는 모듈이 아닙니다: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是此版本 Flow 可使用的模块：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這不是此版本 Flow 可使用的模組：%@"
+          }
+        }
+      }
+    },
+    "Use a .flowmodule file, or the GitHub URL of a repository, a release, or a .flowmodule download." : {
+      "comment" : "Installing a module failed: the URL is neither a file nor a GitHub URL Flow installs from.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende eine .flowmodule-Datei oder die GitHub-URL eines Repositorys, eines Releases oder eines .flowmodule-Downloads."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un archivo .flowmodule o la URL de GitHub de un repositorio, una versión o una descarga .flowmodule."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez un fichier .flowmodule, ou l’URL GitHub d’un dépôt, d’une version ou d’un téléchargement .flowmodule."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".flowmoduleファイル、またはGitHubのリポジトリ、リリース、.flowmoduleダウンロードのURLを使用してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".flowmodule 파일 또는 GitHub 저장소, 릴리스, .flowmodule 다운로드의 URL을 사용하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用 .flowmodule 文件，或 GitHub 仓库、发布版本或 .flowmodule 下载的 URL。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請使用 .flowmodule 檔案，或 GitHub 儲存庫、發行版本或 .flowmodule 下載的 URL。"
           }
         }
       }
@@ -561,6 +984,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」不是按鍵綁定。"
+          }
+        }
+      }
+    },
+    "“%@” isn’t installed." : {
+      "comment" : "Uninstalling a module failed: no version of the module id is installed.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist nicht installiert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” no está instalado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas installé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」はインストールされていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’이(가) 설치되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”未安装。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」未安裝。"
           }
         }
       }

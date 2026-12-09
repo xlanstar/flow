@@ -3,6 +3,7 @@ import CryptoKit
 import Darwin
 import FlowModuleAPI
 import FlowModuleFormat
+import FlowPlayerAPI
 import Foundation
 import Testing
 
@@ -216,5 +217,13 @@ final class ExternalModuleInstallerTests {
             try ModuleReceipt(source: recorded).write(to: directory.appending(path: "\(id)/receipt.json"))
         }
         #expect(try await installer.prepare(moduleFile()).hasOtherSourceData == flagged)
+    }
+
+    /// `Modules/<id>/` once a module made it; none for an id that is not one.
+    @Test func dataFolderExistsOnceMade() throws {
+        #expect(installer.dataFolder(of: id) == nil)
+        try FileManager.default.createDirectory(at: storage.appending(path: id), withIntermediateDirectories: true)
+        #expect(installer.dataFolder(of: id) == storage.appending(path: id, directoryHint: .isDirectory))
+        #expect(installer.dataFolder(of: "..") == nil)
     }
 }

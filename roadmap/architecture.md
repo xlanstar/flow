@@ -389,7 +389,7 @@ flowchart LR
 
 #### 外部模組
 
-現況（`ExternalModule`、加入、`retire`、安全模式、分工、ABI 的入口、能力與結構、來源、載入、載入中崩潰的復原、本機 `.flowmodule` 的安裝）見[外部模組](../docs/architecture/modules.md#外部模組)。第三方模組以 C ABI 在行程內載入，不限語言；不用 ExtensionKit、XPC 與 wasm，內建模組維持靜態連結，library validation 已停用（ADR 28）。
+現況（`ExternalModule`、加入、`retire`、安全模式、分工、ABI 的入口、能力與結構、來源、載入、載入中崩潰的復原、安裝與「模組」頁面）見[外部模組](../docs/architecture/modules.md#外部模組)。第三方模組以 C ABI 在行程內載入，不限語言；不用 ExtensionKit、XPC 與 wasm，內建模組維持靜態連結，library validation 已停用（ADR 28）。
 
 ##### ABI
 
@@ -418,12 +418,10 @@ flowchart LR
 
 ##### 安裝
 
-- **格式**：`.flowmodule` 為單一 zip 檔，UTType `dev.lanstar.flow.module`（conform `public.data`、`public.archive`，不 conform zip，以免被封存工具開啟）。內容為 bundle：`Contents/flowmodule.json`（必要的 `id`、`name`、`version`（SemVer）、`abi`；選用的 `requires`、`provides`（`codecs`、`schemes`、`runtimes`）、`placement`（`"first"`、`"last"`、`{"before": id}`、`{"after": id}`，預設 `"last"`）、`license`（SPDX）、`repository`（https）；不認得的 key 忽略）、`Contents/MacOS/<binary>.dylib`（arm64，該目錄唯一的 dylib）、`Contents/Frameworks/`（自帶的 dylib，只以 `@loader_path/…` 連結）、`Contents/Resources/`（metallib、String Catalog、授權）。`LocalizedStringResource` 以該 bundle 解析。
-- **入口**：只經前端：設定視窗「模組」頁面（開檔、拖放、GitHub URL、Community Modules）與開啟 `.flowmodule`；不是 Command 或 Property，MCP、CLI 與 `flow://` 無法安裝。`ModuleInstaller` 與 GitHub 的安裝、檢查更新見[安裝](../docs/architecture/modules.md#安裝)。
-- **確認**：顯示 `PreparedModule` 的來源、版本、capability、`placement`，並說明模組未簽章、以 Flow 的權限（含 TCC）執行。
-- **GitHub URL**：首次安裝即信任該來源；「模組」頁面檢查更新，`PreparedModule.replacesOtherSource` 時確認時再提醒來源不同。
-- **偏好順序**：只來自 manifest 的 `placement`，使用者不能調整，不提供 `modules.order`；`placement` 不為 `.last` 者在確認與「模組」頁面標示。
-- **資料**：「模組」頁面可在 Finder 中顯示 `Modules/<id>/`；`PreparedModule.hasOtherSourceData` 時，確認時提醒將讀取先前模組的資料。
+現況（`ModuleInstaller`、GitHub URL、檢查更新、「模組」頁面、確認與開啟 `.flowmodule`）見[安裝](../docs/architecture/modules.md#安裝)。
+
+- **格式**：`.flowmodule` 為單一 zip 檔（UTType 見[安裝](../docs/architecture/modules.md#安裝)）。內容為 bundle：`Contents/flowmodule.json`（必要的 `id`、`name`、`version`（SemVer）、`abi`；選用的 `requires`、`provides`（`codecs`、`schemes`、`runtimes`）、`placement`（`"first"`、`"last"`、`{"before": id}`、`{"after": id}`，預設 `"last"`）、`license`（SPDX）、`repository`（https）；不認得的 key 忽略）、`Contents/MacOS/<binary>.dylib`（arm64，該目錄唯一的 dylib）、`Contents/Frameworks/`（自帶的 dylib，只以 `@loader_path/…` 連結）、`Contents/Resources/`（metallib、String Catalog、授權）。`LocalizedStringResource` 以該 bundle 解析。
+- **入口**：「模組」頁面另有 [Community Modules](#community-modules)。
 
 ##### Community Modules
 

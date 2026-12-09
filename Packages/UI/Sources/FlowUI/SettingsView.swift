@@ -13,6 +13,7 @@ public import SwiftUI
 public struct SettingsView: View {
     @State private var model: SettingsModel
     private let moduleViews: (any ModuleViewCatalog)?
+    private let moduleInstall: ModuleInstallModel?
     private let restart: (@MainActor () -> Void)?
     @SceneStorage("SettingsPane") private var selection: SettingsPane = .general
     @State private var query = ""
@@ -20,15 +21,18 @@ public struct SettingsView: View {
     /// - Parameters:
     ///   - player: Read only, for what settings.json cannot tell, such as `modules.list`.
     ///   - moduleViews: Their `settingsPanel` views show in the Modules page, their `tab` views as pages after it.
+    ///   - moduleInstall: Installs third-party modules in the Modules page, which shows once it prepares one.
     ///   - restart: Quits and opens the app again; the Modules page offers it once a module needs a restart.
     public init(
         settings: any UserSettings,
         player: any PlayerAPI,
         moduleViews: (any ModuleViewCatalog)? = nil,
+        moduleInstall: ModuleInstallModel? = nil,
         restart: (@MainActor () -> Void)? = nil
     ) {
         _model = State(initialValue: SettingsModel(settings: settings, player: player))
         self.moduleViews = moduleViews
+        self.moduleInstall = moduleInstall
         self.restart = restart
     }
 
@@ -40,7 +44,7 @@ public struct SettingsView: View {
                 // Both columns are sized: the sidebar's width alone was ignored.
                 .navigationSplitViewColumnWidth(PlayerDesign.settingsSidebarWidth)
         } detail: {
-            SettingsPaneView(model: model, pane: selection, catalog: moduleViews, restart: restart)
+            SettingsPaneView(model: model, pane: selection, catalog: moduleViews, moduleInstall: moduleInstall, restart: restart)
                 .navigationSplitViewColumnWidth(PlayerDesign.settingsWindowWidth - PlayerDesign.settingsSidebarWidth)
         }
         .searchable(text: $query, placement: .sidebar)
@@ -49,6 +53,8 @@ public struct SettingsView: View {
         .frame(minHeight: PlayerDesign.settingsWindowMinHeight)
         .onChange(of: modulePanes, initial: true, showAvailablePane)
         .onChange(of: offersProcessing, initial: true, showAvailablePane)
+        // A `.flowmodule` opened in Finder confirms its install here.
+        .onChange(of: moduleInstall?.isShowingConfirmation == true, initial: true) { if $1 { selection = .modules } }
         .alert(Text("Can’t Save the Setting", bundle: #bundle), isPresented: $model.isShowingError, presenting: model.errorMessage) { _ in
         } message: { message in
             Text(message)

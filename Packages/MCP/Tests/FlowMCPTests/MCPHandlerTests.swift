@@ -372,12 +372,21 @@ extension MCPHandlerTests {
         let registrar = try registerModuleProperties()
         registrar.publish(.modulesList, [
             PlayerModule(id: "dev.lanstar.flow.metal", name: "Metal", isDisabled: true, isActive: true, onlyProviderOf: ["presenter"]),
-            PlayerModule(id: "com.example.av1", name: "AV1", version: "1.0.0", source: "file", isDisabled: false, isActive: false, failure: "no fonts"),
+            PlayerModule(
+                id: "com.example.av1",
+                name: "AV1",
+                version: "1.0.0",
+                source: "file",
+                placement: .first,
+                isDisabled: false,
+                isActive: false,
+                failure: "no fonts"
+            ),
         ])
         #expect(try await status()["modules.list"] == [
             ["id": "dev.lanstar.flow.metal", "name": "Metal", "isDisabled": true, "isActive": true, "needsRestart": false, "onlyProviderOf": ["presenter"]],
             [
-                "id": "com.example.av1", "name": "AV1", "version": "1.0.0", "source": "file", "isDisabled": false, "isActive": false,
+                "id": "com.example.av1", "name": "AV1", "version": "1.0.0", "source": "file", "placement": "first", "isDisabled": false, "isActive": false,
                 "needsRestart": false, "failure": "no fonts", "onlyProviderOf": [],
             ],
         ])

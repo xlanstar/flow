@@ -1,6 +1,7 @@
 @testable import FlowExternal
 import FlowModuleABI
 import FlowModuleAPI
+import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
 import Testing

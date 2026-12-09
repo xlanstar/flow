@@ -78,7 +78,7 @@
 
 - [ ] MOD-01 第三方模組：以 C ABI 在行程內載入，不限語言，能力涵蓋 Module API
 - [x] MOD-02 Swift SDK（FlowModuleSDK）
-- [ ] MOD-03 安裝、升級與解除安裝模組：`.flowmodule` 檔案或 GitHub URL
+- [x] MOD-03 安裝、升級與解除安裝模組：`.flowmodule` 檔案或 GitHub URL
 - [ ] MOD-04 Community Modules 清單，從設定視窗快速安裝
 - [x] MOD-05 模組開發工具 `flow-module`，經 Homebrew 安裝
 - [ ] MOD-06 外部模組造成崩潰時停用該模組並提示

@@ -5,12 +5,14 @@ import FlowUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The player with file opening: the welcome window, drop, Open panel, Open URL sheet, and error alert.
+/// The player with file opening: the welcome window, drop, Open panel, Open URL sheet, and error alert; and the settings
+/// window, where a `.flowmodule` opened is installed.
 struct PlayerScreen: View {
     @Bindable var app: AppModel
     @Bindable var model: PlayerModel
     /// Written by the drop destination, read only by `DropHighlight`: a drag does not build this body again.
     @State private var isDropTargeted = false
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         PlayerView(model: model, moduleViews: app.player?.moduleViews) {
@@ -35,6 +37,11 @@ struct PlayerScreen: View {
             Text(message)
         }
         .onChange(of: app.settings?.issues ?? [], initial: true) { app.settingsIssuesChanged($1) }
+        .onChange(of: app.isSettingsRequested, initial: true) {
+            guard app.isSettingsRequested else { return }
+            app.isSettingsRequested = false
+            openSettings()
+        }
         .alert("Problems in Settings", isPresented: $app.isShowingSettingsAlert, presenting: app.settingsAlert) { _ in
         } message: { issues in
             Text(issues.map { String(localized: $0.message) }.joined(separator: "\n"))

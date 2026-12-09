@@ -283,6 +283,53 @@
         }
       }
     },
+    "To install a module, open the .flowmodule file in Finder or in Settings › Modules." : {
+      "comment" : "Alert message when a .flowmodule file arrives through the flow command or a flow:// link, which never install modules.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne die .flowmodule-Datei im Finder oder unter Einstellungen › Module, um ein Modul zu installieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para instalar un módulo, abre el archivo .flowmodule en Finder o en Ajustes › Módulos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour installer un module, ouvrez le fichier .flowmodule dans le Finder ou dans Réglages › Modules."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モジュールをインストールするには、.flowmoduleファイルをFinderまたは「設定」›「モジュール」で開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모듈을 설치하려면 Finder 또는 설정 › 모듈에서 .flowmodule 파일을 여세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要安装模块，请在访达或“设置”›“模块”中打开 .flowmodule 文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要安裝模組，請在 Finder 或「設定」›「模組」中打開 .flowmodule 檔案。"
+          }
+        }
+      }
+    },
     "Video" : {
       "comment" : "VoiceOver label of the video area.",
       "localizations" : {

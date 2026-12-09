@@ -3,6 +3,7 @@ import Darwin
 import FlowDiagnostics
 public import FlowModuleAPI
 import FlowModuleFormat
+public import FlowPlayerAPI
 public import Foundation
 import os
 
@@ -22,7 +23,7 @@ public final class ExternalModuleInstaller {
         public let codecs: [String]
         public let schemes: [String]
         public let runtimes: [String]
-        public let placement: ExternalModule.Placement
+        public let placement: ModulePlacement
         public let change: Change
         /// `Modules/<id>/` holds files and the receipt names another source, or none.
         public let hasOtherSourceData: Bool
@@ -184,7 +185,7 @@ public final class ExternalModuleInstaller {
             codecs: manifest.provides.codecs,
             schemes: manifest.provides.schemes,
             runtimes: manifest.provides.runtimes,
-            placement: ExternalModule.Placement(manifest.placement),
+            placement: ModulePlacement(manifest.placement),
             change: change,
             hasOtherSourceData: receipt?.source != source && hasData(manifest.id),
             replacesOtherSource: receipt?.active != nil && receipt?.source != source
@@ -252,6 +253,13 @@ public final class ExternalModuleInstaller {
         } catch {
             throw .failed(error.localizedDescription)
         }
+    }
+
+    /// `Modules/<id>/`, if it exists.
+    public func dataFolder(of id: String) -> URL? {
+        guard let storage, (try? ModuleManifest.checkID(id)) != nil else { return nil }
+        let folder = storage.appending(path: id, directoryHint: .isDirectory)
+        return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) ? folder : nil
     }
 
     private func receiptURL(of id: String) -> URL {

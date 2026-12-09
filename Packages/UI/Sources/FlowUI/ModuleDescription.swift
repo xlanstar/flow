@@ -1,0 +1,67 @@
+import FlowPlayerAPI
+import FlowSettingsAPI
+import Foundation
+
+/// How the Modules page and the install confirmation describe a third-party module.
+enum ModuleDescription {
+    /// `PlayerModule.source` and `PreparedModule.source` for users; GitHub repositories as their path.
+    static func source(_ source: String) -> String {
+        switch source {
+        case "file": String(localized: .flowUI("File"))
+        case "development": String(localized: .flowUI("Development (--module)"))
+        default: source.hasPrefix("github:") ? "github.com/" + source.dropFirst("github:".count) : source
+        }
+    }
+
+    /// Where `placement` puts the module among the others, which `name` gives a name by id; `nil` for `.last`, the
+    /// default.
+    static func placement(_ placement: ModulePlacement, name: (String) -> String) -> LocalizedStringResource? {
+        switch placement {
+        case .first: .flowUI("Tried before all other modules.")
+        case .last: nil
+        case .before(let id): .flowUI("Tried before \(name(id)).")
+        case .after(let id): .flowUI("Tried after \(name(id)).")
+        }
+    }
+
+    /// The confirmation's note for every module; permissions include those the user gave Flow in Privacy & Security.
+    static let permissions: LocalizedStringResource =
+        .flowUI("Modules aren’t signed or reviewed and run with Flow’s permissions, including access you gave Flow to files, the camera, or the microphone.")
+
+    /// The confirmation's title.
+    static func title(_ module: PreparedModule) -> LocalizedStringResource {
+        switch module.change {
+        case .install: .flowUI("Install “\(module.name)”?")
+        case .upgrade: .flowUI("Update “\(module.name)”?")
+        case .downgrade: .flowUI("Downgrade “\(module.name)”?")
+        case .reinstall: .flowUI("Reinstall “\(module.name)”?")
+        }
+    }
+
+    /// The confirmation's default button.
+    static func action(_ change: PreparedModule.Change) -> LocalizedStringResource {
+        switch change {
+        case .install: .flowUI("Install")
+        case .upgrade: .flowUI("Update")
+        case .downgrade: .flowUI("Downgrade")
+        case .reinstall: .flowUI("Reinstall")
+        }
+    }
+
+    /// The version, from the one installed if it changes; not translated.
+    static func version(_ module: PreparedModule) -> String {
+        switch module.change {
+        case .upgrade(let from), .downgrade(let from): "\(from) → \(module.version)"
+        case .install, .reinstall: module.version
+        }
+    }
+
+    /// The alert's title.
+    static func failureTitle(_ failure: ModuleInstallModel.Failure) -> LocalizedStringResource {
+        switch failure {
+        case .install: .flowUI("Can’t Install the Module")
+        case .uninstall: .flowUI("Can’t Uninstall the Module")
+        case .checkForUpdates: .flowUI("Can’t Check for Updates")
+        }
+    }
+}

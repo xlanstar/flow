@@ -10,6 +10,8 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     /// Where a third-party module came from: `file`, `github:<owner>/<repo>`, `catalog`, or `development` (`--module`);
     /// `nil` for one built in.
     public var source: String?
+    /// Where a third-party module goes in the preference order; `nil` for one built in.
+    public var placement: ModulePlacement?
     /// In `modules.disabled`.
     public var isDisabled: Bool
     /// Its components are registered: enabled, or disabled or retired but the only provider of a required kind.
@@ -27,6 +29,7 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
         name: String,
         version: String? = nil,
         source: String? = nil,
+        placement: ModulePlacement? = nil,
         isDisabled: Bool,
         isActive: Bool,
         needsRestart: Bool = false,
@@ -37,6 +40,7 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
         self.name = name
         self.version = version
         self.source = source
+        self.placement = placement
         self.isDisabled = isDisabled
         self.isActive = isActive
         self.needsRestart = needsRestart

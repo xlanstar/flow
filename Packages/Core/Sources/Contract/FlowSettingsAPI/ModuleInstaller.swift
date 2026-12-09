@@ -1,3 +1,4 @@
+public import FlowPlayerAPI
 public import Foundation
 
 /// Installs, updates, and uninstalls third-party modules (docs/architecture/modules.md#安裝): `prepare` checks a module
@@ -18,18 +19,12 @@ public protocol ModuleInstaller: AnyObject {
     func uninstall(_ id: String) throws(ModuleInstallError)
     /// The modules installed from GitHub whose latest release is newer.
     func checkForUpdates() async throws(ModuleInstallError) -> [ModuleUpdate]
+    /// The module `id`'s data folder, `ModuleContext.storage`, to show in Finder; `nil` while it has none.
+    func dataFolder(of id: String) -> URL?
 }
 
 /// A checked module waiting for the user to confirm it, with what the confirmation shows.
 public struct PreparedModule: Sendable, Equatable {
-    /// Where the module goes in the preference order, relative to module ids.
-    public enum Placement: Sendable, Equatable {
-        case first
-        case last
-        case before(String)
-        case after(String)
-    }
-
     /// What installing it does to the version installed now.
     public enum Change: Sendable, Equatable {
         case install
@@ -54,7 +49,7 @@ public struct PreparedModule: Sendable, Equatable {
     public let codecs: [String]
     public let schemes: [String]
     public let runtimes: [String]
-    public let placement: Placement
+    public let placement: ModulePlacement
     public let change: Change
     /// The module's data folder holds what a module from another source left, which this one will read.
     public let hasOtherSourceData: Bool
@@ -71,7 +66,7 @@ public struct PreparedModule: Sendable, Equatable {
         codecs: [String] = [],
         schemes: [String] = [],
         runtimes: [String] = [],
-        placement: Placement = .last,
+        placement: ModulePlacement = .last,
         change: Change = .install,
         hasOtherSourceData: Bool = false,
         replacesOtherSource: Bool = false
@@ -133,4 +128,21 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
     case network(String)
     /// The task was cancelled.
     case cancelled
+
+    /// For users, in the app's language; details stay in English.
+    public var message: LocalizedStringResource {
+        switch self {
+        case .invalidModule(let reason): .flowSettingsAPI("This isn’t a module this version of Flow can use: \(reason)")
+        case .notPrepared: .flowSettingsAPI("The module was already installed or canceled.")
+        case .notInstalled(let id): .flowSettingsAPI("“\(id)” isn’t installed.")
+        case .failed(let reason): .flowSettingsAPI("The module’s files can’t be read or written: \(reason)")
+        case .unsupportedURL: .flowSettingsAPI("Use a .flowmodule file, or the GitHub URL of a repository, a release, or a .flowmodule download.")
+        case .noModuleAsset: .flowSettingsAPI("The GitHub release has no .flowmodule file.")
+        case .multipleModuleAssets(let names):
+            .flowSettingsAPI("The GitHub release has more than one .flowmodule file: \(names.joined(separator: ", "))")
+        case .httpStatus(let status): .flowSettingsAPI("GitHub returned HTTP \(status).")
+        case .network(let reason): .flowSettingsAPI("GitHub can’t be reached: \(reason)")
+        case .cancelled: .flowSettingsAPI("Canceled.")
+        }
+    }
 }

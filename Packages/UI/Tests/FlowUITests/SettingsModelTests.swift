@@ -205,7 +205,7 @@ final class SettingsModelTests {
         catalog.views = [
             ModuleView(module: "test", name: "tab", placement: .tab, title: "Tab") { AnyView(NodeFilesChangedProbe()) },
         ]
-        let host = NSHostingView(rootView: SettingsPaneView(model: model, pane: .module("test/tab"), catalog: catalog, restart: nil))
+        let host = NSHostingView(rootView: SettingsPaneView(model: model, pane: .module("test/tab"), catalog: catalog, moduleInstall: nil, restart: nil))
         host.layoutSubtreeIfNeeded()
         #expect(catalog.nodeFilesChanges == 1)
     }
