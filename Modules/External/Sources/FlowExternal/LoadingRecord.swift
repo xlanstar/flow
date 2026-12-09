@@ -45,7 +45,7 @@ struct LoadingRecord: Sendable {
     }
 
     /// Another process with `pid` exists; this one only reused the number of the run that wrote the record.
-    private static func isRunning(_ pid: pid_t) -> Bool {
+    static func isRunning(_ pid: pid_t) -> Bool {
         pid != getpid() && (kill(pid, 0) == 0 || errno == EPERM)
     }
 }

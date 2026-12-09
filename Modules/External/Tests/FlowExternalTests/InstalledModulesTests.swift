@@ -48,6 +48,8 @@ final class InstalledModulesTests {
 
         let modules = InstalledModules(directory: directory).modules()
         #expect(modules.map(\.id) == ["com.example.earlier", "com.example.later"])
+        #expect(modules.map(\.version) == ["1.0.0", "2.0.0"])
+        #expect(modules.map(\.source) == ["file", "file"])
         #expect(modules.map(\.placement) == [.before("dev.lanstar.flow.dav1d"), .last])
     }
 
@@ -65,7 +67,40 @@ final class InstalledModulesTests {
         let modules = InstalledModules(directory: directory).modules(development: [missing, development])
         #expect(modules.map(\.id) == ["com.example.two", "com.example.one"])
         #expect(modules.last?.name == "One (dev)")
+        #expect(modules.last?.source == "development")
         #expect(modules.last?.placement == .first)
+    }
+
+    /// At launch, what installs left: `.staging/` and versions other than the active one. A folder without a receipt is
+    /// not touched.
+    @Test func removeLeftoversKeepsActiveVersions() throws {
+        try install("com.example.upgraded", active: "2.0.0")
+        try writeBundle(at: directory.appending(path: "com.example.upgraded/1.0.0"), id: "com.example.upgraded")
+        try install("com.example.uninstalled", active: nil)
+        try writeBundle(at: directory.appending(path: "com.example.uninstalled/1.0.0"), id: "com.example.uninstalled")
+        try writeBundle(at: directory.appending(path: "com.example.unknown/1.0.0"), id: "com.example.unknown")
+        try writeBundle(at: directory.appending(path: ".staging/unnamed"), id: "com.example.staged")
+
+        InstalledModules(directory: directory).removeLeftovers()
+        let remaining = try #require(FileManager.default.subpaths(atPath: directory.path)).filter { $0.split(separator: "/").count == 2 }
+        #expect(Set(remaining) == [
+            "com.example.upgraded/receipt.json", "com.example.upgraded/2.0.0",
+            "com.example.uninstalled/receipt.json", "com.example.unknown/1.0.0",
+        ])
+    }
+
+    /// `.staging/<pid>-<uuid>` of a process that ended goes; one of another Flow running now, mid-install, stays.
+    @Test func removeLeftoversKeepsStagingOfRunningProcesses() throws {
+        let ended = Process()
+        ended.executableURL = URL(filePath: "/usr/bin/true")
+        try ended.run()
+        ended.waitUntilExit()
+        // launchd: always running.
+        for name in ["1-running", "\(ended.processIdentifier)-ended", "unnamed"] {
+            try writeBundle(at: directory.appending(path: ".staging/\(name)"), id: "com.example.staged")
+        }
+        InstalledModules(directory: directory).removeLeftovers()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.appending(path: ".staging").path) == ["1-running"])
     }
 
     @Test func missingDirectoryListsNothing() {

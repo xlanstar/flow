@@ -3,6 +3,7 @@ public import FlowComponents
 import FlowController
 import FlowDiagnostics
 public import FlowEngine
+import FlowExternal
 public import FlowModuleAPI
 public import FlowModuleHost
 public import FlowModuleUI
@@ -30,6 +31,9 @@ public final class FlowPlayer {
     public var settings: (any UserSettings)? { settingsFile }
     /// The views modules registered (docs/architecture/modules.md#module-ui); observable.
     public var moduleViews: any ModuleViewCatalog { viewStore }
+    /// Installs and uninstalls third-party modules (docs/architecture/modules.md#安裝); `nil` for players Benchmarks
+    /// make.
+    public var moduleInstaller: (any ModuleInstaller)? { installer }
 
     private let store: ComponentStore
     private let controller: PlayerController
@@ -39,6 +43,7 @@ public final class FlowPlayer {
     /// Registers and publishes `modules.list` and `modules.disabled`.
     private let moduleVocabulary: VocabularyRegistrar
     private let viewStore: ModuleViewStore
+    private var installer: FlowModuleInstaller?
     private var disabledObserver: ObserverToken?
     private var nodeTypesObserver: ObserverToken?
 
@@ -69,7 +74,8 @@ public final class FlowPlayer {
             configuration: configuration,
             required: ComponentKind.required,
             settingsDirectory: settingsDirectory ?? SettingsFile.defaultDirectory,
-            moduleStorageDirectory: Self.moduleStorageDirectory
+            moduleStorageDirectory: Self.moduleStorageDirectory,
+            installedDirectory: FlowModules.installedDirectory
         )
     }
 
@@ -100,7 +106,7 @@ public final class FlowPlayer {
 
     /// `external` modules go after `modules` unless placed elsewhere, none in `safeMode`; `interruptedLoad` is added to
     /// `modules.disabled`; without `settingsDirectory`, reads no settings files; without `moduleStorageDirectory`, modules
-    /// have no `ModuleContext.storage`.
+    /// have no `ModuleContext.storage`; without `installedDirectory`, `Installed Modules/`, there is no `moduleInstaller`.
     init(
         modules: [ModuleEntry],
         external: [ExternalModule],
@@ -110,7 +116,8 @@ public final class FlowPlayer {
         configuration: EngineConfiguration,
         required: [ComponentKind],
         settingsDirectory: URL?,
-        moduleStorageDirectory: URL? = nil
+        moduleStorageDirectory: URL? = nil,
+        installedDirectory: URL? = nil
     ) throws(ModuleHostError) {
         let store = ComponentStore()
         let controller = PlayerController(vocabulary: vocabulary)
@@ -139,10 +146,7 @@ public final class FlowPlayer {
             registrar.onRevoke(views.revoke)
             return views
         }
-        var registries = [views]
-        if let moduleStorageDirectory {
-            registries.append(ModuleDirectoryStorage.provider(root: moduleStorageDirectory))
-        }
+        let registries = moduleStorageDirectory.map { [views, ModuleDirectoryStorage.provider(root: $0)] } ?? [views]
         let host = ModuleHost(
             entries: modules,
             store: store,
@@ -175,6 +179,7 @@ public final class FlowPlayer {
         self.session = session
         viewStore.publishNodeTypes = { [weak session] in session?.publishNodeTypes() }
         moduleStateChanged()
+        installer = installedDirectory.map { makeInstaller(directory: $0, storage: moduleStorageDirectory, safeMode: safeMode) }
         disabledObserver = controller.observe(.modulesDisabled) { [weak self] in self?.applyDisabled(Set($0)) }
         // Types can come and go apart from module state, e.g. through a registrar a module kept.
         nodeTypesObserver = controller.observe(.renderNodeTypes) { [weak self] _ in self?.settingsFile?.revalidate() }
@@ -209,6 +214,41 @@ public final class FlowPlayer {
     func retire(_ id: String) throws(ModuleHostError) {
         defer { moduleStateChanged() }
         try host.retire(id)
+    }
+
+    /// Removes what installs left in `directory`, then makes the installer into it. In `safeMode`, which adds no
+    /// external module, a module installed starts at the next launch, and placements are not checked.
+    private func makeInstaller(directory: URL, storage: URL?, safeMode: Bool) -> FlowModuleInstaller {
+        let installed = InstalledModules(directory: directory)
+        installed.removeLeftovers()
+        return FlowModuleInstaller(ExternalModuleInstaller(
+            installed: installed,
+            storage: storage,
+            isAdded: { [weak self] id in safeMode || self?.host.modules.contains { $0.id == id } == true },
+            didInstall: { [weak self] in if !safeMode { self?.installed($0) } },
+            didUninstall: { [weak self] in if !safeMode { self?.uninstalled($0) } }
+        ))
+    }
+
+    /// Installed while running: added, or, replacing a module added already, retired so the next launch loads it.
+    private func installed(_ module: ExternalModule) {
+        do {
+            if host.modules.contains(where: { $0.id == module.id }) {
+                try retire(module.id)
+            } else {
+                try add(module)
+            }
+        } catch {
+            FlowLog.modules.failure(.error, "installed module \(module.id)", error)
+        }
+    }
+
+    private func uninstalled(_ id: String) {
+        do {
+            try retire(id)
+        } catch {
+            FlowLog.modules.failure(.default, "uninstalled module \(id)", error)
+        }
     }
 
     /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#外部模組): saved in
@@ -323,7 +363,15 @@ public final class FlowPlayer {
 
 extension ModuleEntry {
     init(_ module: ExternalModule) {
-        self.init(id: module.id, name: module.name, isFirstParty: false, make: module.make, retire: module.retire)
+        self.init(
+            id: module.id,
+            name: module.name,
+            version: module.version,
+            source: module.source,
+            isFirstParty: false,
+            make: module.make,
+            retire: module.retire
+        )
     }
 }
 
@@ -343,6 +391,8 @@ extension PlayerModule {
         self.init(
             id: status.id,
             name: status.name,
+            version: status.version,
+            source: status.source,
             isDisabled: status.isDisabled,
             isActive: status.isActive,
             needsRestart: status.isRetired,
@@ -359,8 +409,8 @@ extension PropertyDescriptor {
             .modulesList,
             default: [],
             readOnly: true,
-            summary: "Modules in preference order: id, name, isDisabled, isActive, needsRestart, failure, and onlyProviderOf "
-                + "(required kinds no other module provides, which keep it active)."
+            summary: "Modules in preference order: id, name, version and source (third-party ones), isDisabled, isActive, "
+                + "needsRestart, failure, and onlyProviderOf (required kinds no other module provides, which keep it active)."
         ),
         PropertyDescriptor(
             .modulesDisabled,

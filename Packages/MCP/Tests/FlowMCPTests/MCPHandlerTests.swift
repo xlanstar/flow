@@ -372,18 +372,18 @@ extension MCPHandlerTests {
         let registrar = try registerModuleProperties()
         registrar.publish(.modulesList, [
             PlayerModule(id: "dev.lanstar.flow.metal", name: "Metal", isDisabled: true, isActive: true, onlyProviderOf: ["presenter"]),
-            PlayerModule(id: "dev.lanstar.flow.libass", name: "libass", isDisabled: false, isActive: false, failure: "no fonts"),
+            PlayerModule(id: "com.example.av1", name: "AV1", version: "1.0.0", source: "file", isDisabled: false, isActive: false, failure: "no fonts"),
         ])
         #expect(try await status()["modules.list"] == [
             ["id": "dev.lanstar.flow.metal", "name": "Metal", "isDisabled": true, "isActive": true, "needsRestart": false, "onlyProviderOf": ["presenter"]],
             [
-                "id": "dev.lanstar.flow.libass", "name": "libass", "isDisabled": false, "isActive": false, "needsRestart": false,
-                "failure": "no fonts", "onlyProviderOf": [],
+                "id": "com.example.av1", "name": "AV1", "version": "1.0.0", "source": "file", "isDisabled": false, "isActive": false,
+                "needsRestart": false, "failure": "no fonts", "onlyProviderOf": [],
             ],
         ])
-        let (_, isError) = try await callTool(handler, "set", ["property": "modules.disabled", "value": ["dev.lanstar.flow.libass"]])
+        let (_, isError) = try await callTool(handler, "set", ["property": "modules.disabled", "value": ["com.example.av1"]])
         #expect(!isError)
-        #expect(stub.controller.value(of: .modulesDisabled) == ["dev.lanstar.flow.libass"])
+        #expect(stub.controller.value(of: .modulesDisabled) == ["com.example.av1"])
     }
 
     /// Strict clients reject an array type without `items`.

@@ -5,6 +5,11 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     public var id: String
     /// Display name.
     public var name: String
+    /// SemVer of a third-party module; `nil` for one built in.
+    public var version: String?
+    /// Where a third-party module came from: `file`, `github:<owner>/<repo>`, `catalog`, or `development` (`--module`);
+    /// `nil` for one built in.
+    public var source: String?
     /// In `modules.disabled`.
     public var isDisabled: Bool
     /// Its components are registered: enabled, or disabled or retired but the only provider of a required kind.
@@ -20,6 +25,8 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     public init(
         id: String,
         name: String,
+        version: String? = nil,
+        source: String? = nil,
         isDisabled: Bool,
         isActive: Bool,
         needsRestart: Bool = false,
@@ -28,6 +35,8 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     ) {
         self.id = id
         self.name = name
+        self.version = version
+        self.source = source
         self.isDisabled = isDisabled
         self.isActive = isActive
         self.needsRestart = needsRestart

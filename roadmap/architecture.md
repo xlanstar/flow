@@ -389,9 +389,7 @@ flowchart LR
 
 #### 外部模組
 
-現況（`ExternalModule`、加入、`retire`、安全模式、分工、ABI 的入口、能力與結構、來源、載入、載入中崩潰的復原）見[外部模組](../docs/architecture/modules.md#外部模組)。第三方模組以 C ABI 在行程內載入，不限語言；不用 ExtensionKit、XPC 與 wasm，內建模組維持靜態連結，library validation 已停用（ADR 28）。
-
-- **分工**：`FlowExternal` 另含安裝。
+現況（`ExternalModule`、加入、`retire`、安全模式、分工、ABI 的入口、能力與結構、來源、載入、載入中崩潰的復原、本機 `.flowmodule` 的安裝）見[外部模組](../docs/architecture/modules.md#外部模組)。第三方模組以 C ABI 在行程內載入，不限語言；不用 ExtensionKit、XPC 與 wasm，內建模組維持靜態連結，library validation 已停用（ADR 28）。
 
 ##### ABI
 
@@ -414,7 +412,6 @@ flowchart LR
 
 ##### 載入
 
-- **來源**：`--module` 的模組在 `modules.list` 的 `source` 為 `development`（見[安裝](#安裝)的 `modules.list`）。
 - **升級**：未載入過的模組升級不需重新啟動。
 - **延遲載入**：manifest 以 `provides`（codec、scheme、runtime id）宣告元件；`scripts/bench.sh launch` 超出預算時改為先註冊代理 factory，第一次被選中才載入。
 - **限制**：host 不加 `allow-jit`。自帶的 dylib 以 `@loader_path` 與不重複的 install name 連結：dyld 依 install name 重用已載入的 image（如 Flow 的 FFmpeg）。
@@ -422,24 +419,17 @@ flowchart LR
 ##### 安裝
 
 - **格式**：`.flowmodule` 為單一 zip 檔，UTType `dev.lanstar.flow.module`（conform `public.data`、`public.archive`，不 conform zip，以免被封存工具開啟）。內容為 bundle：`Contents/flowmodule.json`（必要的 `id`、`name`、`version`（SemVer）、`abi`；選用的 `requires`、`provides`（`codecs`、`schemes`、`runtimes`）、`placement`（`"first"`、`"last"`、`{"before": id}`、`{"after": id}`，預設 `"last"`）、`license`（SPDX）、`repository`（https）；不認得的 key 忽略）、`Contents/MacOS/<binary>.dylib`（arm64，該目錄唯一的 dylib）、`Contents/Frameworks/`（自帶的 dylib，只以 `@loader_path/…` 連結）、`Contents/Resources/`（metallib、String Catalog、授權）。`LocalizedStringResource` 以該 bundle 解析。
-- **入口**：只經前端：設定視窗「模組」頁面（開檔、拖放、GitHub URL、Community Modules）與開啟 `.flowmodule`；不是 Command 或 Property，MCP、CLI 與 `flow://` 無法安裝。`FlowSettingsAPI` 定義 `ModuleInstaller`（安裝、解除安裝、清單、檢查更新），由 `FlowExternal` 實作，經 `FlowPlayer` 交給 App。
-- **流程**：
-    1. 解到 `Installed Modules/.staging/<uuid>/`（`ditto -x -k`），拒絕絕對路徑、`..`、位於 symlink 項目之下的項目與指向外部或不存在的 symlink。
-    2. 以 `FlowModuleFormat` 驗證：manifest、id（反向 DNS、單一路徑段、非 `dev.lanstar.flow.` 前綴）、arm64 Mach-O 與 minos、ABI major 與 binary 匯出的 `flow_module_v<abi>`、`requires` 皆為 host 的 capability、ad-hoc 簽章完整（`SecStaticCodeCheckValidity`，不檢查身分）、依賴 dylib 的 install name（`/usr/lib/`、`/System/` 以外的皆為 `@loader_path/…` 指到 `Contents/Frameworks/`，各 dylib 的 install name 不重複）。
-    3. 確認：來源、版本、capability、`placement`，並說明模組未簽章、以 Flow 的權限（含 TCC）執行。
-    4. 同意後移除 `com.apple.quarantine`（否則 Gatekeeper 可能在 `dlopen` 時拒絕未公證的程式碼），rename 到 `Installed Modules/<id>/<version>/`，寫入 `receipt.json`（`active` 版本、`source`：`file`／`github:<owner>/<repo>`／`catalog`、`sha256`、加入時間 `added`；讀取見[外部模組](../docs/architecture/modules.md#外部模組)的來源）。
-    5. 未載入過的 id 以 `FlowPlayer.add` 加入；已載入的以 `retire` 停用舊版並標 `needsRestart`，舊版目錄在下次啟動時刪除。
-- **GitHub URL**：接受 `https://github.com/<owner>/<repo>`（latest release）、release 的 tag 頁與附件網址，取副檔名為 `.flowmodule` 的附件。首次安裝即信任該來源，之後依 receipt 的 repo 檢查更新；來源不同的升級須再確認。
-- **解除安裝**：`retire` 並刪除 `Installed Modules/<id>/<version>/`，receipt 只留來源。
-- **`modules.list`**：`PlayerModule` 另有 `version` 與 `source`。
-- **偏好順序**：只來自 manifest 的 `placement`（預設 `.last`），使用者不能調整，不提供 `modules.order`；外部模組之間依加入時間。`placement` 不為 `.last` 者在確認與「模組」頁面標示。
-- **資料**：停用與解除安裝都不刪除 `Modules/<id>/`（`ModuleContext.storage`），重新安裝沿用；「模組」頁面可在 Finder 中顯示。id 留有資料而來源與 receipt 記錄的不同時，確認時提醒將讀取先前模組的資料。
+- **入口**：只經前端：設定視窗「模組」頁面（開檔、拖放、GitHub URL、Community Modules）與開啟 `.flowmodule`；不是 Command 或 Property，MCP、CLI 與 `flow://` 無法安裝。`ModuleInstaller`（現況見[安裝](../docs/architecture/modules.md#安裝)）另加檢查更新。
+- **確認**：顯示 `PreparedModule` 的來源、版本、capability、`placement`，並說明模組未簽章、以 Flow 的權限（含 TCC）執行。
+- **GitHub URL**：接受 `https://github.com/<owner>/<repo>`（latest release）、release 的 tag 頁與附件網址，取副檔名為 `.flowmodule` 的附件。receipt 與 `PlayerModule` 的 `source` 為 `github:<owner>/<repo>`。首次安裝即信任該來源，之後依 receipt 的 repo 檢查更新；來源不同的升級須再確認。
+- **偏好順序**：只來自 manifest 的 `placement`，使用者不能調整，不提供 `modules.order`；`placement` 不為 `.last` 者在確認與「模組」頁面標示。
+- **資料**：「模組」頁面可在 Finder 中顯示 `Modules/<id>/`；`PreparedModule.hasOtherSourceData` 時，確認時提醒將讀取先前模組的資料。
 
 ##### Community Modules
 
 - **清單**：`community/modules.json`，以 PR 審查；每筆釘住 `version`、附件 URL 與 sha256，並列 `id`、`name`、說明、`repository`、`license`、`abi`。官網建置時發布為 `https://flow.lanstar.dev/modules.json`，並產生列表頁。
 - **檢查**：`bun test` 檢查 schema；macOS 的 CI 下載每個附件，比對 sha256 並以 `flow-module catalog lint` 驗證。
-- **App**：「模組」頁面讀取清單（ETag；失敗時用 `~/Library/Caches/dev.lanstar.flow/` 的快取）；從清單安裝的模組只依清單更新。
+- **App**：「模組」頁面讀取清單（ETag；失敗時用 `~/Library/Caches/dev.lanstar.flow/` 的快取）；從清單安裝的模組（`source` 為 `catalog`）只依清單更新。
 
 ##### 復原
 
@@ -451,7 +441,7 @@ flowchart LR
 
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
-- **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）；`install` 只交給 Flow 開啟，同樣經確認。安裝實作後，`.flowmodule` 的解開與檢查（`ModuleArchive`）移到 `FlowModuleFormat`，與 Flow 共用。
+- **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）；`install` 只交給 Flow 開啟，同樣經確認。
 
 ### Module API
 

@@ -143,4 +143,17 @@ struct SemanticVersionTests {
     func rejects(_ text: String) {
         #expect(SemanticVersion(text) == nil)
     }
+
+    /// semver.org's example of precedence, each before the next.
+    @Test func ordersByPrecedence() throws {
+        let versions = try [
+            "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1",
+            "1.0.0", "1.0.1", "1.1.0", "2.0.0",
+        ].map { try #require(SemanticVersion($0)) }
+        for (index, version) in versions.enumerated() {
+            #expect(versions[..<index].allSatisfy { $0.precedes(version) && !version.precedes($0) })
+            #expect(!version.precedes(version))
+        }
+        #expect(try !#require(SemanticVersion("1.0.0+a")).precedes(#require(SemanticVersion("1.0.0+b"))))
+    }
 }

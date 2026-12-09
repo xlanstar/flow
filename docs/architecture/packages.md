@@ -85,7 +85,7 @@ Core 的層即 `Sources/` 下的目錄，`check-deps.sh` 據此判定 target 所
 | `FlowMedia` | 媒體與時間：`Track`（`CodecID`、`VideoFormat`、`ChromaFormat`）、`ColorInfo`、`HDRMetadata`、色彩標準公式（`ColorPrimaries.rgbToXYZ`、`PerceptualQuantizer`）、`OutputColor`、`FrameGeometry`、`MediaTime`、`HostTime`／`HostClock`、`FrameRate`、`SeekMode` |
 | `FlowDiagnostics` | Log、signpost、計數器（含 display runtime 回報的 `DisplayCounters`） |
 | `FlowPlayerAPI` | 前端操作與讀取播放器：Command、Property、Event、統計、縮圖、按鍵綁定、內建名稱；登記它們的 `VocabularyRegistry` 與 `RegistrationError` |
-| `FlowSettingsAPI` | 前端讀寫使用者的設定檔：`UserSettings`、`SettingsIssue`、`SettingsError`；模組看不到 |
+| `FlowSettingsAPI` | 前端讀寫使用者的設定檔：`UserSettings`、`SettingsIssue`、`SettingsError`；安裝模組：`ModuleInstaller`；模組看不到 |
 | `FlowModuleAPI` | 實作間交換資料：`FlowModule`、擴充點協定、`ComponentRegistry`、`Packet`、`VideoFrame`、`VideoPixelFormat`、`StreamSpec`、`PCMFormat`、`DisplayPlan`、`SPSCRing`、`LatestMailbox`、`OutputTimeline`、`PacketTimeline`、`PixelBufferPool` |
 
 - CoreVideo 只作 `CVPixelBuffer`／IOSurface 的不透明載體（與建立它們的 `PixelBufferPool`），只出現在 `FlowModuleAPI`；其餘契約不匯入 CoreVideo、CoreMedia、IOSurface。
@@ -118,7 +118,7 @@ FlowExternal → {FlowModuleABI, FlowModuleFormat}
 - `FlowModuleAPI` 依賴 `FlowPlayerAPI` 只為 `ModuleContext.player` 與 `vocabulary`：模組經它們使用與登記 Command／Property。
 - `FlowEngine`、`FlowSettings` 只經協定使用 `FlowController`：`PlayerSession` 依賴 `PlayerBackend`，`SettingsFile` 依賴只能套用設定的 `SettingsSink`，都不依賴 `PlayerController`。
 - 模組另可依賴 vendored 函式庫、runtime 模組（實作 runtime 的模組，如 `FlowMetal`）與語言前端（不依賴任何 Flow target 的模組，如 `FlowGLSL`），不得依賴 Kernel 與其他模組；測試以 `RecordingComponentRegistrar` 記錄註冊。
-- `ModuleSDK`、`ModuleTools` 不依賴其他 package，第三方模組的作者不需 Flow 即可建置；Flow 的 target 中只有載入外部模組的 `FlowExternal` 依賴它們，且只依賴 `FlowModuleABI`。`ModuleSDK` 的 `Package.swift` 不用 `unsafeFlags`：SwiftPM 拒絕以版本引用含它的依賴。
+- `ModuleSDK`、`ModuleTools` 不依賴其他 package，第三方模組的作者不需 Flow 即可建置；Flow 的 target 中只有載入外部模組的 `FlowExternal` 依賴它們，且只依賴 `FlowModuleABI` 與 `FlowModuleFormat`。`ModuleSDK` 的 `Package.swift` 不用 `unsafeFlags`：SwiftPM 拒絕以版本引用含它的依賴。
 - 前端與 App 只經 `PlayerAPI` 操作播放器（App 由 `FlowPlayer` 取得），統計經 `PlayerAPI.statistics`。前端之間互不依賴。例外：`FlowUI`、`FlowMCP`、`FlowLibrary` 的測試可依賴 `FlowController`，以真實 `PlayerController` 搭配 stub handler；`FlowUI` 的測試另可依賴 `FlowSettings`，以真實 `SettingsFile` 讀寫暫存資料夾。
 
 ## 邊界規則

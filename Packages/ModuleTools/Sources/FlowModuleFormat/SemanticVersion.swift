@@ -26,6 +26,26 @@ public struct SemanticVersion: Sendable, Equatable, CustomStringConvertible {
         build = match.output.5.map(String.init) ?? ""
     }
 
+    /// Has lower precedence than `other`, as SemVer orders versions: a prerelease before its release, and build
+    /// metadata ignored.
+    public func precedes(_ other: SemanticVersion) -> Bool {
+        if (major, minor, patch) != (other.major, other.minor, other.patch) {
+            return (major, minor, patch) < (other.major, other.minor, other.patch)
+        }
+        guard !prerelease.isEmpty else { return false }
+        guard !other.prerelease.isEmpty else { return true }
+        // Numeric identifiers compare as numbers, below alphanumeric ones; then the shorter list first.
+        for (mine, theirs) in zip(prerelease.split(separator: "."), other.prerelease.split(separator: ".")) where mine != theirs {
+            switch (Int(mine), Int(theirs)) {
+            case (let mine?, let theirs?): return mine < theirs
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): return mine < theirs
+            }
+        }
+        return prerelease.split(separator: ".").count < other.prerelease.split(separator: ".").count
+    }
+
     public var description: String {
         var text = "\(major).\(minor).\(patch)"
         if !prerelease.isEmpty { text += "-\(prerelease)" }

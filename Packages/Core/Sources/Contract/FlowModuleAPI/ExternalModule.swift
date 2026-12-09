@@ -13,6 +13,10 @@ public struct ExternalModule: Sendable {
     /// Stable id; never with the first-party prefix `dev.lanstar.flow.`.
     public var id: String
     public var name: String
+    /// SemVer, as `PlayerModule.version`.
+    public var version: String?
+    /// Where it came from, as `PlayerModule.source`.
+    public var source: String?
     public var placement: Placement
     /// Cannot throw: load beforehand and let `activate` throw.
     public var make: @MainActor @Sendable () -> any FlowModule
@@ -23,12 +27,16 @@ public struct ExternalModule: Sendable {
     public init(
         id: String,
         name: String,
+        version: String? = nil,
+        source: String? = nil,
         placement: Placement = .last,
         make: @escaping @MainActor @Sendable () -> any FlowModule,
         retire: (@MainActor @Sendable () -> Void)? = nil
     ) {
         self.id = id
         self.name = name
+        self.version = version
+        self.source = source
         self.placement = placement
         self.make = make
         self.retire = retire

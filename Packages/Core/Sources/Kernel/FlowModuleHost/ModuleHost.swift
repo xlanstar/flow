@@ -12,6 +12,10 @@ public struct ModuleEntry: Sendable {
     public let id: String
     /// Display name.
     public let name: String
+    /// An external module's SemVer, which `Status` shows.
+    public let version: String?
+    /// Where an external module came from, which `Status` shows.
+    public let source: String?
     /// Built with the app; an external module may not take a `firstPartyPrefix` id.
     public let isFirstParty: Bool
     public let make: @MainActor @Sendable () -> any FlowModule
@@ -27,12 +31,16 @@ public struct ModuleEntry: Sendable {
     public init(
         id: String,
         name: String,
+        version: String? = nil,
+        source: String? = nil,
         isFirstParty: Bool = true,
         make: @escaping @MainActor @Sendable () -> any FlowModule,
         retire: (@MainActor @Sendable () -> Void)? = nil
     ) {
         self.id = id
         self.name = name
+        self.version = version
+        self.source = source
         self.isFirstParty = isFirstParty
         self.make = make
         self.retire = retire
@@ -77,6 +85,8 @@ public final class ModuleHost {
     public struct Status: Sendable, Hashable {
         public var id: String
         public var name: String
+        public var version: String?
+        public var source: String?
         public var isActive: Bool
         /// Disabled by `init(disabled:)`, `setEnabled(false, module:)`, or `setDisabled(_:)`; still active while it is the
         /// only provider of a required kind (`onlyProviderOf`), deactivated once another module provides it.
@@ -148,6 +158,8 @@ public final class ModuleHost {
             Status(
                 id: slot.entry.id,
                 name: slot.entry.name,
+                version: slot.entry.version,
+                source: slot.entry.source,
                 isActive: slot.instance != nil,
                 isDisabled: disabled.contains(slot.entry.id),
                 isRetired: slot.isRetired,

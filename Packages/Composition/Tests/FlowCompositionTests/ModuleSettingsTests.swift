@@ -67,7 +67,8 @@ final class ModuleSettingsTests {
         modules extra: [ModuleEntry] = [],
         external: [ExternalModule] = [],
         interruptedLoad: String? = nil,
-        safeMode: Bool = false
+        safeMode: Bool = false,
+        installedDirectory: URL? = nil
     ) throws -> FlowPlayer {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if let settings { try write(settings) }
@@ -86,7 +87,8 @@ final class ModuleSettingsTests {
             vocabulary: FrontendVocabulary(),
             configuration: EngineConfiguration(),
             required: [.demuxer],
-            settingsDirectory: directory
+            settingsDirectory: directory,
+            installedDirectory: installedDirectory
         )
     }
 
@@ -309,5 +311,79 @@ final class ModuleSettingsTests {
         #expect(retired.total == 1)
         await player.shutdown()
         #expect(retired.total == 1)
+    }
+
+    /// A `.flowmodule` of `version` whose binary only exports the entry point, so it fails to activate.
+    func moduleFile(version: String) throws -> URL {
+        let bundle = directory.appending(path: "build-\(version)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bundle.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+        let manifest = ["id": "com.example.installed", "name": "Installed", "version": version, "abi": 0] as [String: Any]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: bundle.appending(path: "Contents/flowmodule.json"))
+        let source = directory.appending(path: "module.c")
+        try #"__attribute__((visibility("default"))) int flow_module_v0(const void *h, void *m, void *e) { return 0; }"#
+            .write(to: source, atomically: true, encoding: .utf8)
+        // The linker signs it ad hoc.
+        try run("/usr/bin/xcrun", [
+            "clang", "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-install_name", "@rpath/Module.dylib",
+            "-o", bundle.appending(path: "Contents/MacOS/Module.dylib").path, source.path,
+        ])
+        let file = directory.appending(path: "installed-\(version).flowmodule")
+        try run("/usr/bin/ditto", ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl", bundle.path, file.path])
+        return file
+    }
+
+    func run(_ executable: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: executable)
+        process.arguments = arguments
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0, "\(executable) \(arguments.first ?? "")")
+    }
+
+    var installedDirectory: URL {
+        directory.appending(path: "Installed Modules", directoryHint: .isDirectory)
+    }
+
+    /// Installed through `moduleInstaller`: listed with its version and source at once; a newer version replaces it, and
+    /// uninstalling removes it, at the next launch.
+    @Test func installedModuleIsListedAndItsUpgradeNeedsRestart() async throws {
+        let player = try player(settings: nil, installedDirectory: installedDirectory)
+        let installer = try #require(player.moduleInstaller)
+        let prepared = try await installer.prepare(moduleFile(version: "1.0.0"))
+        #expect(prepared == PreparedModule(
+            preparation: prepared.preparation, id: "com.example.installed", name: "Installed", version: "1.0.0", source: "file"
+        ))
+        try installer.install(prepared)
+        var module = try #require(modules(player)["com.example.installed"])
+        #expect(module.version == "1.0.0")
+        #expect(module.source == "file")
+        #expect(!module.needsRestart)
+
+        let upgrade = try await installer.prepare(moduleFile(version: "1.1.0"))
+        #expect(upgrade.change == .upgrade(from: "1.0.0"))
+        try installer.install(upgrade)
+        module = try #require(modules(player)["com.example.installed"])
+        #expect(module.version == "1.0.0", "The loaded version")
+        #expect(module.needsRestart)
+        #expect(throws: ModuleInstallError.notPrepared) { try installer.install(upgrade) }
+
+        try installer.uninstall("com.example.installed")
+        #expect(modules(player)["com.example.installed"]?.needsRestart == true)
+        #expect(!FileManager.default.fileExists(atPath: installedDirectory.appending(path: "com.example.installed/1.1.0").path))
+        await player.shutdown()
+    }
+
+    /// Safe mode loads no third-party code: a module installed then starts at the next launch.
+    @Test func moduleInstalledInSafeModeStartsAtTheNextLaunch() async throws {
+        let safe = try player(settings: nil, safeMode: true, installedDirectory: installedDirectory)
+        let installer = try #require(safe.moduleInstaller)
+        try await installer.install(installer.prepare(moduleFile(version: "1.0.0")))
+        #expect(modules(safe)["com.example.installed"] == nil)
+        await safe.shutdown()
+
+        let next = try player(settings: nil, external: FlowModules.external(arguments: [], installedIn: installedDirectory))
+        #expect(modules(next)["com.example.installed"]?.version == "1.0.0")
+        await next.shutdown()
     }
 }

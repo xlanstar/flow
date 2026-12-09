@@ -24,23 +24,28 @@ public struct InstalledModules: Sendable {
         for url in development {
             do {
                 let bundle = try ModuleBundle(at: url)
-                bundles.removeAll { $0.manifest.id == bundle.manifest.id }
-                bundles.append(bundle)
+                bundles.removeAll { $0.bundle.manifest.id == bundle.manifest.id }
+                bundles.append((bundle, "development"))
             } catch {
                 FlowLog.modules.failure(.error, "module \(url.path(percentEncoded: false))", error)
             }
         }
+        return bundles.map { module($0.bundle, source: $0.source) }
+    }
+
+    /// The module of `bundle`, which loads when activated.
+    func module(_ bundle: ModuleBundle, source: String?) -> ExternalModule {
+        let manifest = bundle.manifest
         let loading = loading
-        return bundles.map { bundle in
-            let manifest = bundle.manifest
-            return ExternalModule(
-                id: manifest.id,
-                name: manifest.name,
-                placement: ExternalModule.Placement(manifest.placement),
-                make: { NativeModule(bundle: bundle, loading: loading) },
-                retire: { LoadedImage.retire(bundle) }
-            )
-        }
+        return ExternalModule(
+            id: manifest.id,
+            name: manifest.name,
+            version: manifest.version.description,
+            source: source,
+            placement: ExternalModule.Placement(manifest.placement),
+            make: { NativeModule(bundle: bundle, loading: loading) },
+            retire: { LoadedImage.retire(bundle) }
+        )
     }
 
     /// The id of the module a run that ended while loading or activating it left, i.e. the one that crashed Flow;
@@ -49,12 +54,46 @@ public struct InstalledModules: Sendable {
         loading.take()
     }
 
-    private func installed() -> [ModuleBundle] {
-        let directories = (try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
-        )) ?? []
-        var found: [(bundle: ModuleBundle, added: Date)] = []
-        for module in directories {
+    /// At launch: removes what runs that ended left in `.staging/` (installs not finished, and versions replaced by
+    /// the same one), and each module's versions other than the active one, which the last run may have had loaded.
+    /// Another Flow running now keeps its own.
+    public func removeLeftovers() {
+        let entries = (try? FileManager.default.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)) ?? []
+        for entry in entries {
+            let pid = entry.lastPathComponent.split(separator: "-", maxSplits: 1).first.flatMap { pid_t($0) }
+            guard !(pid.map(LoadingRecord.isRunning) ?? false) else { continue }
+            try? FileManager.default.removeItem(at: entry)
+        }
+        for module in subdirectories(of: directory) {
+            guard let receipt = try? ModuleReceipt(contentsOf: module.appending(path: ModuleReceipt.fileName)) else { continue }
+            for version in subdirectories(of: module) where version.lastPathComponent != receipt.active?.description {
+                do {
+                    try FileManager.default.removeItem(at: version)
+                } catch {
+                    FlowLog.modules.failure(.error, "removing \(module.lastPathComponent) \(version.lastPathComponent)", error)
+                }
+            }
+        }
+    }
+
+    /// `.staging/`, where `ExternalModuleInstaller` extracts modules: on the same volume, so installing is a rename.
+    var staging: URL {
+        directory.appending(path: ".staging", directoryHint: .isDirectory)
+    }
+
+    /// A new `.staging/<pid>-<uuid>/`, which `removeLeftovers()` leaves while this process runs.
+    func stagingEntry(_ id: UUID = UUID()) -> URL {
+        staging.appending(path: "\(getpid())-\(id.uuidString)", directoryHint: .isDirectory)
+    }
+
+    /// `<id>/`.
+    func folder(of id: String) -> URL {
+        directory.appending(path: id, directoryHint: .isDirectory)
+    }
+
+    private func installed() -> [(bundle: ModuleBundle, source: String?)] {
+        var found: [(bundle: ModuleBundle, receipt: ModuleReceipt)] = []
+        for module in subdirectories(of: directory) {
             let receiptURL = module.appending(path: ModuleReceipt.fileName)
             guard FileManager.default.fileExists(atPath: receiptURL.path(percentEncoded: false)) else { continue }
             do {
@@ -65,27 +104,47 @@ public struct InstalledModules: Sendable {
                 guard bundle.manifest.id == module.lastPathComponent, bundle.manifest.version == version else {
                     throw ModuleReceiptError("manifest \(bundle.manifest.id) \(bundle.manifest.version) does not match the receipt")
                 }
-                found.append((bundle, receipt.added))
+                found.append((bundle, receipt))
             } catch {
                 FlowLog.modules.failure(.error, "installed module \(module.lastPathComponent)", error)
             }
         }
-        return found.sorted { ($0.added, $0.bundle.manifest.id) < ($1.added, $1.bundle.manifest.id) }.map(\.bundle)
+        let key = { (module: (bundle: ModuleBundle, receipt: ModuleReceipt)) in (module.receipt.added ?? .distantPast, module.bundle.manifest.id) }
+        return found.sorted { key($0) < key($1) }.map { ($0.bundle, $0.receipt.source) }
+    }
+
+    /// The directories in `url` but hidden ones.
+    private func subdirectories(of url: URL) -> [URL] {
+        let items = (try? FileManager.default.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles
+        )) ?? []
+        return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
     }
 }
 
 /// `Installed Modules/<id>/receipt.json`. Keys it does not know are ignored.
 ///
 /// ```json
-/// {"active": "1.0.0", "added": "2026-01-01T00:00:00Z"}
+/// {"active": "1.0.0", "source": "file", "sha256": "…", "added": "2026-01-01T00:00:00Z"}
 /// ```
 struct ModuleReceipt {
     static let fileName = "receipt.json"
 
     /// The version Flow loads, in `<id>/<version>/`; `nil` once uninstalled.
     var active: SemanticVersion?
-    /// When it was first installed; installed modules are listed in this order.
-    var added: Date
+    /// Where it came from, as `PlayerModule.source`; kept after uninstalling.
+    var source: String?
+    /// Of the `.flowmodule` file the active version came from, lowercase hex.
+    var sha256: String?
+    /// When it was installed, kept through upgrades; installed modules are listed in this order.
+    var added: Date?
+
+    init(active: SemanticVersion? = nil, source: String?, sha256: String? = nil, added: Date? = nil) {
+        self.active = active
+        self.source = source
+        self.sha256 = sha256
+        self.added = added
+    }
 
     init(contentsOf url: URL) throws {
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
@@ -94,12 +153,21 @@ struct ModuleReceipt {
             guard let text = text as? String, let version = SemanticVersion(text) else { throw ModuleReceiptError("invalid active") }
             active = version
         }
+        source = fields["source"] as? String
+        sha256 = fields["sha256"] as? String
         if let text = fields["added"] {
             guard let text = text as? String, let date = try? Date(text, strategy: .iso8601) else { throw ModuleReceiptError("invalid added") }
             added = date
-        } else {
-            added = .distantPast
         }
+    }
+
+    func write(to url: URL) throws {
+        var fields: [String: Any] = [:]
+        fields["active"] = active?.description
+        fields["source"] = source
+        fields["sha256"] = sha256
+        fields["added"] = added?.formatted(.iso8601)
+        try JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys]).write(to: url, options: .atomic)
     }
 }
 

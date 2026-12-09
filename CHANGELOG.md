@@ -27,6 +27,7 @@
 
 ### Improvement
 
+- MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）與來源（`source`）
 - ProRes 改用 VideoToolbox 原生的 16-bit 輸出，解碼少一次轉換；ProRes 4444 保留 12-bit，不再降為 10-bit
 - 有 AV1 硬體解碼器的晶片（M3 起）改以硬體解碼 AV1（Main），1080p 的 CPU 用量約為軟體解碼的三分之一；硬體解碼失敗時改以軟體解碼繼續播放。這些晶片也可播放 10-bit 單色 AV1
 - MCP `command` tool 的說明列出各 Command 的用法與說明；設定視窗編輯快捷鍵時，參數不符會列出該 Command 的用法
