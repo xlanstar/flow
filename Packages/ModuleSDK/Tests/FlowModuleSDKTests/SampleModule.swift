@@ -512,7 +512,7 @@ final class SampleDoubleNode: Metal4ShaderNode {
         double.table.setTexture(scratch.gpuResourceID, index: 1)
         double.dispatch(encoder, output: scratch)
         // The copy reads what the upscale wrote.
-        encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: [.device])
+        encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)
         copy.table.setTexture(scratch.gpuResourceID, index: 0)
         copy.table.setTexture(pass.output.gpuResourceID, index: 1)
         copy.dispatch(encoder, output: pass.output)

@@ -45,6 +45,21 @@ struct ModuleBundleTests {
         #expect(throws: ModuleFormatError.invalidLayout("Contents/Resources is not a directory")) { try ModuleBundle(at: fixture.root) }
     }
 
+    /// Only the magic is read: Flow does not load a module's metallib, the module does.
+    @Test func checksMetalLibraries() throws {
+        let fixture = try ModuleFixture()
+        try FileManager.default.createDirectory(at: fixture.url("Contents/Resources/Shaders"), withIntermediateDirectories: true)
+        try Data("MTLB and the rest".utf8).write(to: fixture.url("Contents/Resources/Shaders/A.metallib"))
+        try Data("not a library".utf8).write(to: fixture.url("Contents/Resources/notes.txt"))
+        try validate(fixture)
+
+        try Data("MTL".utf8).write(to: fixture.url("Contents/Resources/B.metallib"))
+        #expect(throws: ModuleFormatError.invalidMetalLibrary("Contents/Resources/B.metallib")) { try validate(fixture) }
+        try FileManager.default.removeItem(at: fixture.url("Contents/Resources/B.metallib"))
+        try FileManager.default.createSymbolicLink(atPath: fixture.url("Contents/Resources/C.metallib").path, withDestinationPath: "Shaders/A.metallib")
+        #expect(throws: ModuleFormatError.invalidMetalLibrary("Contents/Resources/C.metallib")) { try validate(fixture) }
+    }
+
     @Test func rejectsAnABIWithoutAdapter() throws {
         let fixture = try ModuleFixture()
         #expect(throws: ModuleFormatError.unsupportedABI(0)) {

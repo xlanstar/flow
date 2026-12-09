@@ -26,6 +26,8 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
     case invalidDependency(path: String, dependency: String)
     /// Two dylibs of the bundle share an install name.
     case duplicateInstallName(String)
+    /// A `.metallib` in `Contents/Resources/` that is not a regular file starting with `MTLB`.
+    case invalidMetalLibrary(String)
     /// Unsigned, or the code changed after signing.
     case invalidSignature(path: String, status: Int32)
     /// An archive entry or symlink that would reach outside the bundle.
@@ -48,6 +50,7 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
         case .missingEntryPoint(let symbol): "the binary does not export \(symbol)"
         case .invalidDependency(let path, let dependency): "\(path) loads \(dependency)"
         case .duplicateInstallName(let name): "install name \(name) is used twice"
+        case .invalidMetalLibrary(let path): "\(path) is not a Metal library"
         case .invalidSignature(let path, let status): "\(path) has no valid signature (\(status))"
         case .unsafePath(let path): "unsafe path \(path)"
         case .invalidArchive(let reason): "invalid archive: \(reason)"

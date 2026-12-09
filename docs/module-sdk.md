@@ -117,7 +117,18 @@ struct HelloSource: MediaSource {
 
 ### Display Graph 節點
 
-節點在 Flow 的 Metal 4 runtime 上處理每一幀畫面，如放大、銳化。實作 `Metal4ShaderNode` 並以 `components.register(_:)` 註冊，shader 編成 metallib 放進 `Contents/Resources/`：
+節點在 Flow 的 Metal 4 runtime 上處理每一幀畫面，如放大、銳化。實作 `Metal4ShaderNode` 並以 `components.register(_:)` 註冊；shader 放在 package 根目錄的 `Shaders/`，由 SDK 的 plugin `FlowModuleShaders` 編成 `<target>.metallib`：
+
+```swift
+.target(
+    name: "Hello",
+    dependencies: [.product(name: "FlowModuleSDK", package: "flow-module-sdk")],
+    plugins: [.plugin(name: "FlowModuleShaders", package: "flow-module-sdk")]
+),
+```
+
+- 以 SDK 附的標頭編譯，`#include "Flow/ShaderABI.h"` 等即可使用 Flow 的 Shader ABI。
+- `flow-module build` 把它放進 `.flowmodule` 的 `Contents/Resources/`，模組以 `host.resourcesDirectory()` 讀取；測試見[測試](#測試)。
 
 ```swift
 import FlowModuleSDK
@@ -169,23 +180,15 @@ final class InvertNode: Metal4ShaderNode {
 }
 ```
 
-- **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。
+- **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。順序依模式而變時，依位置註冊節點，由 `configure` 決定該位置做什麼，不需要時拋錯略過。
 - **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
 - **略過**：`configure` 拋錯時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
-- **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（`encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`）。`pass.scratch`、`pass.bindings` 以索引讀取：`first`、`for … in` 在 debug build 會配置記憶體。
+- **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（`encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`）。`pass.scratch`、`pass.bindings` 以索引讀取：`first`、`for … in` 與 `[.device]` 等陣列字面值在 debug build 會配置記憶體，以 `encodeAllocations` 檢查（見[測試](#測試)）。
 - **跨 hook 的紋理**：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後（含其他 hook）的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。名稱與 Flow、使用者 shader 及其他模組共用，Flow 不加前綴：同 id 與 Property 名稱，以模組 id 為前綴（如 `com.example.hello.STATS`）。
 - **參數**：`properties` 列出的 Property 值在 `context.properties`（同 MCP 的 JSON：整數的 `double` 可能讀成 `.int`，用 `value.double` 取數值），改變時重新 `configure`。
 - **資源**：自己的 buffer 與 texture 放進 `residencySet` 回傳的 residency set；每幀的常數寫進 `pass.uniforms`（`pass.uniformLength` bytes），在 `pass.uniformAddress` 綁定。
 - **幀資訊**：`pass.storeFrameInfo(at:)` 寫入 `FlowFrameInfo`（來源尺寸、幀數、亂數等，見 SDK 的 `Shaders/Include/Flow/ShaderABI.h`），shader 以 `#include "Flow/ShaderABI.h"` 讀取。
 - **釋放**：停用後到 Flow 放開節點之前仍可能被呼叫；Flow 在主執行緒、GPU 用完之後放開它。
-
-shader 以 SDK 附的標頭編譯，再以 `--resources` 打包：
-
-```sh
-mkdir -p Resources
-xcrun metal -std=metal4.0 -I .build/checkouts/flow-module-sdk/Shaders/Include -o Resources/Hello.metallib Shaders/*.metal
-flow-module build --resources Resources
-```
 
 ## 測試
 
@@ -213,7 +216,8 @@ struct HelloTests {
 - 入口以 closure 傳入，不要直接傳 `flowModuleV0`，否則測試裡會重複定義 `flow_module_v0`。
 - `mediaSources`、`demuxers`、`videoDecoders`、`audioDecoders`、`subtitleDecoders` 是註冊的元件，會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
 - `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:textures:)` 以 `configure` 的結果在 GPU 上跑一次 pass（含 scratch 紋理）並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
-- `TestHost(entry:capabilities:storage:resources:)` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾（如測試編好的 metallib 所在）。
+- `encodeAllocations(input:textures:)` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
+- `TestHost(entry:capabilities:storage:resources:)` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowModuleShaders` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 
 ## 建置與打包
@@ -226,8 +230,9 @@ struct HelloTests {
 | `flow-module install <檔案>` | 在 Flow 開啟 `.flowmodule`，確認後安裝（同在 Finder 開啟） |
 | `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 不用 SwiftPM 時打包 |
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
+| `flow-module --version` | 印出它依循的 SDK、ABI 與 capability |
 
-- package 有多個 dynamic library 時，`build` 以 `--product` 指定。
+- package 有多個 dynamic library 時，`build` 以 `--product` 指定；該 product 各 target 的 metallib（`FlowModuleShaders` 編的）放進 `Contents/Resources/`。
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
 - `run` 也接受已打包的 `.flowmodule`；`run` 與 `install` 以 `--app` 指定 Flow.app。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。
@@ -238,6 +243,7 @@ struct HelloTests {
 - binary 為 arm64、最低 macOS 版本不高於本機，且匯出 `flow_module_v<abi>`；`abi` 與 `requires` 為 Flow 支援的。
 - 系統以外的依賴都在 `Contents/Frameworks/`，以 `@loader_path` 連結且 install name 不重複；symlink 不指到 bundle 外。
 - 每個 dylib 都有完整的簽章（ad hoc 即可）。
+- `Contents/Resources/` 的 `.metallib` 為一般檔案且是 Metal library。
 - zip 內沒有絕對路徑、`..`、重複名稱或 symlink 之下的項目。
 
 ## Manifest
@@ -300,10 +306,11 @@ Contents/
 
 - **ABI**：`flow_module_v<major>` 的 major，只在破壞性變更時遞增，與 Flow 的版本無關。
 - **Capability**：新功能以新的 capability 加入，舊模組不受影響；`x-` 開頭的不保證穩定。
-- **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability；以 `from:` 引用即可取得同一 ABI 的更新。
+- **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability 或 product（如 plugin）；以 `from:` 引用即可取得同一 ABI 的更新。
 - **Shader 標頭**：SDK 的 `Shaders/Include/Flow/` 與 Flow 的相同，`FLOW_SHADER_ABI_MAJOR` 只表示原始碼的相容；`FlowFrameInfo` 只追加欄位，舊的 Flow 未提供的欄位讀為 0。
-- **`flow-module`**：與 Flow 同版本發行，請使用與目標 Flow 相同的版本。
+- **`flow-module`**：與 Flow 同版本發行，請使用與目標 Flow 相同的版本；`verify` 回報缺少 capability 時列出它支援的，可能只是工具太舊。
 
 ## 常見問題
 
 - **Console 出現「Class … is implemented in both」**：多個模組都靜態連結 SDK 時會出現，不影響運作。
+- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。

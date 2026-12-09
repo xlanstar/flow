@@ -25,6 +25,13 @@ struct InvocationTests {
         #expect(try parse("checksum", "--", "--help") == .checksum([file("/Users/me/Modules/av1/--help")]))
     }
 
+    /// What an author compares with the capabilities a module requires.
+    @Test func version() throws {
+        #expect(try parse("--version") == .version)
+        #expect(Invocation.versionText.contains("SDK \(ModuleTemplate.sdkVersion)"))
+        #expect(Invocation.versionText.contains("display.node, display.node.metal4"))
+    }
+
     @Test func initializesSwiftInTheCurrentDirectory() throws {
         let expected = ModuleTemplate(directory: directory("/Users/me/Modules/av1"), language: .swift, id: "com.example.av1")
         #expect(try parse("init", "--id", "com.example.av1") == .initialize(expected))

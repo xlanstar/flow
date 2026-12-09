@@ -64,12 +64,14 @@ public struct ModuleBundle: Sendable {
     /// Checks what loading needs, short of loading: the ABI and capabilities against `host`; symlinks inside the bundle;
     /// arm64 macOS dylibs no newer than the host's system, the binary exporting `flow_module_v<abi>`; dylibs loaded
     /// only from the system or, through `@loader_path/`, from `Contents/Frameworks/`, with distinct install names; and an
-    /// intact signature on each, ad hoc included (no identity is checked).
+    /// intact signature on each, ad hoc included (no identity is checked); and `.metallib` resources that read as Metal
+    /// libraries.
     public func validate(for host: HostSupport) throws(ModuleFormatError) {
         guard host.abiMajors.contains(manifest.abi) else { throw .unsupportedABI(manifest.abi) }
         let missing = manifest.requires.filter { !host.capabilities.contains($0) }
         guard missing.isEmpty else { throw .missingCapabilities(missing) }
         try StagingPath.checkTree(at: url)
+        try checkMetalLibraries()
 
         let frameworks = StagingPath.realPath(url.appending(path: "Contents/Frameworks", directoryHint: .isDirectory))
         var pending = [binary]
@@ -112,6 +114,21 @@ public struct ModuleBundle: Sendable {
             }
         }
         return Set(files.compactMap { try? MachOImage(contentsOf: $0, path: $0.lastPathComponent).uuid })
+    }
+
+    /// Each `.metallib` in `Contents/Resources/` is a regular file starting with `MTLB`, so a broken one fails here rather
+    /// than when the module loads it; its contents are not read further.
+    private func checkMetalLibraries() throws(ModuleFormatError) {
+        let resources = url.appending(path: "Contents/Resources", directoryHint: .isDirectory)
+        guard let items = FileManager.default.enumerator(at: resources, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
+        for case let file as URL in items where file.pathExtension == "metallib" {
+            let isRegular = (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+            let handle = isRegular ? try? FileHandle(forReadingFrom: file) : nil
+            defer { try? handle?.close() }
+            guard let magic = try? handle?.read(upToCount: 4), magic == Data("MTLB".utf8) else {
+                throw .invalidMetalLibrary(StagingPath.relativePath(of: file, in: url))
+            }
+        }
     }
 
     /// Libraries of the OS, which every process shares: under `/usr/lib/` or `/System/`, but not the data volume's

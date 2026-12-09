@@ -32,7 +32,7 @@
         3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
         4. **安裝與 UI**（MOD-03、MOD-06）：已完成（見[安裝](../docs/architecture/modules.md#安裝)、[復原](../docs/architecture/modules.md#復原)）。
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
-        6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點（C ABI、SDK、經 player 的端到端與 Micro 已完成，見[外部模組](../docs/architecture/modules.md#外部模組)；其後為 `flow-module` 編譯 shader）與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
+        6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點（C ABI、SDK、經 player 的端到端、Micro 與 shader 的編譯已完成，見[外部模組](../docs/architecture/modules.md#外部模組)）與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **凍結 ABI 1**：`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數、場序與時間格線（`FlowVideoFormat.field_order`、`time_grid`，`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行，外部 demuxer 沒有 `timeGrid`）後凍結，SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
     - 網路來源的後續（PLAY-05 已勾選，見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)；HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)，帳號見[平台整合](architecture.md#平台整合)，SMB 與 WebDAV 的實機驗證見[待實機驗證](#待實機驗證)）：

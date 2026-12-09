@@ -1,8 +1,10 @@
+import FlowModuleFormat
 import Foundation
 
 /// What `flow-module` was asked to do (docs/architecture/modules.md#sdk).
 enum Invocation: Equatable {
     case help
+    case version
     case initialize(ModuleTemplate)
     case build(PackageBuilder, output: URL?)
     case pack(ModulePacker, output: URL?)
@@ -14,6 +16,7 @@ enum Invocation: Equatable {
 
     static let usage = """
     Usage: flow-module <command> [<options>]
+           flow-module --version
 
     Creates, builds, packs, and checks third-party Flow modules (.flowmodule).
 
@@ -43,15 +46,12 @@ enum Invocation: Equatable {
 
     /// Relative paths resolve against `currentDirectory`.
     init(arguments: [String], currentDirectory: URL) throws(UsageError) {
-        guard let command = arguments.first, !["-h", "--help", "help"].contains(command) else {
-            self = .help
+        if let invocation = Self.helpOrVersion(arguments) {
+            self = invocation
             return
         }
+        let command = arguments[0]
         let rest = arguments.dropFirst()
-        if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "-h" || $0 == "--help" }) {
-            self = .help
-            return
-        }
         let path = { (text: String, isDirectory: Bool) in Self.url(text, isDirectory: isDirectory, in: currentDirectory) }
         switch command {
         case "init":
@@ -101,6 +101,28 @@ enum Invocation: Equatable {
         default:
             throw UsageError("unknown command: \(command)")
         }
+    }
+
+    /// `.help` for no command or a help option before `--`, `.version` for `--version`; `nil` for a command to parse.
+    private static func helpOrVersion(_ arguments: [String]) -> Self? {
+        guard let command = arguments.first, !["-h", "--help", "help"].contains(command) else { return .help }
+        if command == "--version" { return .version }
+        let options = arguments.dropFirst().prefix { $0 != "--" }
+        return options.contains { $0 == "-h" || $0 == "--help" } ? .help : nil
+    }
+
+    /// `--version`: the SDK whose capabilities this flow-module checks against, as `HostSupport.flow`.
+    static var versionText: String {
+        let host = HostSupport.flow
+        return """
+        flow-module (SDK \(ModuleTemplate.sdkVersion))
+        ABI: \(host.abiMajors.map(String.init).joined(separator: ", "))
+        Capabilities: \(list(host.capabilities))
+        """
+    }
+
+    static func list(_ capabilities: Set<String>) -> String {
+        capabilities.sorted().joined(separator: ", ")
     }
 
     private static let bundleOptions: Set<String> = ["--resources", "--framework"]

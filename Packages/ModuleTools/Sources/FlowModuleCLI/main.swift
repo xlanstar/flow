@@ -20,6 +20,8 @@ do throws(ToolError) {
     switch invocation {
     case .help:
         print(Invocation.usage)
+    case .version:
+        print(Invocation.versionText)
     case .initialize(let template):
         try template.write()
         print("Created \(template.targetName) in \(template.directory.path); build it with flow-module build")

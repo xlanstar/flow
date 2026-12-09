@@ -62,7 +62,10 @@ struct ModulePackerTests {
         let missingID = try ModulePacker(binary: binary, manifest: directory.writeManifest(removing: ["id"], to: "a.json"))
         #expect(throws: ToolError("a.json: flowmodule.json lacks id")) { try missingID.pack(to: nil, defaultDirectory: directory.url) }
         let requires = try ModulePacker(binary: binary, manifest: directory.writeManifest(["requires": ["x-presenter"]], to: "b.json"))
-        #expect(throws: ToolError("missing capabilities: x-presenter")) { try requires.pack(to: nil, defaultDirectory: directory.url) }
+        let supported = HostSupport.flow.capabilities.sorted().joined(separator: ", ")
+        #expect(throws: ToolError("missing capabilities: x-presenter; this flow-module supports \(supported)")) {
+            try requires.pack(to: nil, defaultDirectory: directory.url)
+        }
         let entry = try ModulePacker(binary: noEntry, manifest: directory.writeManifest())
         #expect(throws: ToolError("the binary does not export flow_module_v0")) { try entry.pack(to: nil, defaultDirectory: directory.url) }
         let notDylib = try ModulePacker(binary: directory.write("", to: "Packed.so"), manifest: directory.writeManifest())
@@ -99,13 +102,42 @@ struct ModulePackerTests {
 
     @Test func findsTheDynamicLibraryProduct() throws {
         let product = { (name: String, type: String) in #"{"name": "\#(name)", "type": {"library": ["\#(type)"]}}"# }
-        let package = { (products: [String]) in #"{"name": "P", "products": [\#(products.joined(separator: ","))]}"# }
-        #expect(try PackageBuilder.dynamicLibrary(in: package([product("Static", "automatic"), product("AV1", "dynamic")])) == "AV1")
+        let package = { (products: [String]) in try DumpedPackage(json: #"{"name": "P", "products": [\#(products.joined(separator: ","))]}"#) }
+        #expect(try package([product("Static", "automatic"), product("AV1", "dynamic")]).dynamicLibrary() == "AV1")
         #expect(throws: ToolError("the package has no dynamic library product")) {
-            try PackageBuilder.dynamicLibrary(in: package([product("Static", "automatic")]))
+            try package([product("Static", "automatic")]).dynamicLibrary()
         }
         #expect(throws: ToolError("choose a product with --product: A, B")) {
-            try PackageBuilder.dynamicLibrary(in: package([product("A", "dynamic"), product("B", "dynamic")]))
+            try package([product("A", "dynamic"), product("B", "dynamic")]).dynamicLibrary()
+        }
+    }
+
+    /// Both layouts SwiftPM's build systems give a resource bundle; only the product's targets count.
+    @Test func findsTheProductsMetalLibraries() throws {
+        let directory = try TemporaryDirectory()
+        try directory.write("", to: "P_A.bundle/A.metallib")
+        try directory.write("", to: "P_B.bundle/Contents/Resources/B.metallib")
+        try directory.write("", to: "P_B.bundle/Contents/Resources/notes.txt")
+        try directory.write("", to: "P_Other.bundle/Other.metallib")
+        let package = try DumpedPackage(json: #"""
+        {"name": "P", "products": [{"name": "M", "type": {"library": ["dynamic"]}, "targets": ["A", "B", "C"]}]}
+        """#)
+        #expect(package.metalLibraries(of: "M", in: directory.url).map(\.lastPathComponent) == ["A.metallib", "B.metallib"])
+    }
+
+    @Test func copiesMetalLibrariesIntoResources() throws {
+        let directory = try TemporaryDirectory()
+        let binary = try directory.compile(moduleSource(), to: "Packed.dylib")
+        let library = try directory.write("MTLB", to: "P_A.bundle/A.metallib")
+        try directory.write("strings", to: "Resources/Localizable.strings")
+        let contents = BundleContents(resources: directory.url("Resources"), metalLibraries: [library])
+        let bundle = try ModulePacker(binary: binary, manifest: directory.writeManifest(), contents: contents).makeBundle(at: directory.url("bundle"))
+        let resources = try FileManager.default.contentsOfDirectory(atPath: bundle.url.appending(path: "Contents/Resources").path)
+        #expect(Set(resources) == ["A.metallib", "Localizable.strings"])
+
+        try directory.write("MTLB", to: "Resources/A.metallib")
+        #expect(throws: ToolError("two resources named A.metallib")) {
+            try ModulePacker(binary: binary, manifest: directory.writeManifest(), contents: contents).makeBundle(at: directory.url("bundle"))
         }
     }
 

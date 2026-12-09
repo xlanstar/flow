@@ -5,6 +5,8 @@ import Foundation
 struct BundleContents: Equatable {
     /// Copied as `Contents/Resources/`.
     var resources: URL?
+    /// Copied into `Contents/Resources/`, e.g. the targets' `<target>.metallib` that `build` finds.
+    var metalLibraries: [URL] = []
     /// Dylibs the binary loads through `@loader_path/../Frameworks/`, copied into `Contents/Frameworks/`.
     var frameworks: [URL] = []
 }
@@ -35,14 +37,16 @@ struct ModulePacker: Equatable {
         guard binary.pathExtension == "dylib" else { throw ToolError("\(binary.lastPathComponent) is not a .dylib") }
         let frameworks = contents.frameworks.map { $0.resolvingSymlinksInPath() }
         let names = frameworks.map(\.lastPathComponent)
-        if let duplicate = names.first(where: { name in names.count { $0 == name } > 1 }) {
-            throw ToolError("two frameworks named \(duplicate)")
-        }
+        if let duplicate = Self.duplicate(in: names) { throw ToolError("two frameworks named \(duplicate)") }
+        let resourceNames = contents.metalLibraries.map(\.lastPathComponent)
+            + (contents.resources.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? [])
+        if let duplicate = Self.duplicate(in: resourceNames) { throw ToolError("two resources named \(duplicate)") }
 
         let files = FileManager.default
         let contentsDirectory = directory.appending(path: "Contents", directoryHint: .isDirectory)
         let module = contentsDirectory.appending(path: "MacOS/\(binary.lastPathComponent)")
         let frameworksDirectory = contentsDirectory.appending(path: "Frameworks", directoryHint: .isDirectory)
+        let resourcesDirectory = contentsDirectory.appending(path: "Resources", directoryHint: .isDirectory)
         do {
             try? files.removeItem(at: directory)
             try files.createDirectory(at: module.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -52,8 +56,10 @@ struct ModulePacker: Equatable {
             for framework in frameworks {
                 try files.copyItem(at: framework, to: frameworksDirectory.appending(path: framework.lastPathComponent))
             }
-            if let resources = contents.resources {
-                try files.copyItem(at: resources, to: contentsDirectory.appending(path: "Resources", directoryHint: .isDirectory))
+            if let resources = contents.resources { try files.copyItem(at: resources, to: resourcesDirectory) }
+            if !contents.metalLibraries.isEmpty { try files.createDirectory(at: resourcesDirectory, withIntermediateDirectories: true) }
+            for library in contents.metalLibraries {
+                try files.copyItem(at: library, to: resourcesDirectory.appending(path: library.lastPathComponent))
             }
         } catch {
             throw ToolError("cannot write \(directory.path): \(error.localizedDescription)")
@@ -75,6 +81,10 @@ struct ModulePacker: Equatable {
         return (bundle, archive)
     }
 
+    private static func duplicate(in names: [String]) -> String? {
+        names.first { name in names.count { $0 == name } > 1 }
+    }
+
     static func archiveURL(for manifest: ModuleManifest, in directory: URL) -> URL {
         directory.appending(path: "\(manifest.id)-\(manifest.version).flowmodule")
     }
@@ -85,6 +95,9 @@ struct ModulePacker: Equatable {
             let bundle = try ModuleBundle(at: directory)
             try bundle.validate(for: host)
             return bundle
+        } catch .missingCapabilities(let missing) {
+            // An older flow-module than the module's SDK knows fewer capabilities.
+            throw ToolError("\(ModuleFormatError.missingCapabilities(missing)); this flow-module supports \(Invocation.list(host.capabilities))")
         } catch {
             throw ToolError(error.description)
         }

@@ -1,8 +1,10 @@
 import Darwin
 import FlowModuleABI
 public import FlowModuleSDK
+import FlowModuleSDKAllocationCounter
 import Foundation
 public import Metal
+import Synchronization
 
 /// A `FlowDisplayNode` of runtime `metal4` the module registered, read as Flow reads it. Its `destroy` runs on the main
 /// thread, as in Flow.
@@ -97,6 +99,43 @@ public final class TestDisplayNode: @unchecked Sendable {
         headroom: Double = 1,
         frameInfo: [UInt8] = []
     ) throws(ModuleError) -> any MTLTexture {
+        try encode(input: input, textures: textures, bindings: bindings, headroom: headroom, frameInfo: frameInfo) { $0() }
+    }
+
+    /// Heap allocations of one `encode` on the calling thread, which Flow forbids: as `run`, but `encode` runs twice into
+    /// one encoder, the first to warm up, and the GPU runs neither. Metal's own allocations count too; its debug layer
+    /// (`MTL_DEBUG_LAYER`) allocates in every call, so measure without it. Throws `.failed` while a malloc logger such as
+    /// `MallocStackLogging` is installed.
+    public func encodeAllocations(
+        input: Metal4NodeTexture,
+        textures: NodeTextures,
+        bindings: [Metal4NodeTexture] = []
+    ) throws(ModuleError) -> Int {
+        var allocations: UInt64?
+        try encode(input: input, textures: textures, bindings: bindings, commits: false) { encode in
+            encode()
+            allocations = allocationCounting.withLock { _ in
+                guard flow_sdk_allocations_start() == 0 else { return nil }
+                encode()
+                return flow_sdk_allocations_stop()
+            }
+        }
+        guard let allocations else { throw ModuleError(.failed, "another malloc logger is installed") }
+        return Int(allocations)
+    }
+
+    /// `prepare`, then calls `body` in a compute encoder with a function that encodes the node's pass once; returns the
+    /// output texture.
+    @discardableResult
+    private func encode(
+        input: Metal4NodeTexture,
+        textures: NodeTextures,
+        bindings: [Metal4NodeTexture],
+        headroom: Double = 1,
+        frameInfo: [UInt8] = [],
+        commits: Bool = true,
+        _ body: (() -> Void) -> Void
+    ) throws(ModuleError) -> any MTLTexture {
         let gpu = try GPUPass()
         try prepare(device: gpu.device)
         let target = try gpu.texture(textures.output)
@@ -105,7 +144,7 @@ public final class TestDisplayNode: @unchecked Sendable {
             try scratch.append(gpu.texture(texture))
         }
         let resident = [input.texture, target] + bindings.map(\.texture) + scratch
-        try gpu.run(resident: resident, residencySet: residencySet) { encoder in
+        try gpu.run(resident: resident, residencySet: residencySet, commits: commits) { encoder in
             let abiBindings = bindings.map(\.abi)
             let abiScratch: [(any MTLTexture)?] = scratch
             abiBindings.withUnsafeBufferPointer { textures in
@@ -129,7 +168,9 @@ public final class TestDisplayNode: @unchecked Sendable {
                             pass.frame_info_length = UInt32(frameInfo.count)
                             pass.scratch = abiScratch.baseAddress
                             pass.scratch_count = UInt32(abiScratch.count)
-                            metal4.encode?(node.vtable.ctx, encoder, &pass)
+                            let ctx = node.vtable.ctx
+                            let encode = metal4.encode
+                            body { encode?(ctx, encoder, &pass) }
                         }
                     }
                 }
@@ -138,6 +179,9 @@ public final class TestDisplayNode: @unchecked Sendable {
         return target
     }
 }
+
+/// One counter for the process: malloc has one logger.
+private let allocationCounting = Mutex(())
 
 extension Metal4NodeTexture {
     var abi: FlowMetal4NodeTexture {
@@ -183,10 +227,12 @@ private struct GPUPass {
         return texture
     }
 
-    /// Runs `encode` in one compute encoder with `resident` and `residencySet` resident, and waits for the GPU.
+    /// Runs `encode` in one compute encoder with `resident` and `residencySet` resident, and waits for the GPU; or
+    /// without `commits`, ends the command buffer unused.
     func run(
         resident: [any MTLTexture],
         residencySet: (any MTLResidencySet)?,
+        commits: Bool,
         _ encode: (any MTL4ComputeCommandEncoder) -> Void
     ) throws(ModuleError) {
         guard let queue = device.makeMTL4CommandQueue(),
@@ -204,6 +250,7 @@ private struct GPUPass {
         encode(encoder)
         encoder.endEncoding()
         commandBuffer.endCommandBuffer()
+        guard commits else { return }
         queue.commit([commandBuffer])
         queue.signalEvent(event, value: 1)
         guard event.wait(untilSignaledValue: 1, timeoutMS: 10_000) else { throw ModuleError(.failed, "the GPU timed out") }
