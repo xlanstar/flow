@@ -31,7 +31,7 @@ public final class ExternalModuleInstaller {
         public let replacesOtherSource: Bool
     }
 
-    /// An installed module whose repository's latest release is newer.
+    /// An installed module with a newer `<id>-<version>.flowmodule` in its repository's releases.
     public struct Update: Sendable, Equatable {
         public let id: String
         public let version: String
@@ -56,7 +56,7 @@ public final class ExternalModuleInstaller {
         case failed(String)
         case unsupportedURL
         case noModuleAsset
-        case multipleModuleAssets([String])
+        case multipleModules([String])
         case httpStatus(Int)
         case network(String)
         case cancelled
@@ -68,8 +68,8 @@ public final class ExternalModuleInstaller {
             case .notInstalled(let id): "\(id) is not installed"
             case .failed(let reason), .network(let reason): reason
             case .unsupportedURL: "not a file or GitHub URL"
-            case .noModuleAsset: "the release has no .flowmodule asset"
-            case .multipleModuleAssets(let names): "the release has more than one .flowmodule asset: \(names.joined(separator: ", "))"
+            case .noModuleAsset: "no .flowmodule asset named <id>-<version>.flowmodule"
+            case .multipleModules(let ids): "more than one module: \(ids.joined(separator: ", "))"
             case .httpStatus(let status): "HTTP \(status)"
             case .cancelled: "cancelled"
             }
@@ -118,37 +118,36 @@ public final class ExternalModuleInstaller {
     public func prepare(_ url: URL) async throws(Failure) -> Prepared {
         if url.isFileURL { return try await prepare(url, source: PlayerModule.fileSource) }
         guard let release = GitHubRelease(url) else { throw .unsupportedURL }
-        let asset = try await release.asset(using: session)
-        let file = try await GitHubRelease.download(asset.url, using: session)
+        let asset = try await release.assetURL(using: session)
+        let file = try await GitHubRelease.download(asset, using: session)
         defer { try? FileManager.default.removeItem(at: file) }
         guard !Task.isCancelled else { throw .cancelled }
         return try await prepare(file, source: release.source)
     }
 
-    /// Asks GitHub for the latest release of each module installed from there. A repository without a release or a
-    /// `.flowmodule` asset to install, or whose tag is not a version, offers no update.
+    /// Asks GitHub for the releases of each repository modules were installed from, once per repository, and offers the
+    /// newest `<id>-<version>.flowmodule` of each module. A repository not found, or without such an asset for a module,
+    /// offers no update.
     public func checkForUpdates() async throws(Failure) -> [Update] {
+        var assets: [String: [GitHubRelease.Asset]] = [:]
         var updates: [Update] = []
         for (id, receipt) in installed.receipts() {
-            guard let active = receipt.active, let release = receipt.source.flatMap(GitHubRelease.init(source:)) else { continue }
-            let asset: GitHubRelease.Asset
-            do {
-                asset = try await release.asset(using: session)
-            } catch {
-                switch error {
-                case .httpStatus(404), .noModuleAsset, .multipleModuleAssets:
-                    FlowLog.modules.failure(.default, "checking \(id) for updates", error)
-                    continue
-                default:
-                    throw error
+            guard let active = receipt.active, let repository = receipt.source.flatMap(GitHubRelease.init(source:)) else { continue }
+            if assets[repository.source] == nil {
+                do {
+                    assets[repository.source] = try await repository.releasedAssets(using: session)
+                } catch {
+                    guard case .httpStatus(404) = error else { throw error }
+                    FlowLog.modules.failure(.default, "checking \(repository.source) for updates", error)
+                    assets[repository.source] = []
                 }
             }
-            guard let version = SemanticVersion(String(asset.tag.trimmingPrefix("v"))) else {
-                FlowLog.modules.publish(.default, "checking \(id) for updates: tag \(asset.tag) is not a version")
+            guard let latest = GitHubRelease.latest(of: id, in: assets[repository.source] ?? []) else {
+                FlowLog.modules.publish(.default, "checking \(id) for updates: no \(id)-<version>.flowmodule in \(repository.source)")
                 continue
             }
-            guard active.precedes(version) else { continue }
-            updates.append(Update(id: id, version: active.description, newVersion: version.description, url: asset.url))
+            guard active.precedes(latest.version) else { continue }
+            updates.append(Update(id: id, version: active.description, newVersion: latest.version.description, url: latest.asset.url))
         }
         return updates
     }

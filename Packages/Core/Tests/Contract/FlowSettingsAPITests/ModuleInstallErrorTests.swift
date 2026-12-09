@@ -10,14 +10,17 @@ struct ModuleInstallErrorTests {
     }
 
     @Test func detailsStayInEnglish() {
-        let error = ModuleInstallError.multipleModuleAssets(["a.flowmodule", "b.flowmodule"])
-        #expect(Self.message(error, "en") == "The GitHub release has more than one .flowmodule file: a.flowmodule, b.flowmodule")
+        let error = ModuleInstallError.multipleModules(["com.example.a", "com.example.b"])
+        #expect(Self.message(error, "en") == """
+        This repository or release has more than one module: com.example.a, com.example.b. \
+        Use the URL of a module’s folder or .flowmodule file.
+        """)
         #expect(Self.message(.httpStatus(404), "zh-Hant-TW") == "GitHub 傳回 HTTP 404。")
     }
 
     @Test(arguments: [
         ModuleInstallError.invalidModule("x"), .notPrepared, .notInstalled("x"), .failed("x"), .unsupportedURL, .noModuleAsset,
-        .multipleModuleAssets(["x"]), .httpStatus(403), .network("x"), .cancelled,
+        .multipleModules(["x"]), .httpStatus(403), .network("x"), .cancelled,
     ])
     func everyErrorIsTranslated(error: ModuleInstallError) {
         let chinese = Self.message(error, "zh-Hant-TW")

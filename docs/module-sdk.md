@@ -211,8 +211,16 @@ Contents/
 
 ## 發布
 
-- 使用者以 GitHub 網址安裝與檢查更新：release 只能附一個 `.flowmodule`。
-- tag 為 SemVer（可加 `v`，如 `v1.2.0`），否則「檢查更新」略過該模組。
+把 `flow-module build` 輸出的 `<id>-<version>.flowmodule` 附到 GitHub release，使用者即可以 GitHub 網址安裝與檢查更新。
+
+- 版本取自附件檔名，tag 不限格式（如 `v1.2.0`、`av1-v1.2.0`）；只看最近 100 個 release，略過 draft 與 prerelease。
+- 一個 repository 可發布多個模組：各模組以自己的 release 或在同一個 release 附上各自的附件。
+- 使用者可輸入的網址：
+    - `https://github.com/<owner>/<repo>`：repository 只有一個模組時，安裝其最新版本。
+    - `…/releases/tag/<tag>`：該 release 只有一個模組時安裝它。
+    - `…/tree/<ref>/<path>`：模組的資料夾，以其中 `flowmodule.json` 的 id 安裝最新版本；適用於多個模組的 repository。`<ref>` 不可含 `/`，分支名含 `/` 時改用 tag 或 commit SHA。
+    - `…/releases/download/<tag>/<file>.flowmodule`：該附件。
+- 檔名不是 `<id>-<version>.flowmodule` 的附件只能以 release 或附件網址安裝，且須為該 release 唯一的 `.flowmodule`；「檢查更新」不會找到它。
 
 ## 版本
 

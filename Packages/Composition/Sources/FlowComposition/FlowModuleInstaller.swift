@@ -91,7 +91,7 @@ extension ModuleInstallError {
         case .failed(let reason): .failed(reason)
         case .unsupportedURL: .unsupportedURL
         case .noModuleAsset: .noModuleAsset
-        case .multipleModuleAssets(let names): .multipleModuleAssets(names)
+        case .multipleModules(let ids): .multipleModules(ids)
         case .httpStatus(let status): .httpStatus(status)
         case .network(let reason): .network(reason)
         case .cancelled: .cancelled

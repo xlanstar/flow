@@ -706,49 +706,49 @@
         }
       }
     },
-    "A repository’s latest release, a release, or a .flowmodule download." : {
+    "A repository, a release, a module’s folder, or a .flowmodule download." : {
       "comment" : "Settings window, Modules page: below Install from GitHub: the GitHub URLs it takes.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das neueste Release eines Repositorys, ein Release oder ein .flowmodule-Download."
+            "value" : "Ein Repository, ein Release, der Ordner eines Moduls oder ein .flowmodule-Download."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La última versión de un repositorio, una versión o una descarga .flowmodule."
+            "value" : "Un repositorio, una versión, la carpeta de un módulo o una descarga .flowmodule."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La dernière version d’un dépôt, une version ou un téléchargement .flowmodule."
+            "value" : "Un dépôt, une version, le dossier d’un module ou un téléchargement .flowmodule."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リポジトリの最新リリース、特定のリリース、または.flowmoduleのダウンロード。"
+            "value" : "リポジトリ、リリース、モジュールのフォルダ、または.flowmoduleのダウンロード。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "저장소의 최신 릴리스, 특정 릴리스 또는 .flowmodule 다운로드."
+            "value" : "저장소, 릴리스, 모듈 폴더 또는 .flowmodule 다운로드."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仓库的最新发布版本、某个发布版本或 .flowmodule 下载。"
+            "value" : "仓库、发布版本、模块文件夹或 .flowmodule 下载。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "儲存庫的最新發行版本、某個發行版本或 .flowmodule 下載。"
+            "value" : "儲存庫、發行版本、模組資料夾或 .flowmodule 下載。"
           }
         }
       }

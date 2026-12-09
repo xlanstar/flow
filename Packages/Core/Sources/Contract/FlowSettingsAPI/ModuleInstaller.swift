@@ -6,7 +6,7 @@ public import Foundation
 @MainActor
 public protocol ModuleInstaller: AnyObject {
     /// Extracts and checks the `.flowmodule` at `url`, which `install(_:)` or `cancel(_:)` then takes: a file URL, or
-    /// `https://github.com/<owner>/<repo>` (the latest release), its `/releases/tag/<tag>`, or
+    /// `https://github.com/<owner>/<repo>`, its `/releases/tag/<tag>`, `/tree/<ref>/<path>`, or
     /// `/releases/download/<tag>/<file>.flowmodule`, downloaded until the task is cancelled.
     func prepare(_ url: URL) async throws(ModuleInstallError) -> PreparedModule
     /// Installs `module`, from `prepare(_:)`: it starts now, or at the next launch when it replaces a module added
@@ -17,7 +17,7 @@ public protocol ModuleInstaller: AnyObject {
     /// Removes the installed version of the module `id`: off now, gone at the next launch. Its data and where it came
     /// from stay.
     func uninstall(_ id: String) throws(ModuleInstallError)
-    /// The modules installed from GitHub whose latest release is newer.
+    /// The modules installed from GitHub whose newest `<id>-<version>.flowmodule` there is newer.
     func checkForUpdates() async throws(ModuleInstallError) -> [ModuleUpdate]
     /// The module `id`'s data folder, `ModuleContext.storage`, to show in Finder; `nil` while it has none.
     func dataFolder(of id: String) -> URL?
@@ -92,7 +92,7 @@ public struct ModuleUpdate: Sendable, Equatable {
     public let id: String
     /// Installed now.
     public let version: String
-    /// The latest release's.
+    /// The newest `<id>-<version>.flowmodule` on GitHub.
     public let newVersion: String
     /// The release's `.flowmodule` asset.
     public let url: URL
@@ -117,10 +117,10 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
     case failed(String)
     /// `prepare(_:)`: neither a file nor a GitHub URL it takes.
     case unsupportedURL
-    /// The GitHub release has no asset whose name ends in `.flowmodule`.
+    /// GitHub has no `.flowmodule` asset to install: named `<id>-<version>.flowmodule`, or a release's only one.
     case noModuleAsset
-    /// The GitHub release has more than one, named.
-    case multipleModuleAssets([String])
+    /// The GitHub repository or release has more than one module, by id.
+    case multipleModules([String])
     /// GitHub answered with an HTTP error, e.g. 404 for a repository, release, or asset not found, or 403 when rate
     /// limited.
     case httpStatus(Int)
@@ -136,10 +136,13 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
         case .notPrepared: .flowSettingsAPI("The module was already installed or canceled.")
         case .notInstalled(let id): .flowSettingsAPI("“\(id)” isn’t installed.")
         case .failed(let reason): .flowSettingsAPI("The module’s files can’t be read or written: \(reason)")
-        case .unsupportedURL: .flowSettingsAPI("Use a .flowmodule file, or the GitHub URL of a repository, a release, or a .flowmodule download.")
-        case .noModuleAsset: .flowSettingsAPI("The GitHub release has no .flowmodule file.")
-        case .multipleModuleAssets(let names):
-            .flowSettingsAPI("The GitHub release has more than one .flowmodule file: \(names.joined(separator: ", "))")
+        case .unsupportedURL:
+            .flowSettingsAPI("Use a .flowmodule file, or the GitHub URL of a repository, a release, a module’s folder, or a .flowmodule download.")
+        case .noModuleAsset: .flowSettingsAPI("GitHub has no .flowmodule file named <id>-<version>.flowmodule.")
+        case .multipleModules(let ids):
+            .flowSettingsAPI(
+                "This repository or release has more than one module: \(ids.joined(separator: ", ")). Use the URL of a module’s folder or .flowmodule file."
+            )
         case .httpStatus(let status): .flowSettingsAPI("GitHub returned HTTP \(status).")
         case .network(let reason): .flowSettingsAPI("GitHub can’t be reached: \(reason)")
         case .cancelled: .flowSettingsAPI("Canceled.")

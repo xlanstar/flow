@@ -236,6 +236,53 @@
         }
       }
     },
+    "GitHub has no .flowmodule file named <id>-<version>.flowmodule." : {
+      "comment" : "Installing a module from GitHub failed: no release asset is named <id>-<version>.flowmodule, the module's id and version (keep <id>-<version>.flowmodule as is).",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf GitHub gibt es keine .flowmodule-Datei namens <id>-<version>.flowmodule."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub no tiene ningún archivo .flowmodule llamado <id>-<version>.flowmodule."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub ne contient aucun fichier .flowmodule nommé <id>-<version>.flowmodule."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubに<id>-<version>.flowmoduleという名前の.flowmoduleファイルがありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub에 <id>-<version>.flowmodule 이름의 .flowmodule 파일이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 上没有名为 <id>-<version>.flowmodule 的 .flowmodule 文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub 上沒有名為 <id>-<version>.flowmodule 的 .flowmodule 檔案。"
+          }
+        }
+      }
+    },
     "GitHub returned HTTP %lld." : {
       "comment" : "Installing a module or checking for updates failed: GitHub answered with this HTTP status, such as 404 or 403.",
       "localizations" : {
@@ -279,100 +326,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GitHub 傳回 HTTP %lld。"
-          }
-        }
-      }
-    },
-    "The GitHub release has more than one .flowmodule file: %@" : {
-      "comment" : "Installing a module from GitHub failed: the release has several .flowmodule assets, named after the colon.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das GitHub-Release enthält mehr als eine .flowmodule-Datei: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La versión de GitHub tiene más de un archivo .flowmodule: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La version GitHub contient plusieurs fichiers .flowmodule : %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHubのリリースに複数の.flowmoduleファイルがあります：%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub 릴리스에 .flowmodule 파일이 둘 이상 있습니다: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "该 GitHub 发布版本有多个 .flowmodule 文件：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 GitHub 發行版本有多個 .flowmodule 檔案：%@"
-          }
-        }
-      }
-    },
-    "The GitHub release has no .flowmodule file." : {
-      "comment" : "Installing a module from GitHub failed: the release has no asset whose name ends in .flowmodule.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das GitHub-Release enthält keine .flowmodule-Datei."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La versión de GitHub no tiene ningún archivo .flowmodule."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La version GitHub ne contient aucun fichier .flowmodule."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHubのリリースに.flowmoduleファイルがありません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub 릴리스에 .flowmodule 파일이 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "该 GitHub 发布版本没有 .flowmodule 文件。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 GitHub 發行版本沒有 .flowmodule 檔案。"
           }
         }
       }
@@ -565,49 +518,96 @@
         }
       }
     },
-    "Use a .flowmodule file, or the GitHub URL of a repository, a release, or a .flowmodule download." : {
-      "comment" : "Installing a module failed: the URL is neither a file nor a GitHub URL Flow installs from.",
+    "This repository or release has more than one module: %@. Use the URL of a module’s folder or .flowmodule file." : {
+      "comment" : "Installing a module from GitHub failed: the repository or release has several modules, whose ids are listed; the user should enter the URL of one module's folder or .flowmodule file instead.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwende eine .flowmodule-Datei oder die GitHub-URL eines Repositorys, eines Releases oder eines .flowmodule-Downloads."
+            "value" : "Dieses Repository oder Release enthält mehr als ein Modul: %@. Verwende die URL des Ordners eines Moduls oder seiner .flowmodule-Datei."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa un archivo .flowmodule o la URL de GitHub de un repositorio, una versión o una descarga .flowmodule."
+            "value" : "Este repositorio o versión tiene más de un módulo: %@. Usa la URL de la carpeta de un módulo o de su archivo .flowmodule."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez un fichier .flowmodule, ou l’URL GitHub d’un dépôt, d’une version ou d’un téléchargement .flowmodule."
+            "value" : "Ce dépôt ou cette version contient plusieurs modules : %@. Utilisez l’URL du dossier d’un module ou de son fichier .flowmodule."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ".flowmoduleファイル、またはGitHubのリポジトリ、リリース、.flowmoduleダウンロードのURLを使用してください。"
+            "value" : "このリポジトリまたはリリースには複数のモジュールがあります：%@。モジュールのフォルダまたは.flowmoduleファイルのURLを使用してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : ".flowmodule 파일 또는 GitHub 저장소, 릴리스, .flowmodule 다운로드의 URL을 사용하세요."
+            "value" : "이 저장소 또는 릴리스에 모듈이 둘 이상 있습니다: %@. 모듈 폴더 또는 .flowmodule 파일의 URL을 사용하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请使用 .flowmodule 文件，或 GitHub 仓库、发布版本或 .flowmodule 下载的 URL。"
+            "value" : "此仓库或发布版本有多个模块：%@。请使用模块文件夹或 .flowmodule 文件的 URL。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請使用 .flowmodule 檔案，或 GitHub 儲存庫、發行版本或 .flowmodule 下載的 URL。"
+            "value" : "此儲存庫或發行版本有多個模組：%@。請使用模組資料夾或 .flowmodule 檔案的 URL。"
+          }
+        }
+      }
+    },
+    "Use a .flowmodule file, or the GitHub URL of a repository, a release, a module’s folder, or a .flowmodule download." : {
+      "comment" : "Installing a module failed: the URL is neither a file nor a GitHub URL Flow installs from.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwende eine .flowmodule-Datei oder die GitHub-URL eines Repositorys, eines Releases, des Ordners eines Moduls oder eines .flowmodule-Downloads."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un archivo .flowmodule o la URL de GitHub de un repositorio, una versión, la carpeta de un módulo o una descarga .flowmodule."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez un fichier .flowmodule, ou l’URL GitHub d’un dépôt, d’une version, du dossier d’un module ou d’un téléchargement .flowmodule."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".flowmoduleファイル、またはGitHubのリポジトリ、リリース、モジュールのフォルダ、.flowmoduleダウンロードのURLを使用してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".flowmodule 파일 또는 GitHub 저장소, 릴리스, 모듈 폴더, .flowmodule 다운로드의 URL을 사용하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用 .flowmodule 文件，或 GitHub 仓库、发布版本、模块文件夹或 .flowmodule 下载的 URL。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請使用 .flowmodule 檔案，或 GitHub 儲存庫、發行版本、模組資料夾或 .flowmodule 下載的 URL。"
           }
         }
       }

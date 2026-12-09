@@ -8,49 +8,72 @@ import Testing
 /// Installing and updating from GitHub releases, served by `GitHubStub`.
 extension ExternalModuleInstallerTests {
     typealias Failure = ExternalModuleInstaller.Failure
+    typealias Release = [String: any Sendable]
 
     /// `<owner>/synthetic`, with an owner of its own so tests running together route apart.
     func repository() -> String {
         "test-\(UUID().uuidString.lowercased())/synthetic"
     }
 
+    /// `path` under `repository` in the GitHub REST API.
     func api(_ repository: String, _ path: String) throws -> URL {
-        try #require(URL(string: "https://api.github.com/repos/\(repository)/releases/\(path)"))
+        try #require(URL(string: "https://api.github.com/repos/\(repository)/\(path)"))
     }
 
     func github(_ repository: String, _ path: String = "") throws -> URL {
         try #require(URL(string: "https://github.com/\(repository)\(path)"))
     }
 
-    /// Routes the API's answer at each of `paths` (`latest`, `tags/<tag>`) to a release with `assets`, which download
-    /// `module` if given.
-    func publish(
-        _ module: URL?, in repository: String, tag: String, at paths: [String] = ["latest"], assets: [String] = ["synthetic.flowmodule"]
-    ) throws {
-        let body = try GitHubStub.release(of: repository, tag: tag, assets: assets)
-        for path in paths {
-            try GitHubStub.route(api(repository, path), .init(body: body))
-        }
-        guard let module else { return }
-        for asset in assets {
-            try GitHubStub.route(github(repository, "/releases/download/\(tag)/\(asset)"), .init(body: Data(contentsOf: module)))
+    /// The asset `name` of the release `tag`.
+    func download(_ repository: String, tag: String, _ name: String) throws -> URL {
+        try github(repository, "/releases/download/\(tag)/\(name)")
+    }
+
+    func release(_ repository: String, tag: String, assets: [String], draft: Bool = false, prerelease: Bool = false) -> Release {
+        GitHubStub.release(of: repository, tag: tag, assets: assets, draft: draft, prerelease: prerelease)
+    }
+
+    /// Routes the API's list of `repository`'s releases, and the tag of each of `releases`.
+    func publish(_ releases: [Release], in repository: String) throws {
+        try GitHubStub.route(api(repository, "releases?per_page=100"), .init(body: JSONSerialization.data(withJSONObject: releases)))
+        for release in releases {
+            let tag = try #require(release["tag_name"] as? String)
+            try GitHubStub.route(api(repository, "releases/tags/\(tag)"), .init(body: JSONSerialization.data(withJSONObject: release)))
         }
     }
 
-    /// The latest release, a release's tag page, and an asset URL each download the release's one `.flowmodule`
-    /// asset; the receipt records the repository.
+    /// Routes the download of `asset` of the release `tag` to `module`.
+    func serve(_ module: URL, in repository: String, tag: String, asset: String) throws {
+        try GitHubStub.route(download(repository, tag: tag, asset), .init(body: Data(contentsOf: module)))
+    }
+
+    /// Routes `<path>/flowmodule.json` on `main` to a manifest with `id`.
+    func publishManifest(id: String, at path: String, in repository: String) throws {
+        let manifest = try JSONSerialization.data(withJSONObject: TestModule.manifest.merging(["id": id]) { $1 })
+        try GitHubStub.route(api(repository, "contents/\(path)/flowmodule.json?ref=main"), .init(body: manifest))
+    }
+
+    /// The repository, a release's tag page, a module's folder, and an asset URL each download the newest
+    /// `<id>-<version>.flowmodule` they name, skipping drafts and prereleases; the receipt records the repository.
     @Test func installsFromGitHub() async throws {
         let repository = repository()
-        let file = try await moduleFile()
-        try publish(file, in: repository, tag: "v1.0.0", at: ["latest", "tags/v1.0.0"], assets: ["notes.txt", "synthetic.flowmodule"])
-        for path in ["", "/releases/tag/v1.0.0", "/releases/download/v1.0.0/synthetic.flowmodule"] {
+        let file = try await moduleFile(version: "1.1.0")
+        try publish([
+            release(repository, tag: "v2.0.0", assets: ["\(id)-2.0.0.flowmodule"], draft: true),
+            release(repository, tag: "v1.2.0-beta.1", assets: ["\(id)-1.2.0-beta.1.flowmodule"], prerelease: true),
+            release(repository, tag: "v1.1.0", assets: ["notes.txt", "\(id)-1.1.0.flowmodule"]),
+            release(repository, tag: "v1.0.0", assets: ["\(id)-1.0.0.flowmodule"]),
+        ], in: repository)
+        try serve(file, in: repository, tag: "v1.1.0", asset: "\(id)-1.1.0.flowmodule")
+        try publishManifest(id: id, at: "Modules/Synthetic", in: repository)
+        for path in ["", "/releases/tag/v1.1.0", "/tree/main/Modules/Synthetic", "/releases/download/v1.1.0/\(id)-1.1.0.flowmodule"] {
             let prepared = try await installer.prepare(github(repository, path))
-            #expect([prepared.id, prepared.version, prepared.source] == [id, "1.0.0", "github:\(repository)"], "\(path)")
+            #expect([prepared.id, prepared.version, prepared.source] == [id, "1.1.0", "github:\(repository)"], "\(path)")
             #expect(prepared.change == .install)
             #expect(!prepared.replacesOtherSource)
             installer.cancel(prepared.preparation)
         }
-        #expect(try !GitHubStub.requested(github(repository, "/releases/download/v1.0.0/notes.txt")))
+        #expect(try !GitHubStub.requested(download(repository, tag: "v1.1.0", "notes.txt")))
 
         try await installer.install(installer.prepare(github(repository)).preparation)
         let receipt = try receipt()
@@ -60,24 +83,85 @@ extension ExternalModuleInstallerTests {
         #expect(staged.isEmpty)
     }
 
+    /// A repository or release with more than one module installs one by its folder or asset URL.
+    @Test func installsFromARepositoryOfModules() async throws {
+        let repository = repository()
+        let other = "com.example.other"
+        try publish([
+            release(repository, tag: "other-v2.0.0", assets: ["\(other)-2.0.0.flowmodule"]),
+            release(repository, tag: "synthetic-v1.1.0", assets: ["\(id)-1.1.0.flowmodule"]),
+            release(repository, tag: "both", assets: ["\(other)-1.0.0.flowmodule", "\(id)-1.0.0.flowmodule"]),
+        ], in: repository)
+        try await serve(moduleFile(version: "1.1.0"), in: repository, tag: "synthetic-v1.1.0", asset: "\(id)-1.1.0.flowmodule")
+        // The id installed is the manifest's: the version tells which asset was downloaded.
+        try await serve(moduleFile(version: "2.0.0"), in: repository, tag: "other-v2.0.0", asset: "\(other)-2.0.0.flowmodule")
+        try publishManifest(id: id, at: "Modules/Synthetic", in: repository)
+        try publishManifest(id: other, at: "Modules/Other", in: repository)
+
+        for path in ["", "/releases/tag/both"] {
+            await #expect(throws: Failure.multipleModules([other, id]), "\(path)") { try await installer.prepare(github(repository, path)) }
+        }
+        let cases = [
+            ("/tree/main/Modules/Synthetic", "1.1.0"),
+            ("/tree/main/Modules/Other", "2.0.0"),
+            ("/releases/tag/synthetic-v1.1.0", "1.1.0"),
+            ("/releases/download/other-v2.0.0/\(other)-2.0.0.flowmodule", "2.0.0"),
+        ]
+        for (path, version) in cases {
+            let prepared = try await installer.prepare(github(repository, path))
+            #expect([prepared.version, prepared.source] == [version, "github:\(repository)"], "\(path)")
+            installer.cancel(prepared.preparation)
+        }
+        // GitHub answers a contents request with JSON and the file in base64 unless asked for the file as is.
+        #expect(try GitHubStub.accept(of: api(repository, "contents/Modules/Other/flowmodule.json?ref=main")) == "application/vnd.github.raw+json")
+        #expect(try GitHubStub.accept(of: api(repository, "releases?per_page=100")) == "application/vnd.github+json")
+        #expect(staged.isEmpty)
+    }
+
+    /// A name not `<id>-<version>.flowmodule` installs only as its release's one `.flowmodule`, by tag or asset URL.
+    @Test func installsAnAssetNamedOtherwise() async throws {
+        let repository = repository()
+        try publish([
+            release(repository, tag: "two", assets: ["a.flowmodule", "b.FlowModule"]),
+            release(repository, tag: "nightly", assets: ["notes.txt", "synthetic.flowmodule"]),
+        ], in: repository)
+        try await serve(moduleFile(version: "1.0.0"), in: repository, tag: "nightly", asset: "synthetic.flowmodule")
+        for path in ["/releases/tag/nightly", "/releases/download/nightly/synthetic.flowmodule"] {
+            let prepared = try await installer.prepare(github(repository, path))
+            #expect([prepared.id, prepared.version] == [id, "1.0.0"], "\(path)")
+            installer.cancel(prepared.preparation)
+        }
+        for path in ["", "/releases/tag/two"] {
+            await #expect(throws: Failure.noModuleAsset, "\(path)") { try await installer.prepare(github(repository, path)) }
+        }
+        try await installer.install(installer.prepare(github(repository, "/releases/tag/nightly")).preparation)
+        #expect(try await installer.checkForUpdates().isEmpty)
+    }
+
     @Test func reportsWhatGitHubDidNotGive() async throws {
         let repository = repository()
-        try publish(nil, in: repository, tag: "none", at: ["tags/none"], assets: ["notes.txt"])
-        try publish(nil, in: repository, tag: "two", at: ["tags/two"], assets: ["a.flowmodule", "b.FlowModule"])
-        try publish(nil, in: repository, tag: "gone", at: ["tags/gone"])
-        try GitHubStub.route(github(repository, "/releases/download/gone/synthetic.flowmodule"), .init(status: 410))
-        try GitHubStub.route(api(repository, "latest"), .init(status: 404))
-        let cases: [(path: String, failure: Failure)] = [
-            ("/releases/tag/none", .noModuleAsset),
-            ("/releases/tag/two", .multipleModuleAssets(["a.flowmodule", "b.FlowModule"])),
-            ("", .httpStatus(404)),
-            ("/releases/tag/gone", .httpStatus(410)),
+        try publish([
+            release(repository, tag: "none", assets: ["notes.txt"]),
+            release(repository, tag: "gone", assets: ["\(id)-1.0.0.flowmodule"]),
+        ], in: repository)
+        try GitHubStub.route(download(repository, tag: "gone", "\(id)-1.0.0.flowmodule"), .init(status: 410))
+        try publishManifest(id: "com.example.unreleased", at: "Unreleased", in: repository)
+        try GitHubStub.route(api(repository, "contents/Invalid/flowmodule.json?ref=main"), .init(body: Data("{}".utf8)))
+        let missing = self.repository()
+        try GitHubStub.route(api(missing, "releases?per_page=100"), .init(status: 404))
+        let cases: [(url: URL, failure: Failure)] = try [
+            (github(repository, "/releases/tag/none"), .noModuleAsset),
+            (github(repository, "/tree/main/Unreleased"), .noModuleAsset),
+            (github(repository, "/tree/main/Invalid"), .invalidModule(ModuleFormatError.missingField("id").description)),
+            (github(repository, "/tree/main/Absent"), .httpStatus(599)),
+            (github(missing), .httpStatus(404)),
+            (github(repository, "/releases/tag/gone"), .httpStatus(410)),
         ]
-        for (path, failure) in cases {
-            await #expect(throws: failure, "\(path)") { try await installer.prepare(github(repository, path)) }
+        for (url, failure) in cases {
+            await #expect(throws: failure, "\(url)") { try await installer.prepare(url) }
         }
-        try GitHubStub.route(api(repository, "tags/odd"), .init(body: Data("{}".utf8)))
-        try GitHubStub.route(api(repository, "tags/offline"), .init(failure: .notConnectedToInternet))
+        try GitHubStub.route(api(repository, "releases/tags/odd"), .init(body: Data("{}".utf8)))
+        try GitHubStub.route(api(repository, "releases/tags/offline"), .init(failure: .notConnectedToInternet))
         for path in ["/releases/tag/odd", "/releases/tag/offline"] {
             let error = await #expect(throws: Failure.self, "\(path)") { try await installer.prepare(github(repository, path)) }
             if case .network = error {} else { Issue.record("\(path): \(String(describing: error))") }
@@ -91,8 +175,8 @@ extension ExternalModuleInstallerTests {
 
     @Test func cancellingStopsTheDownload() async throws {
         let repository = repository()
-        let download = try github(repository, "/releases/download/v1.0.0/synthetic.flowmodule")
-        try publish(nil, in: repository, tag: "v1.0.0")
+        let download = try download(repository, tag: "v1.0.0", "\(id)-1.0.0.flowmodule")
+        try publish([release(repository, tag: "v1.0.0", assets: ["\(id)-1.0.0.flowmodule"])], in: repository)
         GitHubStub.route(download, .init(hangs: true))
         let installer = installer
         let url = try github(repository)
@@ -110,8 +194,8 @@ extension ExternalModuleInstallerTests {
         #expect(staged.isEmpty)
     }
 
-    /// Only modules installed from GitHub are checked; a repository without a release or a module asset, or whose tag
-    /// is not a version, offers none.
+    /// Only modules installed from GitHub are checked, each repository once; a repository not found, or without a
+    /// `<id>-<version>.flowmodule` for a module, offers none for it.
     @Test func checksGitHubForUpdates() async throws {
         let owner = "test-\(UUID().uuidString.lowercased())"
         func install(_ name: String, active: String?, source: String) throws {
@@ -122,29 +206,47 @@ extension ExternalModuleInstallerTests {
         // Each unrouted, so a request for it fails the check.
         try install("file", active: "1.0.0", source: "file")
         try install("uninstalled", active: nil, source: "github:\(owner)/uninstalled")
-        for (name, tag) in [("newer", "v1.1.0"), ("current", "1.0.0"), ("nightly", "nightly")] {
+        for (name, asset) in [("newer", "com.example.newer-1.1.0"), ("current", "com.example.current-1.0.0"), ("nightly", "nightly")] {
             try install(name, active: "1.0.0", source: "github:\(owner)/\(name)")
-            try publish(nil, in: "\(owner)/\(name)", tag: tag)
+            try publish([release("\(owner)/\(name)", tag: "v", assets: ["\(asset).flowmodule"])], in: "\(owner)/\(name)")
         }
         try install("bare", active: "1.0.0", source: "github:\(owner)/bare")
-        try publish(nil, in: "\(owner)/bare", tag: "v2.0.0", assets: [])
+        try publish([release("\(owner)/bare", tag: "v2.0.0", assets: [])], in: "\(owner)/bare")
         try install("gone", active: "1.0.0", source: "github:\(owner)/gone")
-        try GitHubStub.route(api("\(owner)/gone", "latest"), .init(status: 404))
+        try GitHubStub.route(api("\(owner)/gone", "releases?per_page=100"), .init(status: 404))
+        let shared = "\(owner)/shared"
+        try install("a", active: "1.0.0", source: "github:\(shared)")
+        try install("b", active: "1.0.0", source: "github:\(shared)")
+        try publish([
+            release(shared, tag: "b-v1.0.1", assets: ["com.example.b-1.0.1.flowmodule"]),
+            release(shared, tag: "a-v1.2.0", assets: ["com.example.a-1.2.0.flowmodule"]),
+            release(shared, tag: "a-v1.1.0", assets: ["com.example.a-1.1.0.flowmodule"]),
+        ], in: shared)
 
         let updates = try await installer.checkForUpdates()
-        let url = try github("\(owner)/newer", "/releases/download/v1.1.0/synthetic.flowmodule")
-        #expect(updates == [.init(id: "com.example.newer", version: "1.0.0", newVersion: "1.1.0", url: url)])
+        #expect(try updates == [
+            .init(id: "com.example.a", version: "1.0.0", newVersion: "1.2.0", url: download(shared, tag: "a-v1.2.0", "com.example.a-1.2.0.flowmodule")),
+            .init(id: "com.example.b", version: "1.0.0", newVersion: "1.0.1", url: download(shared, tag: "b-v1.0.1", "com.example.b-1.0.1.flowmodule")),
+            .init(
+                id: "com.example.newer", version: "1.0.0", newVersion: "1.1.0",
+                url: download("\(owner)/newer", tag: "v", "com.example.newer-1.1.0.flowmodule")
+            ),
+        ])
+        #expect(try GitHubStub.requests(of: api(shared, "releases?per_page=100")) == 1)
 
-        try GitHubStub.route(api("\(owner)/gone", "latest"), .init(status: 403))
+        try GitHubStub.route(api("\(owner)/gone", "releases?per_page=100"), .init(status: 403))
         await #expect(throws: Failure.httpStatus(403)) { try await installer.checkForUpdates() }
     }
 
     /// An update installs as any module does, through `prepare`; replacing a module from another source is flagged.
     @Test func updatesThroughPrepare() async throws {
         let repository = repository()
-        try await publish(moduleFile(version: "1.0.0"), in: repository, tag: "v1.0.0")
+        let first = release(repository, tag: "v1.0.0", assets: ["\(id)-1.0.0.flowmodule"])
+        try publish([first], in: repository)
+        try await serve(moduleFile(version: "1.0.0"), in: repository, tag: "v1.0.0", asset: "\(id)-1.0.0.flowmodule")
         try await installer.install(installer.prepare(github(repository)).preparation)
-        try await publish(moduleFile(version: "1.1.0"), in: repository, tag: "v1.1.0")
+        try publish([release(repository, tag: "v1.1.0", assets: ["\(id)-1.1.0.flowmodule"]), first], in: repository)
+        try await serve(moduleFile(version: "1.1.0"), in: repository, tag: "v1.1.0", asset: "\(id)-1.1.0.flowmodule")
         let update = try #require(try await installer.checkForUpdates().first)
         let prepared = try await installer.prepare(update.url)
         #expect(prepared.change == .upgrade(from: "1.0.0"))

@@ -20,20 +20,32 @@ final class GitHubStub: URLProtocol {
     }()
 
     private static let routes = Mutex<[URL: Response]>([:])
-    private static let requests = Mutex<Set<URL>>([])
+    private static let requestCounts = Mutex<[URL: Int]>([:])
+    private static let accepts = Mutex<[URL: String]>([:])
 
     static func route(_ url: URL, _ response: Response) {
         routes.withLock { $0[url] = response }
     }
 
     static func requested(_ url: URL) -> Bool {
-        requests.withLock { $0.contains(url) }
+        requests(of: url) > 0
     }
 
-    /// The GitHub REST API's answer for a release with `assets`, each downloaded from `…/releases/download/<tag>/<name>`.
-    static func release(of repository: String, tag: String, assets: [String]) throws -> Data {
+    static func requests(of url: URL) -> Int {
+        requestCounts.withLock { $0[url, default: 0] }
+    }
+
+    /// The `Accept` header of the last request for `url`.
+    static func accept(of url: URL) -> String? {
+        accepts.withLock { $0[url] }
+    }
+
+    /// A release in the GitHub REST API's answer, with `assets` each downloaded from `…/releases/download/<tag>/<name>`.
+    static func release(
+        of repository: String, tag: String, assets: [String], draft: Bool = false, prerelease: Bool = false
+    ) -> [String: any Sendable] {
         let assets = assets.map { ["name": $0, "browser_download_url": "https://github.com/\(repository)/releases/download/\(tag)/\($0)"] }
-        return try JSONSerialization.data(withJSONObject: ["tag_name": tag, "assets": assets])
+        return ["tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": assets]
     }
 
     override static func canInit(with request: URLRequest) -> Bool {
@@ -46,7 +58,8 @@ final class GitHubStub: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url else { return }
-        Self.requests.withLock { _ = $0.insert(url) }
+        Self.requestCounts.withLock { $0[url, default: 0] += 1 }
+        Self.accepts.withLock { $0[url] = request.value(forHTTPHeaderField: "Accept") }
         let response = Self.routes.withLock { $0[url] } ?? Response(status: 599)
         if let failure = response.failure {
             client?.urlProtocol(self, didFailWithError: URLError(failure))

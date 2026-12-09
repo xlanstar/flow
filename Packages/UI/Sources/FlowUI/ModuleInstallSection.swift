@@ -37,7 +37,7 @@ struct ModuleInstallSection: View {
                 }
             } label: {
                 Text("Install from GitHub", bundle: #bundle)
-                Text("A repository’s latest release, a release, or a .flowmodule download.", bundle: #bundle)
+                Text("A repository, a release, a module’s folder, or a .flowmodule download.", bundle: #bundle)
             }
             LabeledContent {
                 if install.isCheckingForUpdates {
