@@ -1,0 +1,342 @@
+// Display Graph nodes of the synthetic module, in Objective-C with ARC, so the tests also compile flow_module.h's Metal
+// types: `invert` (FlowMetal's flow_invert, 1 − R'G'B' at `main`, from Contents/Resources/Invert.metallib), `probe`
+// (records what Flow passes and calls no Metal), and `broken` (whose prepare fails). Registering `unknown-runtime` and
+// `bad-descriptor` fails.
+#include "SyntheticNode.h"
+
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+#include <math.h>
+#include <os/lock.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <string.h>
+#include <unistd.h>
+
+// MARK: Counters
+
+enum {
+    COUNTER_REGISTER_INVERT,
+    COUNTER_REGISTER_PROBE,
+    COUNTER_REGISTER_BROKEN,
+    COUNTER_REGISTER_UNKNOWN_RUNTIME,
+    COUNTER_REGISTER_BAD_DESCRIPTOR,
+    COUNTER_NODE_DESTROY,
+    COUNTER_NODE_DESTROY_OFF_MAIN,
+    COUNTER_INVERT_PREPARE,
+    COUNTER_INVERT_ENCODE,
+    COUNTER_BROKEN_PREPARE,
+    COUNTER_PROBE_CONFIGURE,
+    COUNTER_PROBE_SPEC_WIDTH,
+    COUNTER_PROBE_SPEC_HEIGHT,
+    COUNTER_PROBE_SPEC_FORMAT,
+    COUNTER_PROBE_SPEC_OFFSET_Y,
+    COUNTER_PROBE_QUALITY,
+    COUNTER_PROBE_PREPARE,
+    COUNTER_PROBE_ENCODE,
+    COUNTER_PROBE_TEXTURES,
+    COUNTER_PROBE_BINDINGS,
+    COUNTER_PROBE_BINDING_OFFSET_Y,
+    COUNTER_PROBE_BINDING_MULTIPLIER,
+    COUNTER_PROBE_INPUT_OFFSET_X,
+    COUNTER_PROBE_INPUT_MULTIPLIER,
+    COUNTER_PROBE_UNIFORMS,
+    COUNTER_PROBE_HEADROOM,
+    COUNTER_PROBE_FRAME_INFO_LENGTH,
+    COUNTER_PROBE_FRAME,
+    COUNTER_COUNT
+};
+
+// probe_spec_* is configure's input; the rest of probe_* the last pass. Fractions are × 1000, rounded.
+static const char *const counter_names[COUNTER_COUNT] = {
+    "register_invert", "register_probe", "register_broken", "register_unknown_runtime", "register_bad_descriptor",
+    "node_destroy", "node_destroy_off_main", "invert_prepare", "invert_encode", "broken_prepare", "probe_configure",
+    "probe_spec_width", "probe_spec_height", "probe_spec_format", "probe_spec_offset_y", "probe_quality",
+    "probe_prepare", "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y",
+    "probe_binding_multiplier", "probe_input_offset_x", "probe_input_multiplier", "probe_uniforms", "probe_headroom",
+    "probe_frame_info_length", "probe_frame",
+};
+
+static _Atomic int64_t counters[COUNTER_COUNT];
+
+static void count(int counter) { atomic_fetch_add(&counters[counter], 1); }
+
+static void store(int counter, int64_t value) { atomic_store(&counters[counter], value); }
+
+int64_t synthetic_node_counter(const char *name) {
+    for (int index = 0; index < COUNTER_COUNT; index++) {
+        if (strcmp(name, counter_names[index]) == 0) return atomic_load(&counters[index]);
+    }
+    return -1;
+}
+
+/// The context JSON of probe's last configure.
+static char probe_context[4096];
+/// Invert.metallib in resources_directory; empty if that failed.
+static char library_path[1024];
+
+const char *synthetic_node_text(const char *name) {
+    if (strcmp(name, "probe_context") == 0) return probe_context;
+    if (strcmp(name, "library") == 0) return library_path;
+    return NULL;
+}
+
+static const FlowHost *host;
+
+static int32_t fail(FlowError *error, const char *message) {
+    FlowStr text = {message, strlen(message)};
+    host->error_set(host->ctx, error, text);
+    return FLOW_ERROR_FAILED;
+}
+
+static void copy_spec(const FlowNodeSpec *input, FlowNodeSpec *output) {
+    uint32_t size = output->size;
+    *output = *input;
+    output->size = size;
+}
+
+static void node_destroy(void *ctx) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_NODE_DESTROY);
+    if (!pthread_main_np()) count(COUNTER_NODE_DESTROY_OFF_MAIN);
+}
+
+/// Guards what prepare makes, as it may run on several threads at once.
+static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
+
+// MARK: invert
+
+static id<MTLDevice> invert_device;
+static id<MTLComputePipelineState> invert_state;
+static id<MTL4ArgumentTable> invert_table;
+
+static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output,
+                                FlowError *error) {
+    (void)ctx;
+    (void)context;
+    synthetic_check_alive();
+    if (library_path[0] == 0 || access(library_path, R_OK) != 0) return fail(error, "no Invert.metallib");
+    copy_spec(input, output);
+    return FLOW_OK;
+}
+
+static int32_t make_invert(id<MTLDevice> device, FlowError *error) {
+    @autoreleasepool {
+        NSError *failure = nil;
+        id<MTLLibrary> library = [device newLibraryWithURL:[NSURL fileURLWithPath:@(library_path)] error:&failure];
+        id<MTLFunction> function = [library newFunctionWithName:@"flow_invert"];
+        id<MTLComputePipelineState> state = function ? [device newComputePipelineStateWithFunction:function
+                                                                                             error:&failure]
+                                                     : nil;
+        MTL4ArgumentTableDescriptor *descriptor = [[MTL4ArgumentTableDescriptor alloc] init];
+        descriptor.maxTextureBindCount = 2;
+        id<MTL4ArgumentTable> table = [device newArgumentTableWithDescriptor:descriptor error:&failure];
+        if (!state || !table) return fail(error, "cannot make flow_invert");
+        invert_device = device;
+        invert_state = state;
+        invert_table = table;
+        return FLOW_OK;
+    }
+}
+
+static int32_t invert_prepare(void *ctx, FlowMTLDevice device, FlowError *error) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_INVERT_PREPARE);
+    os_unfair_lock_lock(&lock);
+    int32_t result = FLOW_OK;
+    if (!invert_state) {
+        result = make_invert(device, error);
+    } else if (invert_device.registryID != device.registryID) {
+        result = fail(error, "made for another device");
+    }
+    os_unfair_lock_unlock(&lock);
+    return result;
+}
+
+static void invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_INVERT_ENCODE);
+    [invert_table setTexture:pass->input.gpuResourceID atIndex:0];
+    [invert_table setTexture:pass->output.gpuResourceID atIndex:1];
+    [encoder setComputePipelineState:invert_state];
+    [encoder setArgumentTable:invert_table];
+    NSUInteger width = invert_state.threadExecutionWidth;
+    NSUInteger height = invert_state.maxTotalThreadsPerThreadgroup / width / 2;
+    [encoder dispatchThreads:MTLSizeMake(pass->output.width, pass->output.height, 1)
+        threadsPerThreadgroup:MTLSizeMake(width, height > 0 ? height : 1, 1)];
+}
+
+static const FlowMetal4Node invert_metal4 = {sizeof(FlowMetal4Node), invert_prepare, invert_encode, NULL};
+
+static const FlowDisplayNode invert_node = {
+    sizeof(FlowDisplayNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), FLOW_STR("{\"hook\": \"main\", \"isPointwise\": true}"),
+    invert_configure,        NULL, &invert_metal4,               node_destroy,
+};
+
+// MARK: probe
+
+static id<MTLResidencySet> probe_residency;
+
+static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output,
+                               FlowError *error) {
+    (void)ctx;
+    (void)error;
+    synthetic_check_alive();
+    count(COUNTER_PROBE_CONFIGURE);
+    store(COUNTER_PROBE_SPEC_WIDTH, input->width);
+    store(COUNTER_PROBE_SPEC_HEIGHT, input->height);
+    store(COUNTER_PROBE_SPEC_FORMAT, input->pixel_format);
+    store(COUNTER_PROBE_SPEC_OFFSET_Y, llround(input->offset_y * 1000));
+    size_t length = context.length < sizeof(probe_context) - 1 ? (size_t)context.length : sizeof(probe_context) - 1;
+    memcpy(probe_context, context.data, length);
+    probe_context[length] = 0;
+    output->width = input->width * 2;
+    output->height = input->height;
+    output->pixel_format = FLOW_DISPLAY_FORMAT_RGBA16F;
+    output->offset_x = 0.25;
+    output->offset_y = -0.5;
+    return FLOW_OK;
+}
+
+static void probe_set_quality(void *ctx, int32_t level) {
+    (void)ctx;
+    store(COUNTER_PROBE_QUALITY, level);
+}
+
+static int32_t probe_prepare(void *ctx, FlowMTLDevice device, FlowError *error) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_PROBE_PREPARE);
+    os_unfair_lock_lock(&lock);
+    if (!probe_residency) {
+        @autoreleasepool {
+            probe_residency = [device newResidencySetWithDescriptor:[[MTLResidencySetDescriptor alloc] init] error:nil];
+        }
+    }
+    os_unfair_lock_unlock(&lock);
+    return probe_residency ? FLOW_OK : fail(error, "no residency set");
+}
+
+/// Records the pass; must not allocate, as on the Render thread.
+static void probe_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
+    (void)ctx;
+    (void)encoder;
+    count(COUNTER_PROBE_ENCODE);
+    int textures = pass->input != nil && pass->output != nil;
+    for (uint32_t index = 0; index < pass->binding_count; index++) textures &= pass->bindings[index]->texture != nil;
+    store(COUNTER_PROBE_TEXTURES, textures);
+    store(COUNTER_PROBE_BINDINGS, pass->binding_count);
+    if (pass->binding_count > 1) {
+        store(COUNTER_PROBE_BINDING_OFFSET_Y, llround(pass->bindings[1]->offset_y * 1000));
+        store(COUNTER_PROBE_BINDING_MULTIPLIER, llround(pass->bindings[1]->multiplier * 1000));
+    }
+    store(COUNTER_PROBE_INPUT_OFFSET_X, llround(pass->input_offset_x * 1000));
+    store(COUNTER_PROBE_INPUT_MULTIPLIER, llround(pass->input_multiplier * 1000));
+    store(COUNTER_PROBE_UNIFORMS, pass->uniforms && pass->uniform_address ? pass->uniform_length : 0);
+    store(COUNTER_PROBE_HEADROOM, llround(pass->headroom * 1000));
+    store(COUNTER_PROBE_FRAME_INFO_LENGTH, pass->frame_info_length);
+    // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
+    uint32_t frame = 0;
+    if (pass->frame_info_length >= 28) memcpy(&frame, (const uint8_t *)pass->frame_info + 24, sizeof(frame));
+    store(COUNTER_PROBE_FRAME, frame);
+}
+
+static FlowMTLResidencySet probe_residency_set(void *ctx) {
+    (void)ctx;
+    return probe_residency;
+}
+
+static const FlowMetal4Node probe_metal4 = {sizeof(FlowMetal4Node), probe_prepare, probe_encode, probe_residency_set};
+
+static const FlowDisplayNode probe_node = {
+    sizeof(FlowDisplayNode),
+    NULL,
+    FLOW_STR(FLOW_RUNTIME_METAL4),
+    FLOW_STR("{\"hook\": \"scaled\", \"readsInput\": false, \"colorSpace\": \"linearRGB\", \"qualityLevels\": 2, "
+             "\"properties\": [\"com.example.strength\"], \"bindings\": [\"MAIN\", \"NATIVE\"], "
+             "\"savedTexture\": \"PROBE\", \"x-unknown\": 1}"),
+    probe_configure,
+    probe_set_quality,
+    &probe_metal4,
+    node_destroy,
+};
+
+// MARK: broken
+
+static int32_t broken_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output,
+                                FlowError *error) {
+    (void)ctx;
+    (void)context;
+    (void)error;
+    copy_spec(input, output);
+    return FLOW_OK;
+}
+
+static int32_t broken_prepare(void *ctx, FlowMTLDevice device, FlowError *error) {
+    (void)ctx;
+    (void)device;
+    count(COUNTER_BROKEN_PREPARE);
+    return fail(error, "broken on purpose");
+}
+
+static void broken_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
+    (void)ctx;
+    (void)encoder;
+    (void)pass;
+}
+
+static const FlowMetal4Node broken_metal4 = {sizeof(FlowMetal4Node), broken_prepare, broken_encode, NULL};
+
+static const FlowDisplayNode broken_node = {
+    sizeof(FlowDisplayNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), FLOW_STR("{\"hook\": \"main\"}"),
+    broken_configure,        NULL, &broken_metal4,               node_destroy,
+};
+
+// MARK: Registration
+
+static const FlowDisplayNode unknown_runtime_node = {
+    sizeof(FlowDisplayNode), NULL, FLOW_STR("x-example"), FLOW_STR("{\"hook\": \"main\"}"),
+    broken_configure,        NULL, &broken_metal4,        node_destroy,
+};
+
+static const FlowDisplayNode bad_descriptor_node = {
+    sizeof(FlowDisplayNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), FLOW_STR("{\"hook\": \"nowhere\"}"),
+    broken_configure,        NULL, &broken_metal4,               node_destroy,
+};
+
+static const FlowComponentRegistry *saved_registry;
+
+static int32_t register_node(const char *id, const FlowDisplayNode *node) {
+    FlowComponentInfo info = {sizeof(FlowComponentInfo), {id, strlen(id)}, NULL, 0};
+    FlowError error = {sizeof(FlowError), {NULL, 0}};
+    int32_t result = saved_registry->register_display_node(saved_registry->ctx, &info, node, &error);
+    host->error_clear(host->ctx, &error);
+    return result;
+}
+
+void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry *registry) {
+    host = flow;
+    saved_registry = registry;
+    FlowStr path = {NULL, 0};
+    FlowError error = {sizeof(FlowError), {NULL, 0}};
+    const char *name = "/Invert.metallib";
+    if (host->resources_directory(host->ctx, &path, &error) == FLOW_OK &&
+        path.length + strlen(name) < sizeof(library_path)) {
+        memcpy(library_path, path.data, path.length);
+        strcpy(library_path + path.length, name);
+    }
+    host->error_clear(host->ctx, &error);
+    store(COUNTER_REGISTER_INVERT, register_node("invert", &invert_node));
+    store(COUNTER_REGISTER_PROBE, register_node("probe", &probe_node));
+    store(COUNTER_REGISTER_BROKEN, register_node("broken", &broken_node));
+    store(COUNTER_REGISTER_UNKNOWN_RUNTIME, register_node("unknown-runtime", &unknown_runtime_node));
+    store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("bad-descriptor", &bad_descriptor_node));
+}
+
+/// Registers another probe through the registry of the last activation, as a module that kept it would; the result.
+__attribute__((visibility("default"))) int32_t flow_test_register_node_again(void) {
+    return register_node("late", &probe_node);
+}

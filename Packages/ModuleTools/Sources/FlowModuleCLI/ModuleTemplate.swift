@@ -11,7 +11,7 @@ struct ModuleTemplate: Equatable {
     }
 
     /// The SDK the package depends on; scripts/check-sdk-version.sh keeps it equal to Packages/ModuleSDK/VERSION.
-    static let sdkVersion = "0.1.0"
+    static let sdkVersion = "0.2.0"
     static let sdkDependency = #".package(url: "https://github.com/xlanstar/flow-module-sdk", from: "\#(sdkVersion)")"#
 
     var directory: URL

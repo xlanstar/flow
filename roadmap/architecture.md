@@ -394,19 +394,18 @@ flowchart LR
 ##### ABI
 
 - **版本**：凍結 ABI 1 起保留 N 與 N−1 的 adapter；新增的欄位與函式各屬一個 capability，讀取端先看 capability、再以 `size` 檢查，不比較 minor 版號。
-- **ObjC 型別**（`id<MTLDevice>`、`NSView *`）：在 `__OBJC__` 下為 `__unsafe_unretained id<…>`，否則為 `void *`。
 - **資料表示**：資料平面（`Packet`、`VideoFrame`、PCM、overlay、vsync、`DisplayTarget`、`DisplayCounters`）與媒體描述（`VideoFormat`、`AudioFormat`、`Track`、`ColorInfo`）為 struct，不配置。控制平面為 UTF-8 JSON：Property／Command 的值（同 `settings.json` 與 MCP 的 `PropertyValue` 編碼）、vocabulary 的描述、`NodeType` 的參數、`NodeDescriptor`、`NodeContext`、`DisplayPlan`、`player` 的 get、set、observe 與 event。JSON 只增加 key，讀取端忽略不認得的 key，語意的變更以 capability 區分。`FlowExternal` 以 `JSONSerialization` 手寫對應，`FlowModuleAPI` 不加 `Codable`（size）。
 - **執行緒**：`async` 方法（`preparePipeline`、`FrameSource.next`）改為 completion，恰好呼叫一次、可在任何執行緒，adapter 以 continuation 接回。
 - **兩階段開啟**：`FlowMediaSource` 加 `connect`（同 `MediaSource.connect()`，見[中斷](../docs/architecture/engine.md#中斷)）；ABI 0 的來源在 `open` 內完成連線，連線中無法取消。
-- **涵蓋**：其餘元件：字幕 renderer、audio output、presenter、display、image 與 frame runtime、節點與 `NodeType`；另有 vocabulary、`player`、UI（`NSView *` 交給 `register(_:name:title:nsView:)`）與計數器。presenter 與 display、frame runtime 先以 `x-` capability 提供。
-- **Metal 4 節點**：`flow_module.h` 定義 `metal4` 的節點介面（`prepare(device)`、`encode(id<MTL4ComputeCommandEncoder>, const FlowMetal4NodePass *)`、residency set、sampler 函式）；SDK 附 Shader ABI 的標頭（`FLOW_SHADER_ABI_MAJOR` 另行版控，見 [Metal](../docs/architecture/modules.md#metal)）。
+- **涵蓋**：其餘元件：字幕 renderer、audio output、presenter、display、image 與 frame runtime、sampler 與 Frame Graph 的節點、`NodeType`；另有 vocabulary、`player`、UI（`NSView *` 交給 `register(_:name:title:nsView:)`）與計數器。presenter 與 display、frame runtime 先以 `x-` capability 提供。
+- **Metal 4 節點**：`metal4` 的節點介面見[外部模組](../docs/architecture/modules.md#外部模組)；另加 sampler 函式（`display.sampler.metal4`）。SDK 附 Shader ABI 的標頭（`FLOW_SHADER_ABI_MAJOR` 另行版控，見 [Metal](../docs/architecture/modules.md#metal)）。
 
 ##### Display
 
 - **配對**：`metal4` 只接受 `FlowMetal` 的 presenter（`MetalPresenter` 為 internal）；外部 runtime 只接受經 C ABI 註冊的 presenter（`accepts` 收到其 handle 與 id，內建者 handle 為 `NULL`），通常為同一模組。外部 presenter 接內建 runtime 須 `FlowMetal` 開放 `MetalPresenter`，有需求時以 `presenter.metal4-destination` 加入。
 - **Plan**：host 為每個 `DisplayPlan` 編號，只編碼一次 JSON（`FlowPlan`：`id`、`json`）；`makePipeline`、`isPipelinePrepared`、`preparePipeline`、`ImageRenderer.render`、`Presenter.apply` 傳 `FlowPlan`，`passTimes(for:)` 只傳 `id`。runtime 以 `id` 為快取的鍵。
 - **內建步驟**：外部 runtime 以 `display.step.*` capability 宣告實作的內建步驟，adapter 轉為 `DisplayRuntime.supportedSteps`（見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)），故不必隨 Flow 新增的步驟升 ABI major。
-- **節點**：`configure` 共通（`NodeSpec` 為 struct，`NodeContext` 為 JSON）；每幀的介面依 runtime 而異，節點以 `runtime_interface` 帶不透明的 vtable，host 原樣交給同 id 的 runtime。外部 runtime 只收到經 C ABI 註冊、runtime id 相符的節點。
+- **節點**：共通的 `FlowDisplayNode` 與內建 `metal4` 的介面見[外部模組](../docs/architecture/modules.md#外部模組)。runtime 為模組自己的 id 時，host 把 `runtime_interface` 原樣交給同 id 的外部 runtime（屆時規定有效到 `destroy`）；外部 runtime 只收到經 C ABI 註冊、runtime id 相符的節點。
 - **每幀**：`DisplayPipeline.render`、`PresenterClient.vsync`／`frameDidPresent` 與 `statistics` 皆為 struct，Render 執行緒上不配置；presenter 在 host 建立的 Render 執行緒以 `CFRunLoopGetCurrent()` 掛 display link。
 - **Frame runtime**：`FrameSource` 雙向皆為 completion 的 vtable（`input` 由 host 提供）；每幀一次 continuation 的配置以 Micro 量測。
 

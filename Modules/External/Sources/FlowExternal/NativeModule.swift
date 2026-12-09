@@ -103,9 +103,14 @@ final class LoadedImage {
         guard let handle = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
             throw .unloadable(dlerror().map { String(cString: $0) } ?? "dlopen failed")
         }
-        let result = Result { () throws(NativeModuleError) in
-            try enter(handle, host: NativeHost(moduleID: bundle.manifest.id, capabilities: capabilities))
-        }
+        // ModuleBundle checked that it is a directory if it exists.
+        let resources = bundle.url.appending(path: "Contents/Resources")
+        let host = NativeHost(
+            moduleID: bundle.manifest.id,
+            capabilities: capabilities,
+            resources: FileManager.default.fileExists(atPath: resources.path) ? resources : nil
+        )
+        let result = Result { () throws(NativeModuleError) in try enter(handle, host: host) }
         images[path] = result
         return try result.get()
     }
@@ -126,7 +131,7 @@ final class LoadedImage {
             }
         }
         host.lifetime.takeUnretainedValue().module = module
-        let registry = NativeRegistry(capabilities: host.capabilities.intersection(uses), lifetime: host.lifetime)
+        let registry = NativeRegistry(capabilities: host.capabilities.intersection(uses), lifetime: host.lifetime, releases: host.releases)
         return LoadedImage(host: host, registry: registry, module: module)
     }
 

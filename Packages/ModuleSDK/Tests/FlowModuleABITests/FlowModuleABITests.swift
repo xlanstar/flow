@@ -1,6 +1,7 @@
 import CoreVideo
 import FlowModuleABI
 import Foundation
+import Metal
 import Testing
 
 struct FlowModuleABITests {
@@ -9,9 +10,21 @@ struct FlowModuleABITests {
         .appending(path: "../../Sources/FlowModuleABI/include/flow_module.h")
         .standardizedFileURL
 
-    /// A module's translation unit: an entry point that fills the module.
+    /// A module's translation unit: an entry point that fills the module, and a Metal 4 node's encode, which uses the
+    /// Metal types in Objective-C.
     static let entry = """
     #include "flow_module.h"
+    static void encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
+        (void)ctx;
+    #ifdef __OBJC__
+        MTLSize size = MTLSizeMake(pass->output.width, pass->output.height, 1);
+        [encoder dispatchThreads:size threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
+    #else
+        (void)encoder;
+        (void)pass;
+    #endif
+    }
+    FlowMetal4Node node = {sizeof(FlowMetal4Node), NULL, encode, NULL};
     static const FlowStr uses[] = {FLOW_STR(FLOW_CAP_VIDEO_DECODER)};
     int32_t flow_module_v0(const FlowHost *host, FlowModule *module, FlowError *error) {
         (void)host;
@@ -26,6 +39,9 @@ struct FlowModuleABITests {
     @Test(arguments: [
         ["clang", "-x", "c", "-std=c11"],
         ["clang++", "-x", "c++", "-std=c++11"],
+        ["clang", "-x", "objective-c", "-fobjc-arc"],
+        ["clang", "-x", "objective-c", "-fno-objc-arc"],
+        ["clang++", "-x", "objective-c++", "-fobjc-arc"],
     ])
     func compilesPedantically(_ language: [String]) throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -61,7 +77,7 @@ struct FlowModuleABITests {
     @Test func capabilitiesAreDomainAndComponent() {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
-            FLOW_CAP_SUBTITLES_DECODER,
+            FLOW_CAP_SUBTITLES_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
         ]
         for capability in capabilities {
             #expect(capability.wholeMatch(of: /[a-z]+(\.[a-z0-9-]+){1,2}/) != nil, "\(capability)")
@@ -97,5 +113,14 @@ struct FlowModuleABITests {
         // Swift defines the entry with @_cdecl, so it sees only the pointer type.
         let entry: FlowModuleEntry? = nil
         #expect(entry == nil)
+    }
+
+    /// Swift imports the Objective-C Metal types: unretained in fields, protocol existentials in parameters.
+    @Test func swiftSeesTheMetalTypes() {
+        let texture: Unmanaged<any MTLTexture>? = FlowMetal4NodePass().input
+        let prepare: (@convention(c) (UnsafeMutableRawPointer?, (any MTLDevice)?, UnsafeMutablePointer<FlowError>?) -> Int32)? =
+            FlowMetal4Node().prepare
+        let residency: (@convention(c) (UnsafeMutableRawPointer?) -> (any MTLResidencySet)?)? = FlowMetal4Node().residency_set
+        #expect(texture == nil && prepare == nil && residency == nil)
     }
 }

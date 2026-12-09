@@ -16,6 +16,10 @@ enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
     case failed(code: Int32, message: String)
     /// The module returned a value outside the ABI.
     case invalid(String)
+    /// A component needs a capability or runtime that Flow and the module do not share (FLOW_ERROR_INCOMPATIBLE).
+    case incompatible(String)
+    /// A display node's `prepare` failed once, with this reason: the node is left out from then on.
+    case prepareFailed(String)
     /// The module was retired (uninstalled or upgraded) in this process, so its binary is not activated again.
     case retired
 
@@ -28,7 +32,8 @@ enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
         case .noEntryPoint(let symbols): "exports none of \(symbols.joined(separator: ", "))"
         case .missingFunction(let name): "\(name) is NULL"
         case .failed(let code, let message): message.isEmpty ? "error \(code)" : "\(message) (\(code))"
-        case .invalid(let reason): reason
+        case .invalid(let reason), .incompatible(let reason): reason
+        case .prepareFailed(let reason): "prepare failed: \(reason)"
         case .retired: "retired until Flow restarts"
         }
     }

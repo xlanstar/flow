@@ -1,4 +1,4 @@
-// A pure-C module for FlowExternalTests, IntegrationTests, and Micro: a `test` media source, a demuxer of synthetic media, and video, audio, and
+// A C module for FlowExternalTests, IntegrationTests, and Micro: a `test` media source, a demuxer of synthetic media, and video, audio, and
 // subtitle decoders that make their output from the packet bytes. Tests build it with clang into a .flowmodule bundle and
 // read its counters through flow_test_counter and flow_test_text.
 //
@@ -9,8 +9,12 @@
 //
 // Defines: TEST_NO_SUBTITLE_USE leaves subtitles.decoder out of FlowModule.uses; TEST_REQUIRE names a capability the
 // entry point fails without; TEST_ACTIVATE_FAILS makes activate fail; TEST_LOADING_RECORD, a quoted path, counts in
-// "loading_recorded" each entry and activate call during which that file holds the module's id and a process id.
+// "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
+// TEST_NODE also uses display.node and display.node.metal4 and registers SyntheticNode.m's nodes, linked in.
 #include "flow_module.h"
+#ifdef TEST_NODE
+#include "SyntheticNode.h"
+#endif
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
@@ -72,11 +76,19 @@ static void check_alive(void) {
     if (atomic_load(&destroyed)) count(COUNTER_USED_AFTER_DESTROY);
 }
 
+#ifdef TEST_NODE
+void synthetic_check_alive(void) { check_alive(); }
+#endif
+
 __attribute__((visibility("default"))) int64_t flow_test_counter(const char *name) {
     for (int index = 0; index < COUNTER_COUNT; index++) {
         if (strcmp(name, counter_names[index]) == 0) return atomic_load(&counters[index]);
     }
+#ifdef TEST_NODE
+    return synthetic_node_counter(name);
+#else
     return -1;
+#endif
 }
 
 static const FlowHost *host;
@@ -87,6 +99,10 @@ static char open_failure[256];
 __attribute__((visibility("default"))) const char *flow_test_text(const char *name) {
     if (strcmp(name, "storage") == 0) return storage_path;
     if (strcmp(name, "open_failure") == 0) return open_failure;
+#ifdef TEST_NODE
+    const char *text = synthetic_node_text(name);
+    if (text) return text;
+#endif
     return "";
 }
 
@@ -764,6 +780,9 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
     info.id = (FlowStr)FLOW_STR("com.example.synthetic.subtitle");
     registered(COUNTER_REGISTER_SUBTITLE, registry->register_subtitle_decoder(registry->ctx, &info, &subtitle, error),
                factory_destroy, error);
+#ifdef TEST_NODE
+    synthetic_register_nodes(host, registry);
+#endif
     return FLOW_OK;
 }
 
@@ -784,6 +803,9 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
     static const FlowStr uses[] = {
         FLOW_STR(FLOW_CAP_MEDIA_SOURCE), FLOW_STR(FLOW_CAP_MEDIA_DEMUXER), FLOW_STR(FLOW_CAP_VIDEO_DECODER),
         FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_SUBTITLES_DECODER), FLOW_STR("x-unknown-to-flow"),
+#ifdef TEST_NODE
+        FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4),
+#endif
     };
     count(COUNTER_ENTRY);
     check_loading_record();
@@ -806,7 +828,7 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
     module->uses = without_subtitles;
     module->use_count = 5;
 #else
-    module->use_count = 6;
+    module->use_count = sizeof(uses) / sizeof(uses[0]);
 #endif
     module->activate = module_activate;
     module->deactivate = module_deactivate;

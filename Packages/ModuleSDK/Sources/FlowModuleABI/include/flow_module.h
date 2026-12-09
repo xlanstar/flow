@@ -1,5 +1,6 @@
 // Flow module ABI: the C interface a third-party module implements and Flow calls, loaded in process from a
-// .flowmodule bundle (docs/architecture/modules.md#外部模組). Pure C11 or C++; Swift imports it as FlowModuleABI.
+// .flowmodule bundle (docs/architecture/modules.md#外部模組). C11, C++, or Objective-C (ARC or not); Swift imports it as
+// FlowModuleABI.
 // Each struct mirrors the FlowModuleAPI type named in its comment and keeps its semantics.
 //
 // Rules. ABI 0 is a preview: anything may change in any release.
@@ -14,13 +15,16 @@
 //   the caller zeroes it and sets `size`, and the callee writes only fields within it. FlowStr and FlowTime never
 //   change and have no `size`.
 // - Vtables hold `size`, `ctx` (passed back as the first argument), function pointers, and `destroy` for objects the
-//   module makes; an optional function the module does not implement is NULL. `destroy` runs once, on any thread,
-//   after every other call returned; the object calls no sink after it returns.
-// - Values: fixed-width numbers, FlowStr, FlowTime, CF objects, and external standard numbers: FourCC, ITU-T H.273
-//   code points, FFmpeg codec names. Media descriptions and the data plane are structs; nothing is allocated for them.
-//   The control plane (property values, plans) is UTF-8 JSON.
+//   module makes; an optional function the module does not implement is NULL. `destroy` runs once, on any thread unless
+//   noted, after every other call returned; the object calls no sink after it returns. A runtime interface
+//   (FlowDisplayNode.runtime_interface) has neither `ctx` nor `destroy`: it shares its node's.
+// - Values: fixed-width numbers, FlowStr, FlowTime, CF objects, Metal objects (Objective-C protocol types, `void *`
+//   elsewhere), and external standard numbers: FourCC, ITU-T H.273 code points, FFmpeg codec names. Media descriptions
+//   and the data plane are structs; nothing is allocated for them. The control plane (property values, plans) is UTF-8
+//   JSON.
 // - Ownership: arguments are valid only during the call unless noted. CF objects follow CF rules: Get borrows,
-//   Create and Copy return +1. Swift errors and C++ exceptions never cross the boundary.
+//   Create and Copy return +1. Metal objects are borrowed (+0): retain one to keep it. Swift errors and C++ exceptions
+//   never cross the boundary.
 // - Errors: a function that can fail returns FLOW_OK or a FLOW_ERROR_*, and may describe it with FlowHost.error_set.
 //   A `FlowError *` argument is never NULL.
 // - Threads: each function keeps the thread and blocking rules of the method it mirrors. A method that is `async`
@@ -30,6 +34,11 @@
 
 #include <CoreVideo/CVPixelBuffer.h>
 #include <stdint.h>
+
+// Before extern "C": under Objective-C++, Metal's headers hold C++ templates.
+#ifdef __OBJC__
+#import <Metal/Metal.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -44,6 +53,10 @@ extern "C" {
 #define FLOW_CAP_VIDEO_DECODER "video.decoder"
 #define FLOW_CAP_AUDIO_DECODER "audio.decoder"
 #define FLOW_CAP_SUBTITLES_DECODER "subtitles.decoder"
+/// FlowComponentRegistry.register_display_node, FlowDisplayNode, FlowNodeSpec.
+#define FLOW_CAP_DISPLAY_NODE "display.node"
+/// FlowMetal4Node, FlowMetal4NodePass, FlowMetal4NodeTexture: nodes whose runtime is FLOW_RUNTIME_METAL4.
+#define FLOW_CAP_DISPLAY_NODE_METAL4 "display.node.metal4"
 
 // MARK: Values
 
@@ -61,6 +74,19 @@ typedef struct FlowTime {
     int64_t value;
     int32_t timescale;
 } FlowTime;
+
+/// Metal objects: protocol types in Objective-C, `void *` elsewhere (with metal-cpp, cast to `MTL::Device *` and so on).
+#ifdef __OBJC__
+typedef __unsafe_unretained id<MTLDevice> FlowMTLDevice;
+typedef __unsafe_unretained id<MTLTexture> FlowMTLTexture;
+typedef __unsafe_unretained id<MTL4ComputeCommandEncoder> FlowMTL4ComputeCommandEncoder;
+typedef __unsafe_unretained id<MTLResidencySet> FlowMTLResidencySet;
+#else
+typedef void *FlowMTLDevice;
+typedef void *FlowMTLTexture;
+typedef void *FlowMTL4ComputeCommandEncoder;
+typedef void *FlowMTLResidencySet;
+#endif
 
 // MARK: Errors
 
@@ -117,6 +143,9 @@ typedef struct FlowHost {
     /// ModuleContext.storage, from the first FlowModule.activate on: the module's own directory, made on the first call,
     /// as a path valid for the life of the process. Fails where Flow keeps no files for modules.
     int32_t (*storage_directory)(void *ctx, FlowStr *path, FlowError *error);
+    /// The bundle's Contents/Resources/ (e.g. a metallib) as a path valid for the life of the process. Fails if the
+    /// bundle has none.
+    int32_t (*resources_directory)(void *ctx, FlowStr *path, FlowError *error);
 } FlowHost;
 
 // MARK: Media descriptions
@@ -618,6 +647,117 @@ typedef struct FlowSubtitleDecoderFactory {
     void (*destroy)(void *ctx);
 } FlowSubtitleDecoderFactory;
 
+// MARK: Display Graph nodes
+
+/// RuntimeID of Flow's Metal 4 Display Graph runtime.
+#define FLOW_RUNTIME_METAL4 "metal4"
+
+/// DisplayPixelFormat.
+#define FLOW_DISPLAY_FORMAT_BGRA8 0
+#define FLOW_DISPLAY_FORMAT_RGB10A2 1
+#define FLOW_DISPLAY_FORMAT_BGR10A2 2
+#define FLOW_DISPLAY_FORMAT_RGBA16F 3
+
+/// NodeSpec: a node's input or output.
+typedef struct FlowNodeSpec {
+    uint32_t size;
+    int32_t width;
+    int32_t height;
+    /// FLOW_DISPLAY_FORMAT_*.
+    int32_t pixel_format;
+    /// TextureTransform.offset, normalized to the picture (mpv NAME_off in texels).
+    double offset_x;
+    double offset_y;
+} FlowNodeSpec;
+
+/// ShaderNode: a Display Graph node (docs/architecture/rendering.md#runtime-介面). Flow copies it, and its runtime
+/// interface, at registration. `destroy` runs once, on the main thread, after the module was deactivated, every
+/// pipeline that ran the node was released, the GPU finished every frame that ran it, and every other call returned:
+/// the node may then free its pipeline states, textures, and residency set.
+///
+/// `descriptor` is NodeDescriptor as JSON, `context` NodeContext; keys are the Swift names, sizes `{width, height}`:
+///   {"hook": "main", "isPointwise": true, "readsInput": true, "colorSpace": "nonlinearRGB", "qualityLevels": 1,
+///    "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
+///   {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
+///    "sourcePeak": null, "targetPeak": null,
+///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
+/// Only `hook` is required; the rest default as NodeDescriptor.init. Hooks: plane(luma), plane(chroma), plane(alpha),
+/// plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native, main, linear, sigmoid, pre-kernel, scale,
+/// post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr, nonlinearRGB, linearRGB. Property values
+/// are encoded as MCP shows them (docs/mcp.md#播放狀態).
+typedef struct FlowDisplayNode {
+    uint32_t size;
+    void *ctx;
+    /// RuntimeID that runs it, e.g. FLOW_RUNTIME_METAL4.
+    FlowStr runtime;
+    /// NodeDescriptor as JSON, read once at registration; its id is FlowComponentInfo.id.
+    FlowStr descriptor;
+    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
+    /// `input` and `context` into `output`, zeroed with `size` set. Fail to leave the node out of this plan; check here
+    /// what needs no device, e.g. that the shader library exists.
+    int32_t (*configure)(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeSpec *output, FlowError *error);
+    /// RenderNode.setQuality, between two frames; must not block or allocate. NULL with one quality level.
+    void (*set_quality)(void *ctx, int32_t level);
+    /// The runtime's interface, called with `ctx`: for FLOW_RUNTIME_METAL4 a FlowMetal4Node. Read during the call.
+    const void *runtime_interface;
+    void (*destroy)(void *ctx);
+} FlowDisplayNode;
+
+/// Metal4NodeTexture: a texture the node binds.
+typedef struct FlowMetal4NodeTexture {
+    uint32_t size;
+    FlowMTLTexture texture;
+    /// TextureTransform.offset.
+    double offset_x;
+    double offset_y;
+    /// Scales its samples to normalized code values (mpv NAME_mul).
+    float multiplier;
+} FlowMetal4NodeTexture;
+
+/// Metal4NodePass: one frame of the node's pass.
+typedef struct FlowMetal4NodePass {
+    uint32_t size;
+    /// The picture at its hook. Without "readsInput", its memory may hold another texture: do not bind it.
+    FlowMTLTexture input;
+    double input_offset_x;
+    double input_offset_y;
+    float input_multiplier;
+    /// The descriptor's "bindings", in order; pointers, so the element struct can grow.
+    const FlowMetal4NodeTexture *const *bindings;
+    uint32_t binding_count;
+    /// Its FlowNodeSpec size, or the drawable when the node runs last, which may then differ while the window resizes.
+    FlowMTLTexture output;
+    /// `uniform_length` bytes of shared memory the GPU reads only for this frame; bind them at `uniform_address`.
+    void *uniforms;
+    uint64_t uniform_address;
+    uint32_t uniform_length;
+    /// VSyncTiming.headroom: a `tonemap` node without "targetPeak" maps to it times SDR white.
+    double headroom;
+    /// This frame's FlowFrameInfo (Shaders/Include/Flow/ShaderABI.h), `frame_info_length` bytes. Its fields are only
+    /// appended and FLOW_TRANSFER_* never change: copy min(length, sizeof) and zero the rest.
+    const void *frame_info;
+    uint32_t frame_info_length;
+} FlowMetal4NodePass;
+
+/// Metal4ShaderNode: what FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4, called with the
+/// FlowDisplayNode's ctx.
+typedef struct FlowMetal4Node {
+    uint32_t size;
+    /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: compile
+    /// and cache pipeline states for `device`, thread-safely. A failure leaves the node out of later plans.
+    int32_t (*prepare)(void *ctx, FlowMTLDevice device, FlowError *error);
+    /// Render thread, once per frame; must not block or allocate. The node makes its own argument table, sets its own
+    /// pipeline state and table on `encoder`, dispatches, reads `pass->input` (only with "readsInput") and writes all of
+    /// `pass->output`. Flow orders the pass only after passes that write what it reads, or read or write what it writes,
+    /// among the plan's textures; other passes may run meanwhile, so a resource of its own that several of its passes
+    /// write needs a dispatch barrier of its own. Flow rebinds its own state after. `configure` may run meanwhile on the
+    /// main thread.
+    void (*encode)(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass);
+    /// Main thread after a successful `prepare`: resources of its own the GPU uses, made resident for each frame that
+    /// runs the node; valid until `destroy`. NULL if none.
+    FlowMTLResidencySet (*residency_set)(void *ctx);
+} FlowMetal4Node;
+
 // MARK: Module
 
 /// Identifies a component.
@@ -646,6 +786,10 @@ typedef struct FlowComponentRegistry {
                                       FlowError *error);
     int32_t (*register_subtitle_decoder)(void *ctx, const FlowComponentInfo *info,
                                          const FlowSubtitleDecoderFactory *factory, FlowError *error);
+    /// FLOW_CAP_DISPLAY_NODE, and the runtime's capability (FLOW_CAP_DISPLAY_NODE_METAL4). The node's `destroy` runs on
+    /// the main thread, and the node may still be called after `deactivate` until then.
+    int32_t (*register_display_node)(void *ctx, const FlowComponentInfo *info, const FlowDisplayNode *node,
+                                     FlowError *error);
 } FlowComponentRegistry;
 
 /// FlowModule, filled by the entry point.
@@ -660,7 +804,7 @@ typedef struct FlowModule {
     /// Main thread: releases module-level state; Flow revokes the registrations. NULL if there is none.
     void (*deactivate)(void *ctx);
     /// Once the module is retired (uninstalled or upgraded) while Flow runs, never at quit: after `deactivate` if it was
-    /// active, and after every factory it registered, object those made, and FlowRef from `ref_make` was destroyed; on
+    /// active, and after every factory and node it registered, object those made, and FlowRef from `ref_make` was destroyed; on
     /// any thread. The module stays loaded but is not activated again in this process. CF objects it gave Flow, such as
     /// pixel buffers from its pool, may outlive this call, so their release must not depend on what it frees. NULL if
     /// there is nothing to free.

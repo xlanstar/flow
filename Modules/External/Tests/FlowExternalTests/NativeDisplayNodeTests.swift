@@ -1,0 +1,300 @@
+@testable import FlowExternal
+@_spi(Benchmark) @testable import FlowMetal
+import FlowMedia
+import FlowModuleABI
+import FlowModuleAPI
+import FlowModuleFormat
+import FlowPlayerAPI
+import FlowTestSupport
+import Foundation
+import Metal
+import Testing
+
+/// SyntheticNode.m's nodes through `NativeMetal4ShaderNode`, and the JSON of descriptors and contexts.
+@MainActor
+struct NativeDisplayNodeTests {
+    // MARK: JSON
+
+    @Test func descriptorReadsEveryKey() throws {
+        let descriptor = try NodeDescriptor(id: "x", json: """
+        {"hook": "plane-scaled(chroma)", "isPointwise": true, "readsInput": false, "colorSpace": "yCbCr",
+         "qualityLevels": 3, "properties": ["a", "b"], "bindings": ["MAIN", "LUMA"], "savedTexture": "FOO", "later": {}}
+        """)
+        #expect(descriptor == NodeDescriptor(
+            id: "x", placement: .display(.planeScaled(.chroma)), isPointwise: true, readsInput: false, colorSpace: .yCbCr,
+            qualityLevels: 3, properties: ["a", "b"], bindings: [.main, DisplayTextureName("LUMA")],
+            savedTexture: DisplayTextureName("FOO")
+        ))
+    }
+
+    @Test func descriptorDefaultsAsNodeDescriptor() throws {
+        #expect(try NodeDescriptor(id: "x", json: #"{"hook": "dither"}"#) == NodeDescriptor(id: "x", placement: .display(.dither)))
+    }
+
+    @Test(arguments: [
+        ("[]", "descriptor: not a JSON object"),
+        ("{", "descriptor: not a JSON object"),
+        ("{}", "descriptor: no hook"),
+        (#"{"hook": "nowhere"}"#, "descriptor: unknown hook nowhere"),
+        (#"{"hook": "plane-scaled(luma)"}"#, "descriptor: unknown hook plane-scaled(luma)"),
+        (#"{"hook": 1}"#, "descriptor: hook is not a string"),
+        (#"{"hook": "main", "isPointwise": 1}"#, "descriptor: isPointwise is not a boolean"),
+        (#"{"hook": "main", "qualityLevels": true}"#, "descriptor: qualityLevels is not an integer"),
+        (#"{"hook": "main", "qualityLevels": 1.5}"#, "descriptor: qualityLevels is not an integer"),
+        (#"{"hook": "main", "qualityLevels": 0}"#, "descriptor: qualityLevels below 1"),
+        (#"{"hook": "main", "bindings": [1]}"#, "descriptor: bindings is not an array of strings"),
+        (#"{"hook": "main", "colorSpace": "rgb"}"#, "descriptor: unknown colorSpace rgb"),
+    ])
+    func descriptorErrors(_ json: String, _ message: String) {
+        #expect(throws: NativeModuleError.invalid(message)) { try NodeDescriptor(id: "x", json: json) }
+    }
+
+    /// flow_module.h names hooks as statistics do, and color spaces as Swift.
+    @Test func namesAreTheSwiftOnes() {
+        for (name, hook) in NativeDisplayNode.hooks {
+            #expect(name == hook.description)
+        }
+        let planeScaled: [Hook] = [.planeScaled(.luma), .planeScaled(.rgb), .planeScaled(.xyz)]
+        #expect(NativeDisplayNode.hooks.map(\.hook) == Hook.allCases.filter { !planeScaled.contains($0) })
+        for (name, colorSpace) in NativeDisplayNode.colorSpaces {
+            #expect(name == String(describing: colorSpace))
+        }
+        #expect(NativeDisplayNode.colorSpaces.count == 3)
+    }
+
+    @Test func contextIsTheMCPEncoding() throws {
+        let spec = NodeSpec(
+            texture: TextureSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rgb10a2Unorm),
+            transform: TextureTransform(offset: SIMD2(0.5, -0.25))
+        )
+        let properties: [String: PropertyValue] = [
+            "null": .null, "bool": .bool(true), "int": .int(-3), "double": .double(0.5), "time": .time(MediaTime(value: 3, timescale: 2)),
+            "string": .string("s"), "size": .size(PixelSize(width: 7, height: 9)), "array": .array([.int(1), .string("a")]),
+            "object": .object(["k": .bool(false)]),
+        ]
+        let context = NodeContext(
+            hook: .postKernel,
+            scaledSize: PixelSize(width: 1920, height: 1080),
+            properties: properties,
+            sourcePeak: 1000,
+            bindings: [.main: spec]
+        )
+        let json = try JSONSerialization.jsonObject(with: Data(context.abiJSON().utf8)) as? NSDictionary
+        let expected: NSDictionary = [
+            "hook": "post-kernel",
+            "scaledSize": ["width": 1920, "height": 1080],
+            "properties": properties.mapValues(\.jsonObject),
+            "sourcePeak": 1000,
+            "targetPeak": NSNull(),
+            "bindings": ["MAIN": ["width": 4, "height": 2, "pixelFormat": Int(FLOW_DISPLAY_FORMAT_RGB10A2), "offset": ["x": 0.5, "y": -0.25]]],
+        ]
+        #expect(json == expected)
+        #expect((json?["properties"] as? NSDictionary)?["time"] as? Double == 1.5)
+    }
+
+    @Test func contextOutsideJSONFails() {
+        let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 1, height: 1), properties: ["x": .double(.nan)])
+        #expect(throws: NativeModuleError.invalid("the node context is not valid JSON")) { try context.abiJSON() }
+    }
+
+    @Test(arguments: [(0, 1, FLOW_DISPLAY_FORMAT_BGRA8, "output size 0 × 1"), (1, 1, 9, "output pixel format 9")])
+    func outputOutsideTheABIFails(_ width: Int32, _ height: Int32, _ format: Int32, _ message: String) {
+        var spec = FlowNodeSpec.empty()
+        spec.width = width
+        spec.height = height
+        spec.pixel_format = format
+        #expect(throws: NativeModuleError.invalid(message)) { try NodeSpec(spec) }
+    }
+
+    // MARK: Registration
+
+    @Test func registersEachNodeForItsRuntime() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken"])
+        #expect(registrar.renderNodes.allSatisfy { $0 is NativeMetal4ShaderNode && $0.runtime == Metal4DisplayRuntime.runtimeID })
+        #expect(registrar.node("invert").descriptor == NodeDescriptor(id: "invert", placement: .display(.main), isPointwise: true))
+        #expect(registrar.node("probe").descriptor == NodeDescriptor(
+            id: "probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+            properties: ["com.example.strength"], bindings: [.main, DisplayTextureName("NATIVE")], savedTexture: DisplayTextureName("PROBE")
+        ))
+        for node in ["invert", "probe", "broken"] {
+            #expect(fixture.counter("register_\(node)") == Int64(FLOW_OK), "\(node)")
+        }
+        #expect(fixture.counter("register_unknown_runtime") == Int64(FLOW_ERROR_INCOMPATIBLE))
+        #expect(fixture.counter("register_bad_descriptor") == Int64(FLOW_ERROR_FAILED))
+        #expect(fixture.counter("node_destroy") == 0, "The module keeps nodes Flow refused")
+    }
+
+    @Test(arguments: [FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4])
+    func nodesNeedBothCapabilities(_ capability: String) async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        let registrar = RecordingComponentRegistrar()
+        try NativeModule(bundle: fixture.bundle, capabilities: NativeHost.capabilities.subtracting([capability])).activate(registrar.context)
+        #expect(fixture.counter("register_invert") == Int64(FLOW_ERROR_INCOMPATIBLE))
+        #expect(registrar.renderNodes.isEmpty)
+    }
+
+    @Test func registryIsRevokedAfterDeactivate() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        let registrar = RecordingComponentRegistrar()
+        let module = NativeModule(bundle: fixture.bundle)
+        try module.activate(registrar.context)
+        #expect(fixture.registerNodeAgain() == FLOW_OK)
+        module.deactivate()
+        #expect(fixture.registerNodeAgain() == FLOW_ERROR_REVOKED)
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken", "late"])
+    }
+
+    @Test func resourcesAreTheBundles() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let library = fixture.bundle.url.appending(path: "Contents/Resources/Invert.metallib")
+        #expect(fixture.text("library") == library.path(percentEncoded: false))
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
+        let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2))
+        #expect(try registrar.node("invert").configure(input: spec, context: context) == spec)
+        try FileManager.default.removeItem(at: library)
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
+            try registrar.node("invert").configure(input: spec, context: context)
+        }
+    }
+
+    @Test func resourcesFailWithoutThem() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        try FileManager.default.removeItem(at: fixture.bundle.url.appending(path: "Contents/Resources"))
+        try NativeModule(bundle: fixture.bundle).activate(RecordingComponentRegistrar().context)
+        #expect(fixture.text("library").isEmpty)
+    }
+
+    // MARK: Calls
+
+    @Test func configurePassesTheSpecAndContext() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let input = NodeSpec(
+            texture: TextureSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .bgr10a2Unorm),
+            transform: TextureTransform(offset: SIMD2(0, 0.125))
+        )
+        let context = NodeContext(
+            hook: .scaled,
+            scaledSize: PixelSize(width: 1280, height: 720),
+            properties: ["com.example.strength": .int(40)],
+            bindings: [.main: input]
+        )
+        let output = try registrar.node("probe").configure(input: input, context: context)
+        #expect(output == NodeSpec(
+            texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
+            transform: TextureTransform(offset: SIMD2(0.25, -0.5))
+        ))
+        #expect(fixture.counter("probe_spec_width") == 640)
+        #expect(fixture.counter("probe_spec_height") == 360)
+        #expect(fixture.counter("probe_spec_format") == Int64(FLOW_DISPLAY_FORMAT_BGR10A2))
+        #expect(fixture.counter("probe_spec_offset_y") == 125)
+        #expect(try fixture.text("probe_context") == (context.abiJSON()))
+    }
+
+    @Test func setQualityReachesTheNode() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        registrar.node("probe").setQuality(1)
+        #expect(fixture.counter("probe_quality") == 1)
+    }
+
+    @Test(.requiresMetal4) func prepareMakesTheResidencySet() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let probe = try #require(registrar.node("probe") as? any Metal4ShaderNode)
+        try probe.prepare(device: device)
+        #expect(probe.residencySet != nil)
+        #expect(try #require(registrar.node("invert") as? any Metal4ShaderNode).residencySet == nil)
+        #expect(fixture.counter("probe_prepare") == 1)
+    }
+
+    /// A failed `prepare` is not tried again, and `configure` leaves the node out of later plans instead of failing them.
+    @Test(.requiresMetal4) func prepareFailureLeavesTheNodeOut() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let broken = try #require(registrar.node("broken") as? any Metal4ShaderNode)
+        let failure = NativeModuleError.prepareFailed("broken on purpose (\(FLOW_ERROR_FAILED))")
+        #expect(throws: failure) { try broken.prepare(device: device) }
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
+        #expect(throws: failure) { try broken.configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
+        #expect(throws: failure) { try broken.prepare(device: device) }
+        #expect(fixture.counter("broken_prepare") == 1)
+        #expect(failure.description == "prepare failed: broken on purpose (-1)")
+    }
+
+    /// The C module's `invert` and the built-in `InvertNode` run the same kernel: the same pass draws the same pixels.
+    @Test(.requiresMetal4) func invertDrawsAsInvertNode() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let runner = try NodePassRunner()
+        let input = try runner.texture(width: 7, height: 5) { x, y in SIMD4(Float(x) / 7, Float(y) / 5, 0.25, 0.75) }
+        var drawn: [[SIMD4<Float>]] = []
+        let nodes: [any Metal4ShaderNode] = try [#require(registrar.node("invert") as? any Metal4ShaderNode), InvertNode()]
+        for node in nodes {
+            try node.prepare(device: runner.device)
+            let output = try runner.texture(width: 7, height: 5)
+            try runner.run(textures: [input, output]) { encoder in
+                node.encode(encoder, pass: runner.pass(input: input, output: output))
+            }
+            drawn.append(runner.pixels(of: output))
+        }
+        #expect(drawn[0] == drawn[1])
+        let inverted = SIMD4<Float>(6.0 / 7, 4.0 / 5, 0.75, 0.75)
+        let error = drawn[0][8] - inverted
+        #expect(max(error.max(), -error.min()) < 1e-6, "Pixel (1, 1)")
+        #expect(fixture.counter("invert_encode") == 1)
+    }
+
+    // MARK: Release
+
+    /// The Render thread may let go of a node last: its `destroy`, and the module's after it, still run on the main
+    /// thread.
+    @Test(.timeLimit(.minutes(1))) func nodesAreDestroyedOnTheMainThread() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        let module = NativeModule(bundle: fixture.bundle)
+        var registrar: RecordingComponentRegistrar? = RecordingComponentRegistrar()
+        try module.activate(#require(registrar).context)
+        let nodes = try NodeHolder(#require(registrar).renderNodes)
+        registrar = nil
+        module.deactivate()
+        LoadedImage.retire(fixture.bundle)
+        #expect(fixture.counter("node_destroy") == 0)
+        let releasedOffMain = await Task.detached { nodes.release() }.value
+        #expect(releasedOffMain)
+        while fixture.counter("node_destroy") < 3 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(fixture.counter("node_destroy_off_main") == 0)
+        #expect(fixture.counter("module_destroy") == 1)
+        #expect(fixture.counter("used_after_destroy") == 0)
+    }
+
+    private static func activate() async throws -> (TestModule, RecordingComponentRegistrar) {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        let registrar = RecordingComponentRegistrar()
+        try NativeModule(bundle: fixture.bundle).activate(registrar.context)
+        return (fixture, registrar)
+    }
+}
+
+extension RecordingComponentRegistrar {
+    /// The registered `ShaderNode` with `id`.
+    func node(_ id: String) -> any ShaderNode {
+        // swiftlint:disable:next force_cast - The module registers only shader nodes.
+        renderNodes.first { $0.descriptor.id == id } as! any ShaderNode
+    }
+}
+
+/// Holds nodes until `release()`, which another thread may call.
+// @unchecked Sendable: `nodes` is written only by `release()`, which the test calls once.
+final class NodeHolder: @unchecked Sendable {
+    private var nodes: [any RenderNode]
+
+    init(_ nodes: [any RenderNode]) {
+        self.nodes = nodes
+    }
+
+    /// Lets go of the nodes; whether this ran off the main thread.
+    func release() -> Bool {
+        nodes = []
+        return !Thread.isMainThread
+    }
+}

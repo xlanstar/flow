@@ -15,12 +15,14 @@ final class TestModule {
     static let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../TestModules").standardizedFileURL
     static let moduleSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../Packages/ModuleSDK").standardizedFileURL
     static let include = moduleSDK.appending(path: "Sources/FlowModuleABI/include")
+    static let metalShaders = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Metal/Shaders").standardizedFileURL
 
     let root: URL
     let bundle: ModuleBundle
 
     /// SyntheticModule.c with `defines` (`TEST_*`), or `source` instead, and AllocationCounter.c, built with clang once
-    /// per process for each and written into each fixture; checked as an installed module is, if `validated`.
+    /// per process for each and written into each fixture; checked as an installed module is, if `validated`. With
+    /// `TEST_NODE`, also SyntheticNode.m, and FlowMetal's Invert.metal as Contents/Resources/Invert.metallib.
     convenience init(
         defines: [String] = [],
         source: String? = nil,
@@ -28,8 +30,14 @@ final class TestModule {
         validated: Bool = true
     ) async throws {
         let binary = try await Self.cBinary(CModule(defines: defines, source: source))
-        try await self.init(manifest: manifest, validated: validated) { _, output in
+        let library = defines.contains("TEST_NODE") ? try await Self.invertLibrary.value : nil
+        try await self.init(manifest: manifest, validated: validated) { root, output in
             try binary.write(to: output)
+            if let library {
+                let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
+                try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+                try library.write(to: resources.appending(path: "Invert.metallib"))
+            }
         }
     }
 
@@ -51,6 +59,16 @@ final class TestModule {
     }
 
     private static let sdkBinary = Task { try await buildSDKModule() }
+
+    /// FlowMetal's Invert.metal, compiled as an author would.
+    private static let invertLibrary = Task {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-metal", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let output = directory.appending(path: "Invert.metallib")
+        try await run("metal", ["-std=metal4.0", "-o", output.path, metalShaders.appending(path: "Invert.metal").path])
+        return try Data(contentsOf: output)
+    }
 
     /// What a C fixture is built from.
     private struct CModule: Hashable {
@@ -82,10 +100,13 @@ final class TestModule {
             try source.write(to: input, atomically: true, encoding: .utf8)
         }
         let output = directory.appending(path: "Module.dylib")
+        let nodes = module.defines.contains("TEST_NODE")
+            ? ["-fobjc-arc", "-framework", "Foundation", "-framework", "Metal", sources.appending(path: "SyntheticNode.m").path]
+            : []
         try await run("clang", [
             "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-Wall", "-Wextra", "-Werror",
             "-install_name", "@rpath/Module.dylib", "-I", include.path, "-framework", "CoreVideo", "-framework", "CoreFoundation",
-        ] + module.defines.map { "-D\($0)" } + ["-o", output.path, input.path, sources.appending(path: "AllocationCounter.c").path])
+        ] + module.defines.map { "-D\($0)" } + ["-o", output.path, input.path, sources.appending(path: "AllocationCounter.c").path] + nodes)
         try await run("codesign", ["--force", "--sign", "-", output.path])
         return try Data(contentsOf: output)
     }
@@ -154,6 +175,12 @@ final class TestModule {
     @MainActor
     func registerAgain() -> Int32 {
         symbol("flow_test_register_again", as: (@convention(c) () -> Int32).self)()
+    }
+
+    /// `flow_test_register_node_again()`: what a module that kept its registry gets from it now; TEST_NODE only.
+    @MainActor
+    func registerNodeAgain() -> Int32 {
+        symbol("flow_test_register_node_again", as: (@convention(c) () -> Int32).self)()
     }
 
     private func symbol<Function>(_ name: String, as type: Function.Type) -> Function {

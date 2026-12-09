@@ -68,6 +68,11 @@ extension FlowBitmapEvent: ABIStruct {}
 extension FlowSubtitleEventSink: ABIStruct {}
 extension FlowSubtitleDecoder: ABIStruct {}
 extension FlowSubtitleDecoderFactory: ABIStruct {}
+extension FlowNodeSpec: ABIStruct {}
+extension FlowDisplayNode: ABIStruct {}
+extension FlowMetal4NodeTexture: ABIStruct {}
+extension FlowMetal4NodePass: ABIStruct {}
+extension FlowMetal4Node: ABIStruct {}
 extension FlowComponentInfo: ABIStruct {}
 extension FlowComponentRegistry: ABIStruct {}
 extension FlowModuleABI.FlowModule: ABIStruct {}

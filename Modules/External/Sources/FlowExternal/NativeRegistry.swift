@@ -3,8 +3,8 @@ import FlowModuleABI
 import FlowModuleAPI
 import FlowPlayerAPI
 
-/// `FlowComponentRegistry` of one image: wraps each factory the module registers and passes it to the registry of the
-/// current activation, for the capabilities both sides use.
+/// `FlowComponentRegistry` of one image: wraps each factory and node the module registers and passes it to the registry
+/// of the current activation, for the capabilities both sides use.
 @MainActor
 final class NativeRegistry {
     /// The current activation's; `nil` outside one, so the module's calls return FLOW_ERROR_REVOKED.
@@ -15,35 +15,43 @@ final class NativeRegistry {
     let vtable: UnsafeMutablePointer<FlowComponentRegistry>
     /// Each factory registered holds it.
     private let lifetime: Unmanaged<ModuleLifetime>
+    /// Releases display nodes on the main thread.
+    let releases: MainThreadRelease
 
-    init(capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>) {
+    init(capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>, releases: MainThreadRelease) {
         self.capabilities = capabilities
         self.lifetime = lifetime
+        self.releases = releases
         vtable = .allocate(capacity: 1)
         var registry = FlowComponentRegistry.empty()
         registry.register_media_source = { ctx, info, factory, error in
-            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_MEDIA_SOURCE, info, factory) { registry, info, factory in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_MEDIA_SOURCE, info, factory) { _, registry, info, factory in
                 try registry.register(NativeMediaSourceFactory(info: info, factory: factory))
             })
         }
         registry.register_demuxer = { ctx, info, factory, error in
-            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_MEDIA_DEMUXER, info, factory) { registry, info, factory in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_MEDIA_DEMUXER, info, factory) { _, registry, info, factory in
                 try registry.register(NativeDemuxerFactory(info: info, factory: factory))
             })
         }
         registry.register_video_decoder = { ctx, info, factory, error in
-            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_VIDEO_DECODER, info, factory) { registry, info, factory in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_VIDEO_DECODER, info, factory) { _, registry, info, factory in
                 try registry.register(NativeVideoDecoderFactory(info: info, factory: factory))
             })
         }
         registry.register_audio_decoder = { ctx, info, factory, error in
-            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_AUDIO_DECODER, info, factory) { registry, info, factory in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_AUDIO_DECODER, info, factory) { _, registry, info, factory in
                 try registry.register(NativeAudioDecoderFactory(info: info, factory: factory))
             })
         }
         registry.register_subtitle_decoder = { ctx, info, factory, error in
-            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_SUBTITLES_DECODER, info, factory) { registry, info, factory in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_SUBTITLES_DECODER, info, factory) { _, registry, info, factory in
                 try registry.register(NativeSubtitleDecoderFactory(info: info, factory: factory))
+            })
+        }
+        registry.register_display_node = { ctx, info, node, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_DISPLAY_NODE, info, node) { this, registry, info, node in
+                try registry.register(NativeDisplayNode.make(info: info, node: node, capabilities: this.capabilities, releases: this.releases))
             })
         }
         vtable.initialize(to: registry)
@@ -57,7 +65,7 @@ final class NativeRegistry {
         _ capability: String,
         _ info: UnsafePointer<FlowComponentInfo>?,
         _ factory: UnsafePointer<VTable>?,
-        _ register: @Sendable @MainActor (any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
+        _ register: @Sendable @MainActor (NativeRegistry, any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
     ) -> (code: Int32, message: String?) {
         guard pthread_main_np() != 0 else { return (FLOW_ERROR_FAILED, "registry called off the main thread") }
         guard let ctx, let info, let factory else { return (FLOW_ERROR_FAILED, "NULL argument") }
@@ -90,7 +98,7 @@ extension NativeRegistry {
         _ capability: String,
         _ info: ComponentInfo,
         _ vtable: VTable,
-        _ register: @MainActor (any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
+        _ register: @MainActor (NativeRegistry, any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
     ) -> (code: Int32, message: String?) {
         guard let registry else { return (FLOW_ERROR_REVOKED, "the module is deactivated") }
         guard capabilities.contains(capability) else {
@@ -98,10 +106,11 @@ extension NativeRegistry {
         }
         let object = ModuleObject(vtable, lifetime: lifetime.takeUnretainedValue())
         do {
-            try register(registry, info, object)
+            try register(self, registry, info, object)
             return (FLOW_OK, nil)
         } catch {
             object.disown()
+            if case .incompatible(let reason) = error as? NativeModuleError { return (FLOW_ERROR_INCOMPATIBLE, reason) }
             return switch error as? RegistrationError {
             case .duplicate(let id): (FLOW_ERROR_DUPLICATE, "\(id) is registered")
             case .revoked: (FLOW_ERROR_REVOKED, "the module is deactivated")

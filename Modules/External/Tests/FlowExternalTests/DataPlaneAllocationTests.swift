@@ -1,11 +1,12 @@
 @testable import FlowExternal
+@testable import FlowMetal
 import FlowMedia
 import FlowModuleAPI
 import FlowTestSupport
 import Testing
 
 /// The adapters add no allocation per packet or frame to what the module makes (docs/benchmark.md#抽象化稅): the module
-/// here reuses its packet buffer, reference, and pixel buffer, and the sinks keep nothing.
+/// here reuses its packet buffer, reference, and pixel buffer, the sinks keep nothing, and the node only records.
 @MainActor
 struct DataPlaneAllocationTests {
     @Test func readingDecodingAndPushingAllocateNothing() async throws {
@@ -42,5 +43,58 @@ struct DataPlaneAllocationTests {
         try #require(allocations != nil, "another malloc logger is installed")
         #expect(packets == 200)
         #expect(allocations == 0)
+    }
+
+    /// What the Render thread does with a module's node: encode it each frame, and maybe let go of it last.
+    @Test(.requiresMetal4, .timeLimit(.minutes(1))) func encodingAndReleasingNodesAllocateNothing() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        var registrar: RecordingComponentRegistrar? = RecordingComponentRegistrar()
+        let module = NativeModule(bundle: fixture.bundle)
+        try module.activate(#require(registrar).context)
+        var probe: (any Metal4ShaderNode)? = try #require(registrar?.node("probe") as? any Metal4ShaderNode)
+        let runner = try NodePassRunner()
+        let input = try runner.texture(width: 4, height: 4)
+        let output = try runner.texture(width: 8, height: 4)
+        let bindings = try Metal4NodeBindings([
+            Metal4NodeBindings.Entry(source: .decoded(0), transform: .identity, multiplier: 1),
+            Metal4NodeBindings.Entry(source: .decoded(1), transform: TextureTransform(offset: SIMD2(0, 0.5)), multiplier: 1.5),
+        ], source: runner.decodedPlanes(), resources: nil)
+        let pass = runner.pass(
+            input: input, output: output, inputTransform: TextureTransform(offset: SIMD2(0.25, 0)), inputMultiplier: 2,
+            headroom: 4, bindings: bindings, frame: 7
+        )
+        let encoder = try runner.begin(textures: [input, output])
+        // Warm up: lazily made statics.
+        probe?.encode(encoder, pass: pass)
+        let allocations = fixture.allocations {
+            // Not `for … in 0..<n`: unoptimized, its iterator allocates.
+            var round = 0
+            while round < 200 {
+                round += 1
+                probe?.encode(encoder, pass: pass)
+            }
+        }
+        try runner.end(encoder, commits: false)
+        try #require(allocations != nil, "another malloc logger is installed")
+        #expect(allocations == 0)
+        let recorded: [(String, Int64)] = [
+            ("probe_encode", 201), ("probe_textures", 1), ("probe_bindings", 2), ("probe_binding_offset_y", 500),
+            ("probe_binding_multiplier", 1500), ("probe_input_offset_x", 250), ("probe_input_multiplier", 2000),
+            ("probe_uniforms", Int64(Metal4NodePass.uniformLength)), ("probe_headroom", 4000),
+            ("probe_frame_info_length", Int64(Metal4NodePass.frameInfoLength)), ("probe_frame", 7),
+        ]
+        for (name, value) in recorded {
+            #expect(fixture.counter(name) == value, "\(name)")
+        }
+
+        // The last reference goes here, as on the Render thread: `destroy` waits for the main run loop.
+        module.deactivate()
+        registrar = nil
+        let releasing = fixture.allocations { probe = nil }
+        #expect(releasing == 0)
+        #expect(fixture.counter("node_destroy") == 0)
+        while fixture.counter("node_destroy") < 3 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
     }
 }

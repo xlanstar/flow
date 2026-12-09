@@ -25,7 +25,10 @@ public struct HostSupport: Sendable {
     public static var flow: HostSupport {
         HostSupport(
             abiMajors: 0...0,
-            capabilities: ["media.source", "media.demuxer", "video.decoder", "audio.decoder", "subtitles.decoder"]
+            capabilities: [
+                "media.source", "media.demuxer", "video.decoder", "audio.decoder", "subtitles.decoder", "display.node",
+                "display.node.metal4",
+            ]
         )
     }
 }

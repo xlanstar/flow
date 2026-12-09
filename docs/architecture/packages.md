@@ -112,7 +112,7 @@ FlowSettings → {FlowController, FlowSettingsAPI}
 FlowController → FlowPlayerAPI
 {FlowSampling, FlowTestSupport} → FlowModuleAPI
 Modules/* → {FlowModuleAPI, FlowDiagnostics, FlowModuleUI}
-FlowExternal → {FlowModuleABI, FlowModuleFormat}
+FlowExternal → {FlowModuleABI, FlowModuleFormat, FlowMetal}
 ```
 
 - `FlowModuleAPI` 依賴 `FlowPlayerAPI` 只為 `ModuleContext.player` 與 `vocabulary`：模組經它們使用與登記 Command／Property。

@@ -184,6 +184,11 @@ final class HostState: Sendable {
         flow.storage_directory = { ctx, path, error in
             HostState.from(ctx).storageDirectory(path, error)
         }
+        // No bundle yet: a module that calls it gets a failure, not a NULL function.
+        flow.resources_directory = { _, _, error in
+            HostState.set(error, "no resources")
+            return FLOW_ERROR_FAILED
+        }
         vtable.initialize(to: flow)
         host = ModuleHost(borrowing: vtable)
         vtable.pointee.ctx = Unmanaged.passRetained(self).toOpaque()
@@ -323,6 +328,11 @@ final class RegistryState {
             RegistryState.register(ctx, .subtitlesDecoder, info, factory, error) { host, id, _, factory, lifetime throws(ModuleError) in
                 try host.add(TestSubtitleDecoderFactory(id: id, vtable: factory, lifetime: lifetime))
             }
+        }
+        // Display nodes are not run here yet: refused, as by a Flow without the capability.
+        flow.register_display_node = { _, _, _, error in
+            HostState.set(error, "display nodes are not supported by TestHost")
+            return FLOW_ERROR_INCOMPATIBLE
         }
         vtable.initialize(to: flow)
         vtable.pointee.ctx = Unmanaged.passRetained(self).toOpaque()

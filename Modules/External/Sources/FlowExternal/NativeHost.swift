@@ -7,12 +7,12 @@ import os
 import Synchronization
 
 /// What one loaded image gets as `FlowHost`: Flow's capabilities, its log under the module's id, errors, references,
-/// and storage. Never freed, like the image it serves.
+/// storage, and resources. Never freed, like the image it serves.
 final class NativeHost: Sendable {
     /// `FLOW_CAP_*` Flow implements.
     static let capabilities: Set<String> = [
         FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
-        FLOW_CAP_SUBTITLES_DECODER,
+        FLOW_CAP_SUBTITLES_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
     ]
 
     let moduleID: String
@@ -25,11 +25,18 @@ final class NativeHost: Sendable {
     private let storage = Mutex<(storage: (any ModuleStorage)?, path: FlowStr)>((nil, FlowStr()))
     /// Each reference the module makes holds it; the host's own count goes when `LoadedImage` retires the image.
     let lifetime = Unmanaged.passRetained(ModuleLifetime())
+    /// Where the module's display nodes go once Flow lets go of them.
+    let releases = MainThreadRelease()
+    /// The bundle's `Contents/Resources/`; empty if it has none.
+    // Written only in init; never freed.
+    private nonisolated(unsafe) let resources: FlowStr
 
-    init(moduleID: String, capabilities: Set<String>) {
+    /// - Parameter resources: The bundle's `Contents/Resources/`, if it has one.
+    init(moduleID: String, capabilities: Set<String>, resources: URL?) {
         self.moduleID = moduleID
         self.capabilities = capabilities
         logger = FlowLog.logger(module: moduleID)
+        self.resources = resources.map { NativeHost.persistentStr($0.path(percentEncoded: false)) } ?? FlowStr()
         vtable = .allocate(capacity: 1)
         // Never freed, like `vtable`: the module may read them at any time.
         let names = capabilities.sorted().map(NativeHost.persistentStr)
@@ -62,6 +69,15 @@ final class NativeHost: Sendable {
         }
         host.storage_directory = { ctx, path, error in
             NativeHost.from(ctx).storageDirectory(path, error)
+        }
+        host.resources_directory = { ctx, path, error in
+            let resources = NativeHost.from(ctx).resources
+            guard let path, resources.data != nil else {
+                withFlowStr("the bundle has no Contents/Resources") { NativeHost.set(error, $0) }
+                return FLOW_ERROR_FAILED
+            }
+            path.pointee = resources
+            return FLOW_OK
         }
         vtable.initialize(to: host)
         // Retained for good: the module may keep FlowHost even if its entry point fails.

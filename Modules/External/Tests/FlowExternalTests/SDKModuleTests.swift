@@ -64,9 +64,9 @@ struct SDKModuleTests {
     @Test func registersOnlyCapabilitiesFlowHas() async throws {
         let fixture = try await TestModule.sdk()
         let registrar = RecordingComponentRegistrar()
-        try NativeModule(bundle: fixture.bundle, capabilities: NativeHost.capabilities.subtracting([FLOW_CAP_AUDIO_DECODER]))
-            .activate(registrar.context)
-        #expect(fixture.counter("host_capabilities") == 4)
+        let capabilities = NativeHost.capabilities.subtracting([FLOW_CAP_AUDIO_DECODER])
+        try NativeModule(bundle: fixture.bundle, capabilities: capabilities).activate(registrar.context)
+        #expect(fixture.counter("host_capabilities") == Int64(capabilities.count))
         #expect(fixture.counter("register_audio") == Int64(FLOW_ERROR_INCOMPATIBLE))
         #expect(fixture.counter("factory_destroy") == 1, "The module keeps and releases a factory Flow refused")
         #expect(registrar.audioDecoders.isEmpty)

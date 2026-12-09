@@ -71,7 +71,7 @@ struct NativeModuleTests {
         let registrar = RecordingComponentRegistrar()
         let capabilities = NativeHost.capabilities.subtracting([FLOW_CAP_AUDIO_DECODER])
         try NativeModule(bundle: fixture.bundle, capabilities: capabilities).activate(registrar.context)
-        #expect(fixture.counter("host_capabilities") == 4)
+        #expect(fixture.counter("host_capabilities") == Int64(capabilities.count))
         #expect(fixture.counter("register_audio") == Int64(FLOW_ERROR_INCOMPATIBLE))
         #expect(registrar.audioDecoders.isEmpty)
         #expect(registrar.videoDecoders.count == 1)

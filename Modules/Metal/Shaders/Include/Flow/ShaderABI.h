@@ -147,7 +147,8 @@ struct OverlayUniforms {
 };
 
 /// Per-frame constants of a user shader's pass (`Metal4NodePass.storeFrameInfo`, docs/architecture/modules.md#usershaders);
-/// Swift imports it from FlowShaderABI (48 bytes, the same in GLSL's std140).
+/// Swift imports it from FlowShaderABI (48 bytes, the same in GLSL's std140). Fields are only appended and
+/// FLOW_TRANSFER_* never change, whatever FLOW_SHADER_ABI_MAJOR: modules get its length with it (FlowMetal4NodePass).
 struct FlowFrameInfo {
     /// xy: the source picture's size in pixels (mpv `input_size`); zw: the video's size in the output (`target_size`).
     FLOW_ABI_FLOAT4 size;

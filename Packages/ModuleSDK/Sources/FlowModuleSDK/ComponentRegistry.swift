@@ -5,7 +5,7 @@ package import FlowModuleABI
 /// module's `uses` lacks throws `.incompatible`.
 @MainActor
 public struct ComponentRegistry {
-    private let vtable: FlowComponentRegistry
+    package let vtable: FlowComponentRegistry
     private let host: ModuleHost
 
     package init(_ vtable: FlowComponentRegistry, host: ModuleHost) {

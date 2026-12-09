@@ -47,6 +47,14 @@ final class FailingModule: FlowModule {
 
 @MainActor
 struct ModuleTests {
+    /// Functions of the ABI that TestHost does not run fail, rather than being NULL.
+    @Test func unsupportedFunctionsFail() throws {
+        let host = try TestHost(entry: unsupportedEntry)
+        try host.activate()
+        #expect(host.logs.contains(TestHost.LogEntry(.info, "resources_directory: failed")))
+        #expect(host.logs.contains(TestHost.LogEntry(.info, "register_display_node: incompatible")))
+    }
+
     @Test func entryListsUsesAndSeesFlowsCapabilities() throws {
         let host = try TestHost(entry: sampleEntry)
         #expect(host.uses == Capability.all.union(["x-unknown-to-flow"]))

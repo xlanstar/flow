@@ -12,6 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../../Packages/Core"),
+        .package(path: "../Metal"),
         .package(path: "../../Packages/ModuleSDK"),
         .package(path: "../../Packages/ModuleTools"),
     ],
@@ -22,6 +23,8 @@ let package = Package(
                 .product(name: "FlowDiagnostics", package: "Core"),
                 .product(name: "FlowModuleAPI", package: "Core"),
                 .product(name: "FlowPlayerAPI", package: "Core"),
+                // The runtime of the nodes modules register (docs/architecture/packages.md#依賴方向).
+                .product(name: "FlowMetal", package: "Metal"),
                 .product(name: "FlowModuleABI", package: "ModuleSDK"),
                 .product(name: "FlowModuleFormat", package: "ModuleTools"),
             ],
@@ -29,7 +32,11 @@ let package = Package(
         ),
         .testTarget(
             name: "FlowExternalTests",
-            dependencies: ["FlowExternal", .product(name: "FlowTestSupport", package: "Core")]
+            dependencies: [
+                "FlowExternal",
+                .product(name: "FlowMetal", package: "Metal"),
+                .product(name: "FlowTestSupport", package: "Core"),
+            ]
         ),
     ],
     swiftLanguageModes: [.v6]
