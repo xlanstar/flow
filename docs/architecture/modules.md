@@ -61,7 +61,7 @@ import FlowVideoToolbox
 
 ### 外部模組
 
-App 以外的模組（如執行期載入的第三方模組）由其來源描述為 `ExternalModule`（`FlowModuleAPI`：id、名稱、版本、來源、建立 `FlowModule` 的 closure、偏好位置 `Placement`），外部模組的實作因此不依賴 Kernel；`FlowComposition` 包成 `ModuleEntry`（`isFirstParty` 為 `false`），各來源的模組由 `FlowModules.external()` 交出。
+App 以外的模組（如執行期載入的第三方模組）由其來源描述為 `ExternalModule`（`FlowModuleAPI`：id、名稱、版本、來源、建立 `FlowModule` 的 closure、偏好位置 `ModulePlacement`），外部模組的實作因此不依賴 Kernel；`FlowComposition` 包成 `ModuleEntry`（`isFirstParty` 為 `false`），各來源的模組由 `FlowModules.external()` 交出。
 
 - **加入**：`FlowPlayer` 啟動時在 `activateAll()` 之前以 `ModuleHost.add(_:at:activate:)` 依序加入、不啟用，由 `activateAll()` 在內建模組之後啟用（外部模組因此搶不到內建 runtime 的 id），內建模組補不上時，停用的外部模組也能補上缺少的必要種類；執行中安裝的以 `add(_:at:)` 加入並啟用，不必重新啟動；位置同 `ComponentStore.Position`，`modules.list` 依偏好順序。依 `modules.disabled` 啟用，`setDisabled(_:)` 記下的停用也適用於之後才加入的模組。重複的 id（`.duplicateModule`）與外部模組使用 `dev.lanstar.flow.` 前綴（`.reservedID`）被拒絕，啟動時只記 log 並略過。
 - **不移除**：dlopen 的 Swift image 無法安全卸載，同一模組的新舊版本也不能同時載入；解除安裝與升級以 `ModuleHost.retire(_:)` 停用 slot 且不再啟用（必要元件的唯一提供者如停用般保留到其他模組補上；第一方模組拋 `.firstParty`），`PlayerModule.needsRestart` 標示重新啟動後生效。slot 停用後呼叫一次 `ExternalModule.retire`，讓來源釋放載入時建立的資源；結束 Flow 時不呼叫。
@@ -85,14 +85,14 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 外部模組使 Flow 崩潰時，下次啟動停用它或提示使用者。`FlowExternal` 偵測，`FlowPlayer.crashNotices` 以 `CrashNotice`（`FlowSettingsAPI`）交給 App，`FlowUI` 的 `CrashNoticeModel` 依序以 alert 各顯示一次。
 
 - **載入中**：`dlopen` 與 `activate` 之前把 id 與行程 id 寫入 `Installed Modules/.loading`（fsync），完成或失敗後刪除。下次啟動（安全模式除外）時仍在、且寫入的行程已結束（不是同時開著的另一個 Flow 正在載入），即把該 id 寫入 `settings.json` 的 `modules.disabled`（寫不進時只停用該次）、記 log，並提示已停用（`.moduleDisabled`），可前往「模組」頁面。
-- **執行中**：有 `Installed Modules/` 時，`FlowPlayer` 在背景執行緒訂閱 MetricKit（`CrashReports`；第一次呼叫約 4 ms，不佔啟動的主執行緒；`metrickitd` 只交給以開發者憑證簽章的 App，ad hoc 簽章的建置如 `scripts/build.sh` 收不到），下次啟動即收到過去的 `MXCrashDiagnostic`，取崩潰執行緒（`threadAttributed`）從頂端往下的前 10 個 frame（`CrashedThread.topFrames`，容得下模組的 frame 之上的 `abort()`、assert 與 C++ 的 terminate handler），到 Flow 程式碼所在 image（主執行檔）的第一個 frame（`binaryName`）為止：崩潰在模組呼叫的 Flow 程式碼（如 sink、host callback）時不歸咎模組。其中第一個 binary UUID 只屬於一個已安裝模組者即崩潰的模組，多個模組附同一個 dylib 時略過；比對 `active` 版本的 binary 與 `Contents/Frameworks/` 各 dylib 的 `LC_UUID`（`ModuleBundle.imageUUIDs()`），故升級後不再對應舊版本，`--module` 的模組不比對。不在 `modules.disabled` 時提示（`.moduleCrashed`，排在安全模式的提示之前：MetricKit 每個崩潰只交一次，重新啟動即遺失），使用者同意才寫入 `modules.disabled`（寫不進時只停用該次）。
+- **執行中**：有 `Installed Modules/` 時，`FlowPlayer` 在背景執行緒訂閱 MetricKit（`CrashReports`，不佔啟動的主執行緒；`metrickitd` 只交給以開發者憑證簽章的 App，ad hoc 簽章的建置如 `scripts/build.sh` 收不到），下次啟動即收到過去的 `MXCrashDiagnostic`，取崩潰執行緒（`threadAttributed`）從頂端往下的前 10 個 frame（`CrashedThread.topFrames`），到 Flow 程式碼所在 image（主執行檔）的第一個 frame（`binaryName`）為止：崩潰在模組呼叫的 Flow 程式碼（如 sink、host callback）時不歸咎模組。其中第一個 binary UUID 只屬於一個已安裝模組者即崩潰的模組，多個模組附同一個 dylib 時略過；比對 `active` 版本的 binary 與 `Contents/Frameworks/` 各 dylib 的 `LC_UUID`（`ModuleBundle.imageUUIDs()`），故升級後不再對應舊版本，`--module` 的模組不比對。不在 `modules.disabled` 時提示（`.moduleCrashed`，排在安全模式的提示之前：MetricKit 每個崩潰只交一次，重新啟動即遺失），使用者同意才寫入 `modules.disabled`（寫不進時只停用該次）。
 - **連續崩潰**：有 `Installed Modules/` 時，`FlowPlayer` 在啟用模組前（安全模式亦同，中斷連續）寫入 `Installed Modules/.launches/<pid>`（之前連續崩潰的次數），啟動 10 秒後（`InstalledModules.launchWindow`）或 `shutdown()` 時刪除。啟動時行程已結束者的紀錄即崩潰，取其次數的最大值加一後刪除，同時開著的另一個 Flow 的保留。達 2 次、有外部模組、不是安全模式、且這次沒有因載入中崩潰而停用的模組時，提示以安全模式重新啟動（`.repeatedLaunchCrashes`）：同「模組」頁面的重新啟動並加 `--safe-mode`，或繼續。
 
 #### 安裝
 
-`FlowExternal` 的 `ExternalModuleInstaller` 實作安裝；`FlowComposition` 把它包成 `FlowSettingsAPI` 的 `ModuleInstaller`（`FlowExternal` 不依賴 `-Osize` 的 `FlowSettingsAPI`，見[最佳化等級](packages.md#最佳化等級)），App 經 `FlowPlayer.moduleInstaller` 取得（Benchmarks 的 player 沒有）。
+`FlowExternal` 的 `ExternalModuleInstaller` 實作安裝；`FlowComposition` 把它包成 `FlowSettingsAPI` 的 `ModuleInstaller`（模組不依賴 `FlowSettingsAPI`，見[分層](packages.md#分層)），App 經 `FlowPlayer.moduleInstaller` 取得（Benchmarks 的 player 沒有）。
 
-- **兩段式**：`prepare(_:)` 在背景解開並檢查 `.flowmodule`（檔案或 GitHub URL），回傳供使用者確認的 `PreparedModule`：id、名稱、版本、來源、`requires`、`provides`（codec、scheme、runtime）、`placement`、相對已安裝版本的 `change`（安裝、升級、降級、重新安裝）、`hasOtherSourceData`，以及 `replacesOtherSource`（已安裝的版本來自其他來源，確認時再提醒）；之後 `install(_:)` 或 `cancel(_:)`（刪除解開的檔案）。
+- **兩段式**：`prepare(_:)` 在背景解開並檢查 `.flowmodule`（檔案或 GitHub URL），回傳供確認的 `PreparedModule`；之後 `install(_:)` 或 `cancel(_:)`（刪除解開的檔案）。
 - **流程**：
     1. 解到 `Installed Modules/.staging/<pid>-<uuid>/`（`ModuleArchive.extract`，同 `flow-module verify`：拒絕絕對路徑、`..`、重複與位於 symlink 項目之下的項目）。
     2. 以 `ModuleBundle.validate` 依 `HostSupport.flow` 驗證，`placement` 的 `before`、`after` 須為已加入的模組（否則每次加入都失敗）；不通過時刪除解開的檔案並拋 `.invalidModule`。
@@ -104,10 +104,9 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 - **清理**：`FlowPlayer` 啟動時刪除 `.staging/` 中行程已結束者的項目（同時開著的另一個 Flow 的保留）與各 id 非 `active` 的版本目錄（如升級前的版本）。
 - **`modules.list`**：`PlayerModule` 另有外部模組的 `version`、`source`（`--module` 的為 `development`）與 `placement`，執行中升級的模組顯示載入中的版本。
 - **GitHub URL**：`prepare(_:)` 接受 `https://github.com/<owner>/<repo>`（latest release）、`…/releases/tag/<tag>` 與 `…/releases/download/<tag>/<file>.flowmodule`；前兩者以 GitHub REST API（`URLSession`）取 release，取名稱以 `.flowmodule` 結尾的唯一附件。下載到暫存檔後同檔案的流程，Task 取消即中止下載。來源為 `github:<owner>/<repo>`（小寫：GitHub 不分大小寫）。
-- **GitHub 的錯誤**：`ModuleInstallError` 的 `.unsupportedURL`、`.noModuleAsset`、`.multipleModuleAssets`、`.httpStatus`（如 404、rate limit 的 403）、`.network`（連線失敗或回應無法解讀）與 `.cancelled`。
 - **入口**：只經前端：設定視窗「模組」頁面（開檔、拖放、GitHub URL）與開啟 `.flowmodule`（Finder、拖到 Dock 圖示、`open`、`flow-module install`）；不是 Command 或 Property，MCP、`flow` 與 `flow://` 無法安裝（網頁可開啟 `flow://`），交給它們的 `.flowmodule` 只顯示錯誤。App 匯出 UTType `dev.lanstar.flow.module`（conform `public.data`、`public.archive`，不 conform zip，以免被封存工具開啟）並為其 Owner；`AppModel.open` 把 `.flowmodule` 交給 `ModuleInstallModel.prepare(_:)`、開啟設定視窗，不當成影片播放。
-- **確認**：`FlowUI` 的 `ModuleInstallModel`（App 持有，設定視窗尚未開啟時也能接收）準備時切到「模組」頁面並顯示 sheet：準備中可取消（取消 Task，中止下載）；之後列出變化（安裝、更新、降級、重新安裝）、版本、來源、id、`requires`、`provides` 與不為 `.last` 的 `placement`，說明模組未經簽章與審查、以 Flow 的權限（含 TCC）執行，`replacesOtherSource` 與 `hasOtherSourceData` 時另外提醒。GitHub URL 首次安裝即信任該來源。錯誤以 alert 顯示 `ModuleInstallError.message`，使用者取消的不顯示。
-- **「模組」頁面**：外部模組另列版本、來源與不為 `.last` 的 `placement`（`PlayerModule.placement`）；選單可在 Finder 中顯示 `Modules/<id>/`（`ModuleInstaller.dataFolder(of:)`，資料夾存在時）與確認後解除安裝；「檢查更新」後有新版者顯示「更新到」，同樣經準備與確認。偏好順序只來自 manifest，使用者不能調整，沒有 `modules.order`。
+- **確認**：`FlowUI` 的 `ModuleInstallModel`（App 持有，設定視窗尚未開啟時也能接收）準備時切到「模組」頁面並顯示 sheet：準備中可取消（取消 Task，中止下載）；之後列出變化（安裝、更新、降級、重新安裝）、版本、來源、id、`requires`、`provides` 與不為 `.last` 的 `placement`，說明模組未經簽章與審查、以 Flow 的權限（含 TCC）執行，已安裝的版本來自其他來源（`replacesOtherSource`）與 `hasOtherSourceData` 時另外提醒。GitHub URL 首次安裝即信任該來源。錯誤以 alert 顯示 `ModuleInstallError.message`，使用者取消的不顯示。
+- **「模組」頁面**（見[設定視窗](../settings.md#設定視窗)）：在 Finder 中顯示的資料夾取自 `ModuleInstaller.dataFolder(of:)`。偏好順序只來自 manifest，沒有 `modules.order`。
 - **檢查更新**：`checkForUpdates()` 依各已安裝模組 receipt 的 `github:` 來源查 latest release，tag（可有 `v` 前綴）依 SemVer 比已安裝版本新者回傳 `ModuleUpdate`（id、版本、新版本與附件 URL）；安裝仍經 `prepare(update.url)`、確認、`install`。沒有 release（404）、沒有唯一的 `.flowmodule` 附件或 tag 不是版本的略過並記 log，其他錯誤中止檢查。
 
 #### SDK

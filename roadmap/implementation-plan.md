@@ -26,13 +26,11 @@
         - 12-bit H.264：libavcodec 解到既有的 12-bit 排列即可，但 Homebrew 的 x264 只有 8／10-bit，無法產生可重現的樣本，故 `FFmpegVideoDecoder` 先回 `.none`；有樣本來源後開放並加 FormatMatrix 情境。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。卡在樣本：Homebrew ffmpeg 沒有 libtheora 編碼器，`scripts/make-fixtures.sh` 無法在任何機器（含 CI）重現 Theora 樣本；有可重現的來源（如 ffmpeg 內建的編碼器或可下載的固定樣本）後再做。
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝與 `FlowCoreAudio` 的 HAL 獨佔輸出已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)），剩實機驗證（見[待實機驗證](#待實機驗證)）；通過後勾選 PLAY-16、在設定視窗加回開關，並在 `CHANGELOG.md` 記下已驗證（拿掉「實驗性」）。
-    - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。偏好順序只來自 manifest，不提供 `modules.order`；解除安裝不刪除模組的資料。
+    - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
         2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
         3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
-        4. **安裝與 UI**（MOD-03、MOD-06）：
-            - `ModuleInstaller` 與「模組」頁面的安裝、確認、更新與解除安裝、開啟 `.flowmodule`、`flow-module install` 已完成（MOD-03，見[安裝](../docs/architecture/modules.md#安裝)）。
-            - 崩潰的復原（載入中、MetricKit、連續崩潰時提示安全模式）已完成（MOD-06，見[復原](../docs/architecture/modules.md#復原)）。
+        4. **安裝與 UI**（MOD-03、MOD-06）：已完成（見[安裝](../docs/architecture/modules.md#安裝)、[復原](../docs/architecture/modules.md#復原)）。
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無）、`player` 的 event。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。

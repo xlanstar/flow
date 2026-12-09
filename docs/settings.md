@@ -136,7 +136,7 @@ Flow 記住每個檔案停止的位置與播放時做的調整，再次開啟時
 
 ```sh
 rm -rf ~/.config/flow
-rm -rf ~/Library/Application\ Support/dev.lanstar.flow   # 播放紀錄與模組的檔案
+rm -rf ~/Library/Application\ Support/dev.lanstar.flow   # 播放紀錄、模組的檔案與已安裝的模組
 defaults delete dev.lanstar.flow
 rm -rf ~/Library/Saved\ Application\ State/dev.lanstar.flow.savedState
 ```

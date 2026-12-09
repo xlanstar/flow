@@ -209,6 +209,11 @@ Contents/
 └── Resources/             # 資源（選用）
 ```
 
+## 發布
+
+- 使用者以 GitHub 網址安裝與檢查更新：release 只能附一個 `.flowmodule`。
+- tag 為 SemVer（可加 `v`，如 `v1.2.0`），否則「檢查更新」略過該模組。
+
 ## 版本
 
 - **ABI**：`flow_module_v<major>` 的 major，只在破壞性變更時遞增，與 Flow 的版本無關。

@@ -48,7 +48,7 @@ Flow/
 │   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
 │   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
 │   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
-│   ├── External/                # InstalledModules、NativeModule：列出並載入 .flowmodule，把 C ABI 包成元件；TestModules/ 為測試用的 C 與 SDK 模組
+│   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；TestModules/ 為測試用的 C 與 SDK 模組
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）

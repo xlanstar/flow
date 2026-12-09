@@ -420,7 +420,7 @@ flowchart LR
 
 現況（`ModuleInstaller`、GitHub URL、檢查更新、「模組」頁面、確認與開啟 `.flowmodule`）見[安裝](../docs/architecture/modules.md#安裝)。
 
-- **格式**：`.flowmodule` 為單一 zip 檔（UTType 見[安裝](../docs/architecture/modules.md#安裝)）。內容為 bundle：`Contents/flowmodule.json`（必要的 `id`、`name`、`version`（SemVer）、`abi`；選用的 `requires`、`provides`（`codecs`、`schemes`、`runtimes`）、`placement`（`"first"`、`"last"`、`{"before": id}`、`{"after": id}`，預設 `"last"`）、`license`（SPDX）、`repository`（https）；不認得的 key 忽略）、`Contents/MacOS/<binary>.dylib`（arm64，該目錄唯一的 dylib）、`Contents/Frameworks/`（自帶的 dylib，只以 `@loader_path/…` 連結）、`Contents/Resources/`（metallib、String Catalog、授權）。`LocalizedStringResource` 以該 bundle 解析。
+- **格式**：`Contents/Resources/` 的 String Catalog，`LocalizedStringResource` 以該 bundle 解析（其餘見[模組開發](../docs/module-sdk.md#flowmodule)）。
 - **入口**：「模組」頁面另有 [Community Modules](#community-modules)。
 
 ##### Community Modules
@@ -584,5 +584,5 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 | 藍牙／AirPlay 輸出延遲回報不準          | A/V 失步                         | 提供 `audio.delay` 手動補償；評估以 `AVSampleBufferAudioRenderer` + `AVSampleBufferRenderSynchronizer` 實作另一個 `AudioOutput` |
 | FFmpeg 安全性（畸形檔案）               | 崩潰／漏洞                       | Fuzzing                                                                                       |
 | 授權違規（模型）                        | 無法散布                         | 神經網路模型新增前同樣依 `THIRD_PARTY_NOTICES.md` 審查                                        |
-| 第三方模組同進程執行                    | 崩潰、卡住、以 Flow 的權限存取資料 | 安裝前確認並說明權限；載入中崩潰自動停用、播放中崩潰經 MetricKit 提示停用、安全模式；Community Modules 釘住版本與 sha256（見[外部模組](#外部模組)） |
+| 第三方模組同進程執行                    | 崩潰、卡住、以 Flow 的權限存取資料 | Community Modules 釘住版本與 sha256（見[外部模組](#外部模組)；安裝前確認與崩潰的復原見 [`docs/architecture.md`](../docs/architecture.md#主要風險)） |
 | VapourSynth 同進程執行                  | plugin 或 Python 崩潰使 Flow 結束；與 Flow 的全域狀態衝突（見 [VapourSynth](#vapoursynth)） | 腳本錯誤以例外處理、不崩潰；記錄常見 plugin 的相容性；必要時改回 XPC helper，段的介面仍為 `FrameSource`，模組外不受影響 |
