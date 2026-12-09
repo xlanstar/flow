@@ -4,6 +4,7 @@ import type * as PageTree from "fumadocs-core/page-tree";
 import { type InferPageType, llms, loader } from "fumadocs-core/source";
 
 import type { NavPage, NavSection } from "./nav";
+import { type PageMeta, pageInfo } from "./page-info";
 import { checkSidebar, flattenPages, sidebar, type SidebarPage } from "./sidebar";
 import { siteName, siteUrl } from "./site";
 import { docsUrl, markdownUrl, slugSegments } from "./urls";
@@ -50,22 +51,10 @@ function treeNode(doc: DocEntry<{ path: string; data: PageMeta }>): PageTree.Ite
     return { type: "folder", name: doc.name, index: item, children: doc.pages.map(treeNode), defaultOpen: true };
 }
 
-/** Frontmatter after remarkDocs. */
-interface PageMeta {
-    title?: string;
-    description?: string;
-}
-
 checkSidebar(source.getPages().map((page) => page.slugs.join("/")));
 
 export function getDoc(slug: string): DocPage | undefined {
     return source.getPage(slug ? slug.split("/") : []);
-}
-
-/** Title and description from frontmatter or remarkDocs; `lead` keeps the line breaks of the description. */
-export function pageInfo(page: { data: PageMeta }): { title: string; description: string; lead: string } {
-    const lead = page.data.description ?? "";
-    return { title: page.data.title ?? "", description: lead.replace(/\s*\n\s*/g, " "), lead };
 }
 
 interface DocEntry<T> {
@@ -88,7 +77,7 @@ function resolveSidebar<T extends { data: PageMeta }>(
             const page = find(entry.slug);
             // checkSidebar reports it.
             if (!page) return [];
-            const { title, description } = pageInfo(page);
+            const { title, description } = pageInfo(page.data);
             const pages = resolve(entry.pages ?? []);
             return [{ slug: entry.slug, name: entry.title ?? title, title, description, page, pages }];
         });
@@ -120,7 +109,7 @@ function navPage({ slug, name, description, pages }: DocEntry<DocPage>): NavPage
 /** Processed Markdown with a title and the page URL. */
 async function renderMarkdown(page: DocPage): Promise<string> {
     const slug = page.slugs.join("/");
-    return `# ${pageInfo(page).title}\n\nURL: ${siteUrl}${docsUrl(slug)}\n\n${await page.data.getText("processed")}`;
+    return `# ${pageInfo(page.data).title}\n\nURL: ${siteUrl}${docsUrl(slug)}\n\n${await page.data.getText("processed")}`;
 }
 
 export const docsLlms = llms(source, { renderPage: renderMarkdown });

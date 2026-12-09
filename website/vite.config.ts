@@ -21,6 +21,7 @@ import {
     seriesUrl,
     sitemapUrl,
 } from "./src/lib/urls.ts";
+import { docsBundle } from "./src/lib/vite-docs.ts";
 
 const docSlugs = listDocs(path.join(repoRoot, "docs")).map(docSlug);
 
@@ -59,6 +60,7 @@ export default defineConfig({
         // Must come first; strips devtools from the build.
         devtools(),
         mdx(await import("./source.config.ts")),
+        docsBundle(path.join(repoRoot, "docs")),
         tailwindcss(),
         tanstackStart({
             prerender: {

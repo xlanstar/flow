@@ -65,7 +65,7 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 
 ### 4.6 Mermaid
 
-- HTML：client 端渲染，只在含 mermaid 的頁面 lazy load，跟隨淺色、深色主題。渲染失敗時保留原始碼。
+- HTML：client 端渲染，圖表接近視窗（一個畫面內）才 lazy load mermaid，跟隨淺色、深色主題。渲染失敗時保留原始碼。
 - `layout: "dagre"`：Mermaid 12 預設為 `elk`，而 `elkjs` 已以 stub 取代（§10.1）。
 - Markdown 輸出：保留原本的 ` ```mermaid ` 區塊。
 
@@ -252,6 +252,7 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 ## 9. 搜尋
 
 - `api/search.json` 在建置時產生，只索引文件，不含 Benchmark；第一次開啟搜尋時才下載。
+- 搜尋視窗、combobox 與搜尋引擎不在入口 chunk（`components/docs/search-popup.tsx`），滑過或聚焦搜尋鈕時開始下載。
 - 關掉 sort index：結果只依分數排序，可省下約 20% 的檔案大小。
 - 用預設的 `multilingual` 斷詞，中文與英文詞（如 `IOSurface`）都搜得到。
 
@@ -275,6 +276,8 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 - 讀取檔案（`docs/`、`Benchmarks/`、`project.yml`）只在 server function、server route 與 `vite.config.ts` 中進行。
 - `History/` 與 `docs/` 的解析結果以 `lib/file-memo.ts` 快取到檔案修改為止：prerender 的每個 route 不重複解析，`vite dev` 仍看得到修改。
 - 大型資料（Benchmark 序列、搜尋索引）不經 loader，改由 client 端 fetch 靜態檔。
+- 文件頁不用 server function：loader 直接載入該頁編譯後的 chunk（`lib/doc-modules.ts`），標題與描述取自其 `frontmatter`，換頁只需一個請求。
+- `lib/vite-docs.ts`：client 的文件 chunk 移除只供伺服器使用的 `_markdown`、`structuredData`（約一半大小）；prerender 為該頁的 chunk 輸出 `modulepreload`，hydration 不必等入口執行完才下載。
 
 ### 10.3 Cloudflare
 

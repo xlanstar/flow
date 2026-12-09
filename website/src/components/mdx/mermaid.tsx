@@ -1,18 +1,38 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 
 import { useIsDark } from "@/components/site/theme";
 
 import { useOverflowX } from "./scroll-region";
 
-/** Rendered in the browser; mermaid loads only on pages that have a diagram. */
+/** Whether `ref` has come within a screen of the viewport; stays true after. */
+function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
+    const [near, setNear] = useState(false);
+    useEffect(() => {
+        const element = ref.current;
+        if (!element || near) return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+            },
+            { rootMargin: "100% 0px" },
+        );
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [ref, near]);
+    return near;
+}
+
+/** Rendered in the browser; mermaid loads only once a diagram nears the viewport. */
 export function Mermaid({ chart }: { chart: string }) {
     const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
     const dark = useIsDark();
     const [rendered, setRendered] = useState<{ svg: string; dark: boolean }>();
     const ref = useRef<HTMLElement>(null);
     const overflow = useOverflowX(ref);
+    const near = useNearViewport(ref);
 
     useEffect(() => {
+        if (!near) return;
         // Hydration renders with the server snapshot (light) first; skip it on dark pages instead of drawing twice.
         if (dark !== document.documentElement.classList.contains("dark")) return;
         const renderId = `mermaid-${id}-${dark ? "d" : "l"}`;
@@ -41,7 +61,7 @@ export function Mermaid({ chart }: { chart: string }) {
         return () => {
             cancelled = true;
         };
-    }, [chart, dark, id]);
+    }, [chart, dark, id, near]);
 
     return (
         <figure

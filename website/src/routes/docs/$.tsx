@@ -1,7 +1,4 @@
 import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
-import browserCollections from "collections/browser";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
 import { DocsLayout } from "@/components/docs/docs-layout";
@@ -9,63 +6,41 @@ import { PageActions } from "@/components/docs/page-actions";
 import { Toc, TocCollapsible, TocProvider } from "@/components/docs/toc";
 import { mdxComponents } from "@/components/mdx";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { docChunk, docPath, loadDocModule, useDocModule } from "@/lib/doc-modules";
 import { type NavPage, type NavSection, neighbours } from "@/lib/nav";
+import { pageInfo } from "@/lib/page-info";
 import { pageHead } from "@/lib/seo";
 import { flattenPages } from "@/lib/sidebar";
 import { docsIntro, githubBlob } from "@/lib/site";
 import { docsUrl, markdownUrl } from "@/lib/urls";
 
-const loadDoc = createServerFn({ method: "GET" })
-    .middleware([staticFunctionMiddleware])
-    .validator((slug: string) => slug)
-    .handler(async ({ data: slug }) => {
-        if (!slug) return { slug, path: undefined, title: "文件", description: docsIntro, lead: docsIntro };
-        const { getDoc, pageInfo } = await import("@/lib/source");
-        const page = getDoc(slug);
-        if (!page) throw notFound();
-        return { slug, path: page.path, ...pageInfo(page) };
-    });
-
 export const Route = createFileRoute("/docs/$")({
+    // No server function: the doc chunk carries its frontmatter, so client navigation is one request.
     loader: async ({ params }) => {
-        const data = await loadDoc({ data: params._splat ?? "" });
-        if (data.path) await clientLoader.preload(data.path);
-        return data;
+        const slug = params._splat ?? "";
+        if (!slug)
+            return { slug, path: undefined, chunk: undefined, title: "文件", description: docsIntro, lead: docsIntro };
+        const path = docPath(slug);
+        if (!path) throw notFound();
+        const { frontmatter } = await loadDocModule(path);
+        return { slug, path, chunk: docChunk(path), ...pageInfo(frontmatter) };
     },
-    head: ({ loaderData }) =>
-        loaderData
-            ? pageHead({
-                  title: loaderData.title,
-                  description: loaderData.description,
-                  path: docsUrl(loaderData.slug),
-                  markdown: markdownUrl(loaderData.slug),
-              })
-            : {},
+    head: ({ loaderData }) => {
+        if (!loaderData) return {};
+        const head = pageHead({
+            title: loaderData.title,
+            description: loaderData.description,
+            path: docsUrl(loaderData.slug),
+            markdown: markdownUrl(loaderData.slug),
+        });
+        // Hydration needs the chunk; without this it loads only after the entry runs.
+        const { chunk } = loaderData;
+        return chunk ? { ...head, links: [...head.links, { rel: "modulepreload", href: chunk }] } : head;
+    },
     component: Page,
 });
 
 const rootRoute = getRouteApi("__root__");
-
-const clientLoader = browserCollections.docs.createClientLoader({
-    component({ toc, default: MDX }, { header, footer }: { header: React.ReactNode; footer: React.ReactNode }) {
-        return (
-            <TocProvider toc={toc}>
-                <DocsLayout nav={rootRoute.useLoaderData()} aside={<Toc toc={toc} />}>
-                    <article className="mx-auto max-w-3xl">
-                        {header}
-                        <div className="mt-8">
-                            <TocCollapsible toc={toc} />
-                        </div>
-                        <div className="prose mt-8">
-                            <MDX components={mdxComponents} />
-                        </div>
-                        {footer}
-                    </article>
-                </DocsLayout>
-            </TocProvider>
-        );
-    },
-});
 
 function Page() {
     const { slug, path, title, lead } = Route.useLoaderData();
@@ -101,7 +76,23 @@ function Doc({
             {next && <Neighbour page={next} direction="next" />}
         </nav>
     );
-    return clientLoader.useContent(path, { header, footer });
+    const { default: MDX, toc } = useDocModule(path);
+    return (
+        <TocProvider toc={toc}>
+            <DocsLayout nav={nav} aside={<Toc toc={toc} />}>
+                <article className="mx-auto max-w-3xl">
+                    {header}
+                    <div className="mt-8">
+                        <TocCollapsible toc={toc} />
+                    </div>
+                    <div className="prose mt-8">
+                        <MDX components={mdxComponents} />
+                    </div>
+                    {footer}
+                </article>
+            </DocsLayout>
+        </TocProvider>
+    );
 }
 
 function Neighbour({ page, direction }: { page: NavPage; direction: "previous" | "next" }) {
