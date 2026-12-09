@@ -2,22 +2,11 @@ import FlowPlayerAPI
 
 // The Modules page: `modules.disabled` in settings.json (docs/architecture/modules.md#啟用與停用).
 extension SettingsModel {
-    /// `modules.disabled` as settings.json gives it.
-    var disabledModules: [String] {
-        [String](propertyValue: value(PropertyKey<[String]>.modulesDisabled.name)) ?? []
-    }
-
     /// Not in settings.json's `modules.disabled`; setting it writes the list, appending or removing only `id`.
     subscript(isModuleEnabled id: String) -> Bool {
-        get { !disabledModules.contains(id) }
+        get { !settings.disabledModules.contains(id) }
         set {
-            var disabled = disabledModules
-            if newValue {
-                disabled.removeAll { $0 == id }
-            } else if !disabled.contains(id) {
-                disabled.append(id)
-            }
-            guard disabled != disabledModules else { return }
+            guard let disabled = settings.disabledModules(setting: id, disabled: !newValue) else { return }
             set(PropertyKey<[String]>.modulesDisabled.name, to: disabled.propertyValue)
         }
     }

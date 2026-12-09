@@ -3,8 +3,8 @@ import FlowModuleAPI
 import FlowSettingsAPI
 import Foundation
 
-/// `ExternalModuleInstaller` as the app's `ModuleInstaller`. `FlowExternal` does not see `FlowSettingsAPI`: that -Osize
-/// target would link before the engine's -O code (docs/architecture/packages.md#最佳化等級).
+/// `ExternalModuleInstaller` as the app's `ModuleInstaller`: modules do not see `FlowSettingsAPI`
+/// (docs/architecture/packages.md#分層).
 @MainActor
 final class FlowModuleInstaller: ModuleInstaller {
     private let installer: ExternalModuleInstaller

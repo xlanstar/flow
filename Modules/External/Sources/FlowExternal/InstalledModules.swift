@@ -28,7 +28,7 @@ public struct InstalledModules: Sendable {
             do {
                 let bundle = try ModuleBundle(at: url)
                 bundles.removeAll { $0.bundle.manifest.id == bundle.manifest.id }
-                bundles.append((bundle, "development"))
+                bundles.append((bundle, PlayerModule.developmentSource))
             } catch {
                 FlowLog.modules.failure(.error, "module \(url.path(percentEncoded: false))", error)
             }
@@ -119,10 +119,17 @@ public struct InstalledModules: Sendable {
         }
     }
 
-    /// The receipts that read, of modules installed and uninstalled, sorted by id.
+    /// The receipts that read, of modules installed and uninstalled, sorted by id; one that does not read is logged.
     func receipts() -> [(id: String, receipt: ModuleReceipt)] {
         subdirectories(of: directory).compactMap { module in
-            (try? ModuleReceipt(contentsOf: module.appending(path: ModuleReceipt.fileName))).map { (module.lastPathComponent, $0) }
+            let url = module.appending(path: ModuleReceipt.fileName)
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+            do {
+                return try (module.lastPathComponent, ModuleReceipt(contentsOf: url))
+            } catch {
+                FlowLog.modules.failure(.error, "receipt of \(module.lastPathComponent)", error)
+                return nil
+            }
         }.sorted { $0.id < $1.id }
     }
 
@@ -143,20 +150,17 @@ public struct InstalledModules: Sendable {
 
     private func installed() -> [(bundle: ModuleBundle, source: String?)] {
         var found: [(bundle: ModuleBundle, receipt: ModuleReceipt)] = []
-        for module in subdirectories(of: directory) {
-            let receiptURL = module.appending(path: ModuleReceipt.fileName)
-            guard FileManager.default.fileExists(atPath: receiptURL.path(percentEncoded: false)) else { continue }
+        // Uninstalled: the receipt keeps only where it came from.
+        for (id, receipt) in receipts() {
+            guard let version = receipt.active else { continue }
             do {
-                let receipt = try ModuleReceipt(contentsOf: receiptURL)
-                // Uninstalled: the receipt keeps only where it came from.
-                guard let version = receipt.active else { continue }
-                let bundle = try ModuleBundle(at: module.appending(path: version.description, directoryHint: .isDirectory))
-                guard bundle.manifest.id == module.lastPathComponent, bundle.manifest.version == version else {
+                let bundle = try ModuleBundle(at: folder(of: id).appending(path: version.description, directoryHint: .isDirectory))
+                guard bundle.manifest.id == id, bundle.manifest.version == version else {
                     throw ModuleReceiptError("manifest \(bundle.manifest.id) \(bundle.manifest.version) does not match the receipt")
                 }
                 found.append((bundle, receipt))
             } catch {
-                FlowLog.modules.failure(.error, "installed module \(module.lastPathComponent)", error)
+                FlowLog.modules.failure(.error, "installed module \(id)", error)
             }
         }
         let key = { (module: (bundle: ModuleBundle, receipt: ModuleReceipt)) in (module.receipt.added ?? .distantPast, module.bundle.manifest.id) }

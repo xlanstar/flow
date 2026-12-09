@@ -8,7 +8,7 @@ public import Foundation
 import os
 
 /// Installs `.flowmodule` files, from disk or GitHub, into `Installed Modules/` (docs/architecture/modules.md#安裝):
-/// extracted to `.staging/<preparation>/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition
+/// extracted to `.staging/<pid>-<preparation>/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition
 /// root offers it to the app as `ModuleInstaller`, whose fields and errors these mirror.
 @MainActor
 public final class ExternalModuleInstaller {
@@ -116,7 +116,7 @@ public final class ExternalModuleInstaller {
     /// Extracts and checks the `.flowmodule` at a file URL, or one a GitHub URL names (`GitHubRelease`), downloaded,
     /// into `.staging/`. Cancelling the task stops the download.
     public func prepare(_ url: URL) async throws(Failure) -> Prepared {
-        if url.isFileURL { return try await prepare(url, source: "file") }
+        if url.isFileURL { return try await prepare(url, source: PlayerModule.fileSource) }
         guard let release = GitHubRelease(url) else { throw .unsupportedURL }
         let asset = try await release.asset(using: session)
         let file = try await GitHubRelease.download(asset.url, using: session)

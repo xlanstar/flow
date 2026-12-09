@@ -65,9 +65,7 @@ public final class CrashNoticeModel {
     /// errors.
     func disable(_ id: String) {
         let key = PropertyKey<[String]>.modulesDisabled
-        var disabled = settings.value(ofSetting: key.name).flatMap([String].init(propertyValue:)) ?? []
-        guard !disabled.contains(id) else { return }
-        disabled.append(id)
+        guard let disabled = settings.disabledModules(setting: id, disabled: true) else { return }
         do {
             try settings.set(setting: key.name, to: disabled.propertyValue)
         } catch {

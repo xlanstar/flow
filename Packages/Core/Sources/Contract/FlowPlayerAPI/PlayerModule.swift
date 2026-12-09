@@ -7,8 +7,8 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     public var name: String
     /// SemVer of a third-party module; `nil` for one built in.
     public var version: String?
-    /// Where a third-party module came from: `file`, `github:<owner>/<repo>`, `catalog`, or `development` (`--module`);
-    /// `nil` for one built in.
+    /// Where a third-party module came from: `file`, `github:<owner>/<repo>`, or `development` (`--module`); `nil` for
+    /// one built in.
     public var source: String?
     /// Where a third-party module goes in the preference order; `nil` for one built in.
     public var placement: ModulePlacement?
@@ -23,6 +23,13 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     /// Required component kinds no other module provides, e.g. `display runtime`: while not empty it stays active,
     /// whatever `modules.disabled` says.
     public var onlyProviderOf: [String]
+
+    /// `source` of a module installed from a file.
+    public static let fileSource = "file"
+    /// `source` of a module `--module` gives.
+    public static let developmentSource = "development"
+    /// `source` of a module installed from GitHub, before `<owner>/<repo>`.
+    public static let gitHubSourcePrefix = "github:"
 
     public init(
         id: String,

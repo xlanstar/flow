@@ -6,10 +6,11 @@ import Foundation
 enum ModuleDescription {
     /// `PlayerModule.source` and `PreparedModule.source` for users; GitHub repositories as their path.
     static func source(_ source: String) -> String {
-        switch source {
-        case "file": String(localized: .flowUI("File"))
-        case "development": String(localized: .flowUI("Development (--module)"))
-        default: source.hasPrefix("github:") ? "github.com/" + source.dropFirst("github:".count) : source
+        let gitHub = PlayerModule.gitHubSourcePrefix
+        return switch source {
+        case PlayerModule.fileSource: String(localized: .flowUI("File"))
+        case PlayerModule.developmentSource: String(localized: .flowUI("Development (--module)"))
+        default: source.hasPrefix(gitHub) ? "github.com/" + source.dropFirst(gitHub.count) : source
         }
     }
 

@@ -1,3 +1,4 @@
+import FlowPlayerAPI
 import Foundation
 
 /// A release on GitHub whose `.flowmodule` asset `ExternalModuleInstaller` installs (docs/architecture/modules.md#安裝).
@@ -46,14 +47,15 @@ struct GitHubRelease: Sendable {
 
     /// The latest release of the repository a receipt's `github:<owner>/<repo>` names.
     init?(source: String) {
-        guard source.hasPrefix("github:"), let url = URL(string: "https://github.com/\(source.dropFirst("github:".count))") else { return nil }
+        let prefix = PlayerModule.gitHubSourcePrefix
+        guard source.hasPrefix(prefix), let url = URL(string: "https://github.com/\(source.dropFirst(prefix.count))") else { return nil }
         self.init(url)
         guard reference == .latest else { return nil }
     }
 
     /// `github:<owner>/<repo>`, as the receipt and `PlayerModule.source` record it.
     var source: String {
-        "github:\(owner)/\(repository)"
+        "\(PlayerModule.gitHubSourcePrefix)\(owner)/\(repository)"
     }
 
     /// The release's only asset whose name ends in `.flowmodule`, from the GitHub REST API; an asset URL needs no request.

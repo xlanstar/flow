@@ -126,7 +126,7 @@ public final class ModuleInstallModel {
 
     /// Installed, not from `--module`, and not uninstalled already.
     func canUninstall(_ module: PlayerModule) -> Bool {
-        module.version != nil && module.source != "development" && !uninstalled.contains(module.id)
+        module.version != nil && module.source != PlayerModule.developmentSource && !uninstalled.contains(module.id)
     }
 
     func uninstall(_ id: String) {

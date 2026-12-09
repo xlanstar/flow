@@ -19,7 +19,9 @@ let package = Package(
         .target(
             name: "FlowExternal",
             dependencies: [
+                .product(name: "FlowDiagnostics", package: "Core"),
                 .product(name: "FlowModuleAPI", package: "Core"),
+                .product(name: "FlowPlayerAPI", package: "Core"),
                 .product(name: "FlowModuleABI", package: "ModuleSDK"),
                 .product(name: "FlowModuleFormat", package: "ModuleTools"),
             ],
