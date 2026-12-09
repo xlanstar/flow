@@ -439,7 +439,7 @@ flowchart LR
 
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
-- **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）；`install` 只交給 Flow 開啟，同樣經確認。
+- **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
 
 ### Module API
 

@@ -9,6 +9,7 @@ enum Invocation: Equatable {
     /// A `.flowmodule` file or a bundle directory.
     case verify(URL)
     case run(FlowLauncher)
+    case install(FlowInstallHandoff)
     case checksum([URL])
 
     static let usage = """
@@ -28,6 +29,8 @@ enum Invocation: Equatable {
           Check a module against what Flow of this version loads
       run [--app <Flow.app>] [<file.flowmodule|bundle> | --package-path <dir> [--product <name>] [<bundle options>]]
           Build the package unless a module is given, then launch Flow with it (--module) until Flow quits
+      install [--app <Flow.app>] <file.flowmodule>
+          Open the module in Flow, which asks you to confirm installing it
       checksum <file>...
           Print SHA-256 checksums
 
@@ -87,6 +90,10 @@ enum Invocation: Equatable {
             } else {
                 self = try .run(FlowLauncher(app: app, source: .package(Self.builder(options, currentDirectory: currentDirectory))))
             }
+        case "install":
+            let options = try Options(rest, values: ["--app"])
+            guard let module = try options.positional(atMost: 1).first else { throw UsageError("install needs a .flowmodule file") }
+            self = try .install(FlowInstallHandoff(app: options.single("--app").map { path($0, true) }, module: path(module, false)))
         case "checksum":
             let options = try Options(rest)
             guard !options.positionals.isEmpty else { throw UsageError("checksum needs a file") }

@@ -32,6 +32,8 @@ do throws(ToolError) {
         print("\(manifest.id) \(manifest.version): ok")
     case .run(let launcher):
         try launcher.run()
+    case .install(let handoff):
+        try handoff.run()
     case .checksum(let files):
         for file in files {
             try print("\(Checksum.sha256(of: file))  \(file.path)")

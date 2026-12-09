@@ -117,4 +117,13 @@ struct ModulePackerTests {
             "-n", "-W", "/A/Flow.app", "--args", "--module", "/tmp/m",
         ])
     }
+
+    /// `install` hands the file to Flow as Finder would, so the running Flow confirms it.
+    @Test func installOpensTheFileInFlow() {
+        let module = URL(filePath: "/tmp/a.flowmodule")
+        #expect(FlowInstallHandoff(module: module).openArguments == ["-b", "dev.lanstar.flow", "/tmp/a.flowmodule"])
+        #expect(FlowInstallHandoff(app: URL(filePath: "/A/Flow.app"), module: module).openArguments == ["-a", "/A/Flow.app", "/tmp/a.flowmodule"])
+        #expect(throws: ToolError("not a .flowmodule file: /tmp")) { try FlowInstallHandoff(module: URL(filePath: "/tmp")).run() }
+        #expect(throws: ToolError("no such file: /tmp/none.flowmodule")) { try FlowInstallHandoff(module: URL(filePath: "/tmp/none.flowmodule")).run() }
+    }
 }

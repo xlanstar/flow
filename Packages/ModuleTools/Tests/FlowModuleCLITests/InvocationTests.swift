@@ -66,6 +66,12 @@ struct InvocationTests {
         #expect(try parse("run", "--app", "/Applications/Flow.app", "a.flowmodule") == .run(module))
     }
 
+    @Test func installs() throws {
+        #expect(try parse("install", "a.flowmodule") == .install(FlowInstallHandoff(module: file("/Users/me/Modules/av1/a.flowmodule"))))
+        let handoff = FlowInstallHandoff(app: directory("/Applications/Flow.app"), module: file("/tmp/a.flowmodule"))
+        #expect(try parse("install", "--app", "/Applications/Flow.app", "/tmp/a.flowmodule") == .install(handoff))
+    }
+
     @Test(arguments: [
         (["bogus"], "unknown command: bogus"),
         (["init"], "init needs --id"),
@@ -81,6 +87,8 @@ struct InvocationTests {
         (["verify"], "verify needs a module"),
         (["verify", "a", "b"], "unexpected argument: b"),
         (["run", "a.flowmodule", "--product", "AV1"], "give a module or build options, not both"),
+        (["install"], "install needs a .flowmodule file"),
+        (["install", "a.flowmodule", "--product", "AV1"], "unknown option: --product"),
         (["checksum"], "checksum needs a file"),
     ])
     func rejects(arguments: [String], message: String) {

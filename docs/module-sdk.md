@@ -149,12 +149,13 @@ struct HelloTests {
 | `flow-module build` | 建置 arm64 release 並打包為 `.build/flow-module/<id>-<version>.flowmodule` |
 | `flow-module verify <檔案>` | 以 Flow 安裝時的規則檢查 `.flowmodule` 或解開的 bundle |
 | `flow-module run` | 建置後以 `--module` 開一個新的 Flow（見[啟動參數](cli.md#flowapp-的啟動參數)），Flow 結束後返回 |
+| `flow-module install <檔案>` | 在 Flow 開啟 `.flowmodule`，確認後安裝（同在 Finder 開啟） |
 | `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 不用 SwiftPM 時打包 |
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
 
 - package 有多個 dynamic library 時，`build` 以 `--product` 指定。
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
-- `run` 也接受已打包的 `.flowmodule`；`--app` 指定 Flow.app。
+- `run` 也接受已打包的 `.flowmodule`；`run` 與 `install` 以 `--app` 指定 Flow.app。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。
 
 `verify` 檢查以下各項；Flow 以 `--module` 載入時只檢查 `abi` 與 `requires`，自行打包的 bundle 發布前請先跑 `verify`。
