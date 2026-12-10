@@ -125,14 +125,17 @@ struct ConformanceTests {
         #expect(await ScenarioRunner(bundle: fixture.bundle.url).run(twice) == .failed("step 4 (retire): already retired"))
     }
 
-    /// An activation that throws fails its scenario as such, and later scenarios that activate are skipped.
-    @Test func skipsWhatActivatesOnceActivatingFailed() async throws {
+    /// An activation that throws fails its scenario as such, and later scenarios that activate are skipped; in this
+    /// process, or each in a process of its own, all at once, reported in order.
+    @Test(arguments: conformanceRunner == nil ? [false] : [false, true]) func skipsWhatActivatesOnceActivatingFailed(isolated: Bool) async throws {
         let fixture = try await TestModule(defines: ["TEST_ACTIVATE_FAILS"])
+        var reported: [String] = []
         let outcomes = try await outcomes(
             of: Scenario.all().filter { ["activate", "destroy", "requires"].contains($0.name) },
             on: fixture.bundle.url,
-            isolation: nil
-        )
+            isolation: isolated ? isolation() : nil
+        ) { name, _, _ in reported.append(name) }
+        #expect(reported == ["activate", "destroy", "requires"])
         #expect(outcomes == [
             .activationFailed(#"step 1 (activate): failed with "activation failed on purpose (failed)", expected nothing"#),
             .skipped("activate failed"),

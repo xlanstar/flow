@@ -25,6 +25,10 @@ enum Outcome: Equatable, Codable {
 struct ScenarioRunner {
     /// The bundle's directory.
     let bundle: URL
+    /// The copy's dylibs are symlinks to the bundle's, for a process that loads one copy: the system checks a new file's
+    /// signature at its first load, 25 ms to hundreds, which every copied dylib would pay. Flow keys the image by the
+    /// resolved path, so not for copies loaded in one process.
+    var linksDylibs = false
 
     func run(_ scenario: Scenario) async -> Outcome {
         let copy = FileManager.default.temporaryDirectory.appending(path: "conformance-\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
@@ -32,6 +36,7 @@ struct ScenarioRunner {
         let session: ScenarioSession
         do {
             try FileManager.default.copyItem(at: bundle, to: copy)
+            if linksDylibs { try linkDylibs(into: copy) }
             let id = try ModuleBundle(at: bundle).manifest.id
             if let change = scenario.manifest { try Self.apply(change, to: copy, id: id) }
             session = try ScenarioSession(
@@ -55,6 +60,20 @@ struct ScenarioRunner {
             }
         }
         return .passed
+    }
+
+    /// Replaces the copy's `Contents/MacOS/` and `Contents/Frameworks/` files with symlinks to the bundle's.
+    private func linkDylibs(into copy: URL) throws {
+        let files = FileManager.default
+        for directory in ["Contents/MacOS", "Contents/Frameworks"] {
+            for name in (try? files.contentsOfDirectory(atPath: bundle.appending(path: directory).path)) ?? [] {
+                let original = bundle.appending(path: "\(directory)/\(name)")
+                guard (try? original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                let linked = copy.appending(path: "\(directory)/\(name)")
+                try files.removeItem(at: linked)
+                try files.createSymbolicLink(at: linked, withDestinationURL: original)
+            }
+        }
     }
 
     private static func missing(_ needed: [String]?, from uses: Set<String>) -> String? {

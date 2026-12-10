@@ -87,8 +87,9 @@ private func run(_ scenarios: [(name: String, scenario: Scenario)], on bundle: U
     return failures == 0 ? 0 : 1
 }
 
-/// Each scenario's outcome, also given to `report` as it comes: in a process of its own with `isolation`, else in this
-/// one, from `directory`'s scenarios or the built-in ones. Once activating failed, those that activate are skipped.
+/// Each scenario's outcome, also given to `report` in order as it comes: in a process of its own with `isolation`, all at
+/// once, else one after another in this one, from `directory`'s scenarios or the built-in ones. Once activating failed,
+/// those that activate are skipped.
 @MainActor
 func outcomes(
     of scenarios: [(name: String, scenario: Scenario)],
@@ -98,16 +99,39 @@ func outcomes(
     report: (String, Scenario, Outcome) -> Void = { _, _, _ in }
 ) async -> [Outcome] {
     var outcomes: [Outcome] = []
-    for (name, scenario) in scenarios {
-        let outcome: Outcome = if outcomes.contains(where: { if case .activationFailed = $0 { true } else { false } }), scenario.activates {
-            .skipped("activate failed")
-        } else if let isolation {
-            await isolation.run(name, scenario, on: bundle, scenarios: directory)
-        } else {
-            await ScenarioRunner(bundle: bundle).run(scenario)
+    func activationFailed() -> Bool {
+        outcomes.contains { if case .activationFailed = $0 { true } else { false } }
+    }
+    guard let isolation else {
+        for (name, scenario) in scenarios {
+            let outcome = activationFailed() && scenario.activates ? .skipped("activate failed") : await ScenarioRunner(bundle: bundle).run(scenario)
+            report(name, scenario, outcome)
+            outcomes.append(outcome)
         }
-        report(name, scenario, outcome)
-        outcomes.append(outcome)
+        return outcomes
+    }
+    // All at once: those that activate once activating failed run for nothing, but harmlessly, in processes of their own.
+    var finished: [Int: Outcome] = [:]
+    func reportFinished() {
+        while let outcome = finished.removeValue(forKey: outcomes.count) {
+            let (name, scenario) = scenarios[outcomes.count]
+            let shown = activationFailed() && scenario.activates ? .skipped("activate failed") : outcome
+            report(name, scenario, shown)
+            outcomes.append(shown)
+        }
+    }
+    await withTaskGroup(of: (Int, Outcome).self) { group in
+        for (index, (name, scenario)) in scenarios.enumerated() {
+            if index >= ProcessInfo.processInfo.activeProcessorCount, let (done, outcome) = await group.next() {
+                finished[done] = outcome
+                reportFinished()
+            }
+            group.addTask { await (index, isolation.run(name, scenario, on: bundle, scenarios: directory)) }
+        }
+        for await (done, outcome) in group {
+            finished[done] = outcome
+            reportFinished()
+        }
     }
     return outcomes
 }
@@ -121,20 +145,21 @@ extension Isolation {
     @MainActor
     static func runChild(_ scenario: Scenario, on bundle: URL, outcomeFile: URL) async -> Int32 {
         CrashExit.install()
-        let outcome = await ScenarioRunner(bundle: bundle).run(scenario)
+        let outcome = await ScenarioRunner(bundle: bundle, linksDylibs: true).run(scenario)
         return (try? JSONEncoder().encode(outcome).write(to: outcomeFile)) == nil ? 1 : 0
     }
 
-    /// Runs `scenario` in a process of its own. One that encodes runs twice: with Metal's validation, then without it to
-    /// count allocations.
+    /// Runs `scenario` in a process of its own. One that encodes runs twice at once: with Metal's validation, and without
+    /// it to count allocations, which counts once the validated run passed.
     @MainActor
     func run(_ name: String, _ scenario: Scenario, on bundle: URL, scenarios: URL?) async -> Outcome {
         guard scenario.steps.contains(where: { $0.do == .encode }) else {
             return await run(name, on: bundle, scenarios: scenarios, validated: nil)
         }
+        async let counted = run(name, on: bundle, scenarios: scenarios, validated: false)
         let validated = await run(name, on: bundle, scenarios: scenarios, validated: true)
         guard validated == .passed else { return validated }
-        return await run(name, on: bundle, scenarios: scenarios, validated: false)
+        return await counted
     }
 
     /// `validated`: with Metal's validation, without it, or as this process runs if `nil`.
@@ -150,16 +175,26 @@ extension Isolation {
             environment[key] = validated == true ? "1" : validated == false ? nil : environment[key]
         }
         process.environment = environment
+        let (exit, exited) = AsyncStream.makeStream(of: Never.self)
+        process.terminationHandler = { _ in exited.finish() }
         do {
             try process.run()
         } catch {
             return .failed("cannot run \(executable.path): \(error.localizedDescription)")
         }
-        let deadline = ContinuousClock.now + timeout
-        while process.isRunning, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
+        let timedOut = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await _ in exit {}
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+                return true
+            }
+            defer { group.cancelAll() }
+            return await group.next() ?? false
         }
-        if process.isRunning {
+        if timedOut {
             kill(process.processIdentifier, SIGKILL)
             process.waitUntilExit()
             return .failed("timed out after \(timeout.components.seconds) s")
