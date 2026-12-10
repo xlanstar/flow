@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Checks that SDK/abi/layout.json is what SDK/abi/tools/dump-layout prints for the headers, that every struct but FlowStr,
 # FlowTime, and FlowFrameInfo is tagged <name>_r<N>, and against the snapshot at $ABI_LAYOUT_BASE (default HEAD; CI sets the parent):
-# - FlowStr and FlowTime are unchanged, and every other struct only gained fields at the end, at or after its previous
-#   size: within one FLOW_MODULE_ABI_MAJOR, and always for FlowFrameInfo, whose length modules read.
-# - A tagged struct keeps its tag while its size stays, and N goes up by one when the size changes, whatever the major:
-#   one process loads modules of every major. A new struct starts at _r1.
+# - FlowStr and FlowTime are unchanged, whatever the major: they have no tag. Every other struct only gained fields at
+#   the end, at or after its previous size: within one FLOW_MODULE_ABI_MAJOR, and always for FlowFrameInfo, whose length
+#   modules read.
+# - A tagged struct keeps its tag while its size stays, and N goes up when the size changes, whatever the major: one
+#   process loads modules of every major. N may skip, since the hook compares with HEAD and CI with the PR's base. A new
+#   struct starts at _r1.
 # See docs/architecture/modules.md#sdk. `--test` checks these rules against altered snapshots. Run by prek.
 set -euo pipefail
 
@@ -53,7 +55,7 @@ def check(old, new):
     same_major = old["abi_major"] == new["abi_major"]
     for name, before in old["structs"].items():
         after = new["structs"].get(name)
-        layout_checked = same_major or name == "FlowFrameInfo"
+        layout_checked = same_major or name in UNTAGGED
         if after is None:
             errors += [f"{name} was removed"] if layout_checked else []
             continue
@@ -62,11 +64,11 @@ def check(old, new):
         # Snapshots before tags have none.
         if name in UNTAGGED or "tag" not in before:
             continue
-        bumped = f"{name}_r{(revision(name, before['tag']) or 0) + 1}"
+        previous = revision(name, before["tag"]) or 0
         if after["size"] == before["size"] and after["tag"] != before["tag"]:
             errors.append(f"{name} is tagged {after['tag']} with its size unchanged; keep {before['tag']}")
-        elif after["size"] != before["size"] and after["tag"] != bumped:
-            errors.append(f"{name} changed size from {before['size']} to {after['size']}; tag it {bumped}")
+        elif after["size"] != before["size"] and (revision(name, after["tag"]) or 0) <= previous:
+            errors.append(f"{name} changed size from {before['size']} to {after['size']}; tag it {name}_r{previous + 1}")
     for name in new["structs"].keys() - old["structs"].keys() - set(UNTAGGED):
         if new["structs"][name]["tag"] != f"{name}_r1":
             errors.append(f"{name} is new; tag it {name}_r1")
@@ -83,10 +85,16 @@ def test(snapshot):
         changed["abi_major"] += major
         return changed
 
-    def edited(layout, name, **values):
+    def edited(layout, name, major=0, **values):
         changed = copy.deepcopy(layout)
         changed["structs"][name] = {**changed["structs"].get(name, {"size": 8, "alignment": 4, "fields": []}), **values}
+        changed["abi_major"] += major
         return changed
+
+    # Cases name FlowHost's revisions from the snapshot's, so they hold after FlowHost grows.
+    host = snapshot["structs"]["FlowHost"]
+    n = revision("FlowHost", host["tag"])
+    str_size = snapshot["structs"]["FlowStr"]["size"]
 
     untagged = copy.deepcopy(snapshot)
     for layout in untagged["structs"].values():
@@ -96,13 +104,15 @@ def test(snapshot):
         ("unchanged", snapshot, snapshot, True),
         ("no base", None, snapshot, True),
         ("base before tags", untagged, snapshot, True),
-        ("grown, tag bumped", snapshot, grown(snapshot, "FlowHost_r2"), True),
-        ("grown in a new major, tag bumped", snapshot, grown(snapshot, "FlowHost_r2", major=1), True),
+        ("grown, tag bumped", snapshot, grown(snapshot, f"FlowHost_r{n + 1}"), True),
+        ("grown in a new major, tag bumped", snapshot, grown(snapshot, f"FlowHost_r{n + 1}", major=1), True),
+        ("grown, revision skipped", snapshot, grown(snapshot, f"FlowHost_r{n + 2}"), True),
         ("new struct at _r1", snapshot, edited(snapshot, "FlowNew", tag="FlowNew_r1"), True),
-        ("grown, tag kept", snapshot, grown(snapshot, "FlowHost_r1"), False),
-        ("grown in a new major, tag kept", snapshot, grown(snapshot, "FlowHost_r1", major=1), False),
-        ("grown, revision skipped", snapshot, grown(snapshot, "FlowHost_r3"), False),
-        ("tag bumped, size kept", snapshot, edited(snapshot, "FlowHost", tag="FlowHost_r2"), False),
+        ("grown, tag kept", snapshot, grown(snapshot, host["tag"]), False),
+        ("grown in a new major, tag kept", snapshot, grown(snapshot, host["tag"], major=1), False),
+        ("grown, revision lowered", edited(snapshot, "FlowHost", tag=f"FlowHost_r{n + 1}"), grown(snapshot, host["tag"]), False),
+        ("tag bumped, size kept", snapshot, edited(snapshot, "FlowHost", tag=f"FlowHost_r{n + 1}"), False),
+        ("FlowStr grown in a new major", snapshot, edited(snapshot, "FlowStr", major=1, size=str_size + 8), False),
         ("untagged", None, edited(snapshot, "FlowHost", tag="FlowHost"), False),
         ("revision 0", None, edited(snapshot, "FlowHost", tag="FlowHost_r0"), False),
         ("FlowStr tagged", None, edited(snapshot, "FlowStr", tag="FlowStr_r1"), False),
