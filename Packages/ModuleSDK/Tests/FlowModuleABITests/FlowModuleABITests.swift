@@ -82,6 +82,8 @@ struct FlowModuleABITests {
     }
 
     struct StructLayout: Decodable, Equatable {
+        /// The C struct's tag, which Swift names it after.
+        let tag: String
         let size: Int
         let alignment: Int
         let fields: [Field]
@@ -105,7 +107,8 @@ struct FlowModuleABITests {
 
     static func swiftLayout<T>(_ value: T) -> (String, StructLayout) {
         let fields = Mirror(reflecting: value).children.map { Field(name: $0.label ?? "") }
-        return ("\(T.self)", StructLayout(size: MemoryLayout<T>.size, alignment: MemoryLayout<T>.alignment, fields: fields))
+        let layout = StructLayout(tag: "\(T.self)", size: MemoryLayout<T>.size, alignment: MemoryLayout<T>.alignment, fields: fields)
+        return (layout.tag.replacing(/_r[0-9]+$/, with: ""), layout)
     }
 
     /// Swift imports each struct as layout.json (SDK/abi/tools/dump-layout) records it.

@@ -187,7 +187,7 @@ impl MediaSource for HelloSource {
 
 ### C
 
-規則寫在 `flow_module.h` 開頭的註解：每個 struct 以 `size` 開頭，設為 `sizeof`；Flow 呼叫的函式指標放在 vtable，`ctx` 原樣傳回；不實作的選用函式為 `NULL`。C++ 寫法相同，例外不可越過邊界，在 Flow 呼叫的每個函式中攔截。
+規則寫在 `flow_module.h` 開頭的註解：每個 struct 以 `size` 開頭，設為 `sizeof`；Flow 呼叫的函式指標放在 vtable，`ctx` 原樣傳回；不實作的選用函式為 `NULL`；以 typedef 名稱（`FlowHost`）引用 struct，不寫 `struct FlowHost`（tag 帶 layout 修訂號，如 `FlowHost_r1`，Swift 的診斷與除錯器也顯示它）。C++ 寫法相同，例外不可越過邊界，在 Flow 呼叫的每個函式中攔截。
 
 ```c
 #include <flow_module.h>

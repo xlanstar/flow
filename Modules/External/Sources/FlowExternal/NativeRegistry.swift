@@ -85,7 +85,7 @@ final class NativeRegistry {
         // Covering only `size` and `ctx`: the module left `size` unset.
         let size = UnsafeRawPointer(factory).load(as: UInt32.self)
         guard size > 2 * MemoryLayout<UnsafeRawPointer>.size else {
-            return (FLOW_ERROR_FAILED, "\(VTable.self).size is \(size); set it to sizeof(\(VTable.self))")
+            return (FLOW_ERROR_FAILED, "\(VTable.typedefName).size is \(size); set it to sizeof(\(VTable.typedefName))")
         }
         // Read on the main thread, checked above.
         nonisolated(unsafe) let vtable = VTable(reading: factory)

@@ -59,6 +59,14 @@ files = '^SDK/abi/(flow_module\.h|layout\.json|tools/dump-layout)$|^Modules/Meta
 pass_filenames = false
 
 [[repos.hooks]]
+id = "check-abi-layout-test"
+name = "module ABI layout rules"
+language = "system"
+entry = "scripts/check-abi-layout.sh --test"
+files = '^scripts/check-abi-layout\.sh$'
+pass_filenames = false
+
+[[repos.hooks]]
 id = "swift-test"
 name = "swift test"
 language = "system"

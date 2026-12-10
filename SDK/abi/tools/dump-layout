@@ -2,7 +2,8 @@
 """Prints the layout of the module ABI's structs as SDK/abi/layout.json (docs/architecture/modules.md#sdk).
 
 Covers every complete Flow* struct of SDK/abi/flow_module.h and FlowFrameInfo of the Shader ABI, as clang lays them out
-for arm64 in C and in Objective-C, which must agree. scripts/check-abi-layout.sh compares the snapshot with the headers.
+for arm64 in C and in Objective-C, which must agree; each under its typedef name, with its tag.
+scripts/check-abi-layout.sh compares the snapshot with the headers.
 
   SDK/abi/tools/dump-layout > SDK/abi/layout.json
 """
@@ -18,7 +19,7 @@ HEADER = ABI / "flow_module.h"
 SHADER_ABI = ROOT / "Modules/Metal/Shaders/Include/Flow/ShaderABI.h"
 MODES = (["-x", "c", "-std=c11"], ["-x", "objective-c", "-fobjc-arc"])
 
-RECORD = re.compile(r"^\s+0 \| struct (Flow\w+)$")
+RECORD = re.compile(r"^\s+0 \| struct ((Flow\w+?)(?:_r\d+)?)$")
 # Direct fields only: nested ones are indented further. The name is the last word after the type.
 FIELD = re.compile(r"^\s+(\d+) \|   (?! )\S.* (\w+)$")
 END = re.compile(r"^\s+\| \[sizeof=(\d+), align=(\d+)")
@@ -35,8 +36,8 @@ def layouts(mode):
         if line.startswith("*** Dumping AST Record Layout"):
             name = None
         elif match := RECORD.match(line):
-            name = match[1]
-            structs[name] = {"fields": []}
+            name = match[2]
+            structs[name] = {"tag": match[1], "fields": []}
         elif name is None:
             continue
         elif match := FIELD.match(line):
@@ -58,6 +59,7 @@ def main():
     lines = ["{", f'  "abi_major": {major[1]},', '  "structs": {']
     for index, (name, layout) in enumerate(c.items()):
         lines.append(f'    "{name}": {{')
+        lines.append(f'      "tag": "{layout["tag"]}",')
         lines.append(f'      "size": {layout["size"]},')
         lines.append(f'      "alignment": {layout["alignment"]},')
         lines.append('      "fields": [')

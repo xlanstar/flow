@@ -483,7 +483,7 @@ final class RegistryState {
         // Covering only `size` and `ctx`: the module left `size` unset.
         let size = UnsafeRawPointer(factory).load(as: UInt32.self)
         guard size > 2 * MemoryLayout<UnsafeRawPointer>.size else {
-            HostState.set(failure, "\(VTable.self).size is \(size); set it to sizeof(\(VTable.self))")
+            HostState.set(failure, "\(VTable.typedefName).size is \(size); set it to sizeof(\(VTable.typedefName))")
             return FLOW_ERROR_FAILED
         }
         let componentInfo = FlowComponentInfo(reading: info)

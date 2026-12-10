@@ -433,10 +433,6 @@ flowchart LR
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、副本、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
 - **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
-- **ABI struct 的 metadata**（優先度高，凍結 ABI 1 前處理）：`flow_module.h` 的 struct 在 Swift 的 mangling 不含模組名（`So…`），runtime 以名稱在整個行程共用 metadata，Flow 自己的也算在內。header 不同時，未特化的泛型程式碼（`Array`、`MemoryLayout<T>`、值的複製）用的是先建立者的 size。module alias 解決不了這個問題。
-    - **原型**：`FlowHost` 多一個欄位時靜態 size 為 144 B，後載入的舊版模組在泛型中仍得到 144 B（自己的 struct 是 112 B），泛型複製因此蓋掉相鄰欄位。
-    - **現況**：release 下 SDK 只為 `FlowTrack`、`FlowAttachment`、`FlowStr` 建立 metadata，Flow 只為 factory、`FlowDisplayNode`、`FlowScratchTexture`、`FlowStr` 建立；兩邊只共用不會成長的 `FlowStr`，所以目前不會觸發。一旦有 `size` 的 struct 加欄位，用不同 SDK 版本建置的 Swift 模組就可能越界讀寫。
-    - **候選**：SDK 不把有 `size` 的 struct 放進泛型與 `Array`，並以各型別固定的 size 讀寫；Flow 在第一次 `dlopen` 前先建立自己所有 ABI struct 的 metadata；以測試確認 SDK 的 release 建置不為這些 struct 建立 metadata。
 - **節點的每 plan 狀態**（ABI 1 凍結前）：`configure` 回傳每個 plan 的狀態，Flow 隨 plan 保存並傳給 `encode`，多模式節點不必以 atomic 共用、舊 plan 也不會讀到新值。需改 `FlowModuleAPI` 的 `RenderNode.configure`、`NodeScheduler` 與 ABI（`FlowNodeTextures` 追加 `plan` 與 `plan_release`，`FlowMetal4NodePass` 追加 `plan`；Flow 在主執行緒、GPU 用完該 plan 後 `plan_release`），各語言 SDK 的 `configure`／`encode` 一併改。
 - **多語言 SDK**：契約只有兩份 ABI（`flow_module.h` 與 Shader ABI，正本與副本見 [SDK](../docs/architecture/modules.md#sdk)），各語言的 SDK（含 Swift）都只是它們的實作。
     - **目錄**：`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK（與已有的範本 `SDK/<lang>/template`）；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。

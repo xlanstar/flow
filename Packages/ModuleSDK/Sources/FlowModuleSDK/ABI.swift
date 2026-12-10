@@ -10,6 +10,12 @@ package protocol ABIStruct {
 }
 
 extension ABIStruct {
+    /// Its typedef name in `flow_module.h`, for messages: Swift names it after its tag, `<name>_r<N>`.
+    package static var typedefName: String {
+        // Typedef names have no `_`; a Regex would link _StringProcessing.
+        String(String(describing: Self.self).prefix { $0 != "_" })
+    }
+
     /// Zeroed with `size` set to C's `sizeof`, for a struct this side writes or the callee fills.
     package static func empty() -> Self {
         var value = Self()

@@ -115,6 +115,23 @@ struct SDKModuleTests {
         #expect(!sdkClasses.union(templateClasses).contains { $0.hasPrefix("_TtC13FlowModuleSDK") })
     }
 
+    /// A module built with a later header, whose FlowHost grew and took the next tag, loads beside Flow and a module of
+    /// Flow's header: each image's generic code sees its own FlowHost size and copies no byte past it. Swift shares an
+    /// imported struct's type metadata in the process by its tag, and Flow's came first.
+    @Test func modulesOfAnotherHeaderRevisionKeepTheirFlowHostSize() async throws {
+        #expect(genericSize(FlowHost.self) == MemoryLayout<FlowHost>.size)
+        let sdk = try await ActivatedSDKModule()
+        let revised = try await TestModule.revisedHostTemplate()
+        try NativeModule(bundle: revised.bundle).activate(RecordingComponentRegistrar().context)
+        #expect(sdk.fixture.hostSize(generic: false) == MemoryLayout<FlowHost>.size)
+        #expect(revised.hostSize(generic: false) == MemoryLayout<FlowHost>.size + TestModule.revisedHostGrowth)
+        for module in [sdk.fixture, revised] {
+            #expect(module.hostSize(generic: true) == module.hostSize(generic: false))
+            #expect(module.hostCopyKeepsTheNextBytes)
+        }
+        #expect(genericSize(FlowHost.self) == MemoryLayout<FlowHost>.size)
+    }
+
     @Test func refusesIDsOutsideTheModulesID() async throws {
         let fixture = try await TestModule.sdk(manifest: TestModule.sdkManifest.merging(["id": "com.example.other"]) { $1 })
         let registrar = RecordingComponentRegistrar()
@@ -552,4 +569,10 @@ struct SDKDisplayNodeTests {
         #expect(drawn[0] == drawn[1])
         #expect(module.fixture.counter("invert_encode") == 1)
     }
+}
+
+/// `MemoryLayout<T>.size` from the type metadata, as HostLayoutProbe.swift's.
+@inline(never) @_optimize(none)
+private func genericSize<T>(_: T.Type) -> Int {
+    MemoryLayout<T>.size
 }

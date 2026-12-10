@@ -1,14 +1,134 @@
 #!/usr/bin/env bash
-# Checks that SDK/abi/layout.json is what SDK/abi/tools/dump-layout prints for the headers, and that against the
-# snapshot at $ABI_LAYOUT_BASE (default HEAD; CI sets the parent) FlowStr and FlowTime are unchanged and every other
-# struct only gained fields at the end, at or after its previous size: within one FLOW_MODULE_ABI_MAJOR, and always for
-# FlowFrameInfo, whose length modules read (docs/architecture/modules.md#sdk). Run by prek.
+# Checks that SDK/abi/layout.json is what SDK/abi/tools/dump-layout prints for the headers, that every struct but FlowStr,
+# FlowTime, and FlowFrameInfo is tagged <name>_r<N>, and against the snapshot at $ABI_LAYOUT_BASE (default HEAD; CI sets the parent):
+# - FlowStr and FlowTime are unchanged, and every other struct only gained fields at the end, at or after its previous
+#   size: within one FLOW_MODULE_ABI_MAJOR, and always for FlowFrameInfo, whose length modules read.
+# - A tagged struct keeps its tag while its size stays, and N goes up by one when the size changes, whatever the major:
+#   one process loads modules of every major. A new struct starts at _r1.
+# See docs/architecture/modules.md#sdk. `--test` checks these rules against altered snapshots. Run by prek.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 readonly SNAPSHOT=SDK/abi/layout.json
+
+# compare BASE PREVIOUS CURRENT: PREVIOUS is BASE's snapshot, or empty without one. compare --test CURRENT.
+compare() {
+    python3 - "$@" <<'EOF'
+import copy
+import json
+import re
+import sys
+
+# FlowStr and FlowTime never change; Swift SDKs do not import the Shader ABI's FlowFrameInfo.
+UNTAGGED = ("FlowStr", "FlowTime", "FlowFrameInfo")
+
+
+def revision(name, tag):
+    match = re.fullmatch(re.escape(name) + r"_r([1-9][0-9]*)", tag)
+    return int(match[1]) if match else None
+
+
+def appended_only(name, before, after):
+    count = len(before["fields"])
+    if name in ("FlowStr", "FlowTime") and any(after[key] != before[key] for key in ("size", "alignment", "fields")):
+        return [f"{name} changed; it never changes"]
+    if after["fields"][:count] != before["fields"]:
+        return [f"{name} changed a field; only append fields"]
+    if any(field["offset"] < before["size"] for field in after["fields"][count:]):
+        return [f"{name} gained a field before its previous size {before['size']}"]
+    return []
+
+
+def check(old, new):
+    errors = []
+    for name, after in new["structs"].items():
+        if name in UNTAGGED and after["tag"] != name:
+            errors.append(f"{name} is tagged {after['tag']}; tag it {name}")
+        elif name not in UNTAGGED and revision(name, after["tag"]) is None:
+            errors.append(f"{name} is tagged {after['tag']}; tag it {name}_r<N>, N from 1")
+    if old is None:
+        return errors
+    same_major = old["abi_major"] == new["abi_major"]
+    for name, before in old["structs"].items():
+        after = new["structs"].get(name)
+        layout_checked = same_major or name == "FlowFrameInfo"
+        if after is None:
+            errors += [f"{name} was removed"] if layout_checked else []
+            continue
+        if layout_checked:
+            errors += appended_only(name, before, after)
+        # Snapshots before tags have none.
+        if name in UNTAGGED or "tag" not in before:
+            continue
+        bumped = f"{name}_r{(revision(name, before['tag']) or 0) + 1}"
+        if after["size"] == before["size"] and after["tag"] != before["tag"]:
+            errors.append(f"{name} is tagged {after['tag']} with its size unchanged; keep {before['tag']}")
+        elif after["size"] != before["size"] and after["tag"] != bumped:
+            errors.append(f"{name} changed size from {before['size']} to {after['size']}; tag it {bumped}")
+    for name in new["structs"].keys() - old["structs"].keys() - set(UNTAGGED):
+        if new["structs"][name]["tag"] != f"{name}_r1":
+            errors.append(f"{name} is new; tag it {name}_r1")
+    return errors
+
+
+def test(snapshot):
+    def grown(layout, tag, major=0):
+        changed = copy.deepcopy(layout)
+        host = changed["structs"]["FlowHost"]
+        host["fields"].append({"name": "extra", "offset": host["size"]})
+        host["size"] += 8
+        host["tag"] = tag
+        changed["abi_major"] += major
+        return changed
+
+    def edited(layout, name, **values):
+        changed = copy.deepcopy(layout)
+        changed["structs"][name] = {**changed["structs"].get(name, {"size": 8, "alignment": 4, "fields": []}), **values}
+        return changed
+
+    untagged = copy.deepcopy(snapshot)
+    for layout in untagged["structs"].values():
+        del layout["tag"]
+    # (case, previous, current, passes)
+    cases = [
+        ("unchanged", snapshot, snapshot, True),
+        ("no base", None, snapshot, True),
+        ("base before tags", untagged, snapshot, True),
+        ("grown, tag bumped", snapshot, grown(snapshot, "FlowHost_r2"), True),
+        ("grown in a new major, tag bumped", snapshot, grown(snapshot, "FlowHost_r2", major=1), True),
+        ("new struct at _r1", snapshot, edited(snapshot, "FlowNew", tag="FlowNew_r1"), True),
+        ("grown, tag kept", snapshot, grown(snapshot, "FlowHost_r1"), False),
+        ("grown in a new major, tag kept", snapshot, grown(snapshot, "FlowHost_r1", major=1), False),
+        ("grown, revision skipped", snapshot, grown(snapshot, "FlowHost_r3"), False),
+        ("tag bumped, size kept", snapshot, edited(snapshot, "FlowHost", tag="FlowHost_r2"), False),
+        ("untagged", None, edited(snapshot, "FlowHost", tag="FlowHost"), False),
+        ("revision 0", None, edited(snapshot, "FlowHost", tag="FlowHost_r0"), False),
+        ("FlowStr tagged", None, edited(snapshot, "FlowStr", tag="FlowStr_r1"), False),
+        ("new struct at _r2", snapshot, edited(snapshot, "FlowNew", tag="FlowNew_r2"), False),
+        ("field moved", snapshot, edited(snapshot, "FlowHost", fields=snapshot["structs"]["FlowHost"]["fields"][1:]), False),
+    ]
+    wrong = [case for case, old, new, passes in cases if (not check(old, new)) != passes]
+    for case in wrong:
+        print(f"check-abi-layout --test: {case}: expected the opposite result", file=sys.stderr)
+    return 1 if wrong else 0
+
+
+if sys.argv[1] == "--test":
+    sys.exit(test(json.loads(sys.argv[2])))
+base, previous, current = sys.argv[1:]
+errors = check(json.loads(previous) if previous else None, json.loads(current))
+for error in errors:
+    print(f"check-abi-layout: {error} (against {base})", file=sys.stderr)
+sys.exit(1 if errors else 0)
+EOF
+}
+
+if [[ ${1:-} == --test ]]; then
+    compare --test "$(<"$SNAPSHOT")"
+    exit
+fi
 
 dumped="$(SDK/abi/tools/dump-layout)"
 if [[ $dumped != "$(<"$SNAPSHOT")" ]]; then
@@ -17,27 +137,5 @@ if [[ $dumped != "$(<"$SNAPSHOT")" ]]; then
 fi
 
 base="${ABI_LAYOUT_BASE:-HEAD}"
-previous="$(git show "$base:$SNAPSHOT" 2>/dev/null)" || exit 0
-python3 - "$base" "$previous" "$dumped" <<'EOF'
-import json
-import sys
-
-base = sys.argv[1]
-old, new = (json.loads(text) for text in sys.argv[2:])
-checked = old["structs"].keys() if old["abi_major"] == new["abi_major"] else ["FlowFrameInfo"]
-errors = []
-for name in checked:
-    before, after = old["structs"][name], new["structs"].get(name)
-    count = len(before["fields"])
-    if after is None:
-        errors.append(f"{name} was removed")
-    elif name in ("FlowStr", "FlowTime") and after != before:
-        errors.append(f"{name} changed; it never changes")
-    elif after["fields"][:count] != before["fields"]:
-        errors.append(f"{name} changed a field; only append fields")
-    elif any(field["offset"] < before["size"] for field in after["fields"][count:]):
-        errors.append(f"{name} gained a field before its previous size {before['size']}")
-for error in errors:
-    print(f"check-abi-layout: {error} (against {base})", file=sys.stderr)
-sys.exit(1 if errors else 0)
-EOF
+previous="$(git show "$base:$SNAPSHOT" 2>/dev/null)" || previous=""
+compare "$base" "$previous" "$dumped"

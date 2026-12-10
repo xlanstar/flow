@@ -44,8 +44,8 @@ final class TestModule {
         }
     }
 
-    /// SDKModule.swift and SDKNodes.swift with FlowModuleSDK linked statically, and AllocationCounter.c, built once per
-    /// process and written into each fixture with Contents/Resources/Invert.metallib.
+    /// SDKModule.swift, SDKNodes.swift, and HostLayoutProbe.swift with FlowModuleSDK linked statically, and
+    /// AllocationCounter.c, built once per process and written into each fixture with Contents/Resources/Invert.metallib.
     static func sdk(manifest: [String: any Sendable] = TestModule.sdkManifest) async throws -> TestModule {
         let binary = try await sdkBinary.value
         let library = try await invertLibrary.value
@@ -78,6 +78,16 @@ final class TestModule {
         return try await TestModule(manifest: manifest, validated: true) { _, output in try binary.write(to: output) }
     }
 
+    /// SDK/swift-template's module and HostLayoutProbe.swift, built once per process with FlowModuleSDK against a header
+    /// whose FlowHost grew by `revisedHostGrowth` bytes and took the next tag, as a later header revision would.
+    static func revisedHostTemplate() async throws -> TestModule {
+        let binary = try await revisedHostTemplateBinary.value
+        let manifest = ["id": "com.example.revised", "name": "Revised", "version": "1.0.0", "abi": 0] as [String: any Sendable]
+        return try await TestModule(manifest: manifest, validated: true) { _, output in try binary.write(to: output) }
+    }
+
+    static let revisedHostGrowth = 32
+
     private init(manifest: [String: any Sendable], validated: Bool, build: (_ root: URL, _ output: URL) async throws -> Void) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
@@ -104,7 +114,7 @@ final class TestModule {
     /// Each with FlowModuleSDK aliased after its manifest's id, as `flow-module init` writes it.
     private static let sdkBinary = Task {
         try await buildSDKModule(
-            [sources.appending(path: "SDKModule.swift"), sources.appending(path: "SDKNodes.swift")],
+            ["SDKModule.swift", "SDKNodes.swift", "HostLayoutProbe.swift"].map { sources.appending(path: $0) },
             named: "SDKModule",
             sdk: "FlowModuleSDK_com_example_sdk"
         )
@@ -115,6 +125,27 @@ final class TestModule {
             [templates.appending(path: "swift-template/Sources/MyModule/MyModule.swift")],
             named: "MyModule",
             sdk: "FlowModuleSDK_com_example_mymodule"
+        )
+    }
+
+    private static let revisedHostTemplateBinary = Task {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-revised-include", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.copyItem(at: include, to: directory)
+        let header = directory.appending(path: "flow_module.h")
+        var text = try String(contentsOf: header, encoding: .utf8)
+        guard let tag = text.firstMatch(of: /typedef struct FlowHost_r([0-9]+) \{/), let revision = Int(tag.output.1),
+              text.contains("\n} FlowHost;") else {
+            throw TestModuleError(message: "flow_module.h: no FlowHost_r<N>")
+        }
+        text = text.replacing(tag.output.0, with: "typedef struct FlowHost_r\(revision + 1) {")
+            .replacing("\n} FlowHost;", with: "\n    uint8_t revised[\(revisedHostGrowth)];\n} FlowHost;")
+        try text.write(to: header, atomically: true, encoding: .utf8)
+        return try await buildSDKModule(
+            [templates.appending(path: "swift-template/Sources/MyModule/MyModule.swift"), sources.appending(path: "HostLayoutProbe.swift")],
+            named: "MyModule",
+            sdk: "FlowModuleSDK_com_example_revised",
+            include: directory
         )
     }
 
@@ -188,15 +219,15 @@ final class TestModule {
     }
 
     private static let swiftFlags = [
-        "-target", "arm64-apple-macos26.0", "-swift-version", "6", "-parse-as-library", "-I", include.path,
+        "-target", "arm64-apple-macos26.0", "-swift-version", "6", "-parse-as-library",
         "-enable-upcoming-feature", "MemberImportVisibility", "-enable-upcoming-feature", "ExistentialAny",
         "-enable-upcoming-feature", "InternalImportsByDefault",
     ]
 
     /// The module `named` of `moduleSources` with FlowModuleSDK as `sdk`, as SwiftPM builds a `moduleAliases` dependency,
-    /// and AllocationCounter.c; the signed binary, its build directory removed. The SDK is compiled into a static library
-    /// as SwiftPM does in debug: a frontend per core rather than one for the whole module.
-    private static func buildSDKModule(_ moduleSources: [URL], named name: String, sdk: String) async throws -> Data {
+    /// FlowModuleABI from `include`, and AllocationCounter.c; the signed binary, its build directory removed. The SDK is
+    /// compiled into a static library as SwiftPM does in debug: a frontend per core rather than one for the whole module.
+    private static func buildSDKModule(_ moduleSources: [URL], named name: String, sdk: String, include: URL = include) async throws -> Data {
         let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -204,7 +235,8 @@ final class TestModule {
             .filter { $0.pathExtension == "swift" }
             .map(\.path)
         let counter = directory.appending(path: "AllocationCounter.o")
-        async let library: Void = run("swiftc", swiftFlags + [
+        let flags = swiftFlags + ["-I", include.path]
+        async let library: Void = run("swiftc", flags + [
             "-module-name", sdk, "-package-name", "ModuleSDK", "-j", "\(ProcessInfo.processInfo.activeProcessorCount)",
             "-emit-module", "-emit-module-path", directory.appending(path: "\(sdk).swiftmodule").path,
             "-emit-library", "-static", "-o", directory.appending(path: "lib\(sdk).a").path,
@@ -212,7 +244,7 @@ final class TestModule {
         async let counted: Void = run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, allocationCounter.path])
         _ = try await (library, counted)
         let output = directory.appending(path: "Module.dylib")
-        try await run("swiftc", swiftFlags + [
+        try await run("swiftc", flags + [
             "-module-name", name, "-module-alias", "FlowModuleSDK=\(sdk)", "-emit-library", "-I", directory.path, "-L", directory.path, "-l\(sdk)",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
         ] + moduleSources.map(\.path) + [counter.path])
@@ -263,6 +295,16 @@ final class TestModule {
         defer { _ = stop() }
         try body()
         return stop()
+    }
+
+    /// `flow_test_host_size(generic)` of the loaded image: HostLayoutProbe.swift's.
+    func hostSize(generic: Bool) -> Int {
+        symbol("flow_test_host_size", as: (@convention(c) (Bool) -> Int).self)(generic)
+    }
+
+    /// `flow_test_host_copy_keeps_the_next_bytes()` of the loaded image: HostLayoutProbe.swift's.
+    var hostCopyKeepsTheNextBytes: Bool {
+        symbol("flow_test_host_copy_keeps_the_next_bytes", as: (@convention(c) () -> Bool).self)()
     }
 
     /// `flow_test_register_again()`: what a module that kept its registry gets from it now.

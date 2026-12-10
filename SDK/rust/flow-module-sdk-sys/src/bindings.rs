@@ -123,22 +123,22 @@ pub type FlowMTL4ComputeCommandEncoder = *mut ::core::ffi::c_void;
 pub type FlowMTLResidencySet = *mut ::core::ffi::c_void;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowError {
+pub struct FlowError_r1 {
     pub size: u32,
     pub message: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowError"][::core::mem::size_of::<FlowError>() - 24usize];
-    ["Alignment of FlowError"][::core::mem::align_of::<FlowError>() - 8usize];
+    ["Size of FlowError_r1"][::core::mem::size_of::<FlowError_r1>() - 24usize];
+    ["Alignment of FlowError_r1"][::core::mem::align_of::<FlowError_r1>() - 8usize];
     [
-        "Offset of field: FlowError::size",
-    ][::core::mem::offset_of!(FlowError, size) - 0usize];
+        "Offset of field: FlowError_r1::size",
+    ][::core::mem::offset_of!(FlowError_r1, size) - 0usize];
     [
-        "Offset of field: FlowError::message",
-    ][::core::mem::offset_of!(FlowError, message) - 8usize];
+        "Offset of field: FlowError_r1::message",
+    ][::core::mem::offset_of!(FlowError_r1, message) - 8usize];
 };
-impl Default for FlowError {
+impl Default for FlowError_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -147,6 +147,7 @@ impl Default for FlowError {
         }
     }
 }
+pub type FlowError = FlowError_r1;
 #[repr(C)]
 #[derive(Debug)]
 pub struct FlowRef {
@@ -154,7 +155,7 @@ pub struct FlowRef {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowHost {
+pub struct FlowHost_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub capabilities: *const FlowStr,
@@ -205,45 +206,49 @@ pub struct FlowHost {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowHost"][::core::mem::size_of::<FlowHost>() - 112usize];
-    ["Alignment of FlowHost"][::core::mem::align_of::<FlowHost>() - 8usize];
+    ["Size of FlowHost_r1"][::core::mem::size_of::<FlowHost_r1>() - 112usize];
+    ["Alignment of FlowHost_r1"][::core::mem::align_of::<FlowHost_r1>() - 8usize];
     [
-        "Offset of field: FlowHost::size",
-    ][::core::mem::offset_of!(FlowHost, size) - 0usize];
-    ["Offset of field: FlowHost::ctx"][::core::mem::offset_of!(FlowHost, ctx) - 8usize];
+        "Offset of field: FlowHost_r1::size",
+    ][::core::mem::offset_of!(FlowHost_r1, size) - 0usize];
     [
-        "Offset of field: FlowHost::capabilities",
-    ][::core::mem::offset_of!(FlowHost, capabilities) - 16usize];
+        "Offset of field: FlowHost_r1::ctx",
+    ][::core::mem::offset_of!(FlowHost_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowHost::capability_count",
-    ][::core::mem::offset_of!(FlowHost, capability_count) - 24usize];
-    ["Offset of field: FlowHost::log"][::core::mem::offset_of!(FlowHost, log) - 32usize];
+        "Offset of field: FlowHost_r1::capabilities",
+    ][::core::mem::offset_of!(FlowHost_r1, capabilities) - 16usize];
     [
-        "Offset of field: FlowHost::error_set",
-    ][::core::mem::offset_of!(FlowHost, error_set) - 40usize];
+        "Offset of field: FlowHost_r1::capability_count",
+    ][::core::mem::offset_of!(FlowHost_r1, capability_count) - 24usize];
     [
-        "Offset of field: FlowHost::ref_make",
-    ][::core::mem::offset_of!(FlowHost, ref_make) - 48usize];
+        "Offset of field: FlowHost_r1::log",
+    ][::core::mem::offset_of!(FlowHost_r1, log) - 32usize];
     [
-        "Offset of field: FlowHost::ref_retain",
-    ][::core::mem::offset_of!(FlowHost, ref_retain) - 56usize];
+        "Offset of field: FlowHost_r1::error_set",
+    ][::core::mem::offset_of!(FlowHost_r1, error_set) - 40usize];
     [
-        "Offset of field: FlowHost::ref_release",
-    ][::core::mem::offset_of!(FlowHost, ref_release) - 64usize];
+        "Offset of field: FlowHost_r1::ref_make",
+    ][::core::mem::offset_of!(FlowHost_r1, ref_make) - 48usize];
     [
-        "Offset of field: FlowHost::error_clear",
-    ][::core::mem::offset_of!(FlowHost, error_clear) - 72usize];
+        "Offset of field: FlowHost_r1::ref_retain",
+    ][::core::mem::offset_of!(FlowHost_r1, ref_retain) - 56usize];
     [
-        "Offset of field: FlowHost::storage_directory",
-    ][::core::mem::offset_of!(FlowHost, storage_directory) - 80usize];
+        "Offset of field: FlowHost_r1::ref_release",
+    ][::core::mem::offset_of!(FlowHost_r1, ref_release) - 64usize];
     [
-        "Offset of field: FlowHost::resources_directory",
-    ][::core::mem::offset_of!(FlowHost, resources_directory) - 88usize];
+        "Offset of field: FlowHost_r1::error_clear",
+    ][::core::mem::offset_of!(FlowHost_r1, error_clear) - 72usize];
     [
-        "Offset of field: FlowHost::module_id",
-    ][::core::mem::offset_of!(FlowHost, module_id) - 96usize];
+        "Offset of field: FlowHost_r1::storage_directory",
+    ][::core::mem::offset_of!(FlowHost_r1, storage_directory) - 80usize];
+    [
+        "Offset of field: FlowHost_r1::resources_directory",
+    ][::core::mem::offset_of!(FlowHost_r1, resources_directory) - 88usize];
+    [
+        "Offset of field: FlowHost_r1::module_id",
+    ][::core::mem::offset_of!(FlowHost_r1, module_id) - 96usize];
 };
-impl Default for FlowHost {
+impl Default for FlowHost_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -252,9 +257,10 @@ impl Default for FlowHost {
         }
     }
 }
+pub type FlowHost = FlowHost_r1;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
-pub struct FlowHDRMetadata {
+pub struct FlowHDRMetadata_r1 {
     pub size: u32,
     pub max_cll: i32,
     pub max_fall: i32,
@@ -264,32 +270,35 @@ pub struct FlowHDRMetadata {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowHDRMetadata"][::core::mem::size_of::<FlowHDRMetadata>() - 96usize];
     [
-        "Alignment of FlowHDRMetadata",
-    ][::core::mem::align_of::<FlowHDRMetadata>() - 8usize];
+        "Size of FlowHDRMetadata_r1",
+    ][::core::mem::size_of::<FlowHDRMetadata_r1>() - 96usize];
     [
-        "Offset of field: FlowHDRMetadata::size",
-    ][::core::mem::offset_of!(FlowHDRMetadata, size) - 0usize];
+        "Alignment of FlowHDRMetadata_r1",
+    ][::core::mem::align_of::<FlowHDRMetadata_r1>() - 8usize];
     [
-        "Offset of field: FlowHDRMetadata::max_cll",
-    ][::core::mem::offset_of!(FlowHDRMetadata, max_cll) - 4usize];
+        "Offset of field: FlowHDRMetadata_r1::size",
+    ][::core::mem::offset_of!(FlowHDRMetadata_r1, size) - 0usize];
     [
-        "Offset of field: FlowHDRMetadata::max_fall",
-    ][::core::mem::offset_of!(FlowHDRMetadata, max_fall) - 8usize];
+        "Offset of field: FlowHDRMetadata_r1::max_cll",
+    ][::core::mem::offset_of!(FlowHDRMetadata_r1, max_cll) - 4usize];
     [
-        "Offset of field: FlowHDRMetadata::display_primaries",
-    ][::core::mem::offset_of!(FlowHDRMetadata, display_primaries) - 16usize];
+        "Offset of field: FlowHDRMetadata_r1::max_fall",
+    ][::core::mem::offset_of!(FlowHDRMetadata_r1, max_fall) - 8usize];
     [
-        "Offset of field: FlowHDRMetadata::display_luminance_min",
-    ][::core::mem::offset_of!(FlowHDRMetadata, display_luminance_min) - 80usize];
+        "Offset of field: FlowHDRMetadata_r1::display_primaries",
+    ][::core::mem::offset_of!(FlowHDRMetadata_r1, display_primaries) - 16usize];
     [
-        "Offset of field: FlowHDRMetadata::display_luminance_max",
-    ][::core::mem::offset_of!(FlowHDRMetadata, display_luminance_max) - 88usize];
+        "Offset of field: FlowHDRMetadata_r1::display_luminance_min",
+    ][::core::mem::offset_of!(FlowHDRMetadata_r1, display_luminance_min) - 80usize];
+    [
+        "Offset of field: FlowHDRMetadata_r1::display_luminance_max",
+    ][::core::mem::offset_of!(FlowHDRMetadata_r1, display_luminance_max) - 88usize];
 };
+pub type FlowHDRMetadata = FlowHDRMetadata_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowVideoFormat {
+pub struct FlowVideoFormat_r1 {
     pub size: u32,
     pub codec_tag: u32,
     pub codec: FlowStr,
@@ -320,93 +329,95 @@ pub struct FlowVideoFormat {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowVideoFormat"][::core::mem::size_of::<FlowVideoFormat>() - 112usize];
     [
-        "Alignment of FlowVideoFormat",
-    ][::core::mem::align_of::<FlowVideoFormat>() - 8usize];
+        "Size of FlowVideoFormat_r1",
+    ][::core::mem::size_of::<FlowVideoFormat_r1>() - 112usize];
     [
-        "Offset of field: FlowVideoFormat::size",
-    ][::core::mem::offset_of!(FlowVideoFormat, size) - 0usize];
+        "Alignment of FlowVideoFormat_r1",
+    ][::core::mem::align_of::<FlowVideoFormat_r1>() - 8usize];
     [
-        "Offset of field: FlowVideoFormat::codec_tag",
-    ][::core::mem::offset_of!(FlowVideoFormat, codec_tag) - 4usize];
+        "Offset of field: FlowVideoFormat_r1::size",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, size) - 0usize];
     [
-        "Offset of field: FlowVideoFormat::codec",
-    ][::core::mem::offset_of!(FlowVideoFormat, codec) - 8usize];
+        "Offset of field: FlowVideoFormat_r1::codec_tag",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, codec_tag) - 4usize];
     [
-        "Offset of field: FlowVideoFormat::profile",
-    ][::core::mem::offset_of!(FlowVideoFormat, profile) - 24usize];
+        "Offset of field: FlowVideoFormat_r1::codec",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, codec) - 8usize];
     [
-        "Offset of field: FlowVideoFormat::level",
-    ][::core::mem::offset_of!(FlowVideoFormat, level) - 28usize];
+        "Offset of field: FlowVideoFormat_r1::profile",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, profile) - 24usize];
     [
-        "Offset of field: FlowVideoFormat::bit_depth",
-    ][::core::mem::offset_of!(FlowVideoFormat, bit_depth) - 32usize];
+        "Offset of field: FlowVideoFormat_r1::level",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, level) - 28usize];
     [
-        "Offset of field: FlowVideoFormat::chroma_bit_depth",
-    ][::core::mem::offset_of!(FlowVideoFormat, chroma_bit_depth) - 36usize];
+        "Offset of field: FlowVideoFormat_r1::bit_depth",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, bit_depth) - 32usize];
     [
-        "Offset of field: FlowVideoFormat::width",
-    ][::core::mem::offset_of!(FlowVideoFormat, width) - 40usize];
+        "Offset of field: FlowVideoFormat_r1::chroma_bit_depth",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, chroma_bit_depth) - 36usize];
     [
-        "Offset of field: FlowVideoFormat::height",
-    ][::core::mem::offset_of!(FlowVideoFormat, height) - 44usize];
+        "Offset of field: FlowVideoFormat_r1::width",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, width) - 40usize];
     [
-        "Offset of field: FlowVideoFormat::rotation",
-    ][::core::mem::offset_of!(FlowVideoFormat, rotation) - 48usize];
+        "Offset of field: FlowVideoFormat_r1::height",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, height) - 44usize];
     [
-        "Offset of field: FlowVideoFormat::pixel_aspect_numerator",
-    ][::core::mem::offset_of!(FlowVideoFormat, pixel_aspect_numerator) - 52usize];
+        "Offset of field: FlowVideoFormat_r1::rotation",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, rotation) - 48usize];
     [
-        "Offset of field: FlowVideoFormat::pixel_aspect_denominator",
-    ][::core::mem::offset_of!(FlowVideoFormat, pixel_aspect_denominator) - 56usize];
+        "Offset of field: FlowVideoFormat_r1::pixel_aspect_numerator",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, pixel_aspect_numerator) - 52usize];
     [
-        "Offset of field: FlowVideoFormat::frame_rate_numerator",
-    ][::core::mem::offset_of!(FlowVideoFormat, frame_rate_numerator) - 60usize];
+        "Offset of field: FlowVideoFormat_r1::pixel_aspect_denominator",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, pixel_aspect_denominator) - 56usize];
     [
-        "Offset of field: FlowVideoFormat::frame_rate_denominator",
-    ][::core::mem::offset_of!(FlowVideoFormat, frame_rate_denominator) - 64usize];
+        "Offset of field: FlowVideoFormat_r1::frame_rate_numerator",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, frame_rate_numerator) - 60usize];
     [
-        "Offset of field: FlowVideoFormat::reorder_depth",
-    ][::core::mem::offset_of!(FlowVideoFormat, reorder_depth) - 68usize];
+        "Offset of field: FlowVideoFormat_r1::frame_rate_denominator",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, frame_rate_denominator) - 64usize];
     [
-        "Offset of field: FlowVideoFormat::chroma_format",
-    ][::core::mem::offset_of!(FlowVideoFormat, chroma_format) - 72usize];
+        "Offset of field: FlowVideoFormat_r1::reorder_depth",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, reorder_depth) - 68usize];
     [
-        "Offset of field: FlowVideoFormat::chroma_log2_horizontal",
-    ][::core::mem::offset_of!(FlowVideoFormat, chroma_log2_horizontal) - 73usize];
+        "Offset of field: FlowVideoFormat_r1::chroma_format",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, chroma_format) - 72usize];
     [
-        "Offset of field: FlowVideoFormat::chroma_log2_vertical",
-    ][::core::mem::offset_of!(FlowVideoFormat, chroma_log2_vertical) - 74usize];
+        "Offset of field: FlowVideoFormat_r1::chroma_log2_horizontal",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, chroma_log2_horizontal) - 73usize];
     [
-        "Offset of field: FlowVideoFormat::color_primaries",
-    ][::core::mem::offset_of!(FlowVideoFormat, color_primaries) - 75usize];
+        "Offset of field: FlowVideoFormat_r1::chroma_log2_vertical",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, chroma_log2_vertical) - 74usize];
     [
-        "Offset of field: FlowVideoFormat::color_transfer",
-    ][::core::mem::offset_of!(FlowVideoFormat, color_transfer) - 76usize];
+        "Offset of field: FlowVideoFormat_r1::color_primaries",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, color_primaries) - 75usize];
     [
-        "Offset of field: FlowVideoFormat::color_matrix",
-    ][::core::mem::offset_of!(FlowVideoFormat, color_matrix) - 77usize];
+        "Offset of field: FlowVideoFormat_r1::color_transfer",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, color_transfer) - 76usize];
     [
-        "Offset of field: FlowVideoFormat::color_range",
-    ][::core::mem::offset_of!(FlowVideoFormat, color_range) - 78usize];
+        "Offset of field: FlowVideoFormat_r1::color_matrix",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, color_matrix) - 77usize];
     [
-        "Offset of field: FlowVideoFormat::chroma_location",
-    ][::core::mem::offset_of!(FlowVideoFormat, chroma_location) - 79usize];
+        "Offset of field: FlowVideoFormat_r1::color_range",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, color_range) - 78usize];
     [
-        "Offset of field: FlowVideoFormat::mirrored",
-    ][::core::mem::offset_of!(FlowVideoFormat, mirrored) - 80usize];
+        "Offset of field: FlowVideoFormat_r1::chroma_location",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, chroma_location) - 79usize];
     [
-        "Offset of field: FlowVideoFormat::hdr",
-    ][::core::mem::offset_of!(FlowVideoFormat, hdr) - 88usize];
+        "Offset of field: FlowVideoFormat_r1::mirrored",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, mirrored) - 80usize];
     [
-        "Offset of field: FlowVideoFormat::extradata",
-    ][::core::mem::offset_of!(FlowVideoFormat, extradata) - 96usize];
+        "Offset of field: FlowVideoFormat_r1::hdr",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, hdr) - 88usize];
     [
-        "Offset of field: FlowVideoFormat::extradata_size",
-    ][::core::mem::offset_of!(FlowVideoFormat, extradata_size) - 104usize];
+        "Offset of field: FlowVideoFormat_r1::extradata",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, extradata) - 96usize];
+    [
+        "Offset of field: FlowVideoFormat_r1::extradata_size",
+    ][::core::mem::offset_of!(FlowVideoFormat_r1, extradata_size) - 104usize];
 };
-impl Default for FlowVideoFormat {
+impl Default for FlowVideoFormat_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -415,9 +426,10 @@ impl Default for FlowVideoFormat {
         }
     }
 }
+pub type FlowVideoFormat = FlowVideoFormat_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowAudioFormat {
+pub struct FlowAudioFormat_r1 {
     pub size: u32,
     pub codec_tag: u32,
     pub codec: FlowStr,
@@ -430,39 +442,41 @@ pub struct FlowAudioFormat {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowAudioFormat"][::core::mem::size_of::<FlowAudioFormat>() - 64usize];
     [
-        "Alignment of FlowAudioFormat",
-    ][::core::mem::align_of::<FlowAudioFormat>() - 8usize];
+        "Size of FlowAudioFormat_r1",
+    ][::core::mem::size_of::<FlowAudioFormat_r1>() - 64usize];
     [
-        "Offset of field: FlowAudioFormat::size",
-    ][::core::mem::offset_of!(FlowAudioFormat, size) - 0usize];
+        "Alignment of FlowAudioFormat_r1",
+    ][::core::mem::align_of::<FlowAudioFormat_r1>() - 8usize];
     [
-        "Offset of field: FlowAudioFormat::codec_tag",
-    ][::core::mem::offset_of!(FlowAudioFormat, codec_tag) - 4usize];
+        "Offset of field: FlowAudioFormat_r1::size",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, size) - 0usize];
     [
-        "Offset of field: FlowAudioFormat::codec",
-    ][::core::mem::offset_of!(FlowAudioFormat, codec) - 8usize];
+        "Offset of field: FlowAudioFormat_r1::codec_tag",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, codec_tag) - 4usize];
     [
-        "Offset of field: FlowAudioFormat::sample_rate",
-    ][::core::mem::offset_of!(FlowAudioFormat, sample_rate) - 24usize];
+        "Offset of field: FlowAudioFormat_r1::codec",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, codec) - 8usize];
     [
-        "Offset of field: FlowAudioFormat::channel_count",
-    ][::core::mem::offset_of!(FlowAudioFormat, channel_count) - 28usize];
+        "Offset of field: FlowAudioFormat_r1::sample_rate",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, sample_rate) - 24usize];
     [
-        "Offset of field: FlowAudioFormat::channel_mask",
-    ][::core::mem::offset_of!(FlowAudioFormat, channel_mask) - 32usize];
+        "Offset of field: FlowAudioFormat_r1::channel_count",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, channel_count) - 28usize];
     [
-        "Offset of field: FlowAudioFormat::block_align",
-    ][::core::mem::offset_of!(FlowAudioFormat, block_align) - 40usize];
+        "Offset of field: FlowAudioFormat_r1::channel_mask",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, channel_mask) - 32usize];
     [
-        "Offset of field: FlowAudioFormat::extradata",
-    ][::core::mem::offset_of!(FlowAudioFormat, extradata) - 48usize];
+        "Offset of field: FlowAudioFormat_r1::block_align",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, block_align) - 40usize];
     [
-        "Offset of field: FlowAudioFormat::extradata_size",
-    ][::core::mem::offset_of!(FlowAudioFormat, extradata_size) - 56usize];
+        "Offset of field: FlowAudioFormat_r1::extradata",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, extradata) - 48usize];
+    [
+        "Offset of field: FlowAudioFormat_r1::extradata_size",
+    ][::core::mem::offset_of!(FlowAudioFormat_r1, extradata_size) - 56usize];
 };
-impl Default for FlowAudioFormat {
+impl Default for FlowAudioFormat_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -471,9 +485,10 @@ impl Default for FlowAudioFormat {
         }
     }
 }
+pub type FlowAudioFormat = FlowAudioFormat_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowSubtitleFormat {
+pub struct FlowSubtitleFormat_r1 {
     pub size: u32,
     pub codec_tag: u32,
     pub codec: FlowStr,
@@ -485,34 +500,34 @@ pub struct FlowSubtitleFormat {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowSubtitleFormat",
-    ][::core::mem::size_of::<FlowSubtitleFormat>() - 48usize];
+        "Size of FlowSubtitleFormat_r1",
+    ][::core::mem::size_of::<FlowSubtitleFormat_r1>() - 48usize];
     [
-        "Alignment of FlowSubtitleFormat",
-    ][::core::mem::align_of::<FlowSubtitleFormat>() - 8usize];
+        "Alignment of FlowSubtitleFormat_r1",
+    ][::core::mem::align_of::<FlowSubtitleFormat_r1>() - 8usize];
     [
-        "Offset of field: FlowSubtitleFormat::size",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, size) - 0usize];
+        "Offset of field: FlowSubtitleFormat_r1::size",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, size) - 0usize];
     [
-        "Offset of field: FlowSubtitleFormat::codec_tag",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, codec_tag) - 4usize];
+        "Offset of field: FlowSubtitleFormat_r1::codec_tag",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, codec_tag) - 4usize];
     [
-        "Offset of field: FlowSubtitleFormat::codec",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, codec) - 8usize];
+        "Offset of field: FlowSubtitleFormat_r1::codec",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, codec) - 8usize];
     [
-        "Offset of field: FlowSubtitleFormat::width",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, width) - 24usize];
+        "Offset of field: FlowSubtitleFormat_r1::width",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, width) - 24usize];
     [
-        "Offset of field: FlowSubtitleFormat::height",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, height) - 28usize];
+        "Offset of field: FlowSubtitleFormat_r1::height",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, height) - 28usize];
     [
-        "Offset of field: FlowSubtitleFormat::extradata",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, extradata) - 32usize];
+        "Offset of field: FlowSubtitleFormat_r1::extradata",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, extradata) - 32usize];
     [
-        "Offset of field: FlowSubtitleFormat::extradata_size",
-    ][::core::mem::offset_of!(FlowSubtitleFormat, extradata_size) - 40usize];
+        "Offset of field: FlowSubtitleFormat_r1::extradata_size",
+    ][::core::mem::offset_of!(FlowSubtitleFormat_r1, extradata_size) - 40usize];
 };
-impl Default for FlowSubtitleFormat {
+impl Default for FlowSubtitleFormat_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -521,9 +536,10 @@ impl Default for FlowSubtitleFormat {
         }
     }
 }
+pub type FlowSubtitleFormat = FlowSubtitleFormat_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowTrack {
+pub struct FlowTrack_r1 {
     pub size: u32,
     pub index: i32,
     pub kind: i32,
@@ -537,40 +553,40 @@ pub struct FlowTrack {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowTrack"][::core::mem::size_of::<FlowTrack>() - 88usize];
-    ["Alignment of FlowTrack"][::core::mem::align_of::<FlowTrack>() - 8usize];
+    ["Size of FlowTrack_r1"][::core::mem::size_of::<FlowTrack_r1>() - 88usize];
+    ["Alignment of FlowTrack_r1"][::core::mem::align_of::<FlowTrack_r1>() - 8usize];
     [
-        "Offset of field: FlowTrack::size",
-    ][::core::mem::offset_of!(FlowTrack, size) - 0usize];
+        "Offset of field: FlowTrack_r1::size",
+    ][::core::mem::offset_of!(FlowTrack_r1, size) - 0usize];
     [
-        "Offset of field: FlowTrack::index",
-    ][::core::mem::offset_of!(FlowTrack, index) - 4usize];
+        "Offset of field: FlowTrack_r1::index",
+    ][::core::mem::offset_of!(FlowTrack_r1, index) - 4usize];
     [
-        "Offset of field: FlowTrack::kind",
-    ][::core::mem::offset_of!(FlowTrack, kind) - 8usize];
+        "Offset of field: FlowTrack_r1::kind",
+    ][::core::mem::offset_of!(FlowTrack_r1, kind) - 8usize];
     [
-        "Offset of field: FlowTrack::is_default",
-    ][::core::mem::offset_of!(FlowTrack, is_default) - 12usize];
+        "Offset of field: FlowTrack_r1::is_default",
+    ][::core::mem::offset_of!(FlowTrack_r1, is_default) - 12usize];
     [
-        "Offset of field: FlowTrack::video",
-    ][::core::mem::offset_of!(FlowTrack, video) - 16usize];
+        "Offset of field: FlowTrack_r1::video",
+    ][::core::mem::offset_of!(FlowTrack_r1, video) - 16usize];
     [
-        "Offset of field: FlowTrack::audio",
-    ][::core::mem::offset_of!(FlowTrack, audio) - 24usize];
+        "Offset of field: FlowTrack_r1::audio",
+    ][::core::mem::offset_of!(FlowTrack_r1, audio) - 24usize];
     [
-        "Offset of field: FlowTrack::subtitle",
-    ][::core::mem::offset_of!(FlowTrack, subtitle) - 32usize];
+        "Offset of field: FlowTrack_r1::subtitle",
+    ][::core::mem::offset_of!(FlowTrack_r1, subtitle) - 32usize];
     [
-        "Offset of field: FlowTrack::duration",
-    ][::core::mem::offset_of!(FlowTrack, duration) - 40usize];
+        "Offset of field: FlowTrack_r1::duration",
+    ][::core::mem::offset_of!(FlowTrack_r1, duration) - 40usize];
     [
-        "Offset of field: FlowTrack::language",
-    ][::core::mem::offset_of!(FlowTrack, language) - 56usize];
+        "Offset of field: FlowTrack_r1::language",
+    ][::core::mem::offset_of!(FlowTrack_r1, language) - 56usize];
     [
-        "Offset of field: FlowTrack::title",
-    ][::core::mem::offset_of!(FlowTrack, title) - 72usize];
+        "Offset of field: FlowTrack_r1::title",
+    ][::core::mem::offset_of!(FlowTrack_r1, title) - 72usize];
 };
-impl Default for FlowTrack {
+impl Default for FlowTrack_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -579,9 +595,10 @@ impl Default for FlowTrack {
         }
     }
 }
+pub type FlowTrack = FlowTrack_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowAttachment {
+pub struct FlowAttachment_r1 {
     pub size: u32,
     pub name: FlowStr,
     pub mime_type: FlowStr,
@@ -590,25 +607,27 @@ pub struct FlowAttachment {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowAttachment"][::core::mem::size_of::<FlowAttachment>() - 56usize];
-    ["Alignment of FlowAttachment"][::core::mem::align_of::<FlowAttachment>() - 8usize];
+    ["Size of FlowAttachment_r1"][::core::mem::size_of::<FlowAttachment_r1>() - 56usize];
     [
-        "Offset of field: FlowAttachment::size",
-    ][::core::mem::offset_of!(FlowAttachment, size) - 0usize];
+        "Alignment of FlowAttachment_r1",
+    ][::core::mem::align_of::<FlowAttachment_r1>() - 8usize];
     [
-        "Offset of field: FlowAttachment::name",
-    ][::core::mem::offset_of!(FlowAttachment, name) - 8usize];
+        "Offset of field: FlowAttachment_r1::size",
+    ][::core::mem::offset_of!(FlowAttachment_r1, size) - 0usize];
     [
-        "Offset of field: FlowAttachment::mime_type",
-    ][::core::mem::offset_of!(FlowAttachment, mime_type) - 24usize];
+        "Offset of field: FlowAttachment_r1::name",
+    ][::core::mem::offset_of!(FlowAttachment_r1, name) - 8usize];
     [
-        "Offset of field: FlowAttachment::data",
-    ][::core::mem::offset_of!(FlowAttachment, data) - 40usize];
+        "Offset of field: FlowAttachment_r1::mime_type",
+    ][::core::mem::offset_of!(FlowAttachment_r1, mime_type) - 24usize];
     [
-        "Offset of field: FlowAttachment::data_size",
-    ][::core::mem::offset_of!(FlowAttachment, data_size) - 48usize];
+        "Offset of field: FlowAttachment_r1::data",
+    ][::core::mem::offset_of!(FlowAttachment_r1, data) - 40usize];
+    [
+        "Offset of field: FlowAttachment_r1::data_size",
+    ][::core::mem::offset_of!(FlowAttachment_r1, data_size) - 48usize];
 };
-impl Default for FlowAttachment {
+impl Default for FlowAttachment_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -617,9 +636,10 @@ impl Default for FlowAttachment {
         }
     }
 }
+pub type FlowAttachment = FlowAttachment_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowPacket {
+pub struct FlowPacket_r1 {
     pub size: u32,
     pub track_index: i32,
     pub pts: FlowTime,
@@ -637,52 +657,52 @@ pub struct FlowPacket {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowPacket"][::core::mem::size_of::<FlowPacket>() - 104usize];
-    ["Alignment of FlowPacket"][::core::mem::align_of::<FlowPacket>() - 8usize];
+    ["Size of FlowPacket_r1"][::core::mem::size_of::<FlowPacket_r1>() - 104usize];
+    ["Alignment of FlowPacket_r1"][::core::mem::align_of::<FlowPacket_r1>() - 8usize];
     [
-        "Offset of field: FlowPacket::size",
-    ][::core::mem::offset_of!(FlowPacket, size) - 0usize];
+        "Offset of field: FlowPacket_r1::size",
+    ][::core::mem::offset_of!(FlowPacket_r1, size) - 0usize];
     [
-        "Offset of field: FlowPacket::track_index",
-    ][::core::mem::offset_of!(FlowPacket, track_index) - 4usize];
+        "Offset of field: FlowPacket_r1::track_index",
+    ][::core::mem::offset_of!(FlowPacket_r1, track_index) - 4usize];
     [
-        "Offset of field: FlowPacket::pts",
-    ][::core::mem::offset_of!(FlowPacket, pts) - 8usize];
+        "Offset of field: FlowPacket_r1::pts",
+    ][::core::mem::offset_of!(FlowPacket_r1, pts) - 8usize];
     [
-        "Offset of field: FlowPacket::dts",
-    ][::core::mem::offset_of!(FlowPacket, dts) - 24usize];
+        "Offset of field: FlowPacket_r1::dts",
+    ][::core::mem::offset_of!(FlowPacket_r1, dts) - 24usize];
     [
-        "Offset of field: FlowPacket::duration",
-    ][::core::mem::offset_of!(FlowPacket, duration) - 40usize];
+        "Offset of field: FlowPacket_r1::duration",
+    ][::core::mem::offset_of!(FlowPacket_r1, duration) - 40usize];
     [
-        "Offset of field: FlowPacket::bytes",
-    ][::core::mem::offset_of!(FlowPacket, bytes) - 56usize];
+        "Offset of field: FlowPacket_r1::bytes",
+    ][::core::mem::offset_of!(FlowPacket_r1, bytes) - 56usize];
     [
-        "Offset of field: FlowPacket::byte_count",
-    ][::core::mem::offset_of!(FlowPacket, byte_count) - 64usize];
+        "Offset of field: FlowPacket_r1::byte_count",
+    ][::core::mem::offset_of!(FlowPacket_r1, byte_count) - 64usize];
     [
-        "Offset of field: FlowPacket::owner",
-    ][::core::mem::offset_of!(FlowPacket, owner) - 72usize];
+        "Offset of field: FlowPacket_r1::owner",
+    ][::core::mem::offset_of!(FlowPacket_r1, owner) - 72usize];
     [
-        "Offset of field: FlowPacket::trim_start",
-    ][::core::mem::offset_of!(FlowPacket, trim_start) - 80usize];
+        "Offset of field: FlowPacket_r1::trim_start",
+    ][::core::mem::offset_of!(FlowPacket_r1, trim_start) - 80usize];
     [
-        "Offset of field: FlowPacket::trim_end",
-    ][::core::mem::offset_of!(FlowPacket, trim_end) - 84usize];
+        "Offset of field: FlowPacket_r1::trim_end",
+    ][::core::mem::offset_of!(FlowPacket_r1, trim_end) - 84usize];
     [
-        "Offset of field: FlowPacket::padding",
-    ][::core::mem::offset_of!(FlowPacket, padding) - 88usize];
+        "Offset of field: FlowPacket_r1::padding",
+    ][::core::mem::offset_of!(FlowPacket_r1, padding) - 88usize];
     [
-        "Offset of field: FlowPacket::generation",
-    ][::core::mem::offset_of!(FlowPacket, generation) - 92usize];
+        "Offset of field: FlowPacket_r1::generation",
+    ][::core::mem::offset_of!(FlowPacket_r1, generation) - 92usize];
     [
-        "Offset of field: FlowPacket::is_keyframe",
-    ][::core::mem::offset_of!(FlowPacket, is_keyframe) - 96usize];
+        "Offset of field: FlowPacket_r1::is_keyframe",
+    ][::core::mem::offset_of!(FlowPacket_r1, is_keyframe) - 96usize];
     [
-        "Offset of field: FlowPacket::is_discardable",
-    ][::core::mem::offset_of!(FlowPacket, is_discardable) - 97usize];
+        "Offset of field: FlowPacket_r1::is_discardable",
+    ][::core::mem::offset_of!(FlowPacket_r1, is_discardable) - 97usize];
 };
-impl Default for FlowPacket {
+impl Default for FlowPacket_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -691,9 +711,10 @@ impl Default for FlowPacket {
         }
     }
 }
+pub type FlowPacket = FlowPacket_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowVideoFrame {
+pub struct FlowVideoFrame_r1 {
     pub size: u32,
     pub generation: u32,
     pub pixel_buffer: CVPixelBufferRef,
@@ -711,52 +732,54 @@ pub struct FlowVideoFrame {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowVideoFrame"][::core::mem::size_of::<FlowVideoFrame>() - 72usize];
-    ["Alignment of FlowVideoFrame"][::core::mem::align_of::<FlowVideoFrame>() - 8usize];
+    ["Size of FlowVideoFrame_r1"][::core::mem::size_of::<FlowVideoFrame_r1>() - 72usize];
     [
-        "Offset of field: FlowVideoFrame::size",
-    ][::core::mem::offset_of!(FlowVideoFrame, size) - 0usize];
+        "Alignment of FlowVideoFrame_r1",
+    ][::core::mem::align_of::<FlowVideoFrame_r1>() - 8usize];
     [
-        "Offset of field: FlowVideoFrame::generation",
-    ][::core::mem::offset_of!(FlowVideoFrame, generation) - 4usize];
+        "Offset of field: FlowVideoFrame_r1::size",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, size) - 0usize];
     [
-        "Offset of field: FlowVideoFrame::pixel_buffer",
-    ][::core::mem::offset_of!(FlowVideoFrame, pixel_buffer) - 8usize];
+        "Offset of field: FlowVideoFrame_r1::generation",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, generation) - 4usize];
     [
-        "Offset of field: FlowVideoFrame::pts",
-    ][::core::mem::offset_of!(FlowVideoFrame, pts) - 16usize];
+        "Offset of field: FlowVideoFrame_r1::pixel_buffer",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, pixel_buffer) - 8usize];
     [
-        "Offset of field: FlowVideoFrame::duration",
-    ][::core::mem::offset_of!(FlowVideoFrame, duration) - 32usize];
+        "Offset of field: FlowVideoFrame_r1::pts",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, pts) - 16usize];
     [
-        "Offset of field: FlowVideoFrame::rotation",
-    ][::core::mem::offset_of!(FlowVideoFrame, rotation) - 48usize];
+        "Offset of field: FlowVideoFrame_r1::duration",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, duration) - 32usize];
     [
-        "Offset of field: FlowVideoFrame::pixel_aspect_numerator",
-    ][::core::mem::offset_of!(FlowVideoFrame, pixel_aspect_numerator) - 52usize];
+        "Offset of field: FlowVideoFrame_r1::rotation",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, rotation) - 48usize];
     [
-        "Offset of field: FlowVideoFrame::pixel_aspect_denominator",
-    ][::core::mem::offset_of!(FlowVideoFrame, pixel_aspect_denominator) - 56usize];
+        "Offset of field: FlowVideoFrame_r1::pixel_aspect_numerator",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, pixel_aspect_numerator) - 52usize];
     [
-        "Offset of field: FlowVideoFrame::color_primaries",
-    ][::core::mem::offset_of!(FlowVideoFrame, color_primaries) - 60usize];
+        "Offset of field: FlowVideoFrame_r1::pixel_aspect_denominator",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, pixel_aspect_denominator) - 56usize];
     [
-        "Offset of field: FlowVideoFrame::color_transfer",
-    ][::core::mem::offset_of!(FlowVideoFrame, color_transfer) - 61usize];
+        "Offset of field: FlowVideoFrame_r1::color_primaries",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, color_primaries) - 60usize];
     [
-        "Offset of field: FlowVideoFrame::color_matrix",
-    ][::core::mem::offset_of!(FlowVideoFrame, color_matrix) - 62usize];
+        "Offset of field: FlowVideoFrame_r1::color_transfer",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, color_transfer) - 61usize];
     [
-        "Offset of field: FlowVideoFrame::color_range",
-    ][::core::mem::offset_of!(FlowVideoFrame, color_range) - 63usize];
+        "Offset of field: FlowVideoFrame_r1::color_matrix",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, color_matrix) - 62usize];
     [
-        "Offset of field: FlowVideoFrame::chroma_location",
-    ][::core::mem::offset_of!(FlowVideoFrame, chroma_location) - 64usize];
+        "Offset of field: FlowVideoFrame_r1::color_range",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, color_range) - 63usize];
     [
-        "Offset of field: FlowVideoFrame::mirrored",
-    ][::core::mem::offset_of!(FlowVideoFrame, mirrored) - 65usize];
+        "Offset of field: FlowVideoFrame_r1::chroma_location",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, chroma_location) - 64usize];
+    [
+        "Offset of field: FlowVideoFrame_r1::mirrored",
+    ][::core::mem::offset_of!(FlowVideoFrame_r1, mirrored) - 65usize];
 };
-impl Default for FlowVideoFrame {
+impl Default for FlowVideoFrame_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -765,9 +788,10 @@ impl Default for FlowVideoFrame {
         }
     }
 }
+pub type FlowVideoFrame = FlowVideoFrame_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowMediaSource {
+pub struct FlowMediaSource_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub url: ::core::option::Option<
@@ -797,36 +821,38 @@ pub struct FlowMediaSource {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowMediaSource"][::core::mem::size_of::<FlowMediaSource>() - 64usize];
     [
-        "Alignment of FlowMediaSource",
-    ][::core::mem::align_of::<FlowMediaSource>() - 8usize];
+        "Size of FlowMediaSource_r1",
+    ][::core::mem::size_of::<FlowMediaSource_r1>() - 64usize];
     [
-        "Offset of field: FlowMediaSource::size",
-    ][::core::mem::offset_of!(FlowMediaSource, size) - 0usize];
+        "Alignment of FlowMediaSource_r1",
+    ][::core::mem::align_of::<FlowMediaSource_r1>() - 8usize];
     [
-        "Offset of field: FlowMediaSource::ctx",
-    ][::core::mem::offset_of!(FlowMediaSource, ctx) - 8usize];
+        "Offset of field: FlowMediaSource_r1::size",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, size) - 0usize];
     [
-        "Offset of field: FlowMediaSource::url",
-    ][::core::mem::offset_of!(FlowMediaSource, url) - 16usize];
+        "Offset of field: FlowMediaSource_r1::ctx",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowMediaSource::is_seekable",
-    ][::core::mem::offset_of!(FlowMediaSource, is_seekable) - 24usize];
+        "Offset of field: FlowMediaSource_r1::url",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, url) - 16usize];
     [
-        "Offset of field: FlowMediaSource::length",
-    ][::core::mem::offset_of!(FlowMediaSource, length) - 32usize];
+        "Offset of field: FlowMediaSource_r1::is_seekable",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, is_seekable) - 24usize];
     [
-        "Offset of field: FlowMediaSource::read",
-    ][::core::mem::offset_of!(FlowMediaSource, read) - 40usize];
+        "Offset of field: FlowMediaSource_r1::length",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, length) - 32usize];
     [
-        "Offset of field: FlowMediaSource::cancel",
-    ][::core::mem::offset_of!(FlowMediaSource, cancel) - 48usize];
+        "Offset of field: FlowMediaSource_r1::read",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, read) - 40usize];
     [
-        "Offset of field: FlowMediaSource::destroy",
-    ][::core::mem::offset_of!(FlowMediaSource, destroy) - 56usize];
+        "Offset of field: FlowMediaSource_r1::cancel",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, cancel) - 48usize];
+    [
+        "Offset of field: FlowMediaSource_r1::destroy",
+    ][::core::mem::offset_of!(FlowMediaSource_r1, destroy) - 56usize];
 };
-impl Default for FlowMediaSource {
+impl Default for FlowMediaSource_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -835,9 +861,10 @@ impl Default for FlowMediaSource {
         }
     }
 }
+pub type FlowMediaSource = FlowMediaSource_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowMediaSourceFactory {
+pub struct FlowMediaSourceFactory_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub open: ::core::option::Option<
@@ -855,25 +882,25 @@ pub struct FlowMediaSourceFactory {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowMediaSourceFactory",
-    ][::core::mem::size_of::<FlowMediaSourceFactory>() - 32usize];
+        "Size of FlowMediaSourceFactory_r1",
+    ][::core::mem::size_of::<FlowMediaSourceFactory_r1>() - 32usize];
     [
-        "Alignment of FlowMediaSourceFactory",
-    ][::core::mem::align_of::<FlowMediaSourceFactory>() - 8usize];
+        "Alignment of FlowMediaSourceFactory_r1",
+    ][::core::mem::align_of::<FlowMediaSourceFactory_r1>() - 8usize];
     [
-        "Offset of field: FlowMediaSourceFactory::size",
-    ][::core::mem::offset_of!(FlowMediaSourceFactory, size) - 0usize];
+        "Offset of field: FlowMediaSourceFactory_r1::size",
+    ][::core::mem::offset_of!(FlowMediaSourceFactory_r1, size) - 0usize];
     [
-        "Offset of field: FlowMediaSourceFactory::ctx",
-    ][::core::mem::offset_of!(FlowMediaSourceFactory, ctx) - 8usize];
+        "Offset of field: FlowMediaSourceFactory_r1::ctx",
+    ][::core::mem::offset_of!(FlowMediaSourceFactory_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowMediaSourceFactory::open",
-    ][::core::mem::offset_of!(FlowMediaSourceFactory, open) - 16usize];
+        "Offset of field: FlowMediaSourceFactory_r1::open",
+    ][::core::mem::offset_of!(FlowMediaSourceFactory_r1, open) - 16usize];
     [
-        "Offset of field: FlowMediaSourceFactory::destroy",
-    ][::core::mem::offset_of!(FlowMediaSourceFactory, destroy) - 24usize];
+        "Offset of field: FlowMediaSourceFactory_r1::destroy",
+    ][::core::mem::offset_of!(FlowMediaSourceFactory_r1, destroy) - 24usize];
 };
-impl Default for FlowMediaSourceFactory {
+impl Default for FlowMediaSourceFactory_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -882,9 +909,10 @@ impl Default for FlowMediaSourceFactory {
         }
     }
 }
+pub type FlowMediaSourceFactory = FlowMediaSourceFactory_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowMediaOpener {
+pub struct FlowMediaOpener_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub open: ::core::option::Option<
@@ -898,21 +926,23 @@ pub struct FlowMediaOpener {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowMediaOpener"][::core::mem::size_of::<FlowMediaOpener>() - 24usize];
     [
-        "Alignment of FlowMediaOpener",
-    ][::core::mem::align_of::<FlowMediaOpener>() - 8usize];
+        "Size of FlowMediaOpener_r1",
+    ][::core::mem::size_of::<FlowMediaOpener_r1>() - 24usize];
     [
-        "Offset of field: FlowMediaOpener::size",
-    ][::core::mem::offset_of!(FlowMediaOpener, size) - 0usize];
+        "Alignment of FlowMediaOpener_r1",
+    ][::core::mem::align_of::<FlowMediaOpener_r1>() - 8usize];
     [
-        "Offset of field: FlowMediaOpener::ctx",
-    ][::core::mem::offset_of!(FlowMediaOpener, ctx) - 8usize];
+        "Offset of field: FlowMediaOpener_r1::size",
+    ][::core::mem::offset_of!(FlowMediaOpener_r1, size) - 0usize];
     [
-        "Offset of field: FlowMediaOpener::open",
-    ][::core::mem::offset_of!(FlowMediaOpener, open) - 16usize];
+        "Offset of field: FlowMediaOpener_r1::ctx",
+    ][::core::mem::offset_of!(FlowMediaOpener_r1, ctx) - 8usize];
+    [
+        "Offset of field: FlowMediaOpener_r1::open",
+    ][::core::mem::offset_of!(FlowMediaOpener_r1, open) - 16usize];
 };
-impl Default for FlowMediaOpener {
+impl Default for FlowMediaOpener_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -921,9 +951,10 @@ impl Default for FlowMediaOpener {
         }
     }
 }
+pub type FlowMediaOpener = FlowMediaOpener_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowDemuxer {
+pub struct FlowDemuxer_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub track_count: ::core::option::Option<
@@ -977,43 +1008,43 @@ pub struct FlowDemuxer {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowDemuxer"][::core::mem::size_of::<FlowDemuxer>() - 88usize];
-    ["Alignment of FlowDemuxer"][::core::mem::align_of::<FlowDemuxer>() - 8usize];
+    ["Size of FlowDemuxer_r1"][::core::mem::size_of::<FlowDemuxer_r1>() - 88usize];
+    ["Alignment of FlowDemuxer_r1"][::core::mem::align_of::<FlowDemuxer_r1>() - 8usize];
     [
-        "Offset of field: FlowDemuxer::size",
-    ][::core::mem::offset_of!(FlowDemuxer, size) - 0usize];
+        "Offset of field: FlowDemuxer_r1::size",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, size) - 0usize];
     [
-        "Offset of field: FlowDemuxer::ctx",
-    ][::core::mem::offset_of!(FlowDemuxer, ctx) - 8usize];
+        "Offset of field: FlowDemuxer_r1::ctx",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowDemuxer::track_count",
-    ][::core::mem::offset_of!(FlowDemuxer, track_count) - 16usize];
+        "Offset of field: FlowDemuxer_r1::track_count",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, track_count) - 16usize];
     [
-        "Offset of field: FlowDemuxer::track",
-    ][::core::mem::offset_of!(FlowDemuxer, track) - 24usize];
+        "Offset of field: FlowDemuxer_r1::track",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, track) - 24usize];
     [
-        "Offset of field: FlowDemuxer::attachment_count",
-    ][::core::mem::offset_of!(FlowDemuxer, attachment_count) - 32usize];
+        "Offset of field: FlowDemuxer_r1::attachment_count",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, attachment_count) - 32usize];
     [
-        "Offset of field: FlowDemuxer::attachment",
-    ][::core::mem::offset_of!(FlowDemuxer, attachment) - 40usize];
+        "Offset of field: FlowDemuxer_r1::attachment",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, attachment) - 40usize];
     [
-        "Offset of field: FlowDemuxer::set_enabled_tracks",
-    ][::core::mem::offset_of!(FlowDemuxer, set_enabled_tracks) - 48usize];
+        "Offset of field: FlowDemuxer_r1::set_enabled_tracks",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, set_enabled_tracks) - 48usize];
     [
-        "Offset of field: FlowDemuxer::read_packet",
-    ][::core::mem::offset_of!(FlowDemuxer, read_packet) - 56usize];
+        "Offset of field: FlowDemuxer_r1::read_packet",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, read_packet) - 56usize];
     [
-        "Offset of field: FlowDemuxer::seek",
-    ][::core::mem::offset_of!(FlowDemuxer, seek) - 64usize];
+        "Offset of field: FlowDemuxer_r1::seek",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, seek) - 64usize];
     [
-        "Offset of field: FlowDemuxer::cancel",
-    ][::core::mem::offset_of!(FlowDemuxer, cancel) - 72usize];
+        "Offset of field: FlowDemuxer_r1::cancel",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, cancel) - 72usize];
     [
-        "Offset of field: FlowDemuxer::destroy",
-    ][::core::mem::offset_of!(FlowDemuxer, destroy) - 80usize];
+        "Offset of field: FlowDemuxer_r1::destroy",
+    ][::core::mem::offset_of!(FlowDemuxer_r1, destroy) - 80usize];
 };
-impl Default for FlowDemuxer {
+impl Default for FlowDemuxer_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1022,9 +1053,10 @@ impl Default for FlowDemuxer {
         }
     }
 }
+pub type FlowDemuxer = FlowDemuxer_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowDemuxerFactory {
+pub struct FlowDemuxerFactory_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub probe: ::core::option::Option<
@@ -1049,28 +1081,28 @@ pub struct FlowDemuxerFactory {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowDemuxerFactory",
-    ][::core::mem::size_of::<FlowDemuxerFactory>() - 40usize];
+        "Size of FlowDemuxerFactory_r1",
+    ][::core::mem::size_of::<FlowDemuxerFactory_r1>() - 40usize];
     [
-        "Alignment of FlowDemuxerFactory",
-    ][::core::mem::align_of::<FlowDemuxerFactory>() - 8usize];
+        "Alignment of FlowDemuxerFactory_r1",
+    ][::core::mem::align_of::<FlowDemuxerFactory_r1>() - 8usize];
     [
-        "Offset of field: FlowDemuxerFactory::size",
-    ][::core::mem::offset_of!(FlowDemuxerFactory, size) - 0usize];
+        "Offset of field: FlowDemuxerFactory_r1::size",
+    ][::core::mem::offset_of!(FlowDemuxerFactory_r1, size) - 0usize];
     [
-        "Offset of field: FlowDemuxerFactory::ctx",
-    ][::core::mem::offset_of!(FlowDemuxerFactory, ctx) - 8usize];
+        "Offset of field: FlowDemuxerFactory_r1::ctx",
+    ][::core::mem::offset_of!(FlowDemuxerFactory_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowDemuxerFactory::probe",
-    ][::core::mem::offset_of!(FlowDemuxerFactory, probe) - 16usize];
+        "Offset of field: FlowDemuxerFactory_r1::probe",
+    ][::core::mem::offset_of!(FlowDemuxerFactory_r1, probe) - 16usize];
     [
-        "Offset of field: FlowDemuxerFactory::make",
-    ][::core::mem::offset_of!(FlowDemuxerFactory, make) - 24usize];
+        "Offset of field: FlowDemuxerFactory_r1::make",
+    ][::core::mem::offset_of!(FlowDemuxerFactory_r1, make) - 24usize];
     [
-        "Offset of field: FlowDemuxerFactory::destroy",
-    ][::core::mem::offset_of!(FlowDemuxerFactory, destroy) - 32usize];
+        "Offset of field: FlowDemuxerFactory_r1::destroy",
+    ][::core::mem::offset_of!(FlowDemuxerFactory_r1, destroy) - 32usize];
 };
-impl Default for FlowDemuxerFactory {
+impl Default for FlowDemuxerFactory_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1079,9 +1111,10 @@ impl Default for FlowDemuxerFactory {
         }
     }
 }
+pub type FlowDemuxerFactory = FlowDemuxerFactory_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowFrameSink {
+pub struct FlowFrameSink_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub push: ::core::option::Option<
@@ -1093,22 +1126,25 @@ pub struct FlowFrameSink {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowFrameSink"][::core::mem::size_of::<FlowFrameSink>() - 32usize];
-    ["Alignment of FlowFrameSink"][::core::mem::align_of::<FlowFrameSink>() - 8usize];
+    ["Size of FlowFrameSink_r1"][::core::mem::size_of::<FlowFrameSink_r1>() - 32usize];
     [
-        "Offset of field: FlowFrameSink::size",
-    ][::core::mem::offset_of!(FlowFrameSink, size) - 0usize];
+        "Alignment of FlowFrameSink_r1",
+    ][::core::mem::align_of::<FlowFrameSink_r1>() - 8usize];
     [
-        "Offset of field: FlowFrameSink::ctx",
-    ][::core::mem::offset_of!(FlowFrameSink, ctx) - 8usize];
+        "Offset of field: FlowFrameSink_r1::size",
+    ][::core::mem::offset_of!(FlowFrameSink_r1, size) - 0usize];
     [
-        "Offset of field: FlowFrameSink::push",
-    ][::core::mem::offset_of!(FlowFrameSink, push) - 16usize];
+        "Offset of field: FlowFrameSink_r1::ctx",
+    ][::core::mem::offset_of!(FlowFrameSink_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowFrameSink::frames_in_flight_did_decrease",
-    ][::core::mem::offset_of!(FlowFrameSink, frames_in_flight_did_decrease) - 24usize];
+        "Offset of field: FlowFrameSink_r1::push",
+    ][::core::mem::offset_of!(FlowFrameSink_r1, push) - 16usize];
+    [
+        "Offset of field: FlowFrameSink_r1::frames_in_flight_did_decrease",
+    ][::core::mem::offset_of!(FlowFrameSink_r1, frames_in_flight_did_decrease)
+        - 24usize];
 };
-impl Default for FlowFrameSink {
+impl Default for FlowFrameSink_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1117,9 +1153,10 @@ impl Default for FlowFrameSink {
         }
     }
 }
+pub type FlowFrameSink = FlowFrameSink_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowVideoDecoder {
+pub struct FlowVideoDecoder_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub output_format: ::core::option::Option<
@@ -1153,42 +1190,44 @@ pub struct FlowVideoDecoder {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowVideoDecoder"][::core::mem::size_of::<FlowVideoDecoder>() - 80usize];
     [
-        "Alignment of FlowVideoDecoder",
-    ][::core::mem::align_of::<FlowVideoDecoder>() - 8usize];
+        "Size of FlowVideoDecoder_r1",
+    ][::core::mem::size_of::<FlowVideoDecoder_r1>() - 80usize];
     [
-        "Offset of field: FlowVideoDecoder::size",
-    ][::core::mem::offset_of!(FlowVideoDecoder, size) - 0usize];
+        "Alignment of FlowVideoDecoder_r1",
+    ][::core::mem::align_of::<FlowVideoDecoder_r1>() - 8usize];
     [
-        "Offset of field: FlowVideoDecoder::ctx",
-    ][::core::mem::offset_of!(FlowVideoDecoder, ctx) - 8usize];
+        "Offset of field: FlowVideoDecoder_r1::size",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, size) - 0usize];
     [
-        "Offset of field: FlowVideoDecoder::output_format",
-    ][::core::mem::offset_of!(FlowVideoDecoder, output_format) - 16usize];
+        "Offset of field: FlowVideoDecoder_r1::ctx",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowVideoDecoder::output_is_native",
-    ][::core::mem::offset_of!(FlowVideoDecoder, output_is_native) - 24usize];
+        "Offset of field: FlowVideoDecoder_r1::output_format",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, output_format) - 16usize];
     [
-        "Offset of field: FlowVideoDecoder::frames_in_flight",
-    ][::core::mem::offset_of!(FlowVideoDecoder, frames_in_flight) - 32usize];
+        "Offset of field: FlowVideoDecoder_r1::output_is_native",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, output_is_native) - 24usize];
     [
-        "Offset of field: FlowVideoDecoder::output_delay",
-    ][::core::mem::offset_of!(FlowVideoDecoder, output_delay) - 40usize];
+        "Offset of field: FlowVideoDecoder_r1::frames_in_flight",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, frames_in_flight) - 32usize];
     [
-        "Offset of field: FlowVideoDecoder::decode",
-    ][::core::mem::offset_of!(FlowVideoDecoder, decode) - 48usize];
+        "Offset of field: FlowVideoDecoder_r1::output_delay",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, output_delay) - 40usize];
     [
-        "Offset of field: FlowVideoDecoder::drain",
-    ][::core::mem::offset_of!(FlowVideoDecoder, drain) - 56usize];
+        "Offset of field: FlowVideoDecoder_r1::decode",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, decode) - 48usize];
     [
-        "Offset of field: FlowVideoDecoder::flush",
-    ][::core::mem::offset_of!(FlowVideoDecoder, flush) - 64usize];
+        "Offset of field: FlowVideoDecoder_r1::drain",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, drain) - 56usize];
     [
-        "Offset of field: FlowVideoDecoder::destroy",
-    ][::core::mem::offset_of!(FlowVideoDecoder, destroy) - 72usize];
+        "Offset of field: FlowVideoDecoder_r1::flush",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, flush) - 64usize];
+    [
+        "Offset of field: FlowVideoDecoder_r1::destroy",
+    ][::core::mem::offset_of!(FlowVideoDecoder_r1, destroy) - 72usize];
 };
-impl Default for FlowVideoDecoder {
+impl Default for FlowVideoDecoder_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1197,9 +1236,10 @@ impl Default for FlowVideoDecoder {
         }
     }
 }
+pub type FlowVideoDecoder = FlowVideoDecoder_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowVideoDecoderConfiguration {
+pub struct FlowVideoDecoderConfiguration_r1 {
     pub size: u32,
     pub format: *const FlowVideoFormat,
     pub accepting: *const u32,
@@ -1210,31 +1250,32 @@ pub struct FlowVideoDecoderConfiguration {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowVideoDecoderConfiguration",
-    ][::core::mem::size_of::<FlowVideoDecoderConfiguration>() - 40usize];
+        "Size of FlowVideoDecoderConfiguration_r1",
+    ][::core::mem::size_of::<FlowVideoDecoderConfiguration_r1>() - 40usize];
     [
-        "Alignment of FlowVideoDecoderConfiguration",
-    ][::core::mem::align_of::<FlowVideoDecoderConfiguration>() - 8usize];
+        "Alignment of FlowVideoDecoderConfiguration_r1",
+    ][::core::mem::align_of::<FlowVideoDecoderConfiguration_r1>() - 8usize];
     [
-        "Offset of field: FlowVideoDecoderConfiguration::size",
-    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration, size) - 0usize];
+        "Offset of field: FlowVideoDecoderConfiguration_r1::size",
+    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration_r1, size) - 0usize];
     [
-        "Offset of field: FlowVideoDecoderConfiguration::format",
-    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration, format) - 8usize];
+        "Offset of field: FlowVideoDecoderConfiguration_r1::format",
+    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration_r1, format) - 8usize];
     [
-        "Offset of field: FlowVideoDecoderConfiguration::accepting",
-    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration, accepting) - 16usize];
+        "Offset of field: FlowVideoDecoderConfiguration_r1::accepting",
+    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration_r1, accepting) - 16usize];
     [
-        "Offset of field: FlowVideoDecoderConfiguration::accepting_count",
-    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration, accepting_count) - 24usize];
+        "Offset of field: FlowVideoDecoderConfiguration_r1::accepting_count",
+    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration_r1, accepting_count)
+        - 24usize];
     [
-        "Offset of field: FlowVideoDecoderConfiguration::held_frames",
-    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration, held_frames) - 28usize];
+        "Offset of field: FlowVideoDecoderConfiguration_r1::held_frames",
+    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration_r1, held_frames) - 28usize];
     [
-        "Offset of field: FlowVideoDecoderConfiguration::background",
-    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration, background) - 32usize];
+        "Offset of field: FlowVideoDecoderConfiguration_r1::background",
+    ][::core::mem::offset_of!(FlowVideoDecoderConfiguration_r1, background) - 32usize];
 };
-impl Default for FlowVideoDecoderConfiguration {
+impl Default for FlowVideoDecoderConfiguration_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1243,9 +1284,10 @@ impl Default for FlowVideoDecoderConfiguration {
         }
     }
 }
+pub type FlowVideoDecoderConfiguration = FlowVideoDecoderConfiguration_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowVideoDecoderFactory {
+pub struct FlowVideoDecoderFactory_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub support: ::core::option::Option<
@@ -1273,28 +1315,28 @@ pub struct FlowVideoDecoderFactory {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowVideoDecoderFactory",
-    ][::core::mem::size_of::<FlowVideoDecoderFactory>() - 40usize];
+        "Size of FlowVideoDecoderFactory_r1",
+    ][::core::mem::size_of::<FlowVideoDecoderFactory_r1>() - 40usize];
     [
-        "Alignment of FlowVideoDecoderFactory",
-    ][::core::mem::align_of::<FlowVideoDecoderFactory>() - 8usize];
+        "Alignment of FlowVideoDecoderFactory_r1",
+    ][::core::mem::align_of::<FlowVideoDecoderFactory_r1>() - 8usize];
     [
-        "Offset of field: FlowVideoDecoderFactory::size",
-    ][::core::mem::offset_of!(FlowVideoDecoderFactory, size) - 0usize];
+        "Offset of field: FlowVideoDecoderFactory_r1::size",
+    ][::core::mem::offset_of!(FlowVideoDecoderFactory_r1, size) - 0usize];
     [
-        "Offset of field: FlowVideoDecoderFactory::ctx",
-    ][::core::mem::offset_of!(FlowVideoDecoderFactory, ctx) - 8usize];
+        "Offset of field: FlowVideoDecoderFactory_r1::ctx",
+    ][::core::mem::offset_of!(FlowVideoDecoderFactory_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowVideoDecoderFactory::support",
-    ][::core::mem::offset_of!(FlowVideoDecoderFactory, support) - 16usize];
+        "Offset of field: FlowVideoDecoderFactory_r1::support",
+    ][::core::mem::offset_of!(FlowVideoDecoderFactory_r1, support) - 16usize];
     [
-        "Offset of field: FlowVideoDecoderFactory::make",
-    ][::core::mem::offset_of!(FlowVideoDecoderFactory, make) - 24usize];
+        "Offset of field: FlowVideoDecoderFactory_r1::make",
+    ][::core::mem::offset_of!(FlowVideoDecoderFactory_r1, make) - 24usize];
     [
-        "Offset of field: FlowVideoDecoderFactory::destroy",
-    ][::core::mem::offset_of!(FlowVideoDecoderFactory, destroy) - 32usize];
+        "Offset of field: FlowVideoDecoderFactory_r1::destroy",
+    ][::core::mem::offset_of!(FlowVideoDecoderFactory_r1, destroy) - 32usize];
 };
-impl Default for FlowVideoDecoderFactory {
+impl Default for FlowVideoDecoderFactory_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1303,9 +1345,10 @@ impl Default for FlowVideoDecoderFactory {
         }
     }
 }
+pub type FlowVideoDecoderFactory = FlowVideoDecoderFactory_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowPCMFormat {
+pub struct FlowPCMFormat_r1 {
     pub size: u32,
     pub sample_rate: i32,
     pub channel_count: i32,
@@ -1313,22 +1356,24 @@ pub struct FlowPCMFormat {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowPCMFormat"][::core::mem::size_of::<FlowPCMFormat>() - 32usize];
-    ["Alignment of FlowPCMFormat"][::core::mem::align_of::<FlowPCMFormat>() - 8usize];
+    ["Size of FlowPCMFormat_r1"][::core::mem::size_of::<FlowPCMFormat_r1>() - 32usize];
     [
-        "Offset of field: FlowPCMFormat::size",
-    ][::core::mem::offset_of!(FlowPCMFormat, size) - 0usize];
+        "Alignment of FlowPCMFormat_r1",
+    ][::core::mem::align_of::<FlowPCMFormat_r1>() - 8usize];
     [
-        "Offset of field: FlowPCMFormat::sample_rate",
-    ][::core::mem::offset_of!(FlowPCMFormat, sample_rate) - 4usize];
+        "Offset of field: FlowPCMFormat_r1::size",
+    ][::core::mem::offset_of!(FlowPCMFormat_r1, size) - 0usize];
     [
-        "Offset of field: FlowPCMFormat::channel_count",
-    ][::core::mem::offset_of!(FlowPCMFormat, channel_count) - 8usize];
+        "Offset of field: FlowPCMFormat_r1::sample_rate",
+    ][::core::mem::offset_of!(FlowPCMFormat_r1, sample_rate) - 4usize];
     [
-        "Offset of field: FlowPCMFormat::passthrough",
-    ][::core::mem::offset_of!(FlowPCMFormat, passthrough) - 16usize];
+        "Offset of field: FlowPCMFormat_r1::channel_count",
+    ][::core::mem::offset_of!(FlowPCMFormat_r1, channel_count) - 8usize];
+    [
+        "Offset of field: FlowPCMFormat_r1::passthrough",
+    ][::core::mem::offset_of!(FlowPCMFormat_r1, passthrough) - 16usize];
 };
-impl Default for FlowPCMFormat {
+impl Default for FlowPCMFormat_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1337,9 +1382,10 @@ impl Default for FlowPCMFormat {
         }
     }
 }
+pub type FlowPCMFormat = FlowPCMFormat_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowPCMSink {
+pub struct FlowPCMSink_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub write: ::core::option::Option<
@@ -1353,19 +1399,19 @@ pub struct FlowPCMSink {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowPCMSink"][::core::mem::size_of::<FlowPCMSink>() - 24usize];
-    ["Alignment of FlowPCMSink"][::core::mem::align_of::<FlowPCMSink>() - 8usize];
+    ["Size of FlowPCMSink_r1"][::core::mem::size_of::<FlowPCMSink_r1>() - 24usize];
+    ["Alignment of FlowPCMSink_r1"][::core::mem::align_of::<FlowPCMSink_r1>() - 8usize];
     [
-        "Offset of field: FlowPCMSink::size",
-    ][::core::mem::offset_of!(FlowPCMSink, size) - 0usize];
+        "Offset of field: FlowPCMSink_r1::size",
+    ][::core::mem::offset_of!(FlowPCMSink_r1, size) - 0usize];
     [
-        "Offset of field: FlowPCMSink::ctx",
-    ][::core::mem::offset_of!(FlowPCMSink, ctx) - 8usize];
+        "Offset of field: FlowPCMSink_r1::ctx",
+    ][::core::mem::offset_of!(FlowPCMSink_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowPCMSink::write",
-    ][::core::mem::offset_of!(FlowPCMSink, write) - 16usize];
+        "Offset of field: FlowPCMSink_r1::write",
+    ][::core::mem::offset_of!(FlowPCMSink_r1, write) - 16usize];
 };
-impl Default for FlowPCMSink {
+impl Default for FlowPCMSink_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1374,9 +1420,10 @@ impl Default for FlowPCMSink {
         }
     }
 }
+pub type FlowPCMSink = FlowPCMSink_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowAudioDecoder {
+pub struct FlowAudioDecoder_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub decode: ::core::option::Option<
@@ -1398,30 +1445,32 @@ pub struct FlowAudioDecoder {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowAudioDecoder"][::core::mem::size_of::<FlowAudioDecoder>() - 48usize];
     [
-        "Alignment of FlowAudioDecoder",
-    ][::core::mem::align_of::<FlowAudioDecoder>() - 8usize];
+        "Size of FlowAudioDecoder_r1",
+    ][::core::mem::size_of::<FlowAudioDecoder_r1>() - 48usize];
     [
-        "Offset of field: FlowAudioDecoder::size",
-    ][::core::mem::offset_of!(FlowAudioDecoder, size) - 0usize];
+        "Alignment of FlowAudioDecoder_r1",
+    ][::core::mem::align_of::<FlowAudioDecoder_r1>() - 8usize];
     [
-        "Offset of field: FlowAudioDecoder::ctx",
-    ][::core::mem::offset_of!(FlowAudioDecoder, ctx) - 8usize];
+        "Offset of field: FlowAudioDecoder_r1::size",
+    ][::core::mem::offset_of!(FlowAudioDecoder_r1, size) - 0usize];
     [
-        "Offset of field: FlowAudioDecoder::decode",
-    ][::core::mem::offset_of!(FlowAudioDecoder, decode) - 16usize];
+        "Offset of field: FlowAudioDecoder_r1::ctx",
+    ][::core::mem::offset_of!(FlowAudioDecoder_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowAudioDecoder::drain",
-    ][::core::mem::offset_of!(FlowAudioDecoder, drain) - 24usize];
+        "Offset of field: FlowAudioDecoder_r1::decode",
+    ][::core::mem::offset_of!(FlowAudioDecoder_r1, decode) - 16usize];
     [
-        "Offset of field: FlowAudioDecoder::flush",
-    ][::core::mem::offset_of!(FlowAudioDecoder, flush) - 32usize];
+        "Offset of field: FlowAudioDecoder_r1::drain",
+    ][::core::mem::offset_of!(FlowAudioDecoder_r1, drain) - 24usize];
     [
-        "Offset of field: FlowAudioDecoder::destroy",
-    ][::core::mem::offset_of!(FlowAudioDecoder, destroy) - 40usize];
+        "Offset of field: FlowAudioDecoder_r1::flush",
+    ][::core::mem::offset_of!(FlowAudioDecoder_r1, flush) - 32usize];
+    [
+        "Offset of field: FlowAudioDecoder_r1::destroy",
+    ][::core::mem::offset_of!(FlowAudioDecoder_r1, destroy) - 40usize];
 };
-impl Default for FlowAudioDecoder {
+impl Default for FlowAudioDecoder_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1430,9 +1479,10 @@ impl Default for FlowAudioDecoder {
         }
     }
 }
+pub type FlowAudioDecoder = FlowAudioDecoder_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowAudioDecoderConfiguration {
+pub struct FlowAudioDecoderConfiguration_r1 {
     pub size: u32,
     pub format: *const FlowAudioFormat,
     pub output: *const FlowPCMFormat,
@@ -1440,22 +1490,22 @@ pub struct FlowAudioDecoderConfiguration {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowAudioDecoderConfiguration",
-    ][::core::mem::size_of::<FlowAudioDecoderConfiguration>() - 24usize];
+        "Size of FlowAudioDecoderConfiguration_r1",
+    ][::core::mem::size_of::<FlowAudioDecoderConfiguration_r1>() - 24usize];
     [
-        "Alignment of FlowAudioDecoderConfiguration",
-    ][::core::mem::align_of::<FlowAudioDecoderConfiguration>() - 8usize];
+        "Alignment of FlowAudioDecoderConfiguration_r1",
+    ][::core::mem::align_of::<FlowAudioDecoderConfiguration_r1>() - 8usize];
     [
-        "Offset of field: FlowAudioDecoderConfiguration::size",
-    ][::core::mem::offset_of!(FlowAudioDecoderConfiguration, size) - 0usize];
+        "Offset of field: FlowAudioDecoderConfiguration_r1::size",
+    ][::core::mem::offset_of!(FlowAudioDecoderConfiguration_r1, size) - 0usize];
     [
-        "Offset of field: FlowAudioDecoderConfiguration::format",
-    ][::core::mem::offset_of!(FlowAudioDecoderConfiguration, format) - 8usize];
+        "Offset of field: FlowAudioDecoderConfiguration_r1::format",
+    ][::core::mem::offset_of!(FlowAudioDecoderConfiguration_r1, format) - 8usize];
     [
-        "Offset of field: FlowAudioDecoderConfiguration::output",
-    ][::core::mem::offset_of!(FlowAudioDecoderConfiguration, output) - 16usize];
+        "Offset of field: FlowAudioDecoderConfiguration_r1::output",
+    ][::core::mem::offset_of!(FlowAudioDecoderConfiguration_r1, output) - 16usize];
 };
-impl Default for FlowAudioDecoderConfiguration {
+impl Default for FlowAudioDecoderConfiguration_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1464,9 +1514,10 @@ impl Default for FlowAudioDecoderConfiguration {
         }
     }
 }
+pub type FlowAudioDecoderConfiguration = FlowAudioDecoderConfiguration_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowAudioDecoderFactory {
+pub struct FlowAudioDecoderFactory_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub support: ::core::option::Option<
@@ -1499,31 +1550,31 @@ pub struct FlowAudioDecoderFactory {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowAudioDecoderFactory",
-    ][::core::mem::size_of::<FlowAudioDecoderFactory>() - 48usize];
+        "Size of FlowAudioDecoderFactory_r1",
+    ][::core::mem::size_of::<FlowAudioDecoderFactory_r1>() - 48usize];
     [
-        "Alignment of FlowAudioDecoderFactory",
-    ][::core::mem::align_of::<FlowAudioDecoderFactory>() - 8usize];
+        "Alignment of FlowAudioDecoderFactory_r1",
+    ][::core::mem::align_of::<FlowAudioDecoderFactory_r1>() - 8usize];
     [
-        "Offset of field: FlowAudioDecoderFactory::size",
-    ][::core::mem::offset_of!(FlowAudioDecoderFactory, size) - 0usize];
+        "Offset of field: FlowAudioDecoderFactory_r1::size",
+    ][::core::mem::offset_of!(FlowAudioDecoderFactory_r1, size) - 0usize];
     [
-        "Offset of field: FlowAudioDecoderFactory::ctx",
-    ][::core::mem::offset_of!(FlowAudioDecoderFactory, ctx) - 8usize];
+        "Offset of field: FlowAudioDecoderFactory_r1::ctx",
+    ][::core::mem::offset_of!(FlowAudioDecoderFactory_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowAudioDecoderFactory::support",
-    ][::core::mem::offset_of!(FlowAudioDecoderFactory, support) - 16usize];
+        "Offset of field: FlowAudioDecoderFactory_r1::support",
+    ][::core::mem::offset_of!(FlowAudioDecoderFactory_r1, support) - 16usize];
     [
-        "Offset of field: FlowAudioDecoderFactory::make",
-    ][::core::mem::offset_of!(FlowAudioDecoderFactory, make) - 24usize];
+        "Offset of field: FlowAudioDecoderFactory_r1::make",
+    ][::core::mem::offset_of!(FlowAudioDecoderFactory_r1, make) - 24usize];
     [
-        "Offset of field: FlowAudioDecoderFactory::passthrough_format",
-    ][::core::mem::offset_of!(FlowAudioDecoderFactory, passthrough_format) - 32usize];
+        "Offset of field: FlowAudioDecoderFactory_r1::passthrough_format",
+    ][::core::mem::offset_of!(FlowAudioDecoderFactory_r1, passthrough_format) - 32usize];
     [
-        "Offset of field: FlowAudioDecoderFactory::destroy",
-    ][::core::mem::offset_of!(FlowAudioDecoderFactory, destroy) - 40usize];
+        "Offset of field: FlowAudioDecoderFactory_r1::destroy",
+    ][::core::mem::offset_of!(FlowAudioDecoderFactory_r1, destroy) - 40usize];
 };
-impl Default for FlowAudioDecoderFactory {
+impl Default for FlowAudioDecoderFactory_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1532,9 +1583,10 @@ impl Default for FlowAudioDecoderFactory {
         }
     }
 }
+pub type FlowAudioDecoderFactory = FlowAudioDecoderFactory_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowASSEvent {
+pub struct FlowASSEvent_r1 {
     pub size: u32,
     pub pts: FlowTime,
     pub duration: FlowTime,
@@ -1542,22 +1594,24 @@ pub struct FlowASSEvent {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowASSEvent"][::core::mem::size_of::<FlowASSEvent>() - 56usize];
-    ["Alignment of FlowASSEvent"][::core::mem::align_of::<FlowASSEvent>() - 8usize];
+    ["Size of FlowASSEvent_r1"][::core::mem::size_of::<FlowASSEvent_r1>() - 56usize];
     [
-        "Offset of field: FlowASSEvent::size",
-    ][::core::mem::offset_of!(FlowASSEvent, size) - 0usize];
+        "Alignment of FlowASSEvent_r1",
+    ][::core::mem::align_of::<FlowASSEvent_r1>() - 8usize];
     [
-        "Offset of field: FlowASSEvent::pts",
-    ][::core::mem::offset_of!(FlowASSEvent, pts) - 8usize];
+        "Offset of field: FlowASSEvent_r1::size",
+    ][::core::mem::offset_of!(FlowASSEvent_r1, size) - 0usize];
     [
-        "Offset of field: FlowASSEvent::duration",
-    ][::core::mem::offset_of!(FlowASSEvent, duration) - 24usize];
+        "Offset of field: FlowASSEvent_r1::pts",
+    ][::core::mem::offset_of!(FlowASSEvent_r1, pts) - 8usize];
     [
-        "Offset of field: FlowASSEvent::line",
-    ][::core::mem::offset_of!(FlowASSEvent, line) - 40usize];
+        "Offset of field: FlowASSEvent_r1::duration",
+    ][::core::mem::offset_of!(FlowASSEvent_r1, duration) - 24usize];
+    [
+        "Offset of field: FlowASSEvent_r1::line",
+    ][::core::mem::offset_of!(FlowASSEvent_r1, line) - 40usize];
 };
-impl Default for FlowASSEvent {
+impl Default for FlowASSEvent_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1566,9 +1620,10 @@ impl Default for FlowASSEvent {
         }
     }
 }
+pub type FlowASSEvent = FlowASSEvent_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowBitmapRect {
+pub struct FlowBitmapRect_r1 {
     pub size: u32,
     pub x: i32,
     pub y: i32,
@@ -1579,31 +1634,33 @@ pub struct FlowBitmapRect {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowBitmapRect"][::core::mem::size_of::<FlowBitmapRect>() - 32usize];
-    ["Alignment of FlowBitmapRect"][::core::mem::align_of::<FlowBitmapRect>() - 8usize];
+    ["Size of FlowBitmapRect_r1"][::core::mem::size_of::<FlowBitmapRect_r1>() - 32usize];
     [
-        "Offset of field: FlowBitmapRect::size",
-    ][::core::mem::offset_of!(FlowBitmapRect, size) - 0usize];
+        "Alignment of FlowBitmapRect_r1",
+    ][::core::mem::align_of::<FlowBitmapRect_r1>() - 8usize];
     [
-        "Offset of field: FlowBitmapRect::x",
-    ][::core::mem::offset_of!(FlowBitmapRect, x) - 4usize];
+        "Offset of field: FlowBitmapRect_r1::size",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, size) - 0usize];
     [
-        "Offset of field: FlowBitmapRect::y",
-    ][::core::mem::offset_of!(FlowBitmapRect, y) - 8usize];
+        "Offset of field: FlowBitmapRect_r1::x",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, x) - 4usize];
     [
-        "Offset of field: FlowBitmapRect::width",
-    ][::core::mem::offset_of!(FlowBitmapRect, width) - 12usize];
+        "Offset of field: FlowBitmapRect_r1::y",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, y) - 8usize];
     [
-        "Offset of field: FlowBitmapRect::height",
-    ][::core::mem::offset_of!(FlowBitmapRect, height) - 16usize];
+        "Offset of field: FlowBitmapRect_r1::width",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, width) - 12usize];
     [
-        "Offset of field: FlowBitmapRect::stride",
-    ][::core::mem::offset_of!(FlowBitmapRect, stride) - 20usize];
+        "Offset of field: FlowBitmapRect_r1::height",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, height) - 16usize];
     [
-        "Offset of field: FlowBitmapRect::pixels",
-    ][::core::mem::offset_of!(FlowBitmapRect, pixels) - 24usize];
+        "Offset of field: FlowBitmapRect_r1::stride",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, stride) - 20usize];
+    [
+        "Offset of field: FlowBitmapRect_r1::pixels",
+    ][::core::mem::offset_of!(FlowBitmapRect_r1, pixels) - 24usize];
 };
-impl Default for FlowBitmapRect {
+impl Default for FlowBitmapRect_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1612,9 +1669,10 @@ impl Default for FlowBitmapRect {
         }
     }
 }
+pub type FlowBitmapRect = FlowBitmapRect_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowBitmapEvent {
+pub struct FlowBitmapEvent_r1 {
     pub size: u32,
     pub pts: FlowTime,
     pub duration: FlowTime,
@@ -1625,33 +1683,35 @@ pub struct FlowBitmapEvent {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowBitmapEvent"][::core::mem::size_of::<FlowBitmapEvent>() - 64usize];
     [
-        "Alignment of FlowBitmapEvent",
-    ][::core::mem::align_of::<FlowBitmapEvent>() - 8usize];
+        "Size of FlowBitmapEvent_r1",
+    ][::core::mem::size_of::<FlowBitmapEvent_r1>() - 64usize];
     [
-        "Offset of field: FlowBitmapEvent::size",
-    ][::core::mem::offset_of!(FlowBitmapEvent, size) - 0usize];
+        "Alignment of FlowBitmapEvent_r1",
+    ][::core::mem::align_of::<FlowBitmapEvent_r1>() - 8usize];
     [
-        "Offset of field: FlowBitmapEvent::pts",
-    ][::core::mem::offset_of!(FlowBitmapEvent, pts) - 8usize];
+        "Offset of field: FlowBitmapEvent_r1::size",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, size) - 0usize];
     [
-        "Offset of field: FlowBitmapEvent::duration",
-    ][::core::mem::offset_of!(FlowBitmapEvent, duration) - 24usize];
+        "Offset of field: FlowBitmapEvent_r1::pts",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, pts) - 8usize];
     [
-        "Offset of field: FlowBitmapEvent::canvas_width",
-    ][::core::mem::offset_of!(FlowBitmapEvent, canvas_width) - 40usize];
+        "Offset of field: FlowBitmapEvent_r1::duration",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, duration) - 24usize];
     [
-        "Offset of field: FlowBitmapEvent::canvas_height",
-    ][::core::mem::offset_of!(FlowBitmapEvent, canvas_height) - 44usize];
+        "Offset of field: FlowBitmapEvent_r1::canvas_width",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, canvas_width) - 40usize];
     [
-        "Offset of field: FlowBitmapEvent::rects",
-    ][::core::mem::offset_of!(FlowBitmapEvent, rects) - 48usize];
+        "Offset of field: FlowBitmapEvent_r1::canvas_height",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, canvas_height) - 44usize];
     [
-        "Offset of field: FlowBitmapEvent::rect_count",
-    ][::core::mem::offset_of!(FlowBitmapEvent, rect_count) - 56usize];
+        "Offset of field: FlowBitmapEvent_r1::rects",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, rects) - 48usize];
+    [
+        "Offset of field: FlowBitmapEvent_r1::rect_count",
+    ][::core::mem::offset_of!(FlowBitmapEvent_r1, rect_count) - 56usize];
 };
-impl Default for FlowBitmapEvent {
+impl Default for FlowBitmapEvent_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1660,9 +1720,10 @@ impl Default for FlowBitmapEvent {
         }
     }
 }
+pub type FlowBitmapEvent = FlowBitmapEvent_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowSubtitleEventSink {
+pub struct FlowSubtitleEventSink_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub add_ass: ::core::option::Option<
@@ -1678,25 +1739,25 @@ pub struct FlowSubtitleEventSink {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowSubtitleEventSink",
-    ][::core::mem::size_of::<FlowSubtitleEventSink>() - 32usize];
+        "Size of FlowSubtitleEventSink_r1",
+    ][::core::mem::size_of::<FlowSubtitleEventSink_r1>() - 32usize];
     [
-        "Alignment of FlowSubtitleEventSink",
-    ][::core::mem::align_of::<FlowSubtitleEventSink>() - 8usize];
+        "Alignment of FlowSubtitleEventSink_r1",
+    ][::core::mem::align_of::<FlowSubtitleEventSink_r1>() - 8usize];
     [
-        "Offset of field: FlowSubtitleEventSink::size",
-    ][::core::mem::offset_of!(FlowSubtitleEventSink, size) - 0usize];
+        "Offset of field: FlowSubtitleEventSink_r1::size",
+    ][::core::mem::offset_of!(FlowSubtitleEventSink_r1, size) - 0usize];
     [
-        "Offset of field: FlowSubtitleEventSink::ctx",
-    ][::core::mem::offset_of!(FlowSubtitleEventSink, ctx) - 8usize];
+        "Offset of field: FlowSubtitleEventSink_r1::ctx",
+    ][::core::mem::offset_of!(FlowSubtitleEventSink_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowSubtitleEventSink::add_ass",
-    ][::core::mem::offset_of!(FlowSubtitleEventSink, add_ass) - 16usize];
+        "Offset of field: FlowSubtitleEventSink_r1::add_ass",
+    ][::core::mem::offset_of!(FlowSubtitleEventSink_r1, add_ass) - 16usize];
     [
-        "Offset of field: FlowSubtitleEventSink::add_bitmap",
-    ][::core::mem::offset_of!(FlowSubtitleEventSink, add_bitmap) - 24usize];
+        "Offset of field: FlowSubtitleEventSink_r1::add_bitmap",
+    ][::core::mem::offset_of!(FlowSubtitleEventSink_r1, add_bitmap) - 24usize];
 };
-impl Default for FlowSubtitleEventSink {
+impl Default for FlowSubtitleEventSink_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1705,9 +1766,10 @@ impl Default for FlowSubtitleEventSink {
         }
     }
 }
+pub type FlowSubtitleEventSink = FlowSubtitleEventSink_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowSubtitleDecoder {
+pub struct FlowSubtitleDecoder_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub kind: ::core::option::Option<
@@ -1734,34 +1796,34 @@ pub struct FlowSubtitleDecoder {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowSubtitleDecoder",
-    ][::core::mem::size_of::<FlowSubtitleDecoder>() - 56usize];
+        "Size of FlowSubtitleDecoder_r1",
+    ][::core::mem::size_of::<FlowSubtitleDecoder_r1>() - 56usize];
     [
-        "Alignment of FlowSubtitleDecoder",
-    ][::core::mem::align_of::<FlowSubtitleDecoder>() - 8usize];
+        "Alignment of FlowSubtitleDecoder_r1",
+    ][::core::mem::align_of::<FlowSubtitleDecoder_r1>() - 8usize];
     [
-        "Offset of field: FlowSubtitleDecoder::size",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, size) - 0usize];
+        "Offset of field: FlowSubtitleDecoder_r1::size",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, size) - 0usize];
     [
-        "Offset of field: FlowSubtitleDecoder::ctx",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, ctx) - 8usize];
+        "Offset of field: FlowSubtitleDecoder_r1::ctx",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowSubtitleDecoder::kind",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, kind) - 16usize];
+        "Offset of field: FlowSubtitleDecoder_r1::kind",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, kind) - 16usize];
     [
-        "Offset of field: FlowSubtitleDecoder::ass_header",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, ass_header) - 24usize];
+        "Offset of field: FlowSubtitleDecoder_r1::ass_header",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, ass_header) - 24usize];
     [
-        "Offset of field: FlowSubtitleDecoder::decode",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, decode) - 32usize];
+        "Offset of field: FlowSubtitleDecoder_r1::decode",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, decode) - 32usize];
     [
-        "Offset of field: FlowSubtitleDecoder::flush",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, flush) - 40usize];
+        "Offset of field: FlowSubtitleDecoder_r1::flush",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, flush) - 40usize];
     [
-        "Offset of field: FlowSubtitleDecoder::destroy",
-    ][::core::mem::offset_of!(FlowSubtitleDecoder, destroy) - 48usize];
+        "Offset of field: FlowSubtitleDecoder_r1::destroy",
+    ][::core::mem::offset_of!(FlowSubtitleDecoder_r1, destroy) - 48usize];
 };
-impl Default for FlowSubtitleDecoder {
+impl Default for FlowSubtitleDecoder_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1770,9 +1832,10 @@ impl Default for FlowSubtitleDecoder {
         }
     }
 }
+pub type FlowSubtitleDecoder = FlowSubtitleDecoder_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowSubtitleDecoderFactory {
+pub struct FlowSubtitleDecoderFactory_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub support: ::core::option::Option<
@@ -1797,28 +1860,28 @@ pub struct FlowSubtitleDecoderFactory {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowSubtitleDecoderFactory",
-    ][::core::mem::size_of::<FlowSubtitleDecoderFactory>() - 40usize];
+        "Size of FlowSubtitleDecoderFactory_r1",
+    ][::core::mem::size_of::<FlowSubtitleDecoderFactory_r1>() - 40usize];
     [
-        "Alignment of FlowSubtitleDecoderFactory",
-    ][::core::mem::align_of::<FlowSubtitleDecoderFactory>() - 8usize];
+        "Alignment of FlowSubtitleDecoderFactory_r1",
+    ][::core::mem::align_of::<FlowSubtitleDecoderFactory_r1>() - 8usize];
     [
-        "Offset of field: FlowSubtitleDecoderFactory::size",
-    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory, size) - 0usize];
+        "Offset of field: FlowSubtitleDecoderFactory_r1::size",
+    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory_r1, size) - 0usize];
     [
-        "Offset of field: FlowSubtitleDecoderFactory::ctx",
-    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory, ctx) - 8usize];
+        "Offset of field: FlowSubtitleDecoderFactory_r1::ctx",
+    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowSubtitleDecoderFactory::support",
-    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory, support) - 16usize];
+        "Offset of field: FlowSubtitleDecoderFactory_r1::support",
+    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory_r1, support) - 16usize];
     [
-        "Offset of field: FlowSubtitleDecoderFactory::make",
-    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory, make) - 24usize];
+        "Offset of field: FlowSubtitleDecoderFactory_r1::make",
+    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory_r1, make) - 24usize];
     [
-        "Offset of field: FlowSubtitleDecoderFactory::destroy",
-    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory, destroy) - 32usize];
+        "Offset of field: FlowSubtitleDecoderFactory_r1::destroy",
+    ][::core::mem::offset_of!(FlowSubtitleDecoderFactory_r1, destroy) - 32usize];
 };
-impl Default for FlowSubtitleDecoderFactory {
+impl Default for FlowSubtitleDecoderFactory_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1827,9 +1890,10 @@ impl Default for FlowSubtitleDecoderFactory {
         }
     }
 }
+pub type FlowSubtitleDecoderFactory = FlowSubtitleDecoderFactory_r1;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
-pub struct FlowNodeSpec {
+pub struct FlowNodeSpec_r1 {
     pub size: u32,
     pub width: i32,
     pub height: i32,
@@ -1839,30 +1903,33 @@ pub struct FlowNodeSpec {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowNodeSpec"][::core::mem::size_of::<FlowNodeSpec>() - 32usize];
-    ["Alignment of FlowNodeSpec"][::core::mem::align_of::<FlowNodeSpec>() - 8usize];
+    ["Size of FlowNodeSpec_r1"][::core::mem::size_of::<FlowNodeSpec_r1>() - 32usize];
     [
-        "Offset of field: FlowNodeSpec::size",
-    ][::core::mem::offset_of!(FlowNodeSpec, size) - 0usize];
+        "Alignment of FlowNodeSpec_r1",
+    ][::core::mem::align_of::<FlowNodeSpec_r1>() - 8usize];
     [
-        "Offset of field: FlowNodeSpec::width",
-    ][::core::mem::offset_of!(FlowNodeSpec, width) - 4usize];
+        "Offset of field: FlowNodeSpec_r1::size",
+    ][::core::mem::offset_of!(FlowNodeSpec_r1, size) - 0usize];
     [
-        "Offset of field: FlowNodeSpec::height",
-    ][::core::mem::offset_of!(FlowNodeSpec, height) - 8usize];
+        "Offset of field: FlowNodeSpec_r1::width",
+    ][::core::mem::offset_of!(FlowNodeSpec_r1, width) - 4usize];
     [
-        "Offset of field: FlowNodeSpec::pixel_format",
-    ][::core::mem::offset_of!(FlowNodeSpec, pixel_format) - 12usize];
+        "Offset of field: FlowNodeSpec_r1::height",
+    ][::core::mem::offset_of!(FlowNodeSpec_r1, height) - 8usize];
     [
-        "Offset of field: FlowNodeSpec::offset_x",
-    ][::core::mem::offset_of!(FlowNodeSpec, offset_x) - 16usize];
+        "Offset of field: FlowNodeSpec_r1::pixel_format",
+    ][::core::mem::offset_of!(FlowNodeSpec_r1, pixel_format) - 12usize];
     [
-        "Offset of field: FlowNodeSpec::offset_y",
-    ][::core::mem::offset_of!(FlowNodeSpec, offset_y) - 24usize];
+        "Offset of field: FlowNodeSpec_r1::offset_x",
+    ][::core::mem::offset_of!(FlowNodeSpec_r1, offset_x) - 16usize];
+    [
+        "Offset of field: FlowNodeSpec_r1::offset_y",
+    ][::core::mem::offset_of!(FlowNodeSpec_r1, offset_y) - 24usize];
 };
+pub type FlowNodeSpec = FlowNodeSpec_r1;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
-pub struct FlowScratchTexture {
+pub struct FlowScratchTexture_r1 {
     pub size: u32,
     pub width: i32,
     pub height: i32,
@@ -1871,27 +1938,28 @@ pub struct FlowScratchTexture {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowScratchTexture",
-    ][::core::mem::size_of::<FlowScratchTexture>() - 16usize];
+        "Size of FlowScratchTexture_r1",
+    ][::core::mem::size_of::<FlowScratchTexture_r1>() - 16usize];
     [
-        "Alignment of FlowScratchTexture",
-    ][::core::mem::align_of::<FlowScratchTexture>() - 4usize];
+        "Alignment of FlowScratchTexture_r1",
+    ][::core::mem::align_of::<FlowScratchTexture_r1>() - 4usize];
     [
-        "Offset of field: FlowScratchTexture::size",
-    ][::core::mem::offset_of!(FlowScratchTexture, size) - 0usize];
+        "Offset of field: FlowScratchTexture_r1::size",
+    ][::core::mem::offset_of!(FlowScratchTexture_r1, size) - 0usize];
     [
-        "Offset of field: FlowScratchTexture::width",
-    ][::core::mem::offset_of!(FlowScratchTexture, width) - 4usize];
+        "Offset of field: FlowScratchTexture_r1::width",
+    ][::core::mem::offset_of!(FlowScratchTexture_r1, width) - 4usize];
     [
-        "Offset of field: FlowScratchTexture::height",
-    ][::core::mem::offset_of!(FlowScratchTexture, height) - 8usize];
+        "Offset of field: FlowScratchTexture_r1::height",
+    ][::core::mem::offset_of!(FlowScratchTexture_r1, height) - 8usize];
     [
-        "Offset of field: FlowScratchTexture::format",
-    ][::core::mem::offset_of!(FlowScratchTexture, format) - 12usize];
+        "Offset of field: FlowScratchTexture_r1::format",
+    ][::core::mem::offset_of!(FlowScratchTexture_r1, format) - 12usize];
 };
+pub type FlowScratchTexture = FlowScratchTexture_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowNodeTextures {
+pub struct FlowNodeTextures_r1 {
     pub size: u32,
     pub output: *mut FlowNodeSpec,
     pub scratch: *const *mut FlowScratchTexture,
@@ -1900,27 +1968,29 @@ pub struct FlowNodeTextures {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowNodeTextures"][::core::mem::size_of::<FlowNodeTextures>() - 32usize];
     [
-        "Alignment of FlowNodeTextures",
-    ][::core::mem::align_of::<FlowNodeTextures>() - 8usize];
+        "Size of FlowNodeTextures_r1",
+    ][::core::mem::size_of::<FlowNodeTextures_r1>() - 32usize];
     [
-        "Offset of field: FlowNodeTextures::size",
-    ][::core::mem::offset_of!(FlowNodeTextures, size) - 0usize];
+        "Alignment of FlowNodeTextures_r1",
+    ][::core::mem::align_of::<FlowNodeTextures_r1>() - 8usize];
     [
-        "Offset of field: FlowNodeTextures::output",
-    ][::core::mem::offset_of!(FlowNodeTextures, output) - 8usize];
+        "Offset of field: FlowNodeTextures_r1::size",
+    ][::core::mem::offset_of!(FlowNodeTextures_r1, size) - 0usize];
     [
-        "Offset of field: FlowNodeTextures::scratch",
-    ][::core::mem::offset_of!(FlowNodeTextures, scratch) - 16usize];
+        "Offset of field: FlowNodeTextures_r1::output",
+    ][::core::mem::offset_of!(FlowNodeTextures_r1, output) - 8usize];
     [
-        "Offset of field: FlowNodeTextures::scratch_capacity",
-    ][::core::mem::offset_of!(FlowNodeTextures, scratch_capacity) - 24usize];
+        "Offset of field: FlowNodeTextures_r1::scratch",
+    ][::core::mem::offset_of!(FlowNodeTextures_r1, scratch) - 16usize];
     [
-        "Offset of field: FlowNodeTextures::scratch_count",
-    ][::core::mem::offset_of!(FlowNodeTextures, scratch_count) - 28usize];
+        "Offset of field: FlowNodeTextures_r1::scratch_capacity",
+    ][::core::mem::offset_of!(FlowNodeTextures_r1, scratch_capacity) - 24usize];
+    [
+        "Offset of field: FlowNodeTextures_r1::scratch_count",
+    ][::core::mem::offset_of!(FlowNodeTextures_r1, scratch_count) - 28usize];
 };
-impl Default for FlowNodeTextures {
+impl Default for FlowNodeTextures_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1929,9 +1999,10 @@ impl Default for FlowNodeTextures {
         }
     }
 }
+pub type FlowNodeTextures = FlowNodeTextures_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowDisplayNode {
+pub struct FlowDisplayNode_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub runtime: FlowStr,
@@ -1955,36 +2026,38 @@ pub struct FlowDisplayNode {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowDisplayNode"][::core::mem::size_of::<FlowDisplayNode>() - 80usize];
     [
-        "Alignment of FlowDisplayNode",
-    ][::core::mem::align_of::<FlowDisplayNode>() - 8usize];
+        "Size of FlowDisplayNode_r1",
+    ][::core::mem::size_of::<FlowDisplayNode_r1>() - 80usize];
     [
-        "Offset of field: FlowDisplayNode::size",
-    ][::core::mem::offset_of!(FlowDisplayNode, size) - 0usize];
+        "Alignment of FlowDisplayNode_r1",
+    ][::core::mem::align_of::<FlowDisplayNode_r1>() - 8usize];
     [
-        "Offset of field: FlowDisplayNode::ctx",
-    ][::core::mem::offset_of!(FlowDisplayNode, ctx) - 8usize];
+        "Offset of field: FlowDisplayNode_r1::size",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, size) - 0usize];
     [
-        "Offset of field: FlowDisplayNode::runtime",
-    ][::core::mem::offset_of!(FlowDisplayNode, runtime) - 16usize];
+        "Offset of field: FlowDisplayNode_r1::ctx",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowDisplayNode::descriptor",
-    ][::core::mem::offset_of!(FlowDisplayNode, descriptor) - 32usize];
+        "Offset of field: FlowDisplayNode_r1::runtime",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, runtime) - 16usize];
     [
-        "Offset of field: FlowDisplayNode::configure",
-    ][::core::mem::offset_of!(FlowDisplayNode, configure) - 48usize];
+        "Offset of field: FlowDisplayNode_r1::descriptor",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, descriptor) - 32usize];
     [
-        "Offset of field: FlowDisplayNode::set_quality",
-    ][::core::mem::offset_of!(FlowDisplayNode, set_quality) - 56usize];
+        "Offset of field: FlowDisplayNode_r1::configure",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, configure) - 48usize];
     [
-        "Offset of field: FlowDisplayNode::runtime_interface",
-    ][::core::mem::offset_of!(FlowDisplayNode, runtime_interface) - 64usize];
+        "Offset of field: FlowDisplayNode_r1::set_quality",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, set_quality) - 56usize];
     [
-        "Offset of field: FlowDisplayNode::destroy",
-    ][::core::mem::offset_of!(FlowDisplayNode, destroy) - 72usize];
+        "Offset of field: FlowDisplayNode_r1::runtime_interface",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, runtime_interface) - 64usize];
+    [
+        "Offset of field: FlowDisplayNode_r1::destroy",
+    ][::core::mem::offset_of!(FlowDisplayNode_r1, destroy) - 72usize];
 };
-impl Default for FlowDisplayNode {
+impl Default for FlowDisplayNode_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1993,9 +2066,10 @@ impl Default for FlowDisplayNode {
         }
     }
 }
+pub type FlowDisplayNode = FlowDisplayNode_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowMetal4NodeTexture {
+pub struct FlowMetal4NodeTexture_r1 {
     pub size: u32,
     pub texture: FlowMTLTexture,
     pub offset_x: f64,
@@ -2005,28 +2079,28 @@ pub struct FlowMetal4NodeTexture {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowMetal4NodeTexture",
-    ][::core::mem::size_of::<FlowMetal4NodeTexture>() - 40usize];
+        "Size of FlowMetal4NodeTexture_r1",
+    ][::core::mem::size_of::<FlowMetal4NodeTexture_r1>() - 40usize];
     [
-        "Alignment of FlowMetal4NodeTexture",
-    ][::core::mem::align_of::<FlowMetal4NodeTexture>() - 8usize];
+        "Alignment of FlowMetal4NodeTexture_r1",
+    ][::core::mem::align_of::<FlowMetal4NodeTexture_r1>() - 8usize];
     [
-        "Offset of field: FlowMetal4NodeTexture::size",
-    ][::core::mem::offset_of!(FlowMetal4NodeTexture, size) - 0usize];
+        "Offset of field: FlowMetal4NodeTexture_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4NodeTexture_r1, size) - 0usize];
     [
-        "Offset of field: FlowMetal4NodeTexture::texture",
-    ][::core::mem::offset_of!(FlowMetal4NodeTexture, texture) - 8usize];
+        "Offset of field: FlowMetal4NodeTexture_r1::texture",
+    ][::core::mem::offset_of!(FlowMetal4NodeTexture_r1, texture) - 8usize];
     [
-        "Offset of field: FlowMetal4NodeTexture::offset_x",
-    ][::core::mem::offset_of!(FlowMetal4NodeTexture, offset_x) - 16usize];
+        "Offset of field: FlowMetal4NodeTexture_r1::offset_x",
+    ][::core::mem::offset_of!(FlowMetal4NodeTexture_r1, offset_x) - 16usize];
     [
-        "Offset of field: FlowMetal4NodeTexture::offset_y",
-    ][::core::mem::offset_of!(FlowMetal4NodeTexture, offset_y) - 24usize];
+        "Offset of field: FlowMetal4NodeTexture_r1::offset_y",
+    ][::core::mem::offset_of!(FlowMetal4NodeTexture_r1, offset_y) - 24usize];
     [
-        "Offset of field: FlowMetal4NodeTexture::multiplier",
-    ][::core::mem::offset_of!(FlowMetal4NodeTexture, multiplier) - 32usize];
+        "Offset of field: FlowMetal4NodeTexture_r1::multiplier",
+    ][::core::mem::offset_of!(FlowMetal4NodeTexture_r1, multiplier) - 32usize];
 };
-impl Default for FlowMetal4NodeTexture {
+impl Default for FlowMetal4NodeTexture_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2035,9 +2109,10 @@ impl Default for FlowMetal4NodeTexture {
         }
     }
 }
+pub type FlowMetal4NodeTexture = FlowMetal4NodeTexture_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowMetal4NodePass {
+pub struct FlowMetal4NodePass_r1 {
     pub size: u32,
     pub input: FlowMTLTexture,
     pub input_offset_x: f64,
@@ -2058,61 +2133,61 @@ pub struct FlowMetal4NodePass {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowMetal4NodePass",
-    ][::core::mem::size_of::<FlowMetal4NodePass>() - 128usize];
+        "Size of FlowMetal4NodePass_r1",
+    ][::core::mem::size_of::<FlowMetal4NodePass_r1>() - 128usize];
     [
-        "Alignment of FlowMetal4NodePass",
-    ][::core::mem::align_of::<FlowMetal4NodePass>() - 8usize];
+        "Alignment of FlowMetal4NodePass_r1",
+    ][::core::mem::align_of::<FlowMetal4NodePass_r1>() - 8usize];
     [
-        "Offset of field: FlowMetal4NodePass::size",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, size) - 0usize];
+        "Offset of field: FlowMetal4NodePass_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, size) - 0usize];
     [
-        "Offset of field: FlowMetal4NodePass::input",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, input) - 8usize];
+        "Offset of field: FlowMetal4NodePass_r1::input",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input) - 8usize];
     [
-        "Offset of field: FlowMetal4NodePass::input_offset_x",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, input_offset_x) - 16usize];
+        "Offset of field: FlowMetal4NodePass_r1::input_offset_x",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input_offset_x) - 16usize];
     [
-        "Offset of field: FlowMetal4NodePass::input_offset_y",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, input_offset_y) - 24usize];
+        "Offset of field: FlowMetal4NodePass_r1::input_offset_y",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input_offset_y) - 24usize];
     [
-        "Offset of field: FlowMetal4NodePass::input_multiplier",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, input_multiplier) - 32usize];
+        "Offset of field: FlowMetal4NodePass_r1::input_multiplier",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input_multiplier) - 32usize];
     [
-        "Offset of field: FlowMetal4NodePass::bindings",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, bindings) - 40usize];
+        "Offset of field: FlowMetal4NodePass_r1::bindings",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, bindings) - 40usize];
     [
-        "Offset of field: FlowMetal4NodePass::binding_count",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, binding_count) - 48usize];
+        "Offset of field: FlowMetal4NodePass_r1::binding_count",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, binding_count) - 48usize];
     [
-        "Offset of field: FlowMetal4NodePass::output",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, output) - 56usize];
+        "Offset of field: FlowMetal4NodePass_r1::output",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, output) - 56usize];
     [
-        "Offset of field: FlowMetal4NodePass::uniforms",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, uniforms) - 64usize];
+        "Offset of field: FlowMetal4NodePass_r1::uniforms",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, uniforms) - 64usize];
     [
-        "Offset of field: FlowMetal4NodePass::uniform_address",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, uniform_address) - 72usize];
+        "Offset of field: FlowMetal4NodePass_r1::uniform_address",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, uniform_address) - 72usize];
     [
-        "Offset of field: FlowMetal4NodePass::uniform_length",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, uniform_length) - 80usize];
+        "Offset of field: FlowMetal4NodePass_r1::uniform_length",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, uniform_length) - 80usize];
     [
-        "Offset of field: FlowMetal4NodePass::headroom",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, headroom) - 88usize];
+        "Offset of field: FlowMetal4NodePass_r1::headroom",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, headroom) - 88usize];
     [
-        "Offset of field: FlowMetal4NodePass::frame_info",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, frame_info) - 96usize];
+        "Offset of field: FlowMetal4NodePass_r1::frame_info",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, frame_info) - 96usize];
     [
-        "Offset of field: FlowMetal4NodePass::frame_info_length",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, frame_info_length) - 104usize];
+        "Offset of field: FlowMetal4NodePass_r1::frame_info_length",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, frame_info_length) - 104usize];
     [
-        "Offset of field: FlowMetal4NodePass::scratch",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, scratch) - 112usize];
+        "Offset of field: FlowMetal4NodePass_r1::scratch",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, scratch) - 112usize];
     [
-        "Offset of field: FlowMetal4NodePass::scratch_count",
-    ][::core::mem::offset_of!(FlowMetal4NodePass, scratch_count) - 120usize];
+        "Offset of field: FlowMetal4NodePass_r1::scratch_count",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, scratch_count) - 120usize];
 };
-impl Default for FlowMetal4NodePass {
+impl Default for FlowMetal4NodePass_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2121,9 +2196,10 @@ impl Default for FlowMetal4NodePass {
         }
     }
 }
+pub type FlowMetal4NodePass = FlowMetal4NodePass_r1;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
-pub struct FlowMetal4Node {
+pub struct FlowMetal4Node_r1 {
     pub size: u32,
     pub prepare: ::core::option::Option<
         unsafe extern "C" fn(
@@ -2145,24 +2221,27 @@ pub struct FlowMetal4Node {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowMetal4Node"][::core::mem::size_of::<FlowMetal4Node>() - 32usize];
-    ["Alignment of FlowMetal4Node"][::core::mem::align_of::<FlowMetal4Node>() - 8usize];
+    ["Size of FlowMetal4Node_r1"][::core::mem::size_of::<FlowMetal4Node_r1>() - 32usize];
     [
-        "Offset of field: FlowMetal4Node::size",
-    ][::core::mem::offset_of!(FlowMetal4Node, size) - 0usize];
+        "Alignment of FlowMetal4Node_r1",
+    ][::core::mem::align_of::<FlowMetal4Node_r1>() - 8usize];
     [
-        "Offset of field: FlowMetal4Node::prepare",
-    ][::core::mem::offset_of!(FlowMetal4Node, prepare) - 8usize];
+        "Offset of field: FlowMetal4Node_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4Node_r1, size) - 0usize];
     [
-        "Offset of field: FlowMetal4Node::encode",
-    ][::core::mem::offset_of!(FlowMetal4Node, encode) - 16usize];
+        "Offset of field: FlowMetal4Node_r1::prepare",
+    ][::core::mem::offset_of!(FlowMetal4Node_r1, prepare) - 8usize];
     [
-        "Offset of field: FlowMetal4Node::residency_set",
-    ][::core::mem::offset_of!(FlowMetal4Node, residency_set) - 24usize];
+        "Offset of field: FlowMetal4Node_r1::encode",
+    ][::core::mem::offset_of!(FlowMetal4Node_r1, encode) - 16usize];
+    [
+        "Offset of field: FlowMetal4Node_r1::residency_set",
+    ][::core::mem::offset_of!(FlowMetal4Node_r1, residency_set) - 24usize];
 };
+pub type FlowMetal4Node = FlowMetal4Node_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowComponentInfo {
+pub struct FlowComponentInfo_r1 {
     pub size: u32,
     pub id: FlowStr,
     pub schemes: *const FlowStr,
@@ -2170,24 +2249,26 @@ pub struct FlowComponentInfo {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowComponentInfo"][::core::mem::size_of::<FlowComponentInfo>() - 40usize];
     [
-        "Alignment of FlowComponentInfo",
-    ][::core::mem::align_of::<FlowComponentInfo>() - 8usize];
+        "Size of FlowComponentInfo_r1",
+    ][::core::mem::size_of::<FlowComponentInfo_r1>() - 40usize];
     [
-        "Offset of field: FlowComponentInfo::size",
-    ][::core::mem::offset_of!(FlowComponentInfo, size) - 0usize];
+        "Alignment of FlowComponentInfo_r1",
+    ][::core::mem::align_of::<FlowComponentInfo_r1>() - 8usize];
     [
-        "Offset of field: FlowComponentInfo::id",
-    ][::core::mem::offset_of!(FlowComponentInfo, id) - 8usize];
+        "Offset of field: FlowComponentInfo_r1::size",
+    ][::core::mem::offset_of!(FlowComponentInfo_r1, size) - 0usize];
     [
-        "Offset of field: FlowComponentInfo::schemes",
-    ][::core::mem::offset_of!(FlowComponentInfo, schemes) - 24usize];
+        "Offset of field: FlowComponentInfo_r1::id",
+    ][::core::mem::offset_of!(FlowComponentInfo_r1, id) - 8usize];
     [
-        "Offset of field: FlowComponentInfo::scheme_count",
-    ][::core::mem::offset_of!(FlowComponentInfo, scheme_count) - 32usize];
+        "Offset of field: FlowComponentInfo_r1::schemes",
+    ][::core::mem::offset_of!(FlowComponentInfo_r1, schemes) - 24usize];
+    [
+        "Offset of field: FlowComponentInfo_r1::scheme_count",
+    ][::core::mem::offset_of!(FlowComponentInfo_r1, scheme_count) - 32usize];
 };
-impl Default for FlowComponentInfo {
+impl Default for FlowComponentInfo_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2196,9 +2277,10 @@ impl Default for FlowComponentInfo {
         }
     }
 }
+pub type FlowComponentInfo = FlowComponentInfo_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowComponentRegistry {
+pub struct FlowComponentRegistry_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub register_media_source: ::core::option::Option<
@@ -2253,38 +2335,42 @@ pub struct FlowComponentRegistry {
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowComponentRegistry",
-    ][::core::mem::size_of::<FlowComponentRegistry>() - 64usize];
+        "Size of FlowComponentRegistry_r1",
+    ][::core::mem::size_of::<FlowComponentRegistry_r1>() - 64usize];
     [
-        "Alignment of FlowComponentRegistry",
-    ][::core::mem::align_of::<FlowComponentRegistry>() - 8usize];
+        "Alignment of FlowComponentRegistry_r1",
+    ][::core::mem::align_of::<FlowComponentRegistry_r1>() - 8usize];
     [
-        "Offset of field: FlowComponentRegistry::size",
-    ][::core::mem::offset_of!(FlowComponentRegistry, size) - 0usize];
+        "Offset of field: FlowComponentRegistry_r1::size",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, size) - 0usize];
     [
-        "Offset of field: FlowComponentRegistry::ctx",
-    ][::core::mem::offset_of!(FlowComponentRegistry, ctx) - 8usize];
+        "Offset of field: FlowComponentRegistry_r1::ctx",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowComponentRegistry::register_media_source",
-    ][::core::mem::offset_of!(FlowComponentRegistry, register_media_source) - 16usize];
+        "Offset of field: FlowComponentRegistry_r1::register_media_source",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_media_source)
+        - 16usize];
     [
-        "Offset of field: FlowComponentRegistry::register_demuxer",
-    ][::core::mem::offset_of!(FlowComponentRegistry, register_demuxer) - 24usize];
+        "Offset of field: FlowComponentRegistry_r1::register_demuxer",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_demuxer) - 24usize];
     [
-        "Offset of field: FlowComponentRegistry::register_video_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry, register_video_decoder) - 32usize];
+        "Offset of field: FlowComponentRegistry_r1::register_video_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_video_decoder)
+        - 32usize];
     [
-        "Offset of field: FlowComponentRegistry::register_audio_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry, register_audio_decoder) - 40usize];
+        "Offset of field: FlowComponentRegistry_r1::register_audio_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_audio_decoder)
+        - 40usize];
     [
-        "Offset of field: FlowComponentRegistry::register_subtitle_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry, register_subtitle_decoder)
+        "Offset of field: FlowComponentRegistry_r1::register_subtitle_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_subtitle_decoder)
         - 48usize];
     [
-        "Offset of field: FlowComponentRegistry::register_display_node",
-    ][::core::mem::offset_of!(FlowComponentRegistry, register_display_node) - 56usize];
+        "Offset of field: FlowComponentRegistry_r1::register_display_node",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_display_node)
+        - 56usize];
 };
-impl Default for FlowComponentRegistry {
+impl Default for FlowComponentRegistry_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2293,9 +2379,10 @@ impl Default for FlowComponentRegistry {
         }
     }
 }
+pub type FlowComponentRegistry = FlowComponentRegistry_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowModule {
+pub struct FlowModule_r1 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub uses: *const FlowStr,
@@ -2316,31 +2403,31 @@ pub struct FlowModule {
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowModule"][::core::mem::size_of::<FlowModule>() - 56usize];
-    ["Alignment of FlowModule"][::core::mem::align_of::<FlowModule>() - 8usize];
+    ["Size of FlowModule_r1"][::core::mem::size_of::<FlowModule_r1>() - 56usize];
+    ["Alignment of FlowModule_r1"][::core::mem::align_of::<FlowModule_r1>() - 8usize];
     [
-        "Offset of field: FlowModule::size",
-    ][::core::mem::offset_of!(FlowModule, size) - 0usize];
+        "Offset of field: FlowModule_r1::size",
+    ][::core::mem::offset_of!(FlowModule_r1, size) - 0usize];
     [
-        "Offset of field: FlowModule::ctx",
-    ][::core::mem::offset_of!(FlowModule, ctx) - 8usize];
+        "Offset of field: FlowModule_r1::ctx",
+    ][::core::mem::offset_of!(FlowModule_r1, ctx) - 8usize];
     [
-        "Offset of field: FlowModule::uses",
-    ][::core::mem::offset_of!(FlowModule, uses) - 16usize];
+        "Offset of field: FlowModule_r1::uses",
+    ][::core::mem::offset_of!(FlowModule_r1, uses) - 16usize];
     [
-        "Offset of field: FlowModule::use_count",
-    ][::core::mem::offset_of!(FlowModule, use_count) - 24usize];
+        "Offset of field: FlowModule_r1::use_count",
+    ][::core::mem::offset_of!(FlowModule_r1, use_count) - 24usize];
     [
-        "Offset of field: FlowModule::activate",
-    ][::core::mem::offset_of!(FlowModule, activate) - 32usize];
+        "Offset of field: FlowModule_r1::activate",
+    ][::core::mem::offset_of!(FlowModule_r1, activate) - 32usize];
     [
-        "Offset of field: FlowModule::deactivate",
-    ][::core::mem::offset_of!(FlowModule, deactivate) - 40usize];
+        "Offset of field: FlowModule_r1::deactivate",
+    ][::core::mem::offset_of!(FlowModule_r1, deactivate) - 40usize];
     [
-        "Offset of field: FlowModule::destroy",
-    ][::core::mem::offset_of!(FlowModule, destroy) - 48usize];
+        "Offset of field: FlowModule_r1::destroy",
+    ][::core::mem::offset_of!(FlowModule_r1, destroy) - 48usize];
 };
-impl Default for FlowModule {
+impl Default for FlowModule_r1 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2349,6 +2436,7 @@ impl Default for FlowModule {
         }
     }
 }
+pub type FlowModule = FlowModule_r1;
 pub type FlowModuleEntry = ::core::option::Option<
     unsafe extern "C" fn(
         host: *const FlowHost,

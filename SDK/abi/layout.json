@@ -2,6 +2,7 @@
   "abi_major": 0,
   "structs": {
     "FlowStr": {
+      "tag": "FlowStr",
       "size": 16,
       "alignment": 8,
       "fields": [
@@ -10,6 +11,7 @@
       ]
     },
     "FlowTime": {
+      "tag": "FlowTime",
       "size": 16,
       "alignment": 8,
       "fields": [
@@ -18,6 +20,7 @@
       ]
     },
     "FlowError": {
+      "tag": "FlowError_r1",
       "size": 24,
       "alignment": 8,
       "fields": [
@@ -26,6 +29,7 @@
       ]
     },
     "FlowHost": {
+      "tag": "FlowHost_r1",
       "size": 112,
       "alignment": 8,
       "fields": [
@@ -45,6 +49,7 @@
       ]
     },
     "FlowHDRMetadata": {
+      "tag": "FlowHDRMetadata_r1",
       "size": 96,
       "alignment": 8,
       "fields": [
@@ -57,6 +62,7 @@
       ]
     },
     "FlowVideoFormat": {
+      "tag": "FlowVideoFormat_r1",
       "size": 112,
       "alignment": 8,
       "fields": [
@@ -90,6 +96,7 @@
       ]
     },
     "FlowAudioFormat": {
+      "tag": "FlowAudioFormat_r1",
       "size": 64,
       "alignment": 8,
       "fields": [
@@ -105,6 +112,7 @@
       ]
     },
     "FlowSubtitleFormat": {
+      "tag": "FlowSubtitleFormat_r1",
       "size": 48,
       "alignment": 8,
       "fields": [
@@ -118,6 +126,7 @@
       ]
     },
     "FlowTrack": {
+      "tag": "FlowTrack_r1",
       "size": 88,
       "alignment": 8,
       "fields": [
@@ -134,6 +143,7 @@
       ]
     },
     "FlowAttachment": {
+      "tag": "FlowAttachment_r1",
       "size": 56,
       "alignment": 8,
       "fields": [
@@ -145,6 +155,7 @@
       ]
     },
     "FlowPacket": {
+      "tag": "FlowPacket_r1",
       "size": 104,
       "alignment": 8,
       "fields": [
@@ -165,6 +176,7 @@
       ]
     },
     "FlowVideoFrame": {
+      "tag": "FlowVideoFrame_r1",
       "size": 72,
       "alignment": 8,
       "fields": [
@@ -185,6 +197,7 @@
       ]
     },
     "FlowMediaSource": {
+      "tag": "FlowMediaSource_r1",
       "size": 64,
       "alignment": 8,
       "fields": [
@@ -199,6 +212,7 @@
       ]
     },
     "FlowMediaSourceFactory": {
+      "tag": "FlowMediaSourceFactory_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -209,6 +223,7 @@
       ]
     },
     "FlowMediaOpener": {
+      "tag": "FlowMediaOpener_r1",
       "size": 24,
       "alignment": 8,
       "fields": [
@@ -218,6 +233,7 @@
       ]
     },
     "FlowDemuxer": {
+      "tag": "FlowDemuxer_r1",
       "size": 88,
       "alignment": 8,
       "fields": [
@@ -235,6 +251,7 @@
       ]
     },
     "FlowDemuxerFactory": {
+      "tag": "FlowDemuxerFactory_r1",
       "size": 40,
       "alignment": 8,
       "fields": [
@@ -246,6 +263,7 @@
       ]
     },
     "FlowFrameSink": {
+      "tag": "FlowFrameSink_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -256,6 +274,7 @@
       ]
     },
     "FlowVideoDecoder": {
+      "tag": "FlowVideoDecoder_r1",
       "size": 80,
       "alignment": 8,
       "fields": [
@@ -272,6 +291,7 @@
       ]
     },
     "FlowVideoDecoderConfiguration": {
+      "tag": "FlowVideoDecoderConfiguration_r1",
       "size": 40,
       "alignment": 8,
       "fields": [
@@ -284,6 +304,7 @@
       ]
     },
     "FlowVideoDecoderFactory": {
+      "tag": "FlowVideoDecoderFactory_r1",
       "size": 40,
       "alignment": 8,
       "fields": [
@@ -295,6 +316,7 @@
       ]
     },
     "FlowPCMFormat": {
+      "tag": "FlowPCMFormat_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -305,6 +327,7 @@
       ]
     },
     "FlowPCMSink": {
+      "tag": "FlowPCMSink_r1",
       "size": 24,
       "alignment": 8,
       "fields": [
@@ -314,6 +337,7 @@
       ]
     },
     "FlowAudioDecoder": {
+      "tag": "FlowAudioDecoder_r1",
       "size": 48,
       "alignment": 8,
       "fields": [
@@ -326,6 +350,7 @@
       ]
     },
     "FlowAudioDecoderConfiguration": {
+      "tag": "FlowAudioDecoderConfiguration_r1",
       "size": 24,
       "alignment": 8,
       "fields": [
@@ -335,6 +360,7 @@
       ]
     },
     "FlowAudioDecoderFactory": {
+      "tag": "FlowAudioDecoderFactory_r1",
       "size": 48,
       "alignment": 8,
       "fields": [
@@ -347,6 +373,7 @@
       ]
     },
     "FlowASSEvent": {
+      "tag": "FlowASSEvent_r1",
       "size": 56,
       "alignment": 8,
       "fields": [
@@ -357,6 +384,7 @@
       ]
     },
     "FlowBitmapRect": {
+      "tag": "FlowBitmapRect_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -370,6 +398,7 @@
       ]
     },
     "FlowBitmapEvent": {
+      "tag": "FlowBitmapEvent_r1",
       "size": 64,
       "alignment": 8,
       "fields": [
@@ -383,6 +412,7 @@
       ]
     },
     "FlowSubtitleEventSink": {
+      "tag": "FlowSubtitleEventSink_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -393,6 +423,7 @@
       ]
     },
     "FlowSubtitleDecoder": {
+      "tag": "FlowSubtitleDecoder_r1",
       "size": 56,
       "alignment": 8,
       "fields": [
@@ -406,6 +437,7 @@
       ]
     },
     "FlowSubtitleDecoderFactory": {
+      "tag": "FlowSubtitleDecoderFactory_r1",
       "size": 40,
       "alignment": 8,
       "fields": [
@@ -417,6 +449,7 @@
       ]
     },
     "FlowNodeSpec": {
+      "tag": "FlowNodeSpec_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -429,6 +462,7 @@
       ]
     },
     "FlowScratchTexture": {
+      "tag": "FlowScratchTexture_r1",
       "size": 16,
       "alignment": 4,
       "fields": [
@@ -439,6 +473,7 @@
       ]
     },
     "FlowNodeTextures": {
+      "tag": "FlowNodeTextures_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -450,6 +485,7 @@
       ]
     },
     "FlowDisplayNode": {
+      "tag": "FlowDisplayNode_r1",
       "size": 80,
       "alignment": 8,
       "fields": [
@@ -464,6 +500,7 @@
       ]
     },
     "FlowMetal4NodeTexture": {
+      "tag": "FlowMetal4NodeTexture_r1",
       "size": 40,
       "alignment": 8,
       "fields": [
@@ -475,6 +512,7 @@
       ]
     },
     "FlowMetal4NodePass": {
+      "tag": "FlowMetal4NodePass_r1",
       "size": 128,
       "alignment": 8,
       "fields": [
@@ -497,6 +535,7 @@
       ]
     },
     "FlowMetal4Node": {
+      "tag": "FlowMetal4Node_r1",
       "size": 32,
       "alignment": 8,
       "fields": [
@@ -507,6 +546,7 @@
       ]
     },
     "FlowComponentInfo": {
+      "tag": "FlowComponentInfo_r1",
       "size": 40,
       "alignment": 8,
       "fields": [
@@ -517,6 +557,7 @@
       ]
     },
     "FlowComponentRegistry": {
+      "tag": "FlowComponentRegistry_r1",
       "size": 64,
       "alignment": 8,
       "fields": [
@@ -531,6 +572,7 @@
       ]
     },
     "FlowModule": {
+      "tag": "FlowModule_r1",
       "size": 56,
       "alignment": 8,
       "fields": [
@@ -544,6 +586,7 @@
       ]
     },
     "FlowFrameInfo": {
+      "tag": "FlowFrameInfo",
       "size": 48,
       "alignment": 16,
       "fields": [
