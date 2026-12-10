@@ -68,11 +68,7 @@ public final class Metal4ComputeKernel: Sendable {
         bind(prepared.table)
         encoder.setComputePipelineState(prepared.state)
         encoder.setArgumentTable(prepared.table)
-        let width = prepared.state.threadExecutionWidth
-        encoder.dispatchThreads(
-            threadsPerGrid: MTLSize(width: size.width, height: size.height, depth: 1),
-            threadsPerThreadgroup: MTLSize(width: width, height: max(prepared.state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
-        )
+        encoder.dispatchThreads(threadsPerGrid: MTLSize(width: size.width, height: size.height, depth: 1), threadsPerThreadgroup: prepared.group)
     }
 }
 
@@ -82,10 +78,13 @@ private final class Prepared: @unchecked Sendable {
     let device: UInt64
     let state: any MTLComputePipelineState
     let table: any MTL4ArgumentTable
+    let group: MTLSize
 
     init(device: UInt64, state: any MTLComputePipelineState, table: any MTL4ArgumentTable) {
         self.device = device
         self.state = state
         self.table = table
+        let width = state.threadExecutionWidth
+        group = MTLSize(width: width, height: max(state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
     }
 }

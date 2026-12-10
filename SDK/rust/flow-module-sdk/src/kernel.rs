@@ -43,6 +43,7 @@ struct Prepared {
     device: u64,
     state: Retained<ProtocolObject<dyn MTLComputePipelineState>>,
     table: Retained<ProtocolObject<dyn MTL4ArgumentTable>>,
+    group: MTLSize,
 }
 
 // Immutable once made: the pipeline state is thread-safe, and only `dispatch`, on the Render thread, uses the table.
@@ -69,10 +70,14 @@ impl Metal4ComputeKernel {
             let descriptor = MTL4ArgumentTableDescriptor::new();
             descriptor.setMaxTextureBindCount(self.textures);
             descriptor.setMaxBufferBindCount(self.buffers);
+            let state = device.newComputePipelineStateWithFunction_error(&compute)?;
+            let width = state.threadExecutionWidth();
+            let group = MTLSize { width, height: (state.maxTotalThreadsPerThreadgroup() / width / 2).max(1), depth: 1 };
             let _ = self.prepared.set(Prepared {
                 device: device.registryID(),
-                state: device.newComputePipelineStateWithFunction_error(&compute)?,
+                state,
                 table: device.newArgumentTableWithDescriptor_error(&descriptor)?,
+                group,
             });
         }
         match self.prepared.get() {
@@ -93,10 +98,9 @@ impl Metal4ComputeKernel {
         bind(&Metal4KernelTable { table: &prepared.table, textures: self.textures, buffers: self.buffers });
         encoder.setComputePipelineState(&prepared.state);
         encoder.setArgumentTable(Some(&prepared.table));
-        let width = prepared.state.threadExecutionWidth();
         encoder.dispatchThreads_threadsPerThreadgroup(
             MTLSize { width: size.width(), height: size.height(), depth: 1 },
-            MTLSize { width, height: (prepared.state.maxTotalThreadsPerThreadgroup() / width / 2).max(1), depth: 1 },
+            prepared.group,
         );
     }
 }
