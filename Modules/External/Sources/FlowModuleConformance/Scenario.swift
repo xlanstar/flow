@@ -37,6 +37,12 @@ struct Scenario: Decodable {
         steps.contains { $0.do == .activate && $0.error == nil }
     }
 
+    /// Whether it runs nodes on the GPU: a process's first GPU work, even a 4 KB blit, holds ~170 MB of Metal's driver
+    /// memory, ~55 MB more with shader validation, so the runner runs one such scenario at a time.
+    var runsOnGPU: Bool {
+        steps.contains { $0.do == .render || $0.do == .encode }
+    }
+
     struct ManifestChange: Decodable {
         var id: String?
         var requires: [String]?

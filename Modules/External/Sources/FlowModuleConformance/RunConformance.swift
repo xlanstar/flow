@@ -88,8 +88,8 @@ private func run(_ scenarios: [(name: String, scenario: Scenario)], on bundle: U
 }
 
 /// Each scenario's outcome, also given to `report` in order as it comes: in a process of its own with `isolation`, all at
-/// once, else one after another in this one, from `directory`'s scenarios or the built-in ones. Once activating failed,
-/// those that activate are skipped.
+/// once but one that runs on the GPU at a time, else one after another in this one, from `directory`'s scenarios or the
+/// built-in ones. Once activating failed, those that activate are skipped.
 @MainActor
 func outcomes(
     of scenarios: [(name: String, scenario: Scenario)],
@@ -120,20 +120,39 @@ func outcomes(
             outcomes.append(shown)
         }
     }
-    await withTaskGroup(of: (Int, Outcome).self) { group in
-        for (index, (name, scenario)) in scenarios.enumerated() {
-            if index >= ProcessInfo.processInfo.activeProcessorCount, let (done, outcome) = await group.next() {
-                finished[done] = outcome
-                reportFinished()
-            }
-            group.addTask { await (index, isolation.run(name, scenario, on: bundle, scenarios: directory)) }
-        }
-        for await (done, outcome) in group {
-            finished[done] = outcome
-            reportFinished()
-        }
+    await runAtOnce(scenarios.map(\.scenario), limit: ProcessInfo.processInfo.activeProcessorCount) { index in
+        let (name, scenario) = scenarios[index]
+        return await isolation.run(name, scenario, on: bundle, scenarios: directory)
+    } finish: { index, outcome in
+        finished[index] = outcome
+        reportFinished()
     }
     return outcomes
+}
+
+/// Runs each of `scenarios` by its index, at most `limit` and one that runs on the GPU at a time, starting them in order
+/// as they can; gives `finish` each outcome as it comes.
+@MainActor
+func runAtOnce(
+    _ scenarios: [Scenario], limit: Int, run: @escaping @Sendable (Int) async -> Outcome, finish: (Int, Outcome) -> Void
+) async {
+    var waiting = Array(scenarios.indices)
+    var running = 0
+    var gpuBusy = false
+    await withTaskGroup(of: (Int, Outcome).self) { group in
+        while true {
+            while running < limit, let next = waiting.firstIndex(where: { !gpuBusy || !scenarios[$0].runsOnGPU }) {
+                let index = waiting.remove(at: next)
+                gpuBusy = gpuBusy || scenarios[index].runsOnGPU
+                running += 1
+                group.addTask { await (index, run(index)) }
+            }
+            guard let (index, outcome) = await group.next() else { return }
+            running -= 1
+            if scenarios[index].runsOnGPU { gpuBusy = false }
+            finish(index, outcome)
+        }
+    }
 }
 
 extension Isolation {
@@ -163,18 +182,16 @@ extension Isolation {
         return source
     }
 
-    /// Runs `scenario` in a process of its own. One that encodes runs twice at once: with Metal's validation, and without
-    /// it to count allocations, which counts once the validated run passed.
+    /// Runs `scenario` in a process of its own. One that encodes runs with Metal's validation, then, once that passed,
+    /// without it to count allocations: one after the other, as each holds Metal's memory (`Scenario.runsOnGPU`).
     @MainActor
     func run(_ name: String, _ scenario: Scenario, on bundle: URL, scenarios: URL?) async -> Outcome {
         guard scenario.steps.contains(where: { $0.do == .encode }) else {
             return await run(name, on: bundle, scenarios: scenarios, validated: nil)
         }
-        async let counted = run(name, on: bundle, scenarios: scenarios, validated: false)
         let validated = await run(name, on: bundle, scenarios: scenarios, validated: true)
-        // Returning cancels `counted`, which kills its process.
         guard validated == .passed else { return validated }
-        return await counted
+        return await run(name, on: bundle, scenarios: scenarios, validated: false)
     }
 
     /// `validated`: with Metal's validation, without it, or as this process runs if `nil`.

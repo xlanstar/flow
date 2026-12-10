@@ -2,6 +2,7 @@
 import Darwin
 import FlowModuleFormat
 import Foundation
+import Synchronization
 import Testing
 
 /// The names of the built-in scenarios, SPEC.md's or general; `scenariosDecode` reports why if there are none.
@@ -174,8 +175,8 @@ struct ConformanceTests {
         #expect(outcome == .failed(failure))
     }
 
-    /// Once the validated encode failed, the one counting allocations, still running, is ended rather than waited for.
-    @Test(.requiresMetal4, .enabled(if: conformanceRunner != nil)) func endsTheCountedEncodeOnceTheValidatedOneFailed() async throws {
+    /// Once the validated encode failed, the one counting allocations, which would hang, does not run.
+    @Test(.requiresMetal4, .enabled(if: conformanceRunner != nil)) func skipsTheCountedEncodeOnceTheValidatedOneFailed() async throws {
         let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_INVERT_ONLY", "TEST_INVERT_SKIPS_OUTPUT", "TEST_INVERT_HANGS_UNVALIDATED"])
         let clock = ContinuousClock()
         let start = clock.now
@@ -186,6 +187,41 @@ struct ConformanceTests {
             return
         }
         #expect(reason.hasPrefix("step 2 (encode): com.example.synthetic.invert: encode did not write all of pass.output"))
+    }
+
+    /// Scenarios run at once, at most `limit`, but one that runs on the GPU at a time, each process holding Metal's memory.
+    @Test(arguments: [2, 100]) func runsOneGPUScenarioAtATime(limit: Int) async throws {
+        struct Running {
+            var now = 0
+            var gpu = 0
+            var most = 0
+            var mostOnGPU = 0
+        }
+        let scenarios = try Scenario.all().map(\.scenario)
+        try #require(scenarios.count { $0.runsOnGPU } > 1)
+        let running = Mutex(Running())
+        var finished: [Int] = []
+        await runAtOnce(scenarios, limit: limit) { index in
+            let onGPU = scenarios[index].runsOnGPU
+            running.withLock {
+                $0.now += 1
+                $0.gpu += onGPU ? 1 : 0
+                $0.most = max($0.most, $0.now)
+                $0.mostOnGPU = max($0.mostOnGPU, $0.gpu)
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+            running.withLock {
+                $0.now -= 1
+                $0.gpu -= onGPU ? 1 : 0
+            }
+            return .passed
+        } finish: { index, _ in
+            finished.append(index)
+        }
+        #expect(finished.sorted() == Array(scenarios.indices))
+        let most = running.withLock { $0 }
+        #expect((2...limit).contains(most.most))
+        #expect(most.mostOnGPU == 1)
     }
 
     /// A scenario's process ends with the runner's rather than holding its output as an orphan.
