@@ -21,7 +21,9 @@ public final class Metal4ComputeKernel: Sendable {
     /// Bind counts of its argument table.
     public let textures: Int
     public let buffers: Int
-    private let prepared = AtomicLazyReference<Prepared>()
+    // Set once and kept until deinit. Not AtomicLazyReference: its load is not inlined and looks up generic metadata on
+    // every dispatch, a fifth of an encode.
+    private let prepared = Atomic<Unmanaged<Prepared>?>(nil)
 
     public init(function: String, textures: Int = 0, buffers: Int = 0) {
         self.function = function
@@ -29,29 +31,40 @@ public final class Metal4ComputeKernel: Sendable {
         self.buffers = buffers
     }
 
+    deinit {
+        prepared.load(ordering: .acquiring)?.release()
+    }
+
+    private func loadPrepared() -> Prepared? {
+        prepared.load(ordering: .acquiring)?.takeUnretainedValue()
+    }
+
     /// From `Metal4ShaderNode.prepare`, on any thread, possibly concurrently: makes the pipeline state from `library`
     /// once; again for the same device returns at once, without calling `library`. Throws for another device.
     public func prepare(device: any MTLDevice, library: @autoclosure () throws -> any MTLLibrary) throws {
-        if prepared.load() == nil {
+        if loadPrepared() == nil {
             guard let compute = try library().makeFunction(name: function) else {
                 throw ModuleError(.failed, "no function \(function) in the library")
             }
             let descriptor = MTL4ArgumentTableDescriptor()
             descriptor.maxTextureBindCount = textures
             descriptor.maxBufferBindCount = buffers
-            _ = try prepared.storeIfNil(Prepared(
+            let made = try Unmanaged.passRetained(Prepared(
                 device: device.registryID,
                 state: device.makeComputePipelineState(function: compute),
                 table: device.makeArgumentTable(descriptor: descriptor)
             ))
+            if !prepared.compareExchange(expected: nil, desired: made, ordering: .acquiringAndReleasing).exchanged {
+                made.release()
+            }
         }
-        guard prepared.load()?.device == device.registryID else { throw ModuleError(.failed, "\(function) was made for another device") }
+        guard loadPrepared()?.device == device.registryID else { throw ModuleError(.failed, "\(function) was made for another device") }
     }
 
     /// From `Metal4ShaderNode.encode`: lets `bind` fill the argument table, then dispatches one thread per pixel of
     /// `size`. Does nothing before `prepare`.
     public func dispatch(_ encoder: any MTL4ComputeCommandEncoder, size: any MTLTexture, bind: (any MTL4ArgumentTable) -> Void) {
-        guard let prepared = prepared.load() else { return }
+        guard let prepared = loadPrepared() else { return }
         bind(prepared.table)
         encoder.setComputePipelineState(prepared.state)
         encoder.setArgumentTable(prepared.table)
