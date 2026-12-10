@@ -4,30 +4,80 @@ import FlowModuleFormat
 import Foundation
 import Testing
 
-/// The names of this checkout's scenarios; `scenariosDecode` reports why if there are none.
-private let scenarioNames = (try? Scenario.all(in: Scenario.checkout).map(\.name)) ?? []
+/// The names of this checkout's scenarios, SPEC.md's or general; `scenariosDecode` reports why if there are none.
+private let scenarios = (try? Scenario.all(in: Scenario.checkout)) ?? []
+private let specNames = scenarios.filter { $0.scenario.spec == true }.map(\.name)
+private let generalNames = scenarios.filter { $0.scenario.spec != true }.map(\.name)
+
+private let templateManifest: [String: any Sendable] = ["id": "com.example.mymodule", "name": "MyModule", "version": "0.1.0", "abi": 0]
 
 /// SDK/conformance/scenarios against each language's example, as `flow-module test` runs them, each scenario a test case
-/// of its own; CI runs each language's test as a job of its own (.github/workflows/check.yml).
+/// of its own; CI runs each language's tests as a job of its own (.github/workflows/check.yml).
 @MainActor
 struct ConformanceTests {
     @Test func scenariosDecode() throws {
-        #expect(try !Scenario.all(in: Scenario.checkout).isEmpty)
+        let scenarios = try Scenario.all(in: Scenario.checkout)
+        #expect(scenarios.contains { $0.scenario.spec == true })
+        #expect(scenarios.contains { $0.scenario.spec != true })
     }
 
     /// SyntheticModule.c without nodes: the scenarios of display.node.metal4 are skipped.
-    @Test(arguments: scenarioNames) func cModule(_ name: String) async throws {
+    @Test(arguments: specNames) func cModule(_ name: String) async throws {
         try await expectConformance(name, of: TestModule(), skipping: ["node-pass"])
     }
 
+    @Test(arguments: generalNames) func cModuleGeneral(_ name: String) async throws {
+        try await expectConformance(name, of: TestModule(), skipping: ["nodes"])
+    }
+
     /// SyntheticModule.c with SyntheticNode.m's nodes.
-    @Test(arguments: scenarioNames) func objectiveCModule(_ name: String) async throws {
+    @Test(arguments: specNames) func objectiveCModule(_ name: String) async throws {
         try await expectConformance(name, of: TestModule(defines: ["TEST_NODE"]))
     }
 
+    /// SPEC.md's `broken` node fails to prepare, and SyntheticNode.m registers nodes Flow refuses, as no module should.
+    @Test(arguments: generalNames) func objectiveCModuleGeneral(_ name: String) async throws {
+        try await expectConformance(name, of: TestModule(defines: ["TEST_NODE"]), failing: [
+            "activate": #"""
+            step 1 (activate): Flow refused ["com.example.synthetic.unknown-runtime: runtime x-example is unknown", \#
+            "com.example.synthetic.bad-descriptor: descriptor: unknown hook nowhere"], expected []
+            """#,
+            "nodes": "step 2 (prepare): com.example.synthetic.broken: prepare failed: broken on purpose (-1)",
+        ])
+    }
+
     /// SDKModule.swift, with FlowModuleSDK.
-    @Test(arguments: scenarioNames) func swiftModule(_ name: String) async throws {
+    @Test(arguments: specNames) func swiftModule(_ name: String) async throws {
         try await expectConformance(name, of: TestModule.sdk())
+    }
+
+    @Test(arguments: generalNames) func swiftModuleGeneral(_ name: String) async throws {
+        try await expectConformance(name, of: TestModule.sdk(), failing: [
+            "nodes": "step 2 (prepare): com.example.sdk.broken: prepare failed: broken on purpose (-1)",
+        ])
+    }
+
+    /// `flow-module init`'s C template, as any module, passes the general scenarios; it has no nodes.
+    @Test(arguments: generalNames) func cTemplate(_ name: String) async throws {
+        let source = try String(contentsOf: TestModule.templates.appending(path: "c/template/Sources/MyModule/MyModule.c"), encoding: .utf8)
+        try await expectConformance(name, of: TestModule(source: source, manifest: templateManifest), skipping: ["nodes"])
+    }
+
+    /// `flow-module init`'s Swift template.
+    @Test(arguments: generalNames) func swiftTemplate(_ name: String) async throws {
+        try await expectConformance(name, of: TestModule.swiftTemplate(manifest: templateManifest), skipping: ["nodes"])
+    }
+
+    /// Components with ids under another module's id are refused.
+    @Test func refusedRegistrationsFailActivate() async throws {
+        let fixture = try await TestModule(manifest: TestModule.manifest.merging(["id": "com.example.other"]) { $1 })
+        let outcome = try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario("activate"))
+        guard case .failed(let reason) = outcome else {
+            Issue.record("\(outcome)")
+            return
+        }
+        let source = "com.example.synthetic.source"
+        #expect(reason.hasPrefix(#"step 1 (activate): Flow refused ["\#(source): \#(source) does not start with com.example.other.""#))
     }
 
     /// A module that keeps a FlowRef of its own is never destroyed.
@@ -64,6 +114,14 @@ struct ConformanceTests {
         #expect(await runConformance(["/nonexistent/a.flowmodule"]) == 1)
     }
 
+    /// Without `--spec`, the general scenarios only, which SyntheticNode.m's refused registrations fail; with it, SPEC.md's.
+    /// On the bundle, not an archive, which `runsAFlowmoduleFile` would see extracted.
+    @Test func runsTheGeneralOrTheSpecScenarios() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        #expect(await runConformance([fixture.bundle.url.path]) == 1)
+        #expect(await runConformance(["--spec", fixture.bundle.url.path]) == 0)
+    }
+
     /// A `.flowmodule` file is extracted for the run and removed afterwards, also when it is invalid.
     @Test func runsAFlowmoduleFile() async throws {
         let valid = try await TestModule()
@@ -94,11 +152,17 @@ struct ConformanceTests {
         return module
     }
 
-    /// `name` passes, or is skipped if it is in `skipping`, which need display.node.metal4; with no Metal 4 GPU, a
-    /// scenario that renders is skipped.
-    private func expectConformance(_ name: String, of fixture: TestModule, skipping: Set<String> = []) async throws {
+    /// `name` passes, fails as `failing` says, or is skipped if it is in `skipping`, which need display.node.metal4;
+    /// with no Metal 4 GPU, a scenario that renders or prepares is skipped.
+    private func expectConformance(_ name: String, of fixture: TestModule, skipping: Set<String> = [], failing: [String: String] = [:]) async throws {
         let outcome = try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario(name))
-        let expected: Outcome = skipping.contains(name) ? .skipped("the module does not use display.node.metal4") : .passed
+        let expected: Outcome = if skipping.contains(name) {
+            .skipped("the module does not use display.node.metal4")
+        } else if let reason = failing[name] {
+            .failed(reason)
+        } else {
+            .passed
+        }
         #expect(outcome == expected || outcome == .skipped("no Metal 4 GPU"), "\(outcome)")
     }
 }

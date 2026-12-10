@@ -19,6 +19,8 @@ final class NativeRegistry {
     private let lifetime: Unmanaged<ModuleLifetime>
     /// Releases display nodes on the main thread.
     let releases: MainThreadRelease
+    /// Each registration refused once its arguments were read, as `<id>: <reason>`; for the conformance runner.
+    private(set) var refusals: [String] = []
 
     init(moduleID: String, capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>, releases: MainThreadRelease) {
         self.capabilities = capabilities
@@ -84,8 +86,15 @@ final class NativeRegistry {
         nonisolated(unsafe) let registry = ctx
         return MainActor.assumeIsolated {
             let this = Unmanaged<NativeRegistry>.fromOpaque(registry).takeUnretainedValue()
-            return this.register(capability, componentInfo, vtable, register)
+            return this.recordingRefusal(of: componentInfo.id, this.register(capability, componentInfo, vtable, register))
         }
+    }
+
+    /// Returns `result`, kept in `refusals` if a failure. Not inlined into each `register` specialization, for size.
+    @inline(never)
+    private func recordingRefusal(of id: String, _ result: (code: Int32, message: String?)) -> (code: Int32, message: String?) {
+        if result.code != FLOW_OK { refusals.append("\(id): \(result.message ?? "")") }
+        return result
     }
 
     /// Returns the code, with the message set in `error`.

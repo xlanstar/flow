@@ -1,5 +1,6 @@
 {
   "summary": "Where Flow lacks media.demuxer, the entry point fails with FLOW_ERROR_INCOMPATIBLE; Flow keeps the failure and calls the module no more.",
+  "spec": true,
   "without": ["media.demuxer"],
   "steps": [
     {

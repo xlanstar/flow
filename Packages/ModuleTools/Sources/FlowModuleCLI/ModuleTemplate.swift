@@ -1,18 +1,33 @@
 import FlowModuleFormat
 import Foundation
 
-/// `flow-module init`: a SwiftPM package of a module that `flow-module build` packs, in Swift with FlowModuleSDK or in
-/// C with flow_module.h (the SDK's FlowModuleABI).
+/// `flow-module init`: a module project that `flow-module build` packs, from a template in `SDK/` embedded as
+/// `SDKFiles`. The templates name the module `MyModule` (`my_module` in Rust) with the id `com.example.mymodule`;
+/// `init` replaces those in paths and contents, and writes the manifest.
 struct ModuleTemplate: Equatable {
-    enum Language: Equatable {
+    enum Language: String, CaseIterable {
+        /// A SwiftPM package with FlowModuleSDK (SDK/swift-template).
         case swift
+        /// A SwiftPM package of a C target with flow_module.h (SDK/c/template).
         // swiftlint:disable:next identifier_name - the language's name.
         case c
+        /// A Cargo package of a `cdylib` (SDK/rust/template).
+        case rust
+        /// A CMake project fetching flow_module.h from the SDK (SDK/cpp/template).
+        case cpp
+
+        var files: [(path: String, contents: String)] {
+            switch self {
+            case .swift: SDKFiles.swiftTemplate
+            case .c: SDKFiles.cTemplate
+            case .rust: SDKFiles.rustTemplate
+            case .cpp: SDKFiles.cppTemplate
+            }
+        }
     }
 
-    /// The SDK the package depends on; scripts/check-sdk-version.sh keeps it equal to Packages/ModuleSDK/VERSION.
+    /// The SDK the templates depend on; scripts/check-sdk-version.sh keeps it equal to Packages/ModuleSDK/VERSION.
     static let sdkVersion = "0.3.0"
-    static let sdkDependency = #".package(url: "https://github.com/xlanstar/flow-module-sdk", from: "\#(sdkVersion)")"#
 
     var directory: URL
     var language: Language
@@ -20,16 +35,30 @@ struct ModuleTemplate: Equatable {
     /// The manifest's `name`; the directory's name if `nil`.
     var name: String?
 
+    /// The directory's name in ASCII words, e.g. `my-av1` → `my`, `av1`.
+    private var words: [Substring] {
+        directory.lastPathComponent.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
+    }
+
     /// The package, product, and target name: the directory's name as a Swift identifier, e.g. `my-av1` → `MyAv1`.
     var targetName: String {
-        let words = directory.lastPathComponent.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
         let name = words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
         return name.first?.isLetter == true ? name : "Module\(name)"
     }
 
+    /// The Rust package and library name: the directory's name in snake case, e.g. `my-av1` → `my_av1`.
+    var crateName: String {
+        let name = words.map { $0.lowercased() }.joined(separator: "_")
+        return name.first?.isLetter == true ? name : "module_\(name)"
+    }
+
+    /// What the project names the module: `crateName` in Rust, else `targetName`.
+    var projectName: String {
+        language == .rust ? crateName : targetName
+    }
+
     /// Paths relative to `directory`, and their contents.
     func files() throws(ToolError) -> [(path: String, contents: String)] {
-        let target = targetName
         let name = name ?? directory.lastPathComponent
         do {
             try ModuleManifest.checkID(id)
@@ -37,21 +66,13 @@ struct ModuleTemplate: Equatable {
             throw ToolError(error.description)
         }
         guard !name.isEmpty else { throw ToolError("the name is empty") }
-        var files = [
-            (".gitignore", "/.build\n/.swiftpm\n"),
-            (PackageBuilder.manifestName, Self.manifest(id: id, name: name)),
-        ]
-        switch language {
-        case .swift:
-            files += [
-                ("Package.swift", Self.swiftPackage(target)),
-                ("Sources/\(target)/\(target).swift", Self.swiftModule(target)),
-                ("Tests/\(target)Tests/\(target)Tests.swift", Self.swiftTests(target, id: id)),
-            ]
-        case .c:
-            files += [("Package.swift", Self.cPackage(target)), ("Sources/\(target)/\(target).c", Self.cModule)]
+        // The id last: the template's contains neither name, and the author's may.
+        let replace = { (text: String) in
+            text.replacingOccurrences(of: "MyModule", with: targetName)
+                .replacingOccurrences(of: "my_module", with: crateName)
+                .replacingOccurrences(of: "com.example.mymodule", with: id)
         }
-        return files
+        return [(PackageBuilder.manifestName, Self.manifest(id: id, name: name))] + language.files.map { (replace($0.path), replace($0.contents)) }
     }
 
     /// Writes the files, refusing to replace any.
@@ -87,134 +108,4 @@ struct ModuleTemplate: Equatable {
         let data = try? JSONSerialization.data(withJSONObject: string, options: [.fragmentsAllowed, .withoutEscapingSlashes])
         return data.map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
     }
-
-    private static func swiftPackage(_ target: String) -> String {
-        """
-        // swift-tools-version: 6.2
-        import PackageDescription
-
-        let package = Package(
-            name: "\(target)",
-            platforms: [.macOS(.v26)],
-            products: [
-                // `flow-module build` packs it with flowmodule.json into a .flowmodule.
-                .library(name: "\(target)", type: .dynamic, targets: ["\(target)"]),
-            ],
-            dependencies: [
-                \(sdkDependency),
-            ],
-            targets: [
-                .target(name: "\(target)", dependencies: [.product(name: "FlowModuleSDK", package: "flow-module-sdk")]),
-                .testTarget(
-                    name: "\(target)Tests",
-                    dependencies: ["\(target)", .product(name: "FlowModuleSDKTesting", package: "flow-module-sdk")]
-                ),
-            ]
-        )
-
-        """
-    }
-
-    private static func swiftModule(_ target: String) -> String {
-        """
-        import FlowModuleSDK
-
-        /// The entry point: Flow calls it once, on the main thread.
-        @_cdecl("flow_module_v0")
-        public func flowModuleV0(host: UnsafeRawPointer?, module: UnsafeMutableRawPointer?, error: UnsafeMutableRawPointer?) -> Int32 {
-            FlowModuleSDK.entry(\(target)Module.self, host: host, module: module, error: error)
-        }
-
-        final class \(target)Module: FlowModule {
-            /// The capabilities of the components it registers, e.g. `.videoDecoder`.
-            static let uses: Set<Capability> = []
-
-            let host: ModuleHost
-
-            init(host: ModuleHost) {
-                self.host = host
-            }
-
-            func activate(_ components: ComponentRegistry) throws {
-                // Register components here, e.g. `try components.register(MyVideoDecoderFactory())`; their ids start
-                // with the module's id and a dot.
-                host.log(.info, "activated")
-            }
-        }
-
-        """
-    }
-
-    private static func swiftTests(_ target: String, id: String) -> String {
-        """
-        import FlowModuleSDK
-        import FlowModuleSDKTesting
-        @testable import \(target)
-        import Testing
-
-        @MainActor
-        struct \(target)Tests {
-            @Test func activates() throws {
-                // A closure: passing flowModuleV0 itself would define flow_module_v0 again in the tests.
-                let host = try TestHost(moduleID: \(json(id)), entry: { FlowModuleSDK.entry(\(target)Module.self, host: $0, module: $1, error: $2) })
-                try host.activate()
-                #expect(host.logs == [TestHost.LogEntry(.info, "activated")])
-            }
-        }
-
-        """
-    }
-
-    private static func cPackage(_ target: String) -> String {
-        """
-        // swift-tools-version: 6.2
-        import PackageDescription
-
-        let package = Package(
-            name: "\(target)",
-            platforms: [.macOS(.v26)],
-            products: [
-                // `flow-module build` packs it with flowmodule.json into a .flowmodule.
-                .library(name: "\(target)", type: .dynamic, targets: ["\(target)"]),
-            ],
-            dependencies: [
-                \(sdkDependency),
-            ],
-            targets: [
-                // A module exports only its entry point, so it has no public headers.
-                .target(
-                    name: "\(target)",
-                    dependencies: [.product(name: "FlowModuleABI", package: "flow-module-sdk")],
-                    publicHeadersPath: "."
-                ),
-            ]
-        )
-
-        """
-    }
-
-    private static let cModule = """
-    #include <flow_module.h>
-
-    static const FlowHost *flow_host;
-
-    static int32_t activate(void *ctx, const FlowComponentRegistry *registry, FlowError *error) {
-        (void)ctx;
-        (void)registry;
-        (void)error;
-        // Register components here, e.g. registry->register_video_decoder(registry->ctx, &info, &factory, error), with
-        // ids that start with FlowHost.module_id and a dot, and list their capabilities in FlowModule.uses.
-        flow_host->log(flow_host->ctx, FLOW_LOG_INFO, (FlowStr)FLOW_STR("activated"));
-        return FLOW_OK;
-    }
-
-    /// The entry point: Flow calls it once, on the main thread.
-    int32_t flow_module_v0(const FlowHost *host, FlowModule *module, FlowError *error) {
-        (void)error;
-        flow_host = host;
-        module->activate = activate;
-        return FLOW_OK;
-    }
-
-    """
 }

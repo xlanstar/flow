@@ -37,9 +37,16 @@ struct InvocationTests {
         #expect(try parse("init", "--id", "com.example.av1") == .initialize(expected))
     }
 
-    @Test func initializesCInADirectory() throws {
-        let expected = ModuleTemplate(directory: directory("/Users/me/Modules/new"), language: .c, id: "com.example.new", name: "New One")
-        #expect(try parse("init", "../new", "--c", "--id=com.example.new", "--name", "New One") == .initialize(expected))
+    @Test(arguments: ModuleTemplate.Language.allCases)
+    func initializesALanguageInADirectory(language: ModuleTemplate.Language) throws {
+        let expected = ModuleTemplate(directory: directory("/Users/me/Modules/new"), language: language, id: "com.example.new", name: "New One")
+        #expect(try parse("init", "../new", "--lang", language.rawValue, "--id=com.example.new", "--name", "New One") == .initialize(expected))
+    }
+
+    /// `--c` stays for one version, with a warning.
+    @Test func initializesCWithTheDeprecatedOption() throws {
+        let expected = ModuleTemplate(directory: directory("/Users/me/Modules/av1"), language: .c, id: "com.example.av1")
+        #expect(try parse("init", "--c", "--id", "com.example.av1") == .initialize(expected, warning: "--c is deprecated; use --lang c"))
     }
 
     @Test func builds() throws {
@@ -86,6 +93,7 @@ struct InvocationTests {
         )
         #expect(try parse("test", "--runner", "/flow/runner", "--scenarios=/flow/scenarios", "--scenario", "retire", "--scenario", "revoked", "/tmp/bundle")
             == .test(test))
+        #expect(try parse("test", "--spec", "a.flowmodule") == .test(ConformanceTest(spec: true, module: file("/Users/me/Modules/av1/a.flowmodule"))))
     }
 
     @Test(arguments: [
@@ -96,6 +104,8 @@ struct InvocationTests {
         (["init", "--id"], "--id needs a value"),
         (["init", "--id="], "--id needs a value"),
         (["init", "--id", "a.b", "--id", "c.d"], "--id given more than once"),
+        (["init", "--id", "a.b", "--lang", "go"], "unknown language go: use swift, c, rust, cpp"),
+        (["init", "--id", "a.b", "--lang", "c", "--c"], "--c is --lang c; give one"),
         (["build", "--binary", "a.dylib"], "unknown option: --binary"),
         (["build", "x"], "unexpected argument: x"),
         (["pack", "--manifest", "m.json"], "pack needs --binary"),

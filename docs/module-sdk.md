@@ -1,8 +1,8 @@
 # 模組開發
 
-> 用 Swift 為 Flow 寫第三方模組，加入新的來源、容器格式、解碼器或影像處理。
+> 用 Swift、C、C++ 或 Rust 為 Flow 寫第三方模組，加入新的來源、容器格式、解碼器或影像處理。
 
-模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。
+模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）或 C ABI（`flow_module.h`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。以下以 Swift 為例。
 
 **注意**：ABI 0 為預覽，任何版本都可能變更（見[版本](#版本)）。
 
@@ -28,7 +28,7 @@ flow-module run      # 建置、打包，開一個新的 Flow 載入它
 | `Tests/HelloTests/HelloTests.swift` | 測試 |
 
 - `--id` 為反向 DNS，不可用 `dev.lanstar.flow.` 開頭；`--name` 為顯示名稱，預設為資料夾名稱。
-- 加 `--c` 改產生 C 專案，直接用 `flow_module.h`，規則寫在 header 的註解。
+- `--lang c`、`rust`、`cpp` 改產生直接用 `flow_module.h` 的專案（Rust 需 1.85 以上，C++ 需 CMake 3.24 以上），規則寫在 header 的註解：C 為 SwiftPM package，Rust 為 Cargo 的 `cdylib`（只宣告用到的結構），C++ 為 CMake 專案（以 FetchContent 取得 SDK 的 header）。Rust 以 `cargo test`、C++ 在 `flow-module build` 之後以 `ctest --test-dir .build/cmake` 跑範本的測試。
 - 不覆寫已有的檔案。
 
 ## 寫一個模組
@@ -227,20 +227,22 @@ struct HelloTests {
 
 | 指令 | 作用 |
 | --- | --- |
-| `flow-module build` | 建置 arm64 release 並打包為 `.build/flow-module/<id>-<version>.flowmodule` |
+| `flow-module build` | 依 `Package.swift`、`Cargo.toml` 或 `CMakeLists.txt` 建置 arm64 release 並打包為 `.build/flow-module/<id>-<version>.flowmodule` |
 | `flow-module verify <檔案>` | 以 Flow 安裝時的規則檢查 `.flowmodule` 或解開的 bundle |
 | `flow-module run` | 建置後以 `--module` 開一個新的 Flow（見[啟動參數](cli.md#flowapp-的啟動參數)），Flow 結束後返回 |
 | `flow-module install <檔案>` | 在 Flow 開啟 `.flowmodule`，確認後安裝（同在 Finder 開啟） |
-| `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 不用 SwiftPM 時打包 |
-| `flow-module test <檔案>` | 對實作 conformance 規格的模組，以 Flow 的載入器跑 conformance 情境 |
+| `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 以其他方式建置時打包 |
+| `flow-module test <檔案>` | 以 Flow 的載入器檢查模組 |
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
 | `flow-module --version` | 印出它依循的 SDK、ABI 與 capability |
 
-- package 有多個 dynamic library 時，`build` 以 `--product` 指定；該 product 各 target 的 metallib（`FlowMetalLibrary` 編的）放進 `Contents/Resources/`。
+- 有多個 dynamic library 時，`build` 以 `--product` 指定（SwiftPM 的 product、Rust 的 library、CMake 的 target）；SwiftPM product 各 target 的 metallib（`FlowMetalLibrary` 編的）放進 `Contents/Resources/`。
+- Cargo 與 CMake 專案根目錄的 `Shaders/*.metal` 由 `build` 編成 `Contents/Resources/<library>.metallib`（`<library>` 為 dylib 去掉 `lib` 的名稱，如 `hello`），include path 同 `FlowMetalLibrary`：Flow 的 Shader ABI 標頭與 `Shaders/Include/`。CMake 建置在 `.build/cmake/`。
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
 - `run` 也接受已打包的 `.flowmodule`；`run` 與 `install` 以 `--app` 指定 Flow.app。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。
-- `test` 供各語言 SDK 的作者檢查 SDK：模組須實作 `SDK/conformance/SPEC.md` 的標準範例（含其觀測函式）。它呼叫的 `flow-module-conformance` 依賴 Flow 的程式碼，不隨 `flow-module` 發行：在 Flow 的 checkout 以 `swift build --package-path Modules/External --product flow-module-conformance` 建置，放在 `flow-module` 旁、PATH 中或以 `--runner` 指定；預設跑該 checkout 的 `SDK/conformance/scenarios/`，`--scenarios` 另指資料夾，`--scenario <名稱>`（可重複）只跑指定的情境。
+- `test` 檢查任何模組：載入與啟用、Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊、停用後再啟用註冊相同的元件、`retire` 後 `FlowModule.destroy` 執行（模組未殘留自己的 `FlowRef`）、manifest 的 `requires` 不合時不載入，以及各節點以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗。`--spec` 改跑 `SDK/conformance/SPEC.md` 的情境，供各語言 SDK 的作者檢查 SDK：模組須實作其標準範例（含其觀測函式）。
+- `test` 呼叫的 `flow-module-conformance` 依賴 Flow 的程式碼，不隨 `flow-module` 發行：在 Flow 的 checkout 以 `swift build --package-path Modules/External --product flow-module-conformance` 建置，放在 `flow-module` 旁、PATH 中或以 `--runner` 指定；預設跑該 checkout 的 `SDK/conformance/scenarios/`，`--scenarios` 另指資料夾，`--scenario <名稱>`（可重複）只跑指定的情境。
 
 `verify` 檢查以下各項；Flow 以 `--module` 載入時只檢查 `abi` 與 `requires`，自行打包的 bundle 發布前請先跑 `verify`。
 
@@ -318,4 +320,4 @@ Contents/
 ## 常見問題
 
 - **Console 出現「Class … is implemented in both」**：多個模組都靜態連結 SDK 時會出現，不影響運作。
-- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。
+- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。CMake 專案把 `FetchContent_Declare` 的 `GIT_REPOSITORY … GIT_SHALLOW TRUE` 換成 `SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk`。

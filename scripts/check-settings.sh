@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks that every Package.swift carries the same shared Swift settings block and that project.yml enables the
-# same upcoming features (docs/architecture/packages.md#邊界規則), and that the FlowMac scheme lists every package test
-# target (build-for-testing gives sourcekit-lsp their compile flags). Run by prek.
+# Checks that every Package.swift but the module templates in SDK/ carries the same shared Swift settings block and that
+# project.yml enables the same upcoming features (docs/architecture/packages.md#邊界規則), and that the FlowMac scheme
+# lists every package test target (build-for-testing gives sourcekit-lsp their compile flags). Run by prek.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,7 +30,7 @@ while IFS= read -r manifest; do
         diff <(echo "$reference") <(echo "$current") >&2 || true
         status=1
     fi
-done < <(git ls-files '*Package.swift')
+done < <(git ls-files '*Package.swift' ':!:SDK/')
 
 # MemberImportVisibility → SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
 while IFS= read -r feature; do

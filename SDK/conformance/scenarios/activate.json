@@ -1,0 +1,8 @@
+{
+  "summary": "Flow loads and activates the module, refusing none of its registrations (each of a capability it uses, with an id under its own); deactivated and activated again, it registers the same.",
+  "steps": [
+    { "do": "activate", "refused": [] },
+    { "do": "deactivate" },
+    { "do": "activate", "refused": [], "registersAsBefore": true }
+  ]
+}

@@ -12,6 +12,9 @@ xcuserdata/
 .build/
 .swiftpm/
 
+# 編輯器在範本建置時產生；範本的 .gitignore 涵蓋其餘
+SDK/rust/template/Cargo.lock
+
 # package-benchmark baseline：只在本機供 gate，入庫紀錄為 Benchmarks/History/
 Benchmarks/.benchmarkBaselines/
 

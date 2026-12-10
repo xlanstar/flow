@@ -13,7 +13,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "FlowModuleFormat"),
-        .executableTarget(name: "FlowModuleCLI", dependencies: ["FlowModuleFormat"]),
+        .executableTarget(name: "FlowModuleCLI", dependencies: ["FlowModuleFormat"], plugins: ["EmbedSDKFiles"]),
+        // Embeds SDK/'s templates and the Shader ABI headers into flow-module.
+        .plugin(name: "EmbedSDKFiles", capability: .buildTool(), dependencies: ["EmbedFiles"]),
+        .executableTarget(name: "EmbedFiles"),
         .testTarget(name: "FlowModuleFormatTests", dependencies: ["FlowModuleFormat"]),
         .testTarget(name: "FlowModuleCLITests", dependencies: ["FlowModuleCLI", "FlowModuleFormat"]),
     ],

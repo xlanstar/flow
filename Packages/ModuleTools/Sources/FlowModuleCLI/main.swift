@@ -22,9 +22,10 @@ do throws(ToolError) {
         print(Invocation.usage)
     case .version:
         print(Invocation.versionText)
-    case .initialize(let template):
+    case .initialize(let template, let warning):
+        if let warning { FileHandle.standardError.write(Data("flow-module: warning: \(warning)\n".utf8)) }
         try template.write()
-        print("Created \(template.targetName) in \(template.directory.path); build it with flow-module build")
+        print("Created \(template.projectName) in \(template.directory.path); build it with flow-module build")
     case .build(let builder, let output):
         try print(builder.build(output: output).archive.path)
     case .pack(let packer, let output):

@@ -1,32 +1,53 @@
 #!/usr/bin/env bash
-# Checks that Packages/ModuleSDK/VERSION is SemVer whose major is FLOW_MODULE_ABI_MAJOR of SDK/abi/flow_module.h
-# (docs/architecture/modules.md#外部模組), that flow-module's templates depend on that version, and that each copy in
-# SDK/copies.txt equals its source (docs/architecture/modules.md#sdk). Run by prek.
+# Checks that each SDK's VERSION is SemVer whose major is FLOW_MODULE_ABI_MAJOR of SDK/abi/flow_module.h
+# (docs/architecture/modules.md#外部模組), that the templates in SDK/ and flow-module depend on that version, and that
+# each copy in SDK/copies.txt equals its source (docs/architecture/modules.md#sdk). Run by prek.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-readonly VERSION_FILE=Packages/ModuleSDK/VERSION
 readonly HEADER=SDK/abi/flow_module.h
 readonly TEMPLATE=Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate.swift
-
-version="$(<"$VERSION_FILE")"
-if [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-    echo "check-sdk-version: $VERSION_FILE must be MAJOR.MINOR.PATCH (found: $version)" >&2
-    exit 1
-fi
-major="${BASH_REMATCH[1]}"
+# Each SDK's VERSION, and what the template lines that depend on it contain.
+readonly SDKS=("Packages/ModuleSDK/VERSION github.com/xlanstar/flow-module-sdk")
+readonly SWIFT_VERSION_FILE=Packages/ModuleSDK/VERSION
 
 abi="$(sed -nE 's/^#define FLOW_MODULE_ABI_MAJOR ([0-9]+)$/\1/p' "$HEADER")"
 if [[ -z $abi ]]; then
     echo "check-sdk-version: $HEADER lacks #define FLOW_MODULE_ABI_MAJOR" >&2
     exit 1
 fi
-if [[ $major != "$abi" ]]; then
-    echo "check-sdk-version: $VERSION_FILE major $major differs from FLOW_MODULE_ABI_MAJOR $abi" >&2
-    exit 1
-fi
+
+for file in Packages/ModuleSDK/VERSION SDK/*/VERSION; do
+    [[ -e $file ]] || continue
+    version="$(<"$file")"
+    if [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+        echo "check-sdk-version: $file must be MAJOR.MINOR.PATCH (found: $version)" >&2
+        exit 1
+    fi
+    if [[ ${BASH_REMATCH[1]} != "$abi" ]]; then
+        echo "check-sdk-version: $file major ${BASH_REMATCH[1]} differs from FLOW_MODULE_ABI_MAJOR $abi" >&2
+        exit 1
+    fi
+done
+
+for sdk in "${SDKS[@]}"; do
+    read -r file needle <<<"$sdk"
+    version="$(<"$file")"
+    lines="$(grep -rnF --exclude-dir=.build --exclude-dir=.swiftpm --exclude-dir=target "$needle" SDK/*-template SDK/*/template || true)"
+    if [[ -z $lines ]]; then
+        echo "check-sdk-version: no template in SDK/ depends on $needle" >&2
+        exit 1
+    fi
+    while IFS= read -r line; do
+        found="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"${line#*:*:}" | sort -u | xargs)"
+        if [[ $found != "$version" ]]; then
+            echo "check-sdk-version: ${line%%:*} depends on ${found:-no version} of $needle, not $file $version" >&2
+            exit 1
+        fi
+    done <<<"$lines"
+done
 
 while read -r source arrow copy; do
     [[ -z $source || $source == \#* ]] && continue
@@ -43,8 +64,9 @@ while read -r source arrow copy; do
     exit 1
 done <SDK/copies.txt
 
+version="$(<"$SWIFT_VERSION_FILE")"
 template="$(sed -nE 's/^ *static let sdkVersion = "([^"]*)"$/\1/p' "$TEMPLATE")"
 if [[ $template != "$version" ]]; then
-    echo "check-sdk-version: sdkVersion ${template:-(none)} of $TEMPLATE differs from $VERSION_FILE $version" >&2
+    echo "check-sdk-version: sdkVersion ${template:-(none)} of $TEMPLATE differs from $SWIFT_VERSION_FILE $version" >&2
     exit 1
 fi

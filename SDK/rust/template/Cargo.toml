@@ -1,0 +1,9 @@
+[package]
+name = "my_module"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+# `flow-module build` packs it with flowmodule.json into a .flowmodule.
+crate-type = ["cdylib"]

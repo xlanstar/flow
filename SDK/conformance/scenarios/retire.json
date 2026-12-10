@@ -1,5 +1,6 @@
 {
   "summary": "Retired, and once Flow let go of every factory, object, and reference, the module's FlowModule.destroy runs once: it holds no FlowRef of its own; Flow neither calls nor activates it again.",
+  "spec": true,
   "steps": [
     { "do": "activate" },
     { "do": "play", "url": "test://media" },

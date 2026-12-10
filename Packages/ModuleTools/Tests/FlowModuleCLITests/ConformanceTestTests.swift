@@ -23,9 +23,20 @@ struct ConformanceTestTests {
     }
 
     @Test func passesTheScenariosAndModule() throws {
-        let test = ConformanceTest(runner: runner, scenarios: directory.url, names: ["retire", "revoked"], module: directory.url("a.flowmodule"))
+        let test = ConformanceTest(
+            spec: true, runner: runner, scenarios: directory.url, names: ["retire", "revoked"], module: directory.url("a.flowmodule")
+        )
         try test.run()
-        #expect(try arguments == ["--scenarios", directory.url.path, "--scenario", "retire", "--scenario", "revoked", directory.url("a.flowmodule").path])
+        #expect(try arguments == [
+            "--spec",
+            "--scenarios",
+            directory.url.path,
+            "--scenario",
+            "retire",
+            "--scenario",
+            "revoked",
+            directory.url("a.flowmodule").path,
+        ])
     }
 
     @Test func findsTheRunnerNextToTheTool() throws {

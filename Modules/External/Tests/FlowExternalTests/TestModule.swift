@@ -16,6 +16,8 @@ final class TestModule {
     static let moduleSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../Packages/ModuleSDK").standardizedFileURL
     static let include = moduleSDK.appending(path: "Sources/FlowModuleABI/include")
     static let metalShaders = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Metal/Shaders").standardizedFileURL
+    /// `flow-module init`'s templates.
+    static let templates = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../SDK").standardizedFileURL
 
     let root: URL
     let bundle: ModuleBundle
@@ -54,6 +56,12 @@ final class TestModule {
         try library.write(to: resources.appending(path: "Invert.metallib"))
     }
 
+    /// SDK/swift-template's module with FlowModuleSDK linked statically, built once per process.
+    static func swiftTemplate(manifest: [String: any Sendable]) async throws -> TestModule {
+        let binary = try await swiftTemplateBinary.value
+        return try await TestModule(manifest: manifest, validated: true) { _, output in try binary.write(to: output) }
+    }
+
     private init(manifest: [String: any Sendable], validated: Bool, build: (_ root: URL, _ output: URL) async throws -> Void) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
@@ -63,7 +71,13 @@ final class TestModule {
         if validated { try bundle.validate(for: HostSupport(abiMajors: 0...0, capabilities: NativeHost.capabilities)) }
     }
 
-    private static let sdkBinary = Task { try await buildSDKModule() }
+    private static let sdkBinary = Task {
+        try await buildSDKModule([sources.appending(path: "SDKModule.swift"), sources.appending(path: "SDKNodes.swift")])
+    }
+
+    private static let swiftTemplateBinary = Task {
+        try await buildSDKModule([templates.appending(path: "swift-template/Sources/MyModule/MyModule.swift")])
+    }
 
     /// FlowMetal's Invert.metal, compiled as an author would.
     private static let invertLibrary = Task {
@@ -116,9 +130,9 @@ final class TestModule {
         return try Data(contentsOf: output)
     }
 
-    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then the SDK module against it with
-    /// AllocationCounter.c; the signed binary, its build directory removed.
-    private static func buildSDKModule() async throws -> Data {
+    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then the module of `moduleSources`
+    /// against it with AllocationCounter.c; the signed binary, its build directory removed.
+    private static func buildSDKModule(_ moduleSources: [URL]) async throws -> Data {
         let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -141,8 +155,7 @@ final class TestModule {
         try await run("swiftc", common + [
             "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
-            sources.appending(path: "SDKModule.swift").path, sources.appending(path: "SDKNodes.swift").path, counter.path,
-        ])
+        ] + moduleSources.map(\.path) + [counter.path])
         try await run("codesign", ["--force", "--sign", "-", output.path])
         return try Data(contentsOf: output)
     }

@@ -93,6 +93,8 @@ private final class ScenarioSession {
     let capabilities: Set<String>
     private var module: NativeModule?
     private var registrar: RecordingComponentRegistrar?
+    /// The ids the activation before the last registered, by capability.
+    private var previousRegistrations: [String: [String]]?
 
     init(bundle: ModuleBundle, id: String, capabilities: Set<String>) {
         self.bundle = bundle
@@ -124,7 +126,7 @@ private final class ScenarioSession {
         if let loaded = step.loaded, loaded != isLoaded {
             problems.append(loaded ? "the binary is not loaded" : "the binary is loaded")
         }
-        problems += checkRegistered(step.registered ?? [:])
+        problems += checkRegistered(step.registered ?? [:]) + checkRegistrations(step)
         for (name, expected) in (step.counters ?? [:]).sorted(by: { $0.key < $1.key }) {
             let value = try counter(name)
             if value != expected.value { problems.append("counter \(name) is \(value), expected \(expected.value)") }
@@ -141,6 +143,7 @@ private final class ScenarioSession {
         case .check:
             break
         case .activate:
+            if self.registrar != nil { previousRegistrations = registrations }
             let registrar = RecordingComponentRegistrar()
             // Also when activate fails, so `registered` sees what this activation registered.
             self.registrar = registrar
@@ -160,6 +163,8 @@ private final class ScenarioSession {
             try play(step)
         case .render:
             try render(step)
+        case .prepare:
+            try prepareNodes()
         case .retire:
             try await retire(step)
         }
@@ -237,6 +242,22 @@ private final class ScenarioSession {
         }
     }
 
+    private func prepareNodes() throws {
+        let nodes = registrar?.renderNodes.compactMap { $0 as? any Metal4ShaderNode } ?? []
+        guard !nodes.isEmpty else { return }
+        guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw SkippedStep(reason: "no Metal 4 GPU") }
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: .rgba16Float))
+        for node in nodes {
+            guard case .display(let hook) = node.descriptor.placement else { continue }
+            do {
+                _ = try node.configure(input: spec, context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128)))
+                try node.prepare(device: device)
+            } catch {
+                throw ScenarioFailure("\(node.descriptor.id): \(error)")
+            }
+        }
+    }
+
     private func retire(_ step: ScenarioStep) async throws {
         guard let image = LoadedImage.loaded(bundle) else { throw ScenarioFailure("the module is not loaded") }
         weak let lifetime = image.lifetime
@@ -271,6 +292,28 @@ private final class ScenarioSession {
         case FLOW_CAP_DISPLAY_NODE: registrar?.renderNodes.map(\.descriptor.id) ?? []
         default: nil
         }
+    }
+
+    /// The ids the last activation registered, by capability.
+    private var registrations: [String: [String]] {
+        let capabilities = [
+            FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER, FLOW_CAP_SUBTITLES_DECODER,
+            FLOW_CAP_DISPLAY_NODE,
+        ]
+        return Dictionary(uniqueKeysWithValues: capabilities.map { ($0, registeredIDs($0) ?? []) })
+    }
+
+    /// `refused` and `registersAsBefore`.
+    private func checkRegistrations(_ step: ScenarioStep) -> [String] {
+        var problems: [String] = []
+        let refusals = LoadedImage.loaded(bundle)?.refusals ?? []
+        if let refused = step.refused?.map(expand), refused != refusals {
+            problems.append("Flow refused \(refusals), expected \(refused)")
+        }
+        if step.registersAsBefore == true, registrations != previousRegistrations {
+            problems.append("registered \(registrations), but \(previousRegistrations.map { "\($0)" } ?? "nothing") before")
+        }
+        return problems
     }
 
     private func checkRegistered(_ expected: [String: [String]]) -> [String] {

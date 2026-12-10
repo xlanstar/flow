@@ -2,14 +2,15 @@ import FlowModuleFormat
 import Foundation
 
 let usage = """
-Usage: flow-module-conformance [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
+Usage: flow-module-conformance [--spec] [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
 
-Runs the conformance scenarios (default: this checkout's SDK/conformance/scenarios) against a module that implements
-SDK/conformance/SPEC.md, through Flow's loader; each scenario on a fresh copy of the module.
+Runs the conformance scenarios (default: this checkout's SDK/conformance/scenarios) against a module through Flow's
+loader, each on a fresh copy of the module: those any module passes, or with --spec those of a module that implements
+SDK/conformance/SPEC.md; --scenario runs the ones named, of either.
 """
 
-/// flow-module-conformance with `arguments`: runs SDK/conformance/scenarios against a module built from
-/// SDK/conformance/SPEC.md, through Flow's loader, and prints each outcome. Returns 0 when no scenario failed,
+/// flow-module-conformance with `arguments`: runs SDK/conformance/scenarios, general or SPEC.md's, against a module
+/// through Flow's loader, and prints each outcome. Returns 0 when no scenario failed,
 /// `EX_USAGE` for an invalid invocation, 1 otherwise.
 @MainActor
 func runConformance(_ arguments: [String]) async -> Int32 {
@@ -32,7 +33,11 @@ func runConformance(_ arguments: [String]) async -> Int32 {
     if let unknown = options.names.first(where: { name in !scenarios.contains { $0.name == name } }) {
         return failure("no scenario \(unknown)", status: EX_USAGE)
     }
-    if !options.names.isEmpty { scenarios.removeAll { !options.names.contains($0.name) } }
+    if options.names.isEmpty {
+        scenarios.removeAll { ($0.scenario.spec ?? false) != options.spec }
+    } else {
+        scenarios.removeAll { !options.names.contains($0.name) }
+    }
 
     let module = options.module
     var isDirectory: ObjCBool = false
@@ -78,6 +83,7 @@ private func run(_ scenarios: [(name: String, scenario: Scenario)], on bundle: U
 /// The command line of flow-module-conformance.
 private struct ConformanceOptions {
     var directory = Scenario.checkout
+    var spec = false
     var names: [String] = []
     var module: URL
 
@@ -89,6 +95,8 @@ private struct ConformanceOptions {
             switch argument {
             case "-h", "--help":
                 return nil
+            case "--spec":
+                spec = true
             case "--scenarios", "--scenario":
                 guard let value = arguments.popFirst() else { throw ConformanceUsageError("\(argument) needs a value") }
                 if argument == "--scenarios" {

@@ -1,5 +1,6 @@
 {
   "summary": "Flow refuses component and node ids that do not start with the manifest's id and a dot.",
+  "spec": true,
   "manifest": { "id": "{id}x" },
   "steps": [
     {

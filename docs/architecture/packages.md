@@ -32,7 +32,7 @@ Flow/
 │   ├── Library/                 # FlowLibrary：播放紀錄與單檔覆寫（SwiftData）
 │   ├── MCP/                     # FlowMCP：MCP server（Streamable HTTP，僅 loopback）
 │   ├── ModuleSDK/               # FlowModuleABI：外部模組的 C ABI（flow_module.h 的副本）；FlowModuleSDK、FlowModuleSDKTesting：作者端的 Swift SDK 與假 host；FlowMetalLibrary：編譯 shader 的 plugin；同步到 flow-module-sdk
-│   ├── ModuleTools/             # FlowModuleFormat：manifest 與 .flowmodule 的讀取與驗證；FlowModuleCLI：作者的命令列工具 flow-module
+│   ├── ModuleTools/             # FlowModuleFormat：manifest 與 .flowmodule 的讀取與驗證；FlowModuleCLI：作者的命令列工具 flow-module；EmbedSDKFiles：內嵌範本的 plugin
 │   ├── ModuleUI/                # FlowModuleUI：模組 UI 契約（SwiftUI），模組與前端共用
 │   └── UI/                      # FlowUI：SwiftUI 元件
 ├── Modules/                     # 實作；靜態連結（LGPL 函式庫除外）
@@ -52,7 +52,7 @@ Flow/
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
-├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；conformance/：標準範例模組的規格 SPEC.md 與情境 scenarios/；copies.txt：正本與副本的清單（modules.md#sdk）
+├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；conformance/：標準範例模組的規格 SPEC.md 與情境 scenarios/；swift-template/、<lang>/template/：flow-module init 的範本；copies.txt：正本與副本的清單（modules.md#sdk）
 ├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
 └── docs/
 ```

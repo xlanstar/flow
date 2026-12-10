@@ -5,7 +5,8 @@ import Foundation
 enum Invocation: Equatable {
     case help
     case version
-    case initialize(ModuleTemplate)
+    /// `warning`: printed to standard error, e.g. for a deprecated option.
+    case initialize(ModuleTemplate, warning: String? = nil)
     case build(PackageBuilder, output: URL?)
     case pack(ModulePacker, output: URL?)
     /// A `.flowmodule` file or a bundle directory.
@@ -22,22 +23,25 @@ enum Invocation: Equatable {
     Creates, builds, packs, and checks third-party Flow modules (.flowmodule).
 
     Commands:
-      init [--c] --id <id> [--name <name>] [<dir>]
-          Create a module package in <dir> (default: .): Swift with FlowModuleSDK, or C with flow_module.h
+      init [--lang swift|c|rust|cpp] --id <id> [--name <name>] [<dir>]
+          Create a module project in <dir> (default: .): Swift with FlowModuleSDK (default), or C, Rust, or C++ with
+          flow_module.h
       build [--package-path <dir>] [--product <name>] [<bundle options>] [--output <file>]
-          Build the package's dynamic library for arm64 in release and pack it with its flowmodule.json
+          Build the project's dynamic library (SwiftPM, Cargo, or CMake) for arm64 in release, compile Shaders/*.metal
+          of Cargo and CMake projects, and pack them with its flowmodule.json
           (default output: .build/flow-module/<id>-<version>.flowmodule)
       pack --binary <dylib> --manifest <file> [<bundle options>] [--output <file>]
-          Pack a module built without SwiftPM (default output: ./<id>-<version>.flowmodule)
+          Pack a module built otherwise (default output: ./<id>-<version>.flowmodule)
       verify <file.flowmodule|bundle>
           Check a module against what Flow of this version loads
       run [--app <Flow.app>] [<file.flowmodule|bundle> | --package-path <dir> [--product <name>] [<bundle options>]]
-          Build the package unless a module is given, then launch Flow with it (--module) until Flow quits
+          Build the project unless a module is given, then launch Flow with it (--module) until Flow quits
       install [--app <Flow.app>] <file.flowmodule>
           Open the module in Flow, which asks you to confirm installing it
-      test [--runner <path>] [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
-          Run the conformance scenarios against a module that implements SDK/conformance/SPEC.md, through Flow's loader,
-          with flow-module-conformance (default: next to flow-module, else in PATH), built from a Flow checkout
+      test [--spec] [--runner <path>] [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
+          Run the conformance scenarios against a module through Flow's loader: those any module passes, or with --spec
+          those of SDK/conformance/SPEC.md's example module; with flow-module-conformance (default: next to
+          flow-module, else in PATH), built from a Flow checkout
       checksum <file>...
           Print SHA-256 checksums
 
@@ -59,11 +63,12 @@ enum Invocation: Equatable {
         let path = { (text: String, isDirectory: Bool) in Self.url(text, isDirectory: isDirectory, in: currentDirectory) }
         switch command {
         case "init":
-            let options = try Options(rest, values: ["--id", "--name"], flags: ["--c"])
+            let options = try Options(rest, values: ["--id", "--name", "--lang"], flags: ["--c"])
             guard let id = try options.single("--id") else { throw UsageError("init needs --id") }
             let directory = try options.positional(atMost: 1).first.map { path($0, true) } ?? currentDirectory.standardizedFileURL
-            let language: ModuleTemplate.Language = options.flags.contains("--c") ? .c : .swift
-            self = try .initialize(ModuleTemplate(directory: directory, language: language, id: id, name: options.single("--name")))
+            let language = try Self.language(options)
+            let warning = options.flags.contains("--c") ? "--c is deprecated; use --lang c" : nil
+            self = try .initialize(ModuleTemplate(directory: directory, language: language, id: id, name: options.single("--name")), warning: warning)
         case "build":
             let options = try Options(rest, values: Self.buildOptions.union(["--output"]))
             _ = try options.positional(atMost: 0)
@@ -134,10 +139,24 @@ enum Invocation: Equatable {
     private static let bundleOptions: Set<String> = ["--resources", "--framework"]
     private static let buildOptions = bundleOptions.union(["--package-path", "--product"])
 
+    private static func language(_ options: Options) throws(UsageError) -> ModuleTemplate.Language {
+        let name = try options.single("--lang")
+        if options.flags.contains("--c") {
+            guard name == nil else { throw UsageError("--c is --lang c; give one") }
+            return .c
+        }
+        guard let name else { return .swift }
+        guard let language = ModuleTemplate.Language(rawValue: name) else {
+            throw UsageError("unknown language \(name): use \(ModuleTemplate.Language.allCases.map(\.rawValue).joined(separator: ", "))")
+        }
+        return language
+    }
+
     private static func conformanceTest(_ arguments: ArraySlice<String>, currentDirectory: URL) throws(UsageError) -> ConformanceTest {
-        let options = try Options(arguments, values: ["--runner", "--scenarios", "--scenario"])
+        let options = try Options(arguments, values: ["--runner", "--scenarios", "--scenario"], flags: ["--spec"])
         guard let module = try options.positional(atMost: 1).first else { throw UsageError("test needs a module") }
         return try ConformanceTest(
+            spec: options.flags.contains("--spec"),
             runner: options.single("--runner").map { url($0, isDirectory: false, in: currentDirectory) },
             scenarios: options.single("--scenarios").map { url($0, isDirectory: true, in: currentDirectory) },
             names: options.values["--scenario"] ?? [],

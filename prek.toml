@@ -47,7 +47,7 @@ id = "check-sdk-version"
 name = "module SDK version"
 language = "system"
 entry = "scripts/check-sdk-version.sh"
-files = '^(LICENSE|NOTICE)$|^SDK/(abi/(flow_module\.h|layout\.json)|copies\.txt)$|^Packages/ModuleSDK/(VERSION|LICENSE|NOTICE|Sources/FlowModuleABI/include/flow_module\.h|Tests/FlowModuleABITests/layout\.json)$|^(Modules/Metal|Packages/ModuleSDK)/Shaders/Include/Flow/|^Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate\.swift$|^scripts/check-sdk-version\.sh$'
+files = '^(LICENSE|NOTICE)$|^SDK/(abi/(flow_module\.h|layout\.json)|copies\.txt|[^/]+/VERSION)$|^SDK/([^/]+-template|[^/]+/template)/|^Packages/ModuleSDK/(VERSION|LICENSE|NOTICE|Sources/FlowModuleABI/include/flow_module\.h|Tests/FlowModuleABITests/layout\.json)$|^(Modules/Metal|Packages/ModuleSDK)/Shaders/Include/Flow/|^Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate\.swift$|^scripts/check-sdk-version\.sh$'
 pass_filenames = false
 
 [[repos.hooks]]

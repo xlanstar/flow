@@ -112,6 +112,20 @@ struct ModulePackerTests {
         }
     }
 
+    @Test func findsTheCdylib() throws {
+        let target = { (name: String, kind: String) in #"{"name": "\#(name)", "kind": ["\#(kind)"]}"# }
+        let metadata = { (targets: [String]) in
+            try CargoMetadata(json: #"{"target_directory": "/w/target", "packages": [{"targets": [\#(targets.joined(separator: ","))]}]}"#)
+        }
+        let found = try metadata([target("tool", "bin"), target("av1", "cdylib")])
+        #expect(found.targetDirectory.path == "/w/target")
+        #expect(try found.dynamicLibrary() == "av1")
+        #expect(throws: ToolError("the workspace has no cdylib library")) { try metadata([target("av1", "lib")]).dynamicLibrary() }
+        #expect(throws: ToolError("choose a library with --product: a, b")) {
+            try metadata([target("a", "cdylib"), target("b", "cdylib")]).dynamicLibrary()
+        }
+    }
+
     /// Both layouts SwiftPM's build systems give a resource bundle; only the product's targets count.
     @Test func findsTheProductsMetalLibraries() throws {
         let directory = try TemporaryDirectory()

@@ -93,6 +93,11 @@ package final class LoadedImage {
         try? images[path(of: bundle)]?.get()
     }
 
+    /// The registrations Flow refused, as `<id>: <reason>`.
+    package var refusals: [String] {
+        registry.refusals
+    }
+
     /// Gone once `FlowModule.destroy` ran; `nil` once retired and inactive, when it may be gone already.
     package var lifetime: ModuleLifetime? {
         holdsLifetime ? host.lifetime.takeUnretainedValue() : nil

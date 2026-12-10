@@ -5,6 +5,8 @@ import Foundation
 struct ConformanceTest: Equatable {
     static let runnerName = "flow-module-conformance"
 
+    /// SPEC.md's scenarios instead of those any module passes.
+    var spec = false
     /// `flow-module-conformance`; the one next to this tool, else the one in PATH, if `nil`.
     var runner: URL?
     /// The runner's default (its checkout's `SDK/conformance/scenarios`) if `nil`.
@@ -15,7 +17,7 @@ struct ConformanceTest: Equatable {
     var module: URL
 
     var runnerArguments: [String] {
-        (scenarios.map { ["--scenarios", $0.path] } ?? []) + names.flatMap { ["--scenario", $0] } + [module.path]
+        (spec ? ["--spec"] : []) + (scenarios.map { ["--scenarios", $0.path] } ?? []) + names.flatMap { ["--scenario", $0] } + [module.path]
     }
 
     /// Runs the runner, its output shown as it comes; throws if a scenario failed.

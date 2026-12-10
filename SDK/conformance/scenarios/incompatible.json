@@ -1,5 +1,6 @@
 {
   "summary": "Registering a component of a capability Flow lacks fails with FLOW_ERROR_INCOMPATIBLE, and Flow keeps none.",
+  "spec": true,
   "without": ["audio.decoder", "display.node.metal4"],
   "steps": [
     {

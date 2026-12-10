@@ -1,5 +1,6 @@
 {
   "summary": "Flow registers each component the module uses and plays test://media through its source, demuxer, and decoders.",
+  "spec": true,
   "steps": [
     {
       "do": "activate",

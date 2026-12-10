@@ -1,5 +1,6 @@
 {
   "summary": "A registry the module keeps registers while the module is active, and returns FLOW_ERROR_REVOKED after deactivate.",
+  "spec": true,
   "steps": [
     { "do": "activate" },
     { "do": "registerAgain", "result": "FLOW_OK", "registered": { "media.demuxer": ["demuxer", "late"] } },

@@ -27,14 +27,14 @@ done
 
 cd "$root"
 
-# Tracked manifests only, so SwiftPM checkouts under .build/ are never picked up.
+# Tracked manifests only, so SwiftPM checkouts under .build/ are never picked up; not the module templates in SDK/.
 if ((${#dirs[@]} == 0)); then
     while IFS= read -r manifest; do
         dir="$(dirname "$manifest")"
         if [[ -d $dir/Tests ]]; then
             dirs+=("$dir")
         fi
-    done < <(git ls-files -- '*/Package.swift')
+    done < <(git ls-files -- '*/Package.swift' ':!:SDK/')
 fi
 
 logs="$(mktemp -d)"
