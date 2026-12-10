@@ -38,11 +38,12 @@ struct DisplayNodeTests {
         try #require(host.displayNodes.first { $0.id == "com.example.sample.\(name)" })
     }
 
-    /// A shared `rgba16Float` texture of `pixels`, row by row.
+    /// A shared `rgba16Float` texture of `pixels`, row by row, which a node may also write.
     func texture(width: Int, height: Int, _ pixels: [SIMD4<Float16>]) throws -> any MTLTexture {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
         descriptor.storageMode = .shared
+        descriptor.usage = [.shaderRead, .shaderWrite]
         let texture = try #require(device.makeTexture(descriptor: descriptor))
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: width * 8)
         return texture
@@ -187,6 +188,24 @@ struct DisplayNodeTests {
             frameInfo: frameInfo
         )
         #expect(pixels(of: output) == [SIMD4(0.75, 0.5, 0, 7), SIMD4(1, 1, 1, 7)])
+    }
+
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func runUsesTheGivenOutputAndUniforms() throws {
+        let input = try texture(width: 2, height: 1, [SIMD4(0.25, 0.5, 1, 1), SIMD4(0, 0, 0, 0)])
+        let output = try texture(width: 2, height: 1, [.zero, .zero])
+        let uniforms = try #require(output.device.makeBuffer(length: 256, options: .storageModeShared))
+        var frameInfo = [UInt8](repeating: 0, count: Metal4NodePass.frameInfoLength)
+        frameInfo[24] = 7
+        let ran = try node("invert").run(
+            input: Metal4NodeTexture(texture: input),
+            textures: NodeTextures(output: NodeSpec(size: PixelSize(width: 2, height: 1), pixelFormat: .rgba16Float)),
+            output: output,
+            uniforms: uniforms,
+            frameInfo: frameInfo
+        )
+        #expect(ran === output)
+        #expect(pixels(of: output) == [SIMD4(0.75, 0.5, 0, 7), SIMD4(1, 1, 1, 7)])
+        #expect(uniforms.contents().load(fromByteOffset: 24, as: UInt8.self) == 7)
     }
 
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func doubleRunsOnTheGPU() throws {

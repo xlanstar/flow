@@ -90,16 +90,22 @@ public final class TestDisplayNode: @unchecked Sendable {
 
     /// Runs the node's pass once on the GPU, as Flow does for a frame: `prepare` on the system's default device, then
     /// `encode` from `input` to a new shared texture of `textures.output`, with new private textures of
-    /// `textures.scratch`, and returns the output once the GPU finished. `frameInfo` is the `FlowFrameInfo` Flow passes,
-    /// of any length. Throws `.incompatible` without Metal 4.
+    /// `textures.scratch`, and returns the output once the GPU finished. `output` replaces the new texture, e.g. as a
+    /// drawable of another size; `uniforms`, shared, replaces the 256 bytes Flow gives, to read what `encode` wrote; both
+    /// on that device. `frameInfo` is the `FlowFrameInfo` Flow passes, of any length. Throws `.incompatible` without
+    /// Metal 4.
     public func run(
         input: Metal4NodeTexture,
         textures: NodeTextures,
         bindings: [Metal4NodeTexture] = [],
+        output: (any MTLTexture)? = nil,
+        uniforms: (any MTLBuffer)? = nil,
         headroom: Double = 1,
         frameInfo: [UInt8] = []
     ) throws(ModuleError) -> any MTLTexture {
-        try encode(input: input, textures: textures, bindings: bindings, headroom: headroom, frameInfo: frameInfo) { $0() }
+        try encode(
+            input: input, textures: textures, bindings: bindings, output: output, uniforms: uniforms, headroom: headroom, frameInfo: frameInfo
+        ) { $0() }
     }
 
     /// Heap allocations of one `encode` on the calling thread, which Flow forbids: as `run`, but `encode` runs twice into
@@ -109,10 +115,12 @@ public final class TestDisplayNode: @unchecked Sendable {
     public func encodeAllocations(
         input: Metal4NodeTexture,
         textures: NodeTextures,
-        bindings: [Metal4NodeTexture] = []
+        bindings: [Metal4NodeTexture] = [],
+        output: (any MTLTexture)? = nil,
+        uniforms: (any MTLBuffer)? = nil
     ) throws(ModuleError) -> Int {
         var allocations: UInt64?
-        try encode(input: input, textures: textures, bindings: bindings, commits: false) { encode in
+        try encode(input: input, textures: textures, bindings: bindings, output: output, uniforms: uniforms, commits: false) { encode in
             encode()
             allocations = allocationCounting.withLock { _ in
                 guard flow_sdk_allocations_start() == 0 else { return nil }
@@ -131,14 +139,16 @@ public final class TestDisplayNode: @unchecked Sendable {
         input: Metal4NodeTexture,
         textures: NodeTextures,
         bindings: [Metal4NodeTexture],
+        output: (any MTLTexture)? = nil,
+        uniforms: (any MTLBuffer)? = nil,
         headroom: Double = 1,
         frameInfo: [UInt8] = [],
         commits: Bool = true,
         _ body: (() -> Void) -> Void
     ) throws(ModuleError) -> any MTLTexture {
-        let gpu = try GPUPass()
+        let gpu = try GPUPass(uniforms: uniforms)
         try prepare(device: gpu.device)
-        let target = try gpu.texture(textures.output)
+        let target: any MTLTexture = if let output { output } else { try gpu.texture(textures.output) }
         var scratch: [any MTLTexture] = []
         for texture in textures.scratch {
             try scratch.append(gpu.texture(texture))
@@ -202,9 +212,9 @@ private struct GPUPass {
     let device: any MTLDevice
     let uniforms: any MTLBuffer
 
-    init() throws(ModuleError) {
+    init(uniforms: (any MTLBuffer)?) throws(ModuleError) {
         guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4),
-              let uniforms = device.makeBuffer(length: Self.uniformLength, options: .storageModeShared)
+              let uniforms = uniforms ?? device.makeBuffer(length: Self.uniformLength, options: .storageModeShared)
         else { throw ModuleError(.incompatible, "no Metal 4 GPU") }
         self.device = device
         self.uniforms = uniforms

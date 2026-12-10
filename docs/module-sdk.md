@@ -217,8 +217,9 @@ struct HelloTests {
 
 - 入口以 closure 傳入，不要直接傳 `flowModuleV0`，否則測試裡會重複定義 `flow_module_v0`。
 - `mediaSources`、`demuxers`、`videoDecoders`、`audioDecoders`、`subtitleDecoders` 是註冊的元件，會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
-- `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:textures:)` 以 `configure` 的結果在 GPU 上跑一次 pass（含 scratch 紋理）並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
-- `encodeAllocations(input:textures:)` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
+- `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:textures:)` 以 `configure` 的結果在 GPU 上跑一次 pass（含 scratch 紋理）並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。
+- `run` 的 `output` 取代依 `textures.output` 新建的紋理（如尺寸不同的 drawable，需 `shaderWrite`）；`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`），用來檢查 `encode` 寫入的值；兩者須在系統預設的 `MTLDevice` 上。
+- `encodeAllocations(input:textures:)` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；同樣接受 `bindings`、`output`、`uniforms`，GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
 - `TestHost(moduleID:entry:capabilities:storage:resources:)`：`moduleID` 為 manifest 的 `id`，同 Flow 檢查元件的 id；`capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowMetalLibrary` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 

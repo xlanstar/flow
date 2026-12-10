@@ -13,10 +13,12 @@ struct EncodeAllocationTests {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 2, height: 2, mipmapped: false)
         let input = try Metal4NodeTexture(texture: #require(device.makeTexture(descriptor: descriptor)))
         let textures = NodeTextures(output: NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .rgba16Float))
+        let uniforms = try #require(device.makeBuffer(length: 256, options: .storageModeShared))
 
-        let counts = try host.displayNodes.map { try $0.encodeAllocations(input: input, textures: textures) }
+        let counts = try host.displayNodes.map { try $0.encodeAllocations(input: input, textures: textures, uniforms: uniforms) }
         #expect(counts.first == 0)
         #expect(counts.last.map { $0 > 0 } == true)
+        #expect(uniforms.contents().load(as: UInt32.self) == 1)
     }
 }
 
