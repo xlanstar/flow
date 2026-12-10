@@ -30,6 +30,8 @@ fn generate(header: &Path) -> String {
         .allowlist_type("Flow.*")
         .allowlist_var("FLOW_.*")
         .use_core()
+        // Xcode's libclang drops the header's comments and Homebrew's keeps them; without them the output is the same on both.
+        .generate_comments(false)
         .generate_cstr(true)
         .derive_default(true)
         .formatter(bindgen::Formatter::Prettyplease)

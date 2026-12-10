@@ -8,22 +8,14 @@ pub const FLOW_CAP_MEDIA_DEMUXER: &::core::ffi::CStr = c"media.demuxer";
 pub const FLOW_CAP_VIDEO_DECODER: &::core::ffi::CStr = c"video.decoder";
 pub const FLOW_CAP_AUDIO_DECODER: &::core::ffi::CStr = c"audio.decoder";
 pub const FLOW_CAP_SUBTITLE_DECODER: &::core::ffi::CStr = c"subtitle.decoder";
-/// FlowComponentRegistry.register_display_node, FlowDisplayNode, FlowNodeSpec, FlowNodeTextures, FlowScratchTexture.
 pub const FLOW_CAP_DISPLAY_NODE: &::core::ffi::CStr = c"display.node";
-/// FlowMetal4Node, FlowMetal4NodePass, FlowMetal4NodeTexture: nodes whose runtime is FLOW_RUNTIME_METAL4.
 pub const FLOW_CAP_DISPLAY_NODE_METAL4: &::core::ffi::CStr = c"display.node.metal4";
 pub const FLOW_OK: i32 = 0;
-/// Not an error: FlowDemuxer.read_packet at the end of the stream.
 pub const FLOW_END_OF_STREAM: i32 = 1;
 pub const FLOW_ERROR_FAILED: i32 = -1;
-/** FlowVideoDecoder.decode or drain: the decoder recovered (e.g. rebuilt its session) but lost its reference frames;
- Flow keeps it, flushes it, and decodes again from a keyframe.*/
 pub const FLOW_ERROR_RESET_REQUIRED: i32 = -2;
-/// Registering an id that is already registered.
 pub const FLOW_ERROR_DUPLICATE: i32 = -3;
-/// The module was deactivated, e.g. a FlowComponentRegistry kept past `deactivate`.
 pub const FLOW_ERROR_REVOKED: i32 = -4;
-/// A capability is missing from Flow or from FlowModule.uses.
 pub const FLOW_ERROR_INCOMPATIBLE: i32 = -5;
 pub const FLOW_LOG_DEBUG: i32 = 0;
 pub const FLOW_LOG_INFO: i32 = 1;
@@ -41,60 +33,35 @@ pub const FLOW_TRACK_VIDEO: i32 = 1;
 pub const FLOW_TRACK_AUDIO: i32 = 2;
 pub const FLOW_TRACK_SUBTITLE: i32 = 3;
 pub const FLOW_PROBE_UNSUPPORTED: i32 = 0;
-/// Matched by file extension only.
 pub const FLOW_PROBE_FILE_EXTENSION: i32 = 50;
-/// Matched by content signature.
 pub const FLOW_PROBE_CERTAIN: i32 = 100;
 pub const FLOW_SEEK_KEYFRAME: i32 = 0;
 pub const FLOW_SEEK_EXACT: i32 = 1;
-/// What a decoder factory's `support` returns; FLOW_SUPPORT_HARDWARE is preferred over FLOW_SUPPORT_SOFTWARE.
 pub const FLOW_SUPPORT_NONE: i32 = 0;
 pub const FLOW_SUPPORT_SOFTWARE: i32 = 1;
 pub const FLOW_SUPPORT_HARDWARE: i32 = 2;
-/** Decoded Y'CbCr layouts in IOSurface-backed CVPixelBuffers, named by the CoreVideo pixel format
- type of the video range. A full-range frame's buffer has CoreVideo's full-range type where one exists (`420f`,
- `xf20`, `f420`); its range is FlowVideoFrame.color_range. Samples wider than 8 bits are 16-bit little-endian.
- 8-bit 4:2:0, Y' plane and interleaved CbCr plane (`420v`).*/
 pub const FLOW_PIXEL_FORMAT_NV12: u32 = 875704438;
-/// 10-bit 4:2:0, bi-planar, in the high bits (`x420`).
 pub const FLOW_PIXEL_FORMAT_P010: u32 = 2016686640;
-/// 8-bit 4:2:2, bi-planar (`422v`).
 pub const FLOW_PIXEL_FORMAT_NV16: u32 = 875704950;
-/// 10-bit 4:2:2, bi-planar, in the high bits (`x422`).
 pub const FLOW_PIXEL_FORMAT_P210: u32 = 2016686642;
-/// 8-bit 4:4:4, bi-planar (`444v`).
 pub const FLOW_PIXEL_FORMAT_NV24: u32 = 875836534;
-/// 10-bit 4:4:4, bi-planar, in the high bits (`x444`).
 pub const FLOW_PIXEL_FORMAT_P410: u32 = 2016687156;
-/// 8-bit luma only; chroma is neutral (`L008`).
 pub const FLOW_PIXEL_FORMAT_GRAY: u32 = 1278226488;
-/// 10-bit luma only, in the high bits (`L010`).
 pub const FLOW_PIXEL_FORMAT_GRAY10: u32 = 1278226736;
-/// 8-bit 4:2:0, Y', Cb, and Cr planes, FFmpeg's yuv420p (`y420`).
 pub const FLOW_PIXEL_FORMAT_YUV420P: u32 = 2033463856;
-/// 8-bit 4:2:2, three planes, FFmpeg's yuv422p (Flow's `Fy22`, both ranges).
 pub const FLOW_PIXEL_FORMAT_YUV422P: u32 = 1182347826;
-/// 8-bit 4:4:4, three planes, FFmpeg's yuv444p (Flow's `Fy44`, both ranges).
 pub const FLOW_PIXEL_FORMAT_YUV444P: u32 = 1182348340;
-/// 10-bit 4:2:0, three planes, in the low bits, FFmpeg's yuv420p10le (Flow's `Fx20`, both ranges).
 pub const FLOW_PIXEL_FORMAT_YUV420P10: u32 = 1182282288;
-/// 10-bit 4:2:2, three planes, in the low bits, FFmpeg's yuv422p10le (Flow's `Fx22`, both ranges).
 pub const FLOW_PIXEL_FORMAT_YUV422P10: u32 = 1182282290;
-/// 10-bit 4:4:4, three planes, in the low bits, FFmpeg's yuv444p10le (Flow's `Fx44`, both ranges).
 pub const FLOW_PIXEL_FORMAT_YUV444P10: u32 = 1182282804;
-/// The most FlowVideoDecoder.output_delay may be.
 pub const FLOW_VIDEO_DECODER_MAX_OUTPUT_DELAY: i32 = 24;
-/// What FlowSubtitleDecoder.kind returns: text events in ASS, or bitmaps.
 pub const FLOW_SUBTITLE_ASS: i32 = 0;
 pub const FLOW_SUBTITLE_BITMAP: i32 = 1;
-/// FlowDisplayNode.runtime of Flow's Metal 4 Display Graph runtime.
 pub const FLOW_RUNTIME_METAL4: &::core::ffi::CStr = c"metal4";
-/// Pixel formats of the Display Graph's textures.
 pub const FLOW_DISPLAY_FORMAT_BGRA8: i32 = 0;
 pub const FLOW_DISPLAY_FORMAT_RGB10A2: i32 = 1;
 pub const FLOW_DISPLAY_FORMAT_BGR10A2: i32 = 2;
 pub const FLOW_DISPLAY_FORMAT_RGBA16F: i32 = 3;
-/// FlowScratchTexture.format.
 pub const FLOW_SCRATCH_FORMAT_R16F: i32 = 0;
 pub const FLOW_SCRATCH_FORMAT_RG16F: i32 = 1;
 pub const FLOW_SCRATCH_FORMAT_RGBA16F: i32 = 2;
@@ -109,7 +76,6 @@ pub struct __CVBuffer {
 pub type CVBufferRef = *mut __CVBuffer;
 pub type CVImageBufferRef = CVBufferRef;
 pub type CVPixelBufferRef = CVImageBufferRef;
-/// UTF-8 text, not NUL-terminated. Empty (`data` may be NULL) also means none where the value is optional.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowStr {
@@ -134,7 +100,6 @@ impl Default for FlowStr {
         }
     }
 }
-/// `value / timescale` seconds (MediaTime). `timescale` 0 means none.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowTime {
@@ -156,13 +121,10 @@ pub type FlowMTLDevice = *mut ::core::ffi::c_void;
 pub type FlowMTLTexture = *mut ::core::ffi::c_void;
 pub type FlowMTL4ComputeCommandEncoder = *mut ::core::ffi::c_void;
 pub type FlowMTLResidencySet = *mut ::core::ffi::c_void;
-/** Why a call failed. Starts zeroed; only FlowHost.error_set writes it. Flow frees the message of an error it passed;
- the module frees one it passed to Flow with FlowHost.error_clear.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowError {
     pub size: u32,
-    /// A short English phrase for logs and the error the user sees.
     pub message: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -185,26 +147,21 @@ impl Default for FlowError {
         }
     }
 }
-/// A host-counted reference to a module's object, e.g. FlowPacket.owner.
 #[repr(C)]
 #[derive(Debug)]
 pub struct FlowRef {
     _unused: [u8; 0],
 }
-/// What Flow gives a module; valid for the life of the process. Every function may be called on any thread.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowHost {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// FLOW_CAP_* Flow implements.
     pub capabilities: *const FlowStr,
     pub capability_count: u32,
-    /// Writes `message` to Flow's log at a FLOW_LOG_* level, under the module's id.
     pub log: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, level: i32, message: FlowStr),
     >,
-    /// Copies `message` into `error`, replacing a message set before.
     pub error_set: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -212,8 +169,6 @@ pub struct FlowHost {
             message: FlowStr,
         ),
     >,
-    /** A reference of count 1 to `object`; `release(object)` runs on any thread when the count drops to 0. Call it only
- during a call from Flow or while an object Flow holds is alive, never after FlowModule.destroy may have run.*/
     pub ref_make: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -229,12 +184,9 @@ pub struct FlowHost {
     pub ref_release: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, ref_: *mut FlowRef),
     >,
-    /// Frees the message Flow set in `error` and zeroes it: for an error the module passed to a function of Flow's.
     pub error_clear: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, error: *mut FlowError),
     >,
-    /** From the first FlowModule.activate on: the module's own directory for files, made on the first call, as a path
- valid for the life of the process. Fails where Flow keeps no files for modules.*/
     pub storage_directory: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -242,8 +194,6 @@ pub struct FlowHost {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** The bundle's Contents/Resources/ (e.g. a metallib) as a path valid for the life of the process. Fails if the
- bundle has none.*/
     pub resources_directory: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -251,8 +201,6 @@ pub struct FlowHost {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** The manifest's id, valid for the life of the process. Every FlowComponentInfo.id starts with it and a dot, e.g.
- `com.example.av1.decoder`; registering any other fails.*/
     pub module_id: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -304,17 +252,13 @@ impl Default for FlowHost {
         }
     }
 }
-/// Static HDR metadata: SMPTE ST 2086 mastering display and CTA-861.3 content light level.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowHDRMetadata {
     pub size: u32,
-    /// cd/m²; 0 if unknown.
     pub max_cll: i32,
     pub max_fall: i32,
-    /// Red, green, and blue primaries, then the white point, as CIE 1931 x, y; all 0 if not signaled.
     pub display_primaries: [f64; 8usize],
-    /// cd/m²; both 0 if not signaled.
     pub display_luminance_min: f64,
     pub display_luminance_max: f64,
 }
@@ -343,52 +287,34 @@ const _: () = {
         "Offset of field: FlowHDRMetadata::display_luminance_max",
     ][::core::mem::offset_of!(FlowHDRMetadata, display_luminance_max) - 88usize];
 };
-/// A compressed video stream's parameters.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoFormat {
     pub size: u32,
-    /// Container's FourCC for the codec (FFmpeg's codec_tag); 0 if none.
     pub codec_tag: u32,
-    /// FFmpeg codec name, e.g. `hevc`.
     pub codec: FlowStr,
-    /// As the bitstream signals it (H.264 profile_idc, HEVC general_profile_idc, VP9 profile); -1 if unknown.
     pub profile: i32,
     pub level: i32,
-    /// Luma bit depth.
     pub bit_depth: i32,
-    /// 0 if unknown or monochrome.
     pub chroma_bit_depth: i32,
-    /// Picture size after cropping, in stored orientation.
     pub width: i32,
     pub height: i32,
-    /// Clockwise degrees (0, 90, 180, 270), applied after `mirrored`.
     pub rotation: i32,
-    /// Displayed width of one stored pixel ÷ its height; 1:1 for square pixels.
     pub pixel_aspect_numerator: i32,
     pub pixel_aspect_denominator: i32,
-    /// Nominal frames per second; 0/0 if unknown or variable.
     pub frame_rate_numerator: i32,
     pub frame_rate_denominator: i32,
-    /// H.264 max_num_reorder_frames, HEVC sps_max_num_reorder_pics; -1 if unknown.
     pub reorder_depth: i32,
-    /// FLOW_CHROMA_*; for FLOW_CHROMA_SUBSAMPLED, log2 of luma samples per chroma sample (4:2:0 is 1, 1).
     pub chroma_format: u8,
     pub chroma_log2_horizontal: u8,
     pub chroma_log2_vertical: u8,
-    /// H.273 ColourPrimaries, TransferCharacteristics, and MatrixCoefficients; 2 if unspecified.
     pub color_primaries: u8,
     pub color_transfer: u8,
     pub color_matrix: u8,
-    /// FLOW_COLOR_RANGE_*.
     pub color_range: u8,
-    /// H.273 Chroma420SampleLocType, or FLOW_CHROMA_LOCATION_UNSPECIFIED.
     pub chroma_location: u8,
-    /// Horizontal flip of the stored picture: 0 or 1.
     pub mirrored: u8,
-    /// Static HDR metadata; NULL if none.
     pub hdr: *const FlowHDRMetadata,
-    /// Codec configuration record: avcC, hvcC, av1C; for VP9 the vpcC box payload.
     pub extradata: *const u8,
     pub extradata_size: u64,
 }
@@ -489,7 +415,6 @@ impl Default for FlowVideoFormat {
         }
     }
 }
-/// A compressed audio stream's parameters.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioFormat {
@@ -498,12 +423,8 @@ pub struct FlowAudioFormat {
     pub codec: FlowStr,
     pub sample_rate: i32,
     pub channel_count: i32,
-    /** Speaker positions, bit n FFmpeg's AVChannel n (bits 0–17 are WAVEFORMATEXTENSIBLE's dwChannelMask), channels in
- bit order; 0 if unknown or not in bit order.*/
     pub channel_mask: u64,
-    /// Bytes per coded block (FFmpeg's block_align); 0 if none.
     pub block_align: i32,
-    /// AudioSpecificConfig, magic cookie.
     pub extradata: *const u8,
     pub extradata_size: u64,
 }
@@ -550,17 +471,14 @@ impl Default for FlowAudioFormat {
         }
     }
 }
-/// A subtitle stream's parameters.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleFormat {
     pub size: u32,
     pub codec_tag: u32,
     pub codec: FlowStr,
-    /// Canvas of bitmap subtitles or the text box of timed text; 0 × 0 if none.
     pub width: i32,
     pub height: i32,
-    /// tx3g sample description, ASS header, VobSub palette.
     pub extradata: *const u8,
     pub extradata_size: u64,
 }
@@ -603,21 +521,17 @@ impl Default for FlowSubtitleFormat {
         }
     }
 }
-/// One stream of a container.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowTrack {
     pub size: u32,
-    /// Matches FlowPacket.track_index.
     pub index: i32,
-    /// FLOW_TRACK_*; the format of that kind is set, the others are NULL.
     pub kind: i32,
     pub is_default: u8,
     pub video: *const FlowVideoFormat,
     pub audio: *const FlowAudioFormat,
     pub subtitle: *const FlowSubtitleFormat,
     pub duration: FlowTime,
-    /// BCP 47 or ISO 639 code from the container.
     pub language: FlowStr,
     pub title: FlowStr,
 }
@@ -665,7 +579,6 @@ impl Default for FlowTrack {
         }
     }
 }
-/// A file embedded in the container, e.g. a font for subtitles.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAttachment {
@@ -704,7 +617,6 @@ impl Default for FlowAttachment {
         }
     }
 }
-/// A compressed access unit.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowPacket {
@@ -715,17 +627,12 @@ pub struct FlowPacket {
     pub duration: FlowTime,
     pub bytes: *const u8,
     pub byte_count: u64,
-    /// Keeps `bytes` alive. A decoder retains it to use `bytes` after `decode` returns, and may release it on any thread.
     pub owner: *mut FlowRef,
-    /// Audio sample frames to drop from the start and end of the decoded output (encoder delay, padding).
     pub trim_start: i32,
     pub trim_end: i32,
-    /// Zeroed bytes readable after `bytes`.
     pub padding: i32,
-    /// Seek generation, set by Flow; decoders copy it to their frames.
     pub generation: u32,
     pub is_keyframe: u8,
-    /// Decode for reference only and drop the output.
     pub is_discardable: u8,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -784,17 +691,14 @@ impl Default for FlowPacket {
         }
     }
 }
-/// A decoded picture.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoFrame {
     pub size: u32,
     pub generation: u32,
-    /// IOSurface-backed, in the decoder's output layout. Borrowed: Flow retains it.
     pub pixel_buffer: CVPixelBufferRef,
     pub pts: FlowTime,
     pub duration: FlowTime,
-    /// As in FlowVideoFormat.
     pub rotation: i32,
     pub pixel_aspect_numerator: i32,
     pub pixel_aspect_denominator: i32,
@@ -861,25 +765,20 @@ impl Default for FlowVideoFrame {
         }
     }
 }
-/// Random-access bytes of a URL, e.g. a file on a server, that a demuxer reads.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMediaSource {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Stable; valid until `destroy`.
     pub url: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> FlowStr,
     >,
     pub is_seekable: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> u8,
     >,
-    /// Total size; -1 if unknown (live).
     pub length: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> i64,
     >,
-    /** Demux thread, may block on I/O: reads up to `count` bytes at `offset`. Returns the count, 0 at end of file, or a
- FLOW_ERROR_*.*/
     pub read: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -889,12 +788,9 @@ pub struct FlowMediaSource {
             error: *mut FlowError,
         ) -> i64,
     >,
-    /** Any thread: makes a blocked `read` return soon and every later one fail. Cannot be undone. NULL if reads never
- block for long.*/
     pub cancel: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
-    /// NULL in sources Flow passes to a demuxer.
     pub destroy: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -939,14 +835,11 @@ impl Default for FlowMediaSource {
         }
     }
 }
-/** Opens URLs of the schemes in its FlowComponentInfo into FlowMediaSources; registered with
- FlowComponentRegistry.register_media_source (FLOW_CAP_MEDIA_SOURCE).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMediaSourceFactory {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Control plane, may block on I/O: opens `url` into `source`. Fail to let the next factory try.
     pub open: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -989,14 +882,11 @@ impl Default for FlowMediaSourceFactory {
         }
     }
 }
-/// From Flow: opens further URLs for a demuxer (playlists, segments).
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMediaOpener {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /** Control plane, may block on I/O: opens `url` through the registered media sources into `source`, which the
- caller destroys.*/
     pub open: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1031,14 +921,11 @@ impl Default for FlowMediaOpener {
         }
     }
 }
-/** Reads packets of a container's tracks from a FlowMediaSource. Every function but `cancel` and `destroy` runs on
- the Demux thread.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDemuxer {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Stable; what a track points to stays valid until `destroy`.
     pub track_count: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> u32,
     >,
@@ -1049,7 +936,6 @@ pub struct FlowDemuxer {
             track: *mut FlowTrack,
         ),
     >,
-    /// Embedded files; stable, valid until `destroy`. NULL if none.
     pub attachment_count: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> u32,
     >,
@@ -1060,8 +946,6 @@ pub struct FlowDemuxer {
             attachment: *mut FlowAttachment,
         ),
     >,
-    /** Before the first `read_packet`, and again when the subtitle track changes; packets of other tracks need not be
- read. A track enabled later delivers packets from the next `seek` on.*/
     pub set_enabled_tracks: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1069,8 +953,6 @@ pub struct FlowDemuxer {
             count: u32,
         ),
     >,
-    /** The next packet in file order: FLOW_OK, FLOW_END_OF_STREAM, or an error, which ends the playback. The packet's
- `owner` reference passes to Flow.*/
     pub read_packet: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1078,9 +960,6 @@ pub struct FlowDemuxer {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** Repositions so the next packets start at the keyframe at or before `time` for every enabled track; enabled
- subtitle tracks also send again the packets still showing there. `mode` is FLOW_SEEK_*; Flow trims to `time`
- itself for FLOW_SEEK_EXACT.*/
     pub seek: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1089,8 +968,6 @@ pub struct FlowDemuxer {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** Any thread, also during `read_packet` or `seek`: makes them return soon and every later call fail. Flow then
- cancels the demuxer's source; the demuxer cancels sources it opened itself. NULL if it blocks only in its source.*/
     pub cancel: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -1145,21 +1022,17 @@ impl Default for FlowDemuxer {
         }
     }
 }
-/** Makes FlowDemuxers for the containers it recognizes; registered with FlowComponentRegistry.register_demuxer
- (FLOW_CAP_MEDIA_DEMUXER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDemuxerFactory {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Control plane: FLOW_PROBE_* or between; higher wins.
     pub probe: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
             source: *const FlowMediaSource,
         ) -> i32,
     >,
-    /// Control plane: `source` and `opener` stay valid until the demuxer is destroyed.
     pub make: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1206,18 +1079,14 @@ impl Default for FlowDemuxerFactory {
         }
     }
 }
-/// From Flow: where a video decoder pushes its frames; never blocks. Valid until the decoder is destroyed.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowFrameSink {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Video decode thread or the decoder's callback, one at a time, in increasing PTS order.
     pub push: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, frame: *const FlowVideoFrame),
     >,
-    /** Decoder's callback, after `frames_in_flight` dropped without a `push` in the same callback, so Flow can resume
- decoding. Extra calls are harmless.*/
     pub frames_in_flight_did_decrease: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -1248,33 +1117,23 @@ impl Default for FlowFrameSink {
         }
     }
 }
-/** Decodes packets into frames. Every function but `destroy` runs on the Video decode thread. Frames are
- IOSurface-backed in `output_format`, with their color filled in and not converted, in increasing PTS order, with the
- packet's generation; a discardable packet yields no frame.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoDecoder {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Stable: the FLOW_PIXEL_FORMAT_* of every frame, one of FlowVideoDecoderConfiguration.accepting.
     pub output_format: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> u32,
     >,
-    /// Stable: 0 if the decoder converts its native layout to `output_format`.
     pub output_is_native: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> u8,
     >,
-    /** Packets accepted without a frame, drop, or error back yet; 0 after `drain` and `flush`. Cheap (an atomic load).
- NULL for decoders that push every frame before `decode` returns.*/
     pub frames_in_flight: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> i32,
     >,
-    /** Stable: most frames kept after a call returns besides those in flight; at most
- FLOW_VIDEO_DECODER_MAX_OUTPUT_DELAY.*/
     pub output_delay: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> i32,
     >,
-    /// May return before the frame is out. Fail only when decoding cannot go on (skip corrupt packets).
     pub decode: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1282,11 +1141,9 @@ pub struct FlowVideoDecoder {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /// At end of stream: pushes every pending frame before returning.
     pub drain: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, error: *mut FlowError) -> i32,
     >,
-    /// Drops pending frames and state, keeps resources; no frame may be pushed after it returns.
     pub flush: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -1340,18 +1197,14 @@ impl Default for FlowVideoDecoder {
         }
     }
 }
-/// What FlowVideoDecoderFactory.make takes.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoDecoderConfiguration {
     pub size: u32,
     pub format: *const FlowVideoFormat,
-    /// FLOW_PIXEL_FORMAT_* the display samples; the decoder outputs its preferred one of them.
     pub accepting: *const u32,
     pub accepting_count: u32,
-    /// Most pushed frames Flow holds at once; a decoder with a bounded pool needs them plus its own references.
     pub held_frames: i32,
-    /// 1 for frames nobody waits on in real time (thumbnails): decode at a lower priority where possible.
     pub background: u8,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -1390,15 +1243,11 @@ impl Default for FlowVideoDecoderConfiguration {
         }
     }
 }
-/** Makes FlowVideoDecoders for the formats it supports; registered with FlowComponentRegistry.register_video_decoder
- (FLOW_CAP_VIDEO_DECODER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoDecoderFactory {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /** FLOW_SUPPORT_*. For FLOW_SUPPORT_NONE, also when none of the layouts it can output is in `accepting`, a reason
- in `reason`, e.g. "12-bit is not supported".*/
     pub support: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1408,7 +1257,6 @@ pub struct FlowVideoDecoderFactory {
             reason: *mut FlowError,
         ) -> i32,
     >,
-    /// Control plane. Fail to fall back to the next factory.
     pub make: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1455,14 +1303,12 @@ impl Default for FlowVideoDecoderFactory {
         }
     }
 }
-/// Interleaved native-endian Float32 samples.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowPCMFormat {
     pub size: u32,
     pub sample_rate: i32,
     pub channel_count: i32,
-    /// For passthrough, the FFmpeg codec name of the IEC 61937 bursts the samples carry; empty for decoded audio.
     pub passthrough: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -1491,15 +1337,11 @@ impl Default for FlowPCMFormat {
         }
     }
 }
-/// From Flow: where an audio decoder writes its PCM. Valid until the decoder is destroyed.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowPCMSink {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /** Audio decode thread, only inside `decode` or `drain`: `sample_count` floats (frames × `channel_count`),
- interleaved in the output format; `pts` is the first frame's media time, or none to continue right after the
- previous write.*/
     pub write: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1532,14 +1374,11 @@ impl Default for FlowPCMSink {
         }
     }
 }
-/** Decodes packets into PCM. Every function but `destroy` runs on the Audio decode thread. Applies the packet's trim
- and discardable flag to the output.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioDecoder {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Writes the PCM to the sink before returning. Fail only when decoding cannot go on.
     pub decode: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1547,11 +1386,9 @@ pub struct FlowAudioDecoder {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /// At end of stream: writes buffered samples (decoder delay, resampler tail).
     pub drain: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, error: *mut FlowError) -> i32,
     >,
-    /// Drops buffered samples and state; keeps resources.
     pub flush: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -1593,13 +1430,11 @@ impl Default for FlowAudioDecoder {
         }
     }
 }
-/// What FlowAudioDecoderFactory.make takes.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioDecoderConfiguration {
     pub size: u32,
     pub format: *const FlowAudioFormat,
-    /// Decoded audio is resampled to it; with `passthrough` set, the packets are written as IEC 61937 bursts in it.
     pub output: *const FlowPCMFormat,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -1629,14 +1464,11 @@ impl Default for FlowAudioDecoderConfiguration {
         }
     }
 }
-/** Makes FlowAudioDecoders for the formats it supports; registered with FlowComponentRegistry.register_audio_decoder
- (FLOW_CAP_AUDIO_DECODER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioDecoderFactory {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// FLOW_SUPPORT_*, with a reason for FLOW_SUPPORT_NONE.
     pub support: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1644,7 +1476,6 @@ pub struct FlowAudioDecoderFactory {
             reason: *mut FlowError,
         ) -> i32,
     >,
-    /// Control plane. Fail to fall back to the next factory.
     pub make: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1654,8 +1485,6 @@ pub struct FlowAudioDecoderFactory {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** Control plane: 1 with the format of `format`'s IEC 61937 bursts in `output` if `make` packs them for
- passthrough, else 0. `output->passthrough` stays valid until `destroy`. NULL if never.*/
     pub passthrough_format: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1703,15 +1532,12 @@ impl Default for FlowAudioDecoderFactory {
         }
     }
 }
-/// A text subtitle event.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowASSEvent {
     pub size: u32,
     pub pts: FlowTime,
-    /// None: until the next event.
     pub duration: FlowTime,
-    /// Matroska event line `ReadOrder,Layer,Style,Name,MarginL,MarginR,MarginV,Effect,Text`.
     pub line: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -1740,7 +1566,6 @@ impl Default for FlowASSEvent {
         }
     }
 }
-/// A bitmap of a subtitle event: premultiplied BGRA rows of `stride` bytes.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowBitmapRect {
@@ -1787,18 +1612,14 @@ impl Default for FlowBitmapRect {
         }
     }
 }
-/// A bitmap subtitle event.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowBitmapEvent {
     pub size: u32,
     pub pts: FlowTime,
-    /// None: until the next event (always for PGS).
     pub duration: FlowTime,
-    /// Coordinate space of the rects.
     pub canvas_width: i32,
     pub canvas_height: i32,
-    /// None clears the screen.
     pub rects: *const *const FlowBitmapRect,
     pub rect_count: u32,
 }
@@ -1839,7 +1660,6 @@ impl Default for FlowBitmapEvent {
         }
     }
 }
-/// From Flow: where FlowSubtitleDecoder.decode adds events; Flow copies them.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleEventSink {
@@ -1885,21 +1705,17 @@ impl Default for FlowSubtitleEventSink {
         }
     }
 }
-/// Decodes packets into subtitle events. Every function but `destroy` runs on the Subtitle thread.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleDecoder {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// Stable: FLOW_SUBTITLE_*, which picks the renderer.
     pub kind: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> i32,
     >,
-    /// Styles and script info of a text track, valid until `destroy`; empty for bitmap subtitles.
     pub ass_header: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> FlowStr,
     >,
-    /// Adds the packet's events, possibly none. Fail only when decoding cannot go on; Flow then turns the track off.
     pub decode: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1908,7 +1724,6 @@ pub struct FlowSubtitleDecoder {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /// Drops pending state (seek); keeps resources.
     pub flush: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -1955,14 +1770,11 @@ impl Default for FlowSubtitleDecoder {
         }
     }
 }
-/** Makes FlowSubtitleDecoders for the formats it supports; registered with
- FlowComponentRegistry.register_subtitle_decoder (FLOW_CAP_SUBTITLE_DECODER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleDecoderFactory {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// FLOW_SUPPORT_*, with a reason for FLOW_SUPPORT_NONE.
     pub support: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -1970,7 +1782,6 @@ pub struct FlowSubtitleDecoderFactory {
             reason: *mut FlowError,
         ) -> i32,
     >,
-    /// Control plane. Fail to fall back to the next factory.
     pub make: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -2016,16 +1827,13 @@ impl Default for FlowSubtitleDecoderFactory {
         }
     }
 }
-/// A node's input or output.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowNodeSpec {
     pub size: u32,
     pub width: i32,
     pub height: i32,
-    /// FLOW_DISPLAY_FORMAT_*.
     pub pixel_format: i32,
-    /// Where the texture's samples sit, normalized to the picture (mpv NAME_off in texels).
     pub offset_x: f64,
     pub offset_y: f64,
 }
@@ -2052,14 +1860,12 @@ const _: () = {
         "Offset of field: FlowNodeSpec::offset_y",
     ][::core::mem::offset_of!(FlowNodeSpec, offset_y) - 24usize];
 };
-/// A texture Flow makes for the node's pass alone, e.g. between its dispatches.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowScratchTexture {
     pub size: u32,
     pub width: i32,
     pub height: i32,
-    /// FLOW_SCRATCH_FORMAT_*.
     pub format: i32,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -2083,14 +1889,11 @@ const _: () = {
         "Offset of field: FlowScratchTexture::format",
     ][::core::mem::offset_of!(FlowScratchTexture, format) - 12usize];
 };
-/** What the node's pass writes, which `configure` fills. Flow zeroes it and each struct it points to, and sets their
- `size`.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowNodeTextures {
     pub size: u32,
     pub output: *mut FlowNodeSpec,
-    /// Room for `scratch_capacity` (32 or more) scratch textures; configure fills the first `scratch_count`.
     pub scratch: *const *mut FlowScratchTexture,
     pub scratch_capacity: u32,
     pub scratch_count: u32,
@@ -2126,34 +1929,13 @@ impl Default for FlowNodeTextures {
         }
     }
 }
-/** A Display Graph node (docs/architecture/rendering.md#runtime-介面); registered with
- FlowComponentRegistry.register_display_node (FLOW_CAP_DISPLAY_NODE). Flow copies it, and its runtime
- interface, at registration. `destroy` runs once, on the main thread, after the module was deactivated, every
- pipeline that ran the node was released, the GPU finished every frame that ran it, and every other call returned:
- the node may then free its pipeline states, textures, and residency set.
-
- `descriptor` and `context` are JSON objects (NodeDescriptor, NodeContext), sizes `{width, height}`:
-   {"hook": "main", "isPointwise": true, "readsInput": true, "colorSpace": "nonlinearRGB", "qualityLevels": 1,
-    "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
-   {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
-    "sourcePeak": null, "targetPeak": null,
-    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
- Only `hook` is required; the others default to false, true, the hook's color space, 1, [], [], and none. Hooks:
- plane(luma), plane(chroma), plane(alpha), plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native,
- main, linear, sigmoid, pre-kernel, scale, post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr,
- nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#播放狀態).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDisplayNode {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// The runtime that runs it, e.g. FLOW_RUNTIME_METAL4.
     pub runtime: FlowStr,
-    /// Read once at registration; its id is FlowComponentInfo.id.
     pub descriptor: FlowStr,
-    /** Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
- `input` and `context`, and any scratch textures, into `textures`. Fail to leave the node out of this plan; check
- here what needs no device, e.g. that the shader library exists.*/
     pub configure: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -2163,12 +1945,9 @@ pub struct FlowDisplayNode {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** Picks a quality level below "qualityLevels" (0 is the best) between two frames, when Flow is short of GPU time;
- must not block or allocate. NULL with one quality level.*/
     pub set_quality: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, level: i32),
     >,
-    /// The runtime's interface, called with `ctx`: for FLOW_RUNTIME_METAL4 a FlowMetal4Node. Read during the call.
     pub runtime_interface: *const ::core::ffi::c_void,
     pub destroy: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
@@ -2214,16 +1993,13 @@ impl Default for FlowDisplayNode {
         }
     }
 }
-/// A texture the node binds.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMetal4NodeTexture {
     pub size: u32,
     pub texture: FlowMTLTexture,
-    /// As in FlowNodeSpec.
     pub offset_x: f64,
     pub offset_y: f64,
-    /// Scales its samples to normalized code values (mpv NAME_mul).
     pub multiplier: f32,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -2259,34 +2035,23 @@ impl Default for FlowMetal4NodeTexture {
         }
     }
 }
-/// One frame of the node's pass.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMetal4NodePass {
     pub size: u32,
-    /// The picture at its hook. Without "readsInput", its memory may hold another texture: do not bind it.
     pub input: FlowMTLTexture,
     pub input_offset_x: f64,
     pub input_offset_y: f64,
     pub input_multiplier: f32,
-    /// The descriptor's "bindings", in order; pointers, so the element struct can grow.
     pub bindings: *const *const FlowMetal4NodeTexture,
     pub binding_count: u32,
-    /// Its FlowNodeSpec size, or the drawable when the node runs last, which may then differ while the window resizes.
     pub output: FlowMTLTexture,
-    /// `uniform_length` bytes of shared memory the GPU reads only for this frame; bind them at `uniform_address`.
     pub uniforms: *mut ::core::ffi::c_void,
     pub uniform_address: u64,
     pub uniform_length: u32,
-    /** The display's current EDR headroom (peak over SDR white): a `tonemap` node without "targetPeak" maps to it times
- SDR white.*/
     pub headroom: f64,
-    /** This frame's FlowFrameInfo (Shaders/Include/Flow/ShaderABI.h), `frame_info_length` bytes. Its fields are only
- appended and FLOW_TRANSFER_* never change: copy min(length, sizeof) and zero the rest.*/
     pub frame_info: *const ::core::ffi::c_void,
     pub frame_info_length: u32,
-    /** The scratch textures configure asked for, in order: private, shader read and write. Their memory holds other
- textures outside the pass, so their contents are undefined when it starts.*/
     pub scratch: *const FlowMTLTexture,
     pub scratch_count: u32,
 }
@@ -2356,14 +2121,10 @@ impl Default for FlowMetal4NodePass {
         }
     }
 }
-/** What FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4 (FLOW_CAP_DISPLAY_NODE_METAL4), called
- with the FlowDisplayNode's ctx.*/
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowMetal4Node {
     pub size: u32,
-    /** Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: compile
- and cache pipeline states for `device`, thread-safely. A failure leaves the node out of later plans.*/
     pub prepare: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -2371,12 +2132,6 @@ pub struct FlowMetal4Node {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** Render thread, once per frame; must not block or allocate. The node makes its own argument table, sets its own
- pipeline state and table on `encoder`, dispatches, reads `pass->input` (only with "readsInput") and writes all of
- `pass->output`. Flow orders the pass only after passes that write what it reads, or read or write what it writes,
- among the plan's textures and its scratch textures; other passes may run meanwhile, so a resource of its own that
- several of its passes write needs a dispatch barrier of its own, as does a dispatch that reads what an earlier one
- of the pass wrote. Flow rebinds its own state after. `configure` may run meanwhile on the main thread.*/
     pub encode: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -2384,8 +2139,6 @@ pub struct FlowMetal4Node {
             pass: *const FlowMetal4NodePass,
         ),
     >,
-    /** Main thread after a successful `prepare`: resources of its own the GPU uses, made resident for each frame that
- runs the node; valid until `destroy`. NULL if none.*/
     pub residency_set: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> FlowMTLResidencySet,
     >,
@@ -2407,14 +2160,11 @@ const _: () = {
         "Offset of field: FlowMetal4Node::residency_set",
     ][::core::mem::offset_of!(FlowMetal4Node, residency_set) - 24usize];
 };
-/// Identifies a component.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowComponentInfo {
     pub size: u32,
-    /// Stable id: FlowHost.module_id, a dot, and a name, e.g. `com.example.av1.decoder`.
     pub id: FlowStr,
-    /// Media sources: the lowercased URL schemes they open, e.g. `smb`.
     pub schemes: *const FlowStr,
     pub scheme_count: u32,
 }
@@ -2446,10 +2196,6 @@ impl Default for FlowComponentInfo {
         }
     }
 }
-/** From Flow: registers the module's components. Main thread, from `activate` until `deactivate`; afterwards
- FLOW_ERROR_REVOKED. Each function needs its capability in both FlowHost.capabilities and FlowModule.uses. Flow
- copies `info` and the factory, and calls the factory's `destroy` when it no longer uses it, on any thread, after
- every other call returned and every object it made was destroyed. On an error the module keeps the factory.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowComponentRegistry {
@@ -2495,8 +2241,6 @@ pub struct FlowComponentRegistry {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /** FLOW_CAP_DISPLAY_NODE, and the runtime's capability (FLOW_CAP_DISPLAY_NODE_METAL4). The node's `destroy` runs on
- the main thread, and the node may still be called after `deactivate` until then.*/
     pub register_display_node: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -2549,16 +2293,13 @@ impl Default for FlowComponentRegistry {
         }
     }
 }
-/// The module, filled by the entry point.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowModule {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// FLOW_CAP_* the module uses; valid while the module is loaded.
     pub uses: *const FlowStr,
     pub use_count: u32,
-    /// Main thread: registers everything through `registry`. Called again after `deactivate` when re-enabled.
     pub activate: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -2566,15 +2307,9 @@ pub struct FlowModule {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /// Main thread: releases module-level state; Flow revokes the registrations. NULL if there is none.
     pub deactivate: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
-    /** Once the module is retired (uninstalled or upgraded) while Flow runs, never at quit: after `deactivate` if it was
- active, and after every factory and node it registered, object those made, and FlowRef from `ref_make` was destroyed; on
- any thread. The module stays loaded but is not activated again in this process. CF objects it gave Flow, such as
- pixel buffers from its pool, may outlive this call, so their release must not depend on what it frees. NULL if
- there is nothing to free.*/
     pub destroy: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
     >,
@@ -2614,7 +2349,6 @@ impl Default for FlowModule {
         }
     }
 }
-/// The entry point of ABI major 0: a module defines it with this signature and default visibility.
 pub type FlowModuleEntry = ::core::option::Option<
     unsafe extern "C" fn(
         host: *const FlowHost,
