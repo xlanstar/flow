@@ -276,9 +276,20 @@ public final class ExternalModuleInstaller {
     /// signatures take a while. Returns the bundle and the file's SHA-256.
     @concurrent
     private nonisolated static func stage(_ file: URL, at destination: URL) async throws(Failure) -> (ModuleBundle, String) {
-        let sha256: String
+        // Hashing a large file takes about as long as extracting it.
+        async let digest = Result { try sha256(of: file) }
+        let bundle = Result { () throws(Failure) in try extract(file, to: destination) }
+        switch await digest {
+        case .success(let sha256):
+            return try (bundle.get(), sha256)
+        case .failure(let error):
+            try? FileManager.default.removeItem(at: destination)
+            throw .failed(error.localizedDescription)
+        }
+    }
+
+    private nonisolated static func extract(_ file: URL, to destination: URL) throws(Failure) -> ModuleBundle {
         do {
-            sha256 = try Self.sha256(of: file)
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         } catch {
             throw .failed(error.localizedDescription)
@@ -287,7 +298,7 @@ public final class ExternalModuleInstaller {
             try ModuleArchive.extract(file, to: destination)
             let bundle = try ModuleBundle(at: destination)
             try bundle.validate(for: .flow)
-            return (bundle, sha256)
+            return bundle
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw .invalidModule(error.description)
@@ -300,7 +311,8 @@ public final class ExternalModuleInstaller {
         defer { try? handle.close() }
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
-        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+        // Each chunk's Data is autoreleased: without a pool per chunk, the whole file stays in memory.
+        while let chunk = try autoreleasepool(invoking: { try handle.read(upToCount: 1 << 20) }), !chunk.isEmpty {
             chunk.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG($0.count)) }
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))

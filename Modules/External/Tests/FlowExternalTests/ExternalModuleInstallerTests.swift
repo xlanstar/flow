@@ -146,6 +146,17 @@ final class ExternalModuleInstallerTests {
         #expect(!exists(id))
     }
 
+    /// Hashed while extracting: a file that does not read fails as before either is done, and nothing stays.
+    @Test func missingFileFails() async {
+        let missing = root.appending(path: "missing.flowmodule")
+        await #expect {
+            try await installer.prepare(missing)
+        } throws: { error in
+            if case ExternalModuleInstaller.Failure.failed = error { true } else { false }
+        }
+        #expect(staged.isEmpty)
+    }
+
     @Test func cancelRemovesTheExtractedFiles() async throws {
         let prepared = try await installer.prepare(moduleFile())
         installer.cancel(prepared.preparation)
