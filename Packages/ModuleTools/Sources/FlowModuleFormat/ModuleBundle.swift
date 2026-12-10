@@ -111,6 +111,11 @@ public struct ModuleBundle: Sendable {
     /// The UUIDs of the binary and the dylibs in `Contents/Frameworks/`, which crash reports name images by; files that
     /// do not read as arm64 dylibs are skipped.
     public func imageUUIDs() -> Set<UUID> {
+        Set(imageFiles().compactMap { try? MachOImage(contentsOf: $0, path: $0.lastPathComponent).uuid })
+    }
+
+    /// The binary and the regular files in `Contents/Frameworks/`, the dylibs it may load.
+    public func imageFiles() -> [URL] {
         var files = [binary]
         let frameworks = url.appending(path: "Contents/Frameworks", directoryHint: .isDirectory)
         if let items = FileManager.default.enumerator(at: frameworks, includingPropertiesForKeys: [.isRegularFileKey]) {
@@ -118,7 +123,7 @@ public struct ModuleBundle: Sendable {
                 files.append(file)
             }
         }
-        return Set(files.compactMap { try? MachOImage(contentsOf: $0, path: $0.lastPathComponent).uuid })
+        return files
     }
 
     /// Each `.metallib` in `Contents/Resources/` is a regular file starting with `MTLB`, so a broken one fails here rather

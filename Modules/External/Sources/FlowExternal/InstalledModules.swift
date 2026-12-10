@@ -138,9 +138,10 @@ public struct InstalledModules: Sendable {
         directory.appending(path: ".staging", directoryHint: .isDirectory)
     }
 
-    /// A new `.staging/<pid>-<uuid>/`, which `removeLeftovers()` leaves while this process runs.
+    /// A new `.staging/<pid>-<uuid>.bundle/`, which `removeLeftovers()` leaves while this process runs. A directory name
+    /// with an extension makes the system assess the code in it as a bundle's, Resources included, as at `<id>/<version>/`.
     func stagingEntry(_ id: UUID = UUID()) -> URL {
-        staging.appending(path: "\(getpid())-\(id.uuidString)", directoryHint: .isDirectory)
+        staging.appending(path: "\(getpid())-\(id.uuidString).bundle", directoryHint: .isDirectory)
     }
 
     /// `<id>/`.

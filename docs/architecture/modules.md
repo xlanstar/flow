@@ -97,8 +97,8 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 
 - **兩段式**：`prepare(_:)` 在背景解開並檢查 `.flowmodule`（檔案或 GitHub URL），回傳供確認的 `PreparedModule`；之後 `install(_:)` 或 `cancel(_:)`（刪除解開的檔案）。
 - **流程**：
-    1. 解到 `Installed Modules/.staging/<pid>-<uuid>/`（`ModuleArchive.extract`，同 `flow-module verify`：拒絕絕對路徑、`..`、重複與位於 symlink 項目之下的項目），同時逐塊計算檔案的 SHA-256。
-    2. 以 `ModuleBundle.validate` 依 `HostSupport.flow` 驗證，`placement` 的 `before`、`after` 須為已加入的模組（否則每次加入都失敗）；不通過時刪除解開的檔案並拋 `.invalidModule`。
+    1. 解到 `Installed Modules/.staging/<pid>-<uuid>.bundle/`（`ModuleArchive.extract`，同 `flow-module verify`：拒絕絕對路徑、`..`、重複與位於 symlink 項目之下的項目），同時逐塊計算檔案的 SHA-256。
+    2. 以 `ModuleBundle.validate` 依 `HostSupport.flow` 驗證，`placement` 的 `before`、`after` 須為已加入的模組（否則每次加入都失敗）；不通過時刪除解開的檔案並拋 `.invalidModule`。通過後對各 dylib（未被隔離的）以 `fcntl(F_CHECK_LV)` 詢問 library validation（同 dyld 載入前），系統即在背景評估並保留結果（rename 後亦然），啟用時第一次 `dlopen` 不再於主執行緒等待（25 ms，Resources 有 64 MiB 時 330 ms）；目錄名稱有副檔名，系統才把它當成 bundle，同 `<id>/<version>/` 連 Resources 一起以 XProtect 掃描。
     3. `install` 移除 `com.apple.quarantine`（Gatekeeper 可能在 `dlopen` 時拒絕被隔離、未公證的程式碼），rename 到 `<id>/<version>/`（同版本已在時，原目錄移入 `.staging/`：它可能已載入；rename 失敗時移回），寫入 `receipt.json`（失敗時刪除不是 `active` 的新版本）。
     4. 未加入過的 id 以 `FlowPlayer.add` 加入並依 `modules.disabled` 啟用；已加入的（含 `--module`）以 `retire` 停用並標 `needsRestart`，新版本在下次啟動載入。安全模式不加入也不 `retire`，下次一般啟動才載入，`placement` 也不檢查。
 - **`receipt.json`**：`active`（載入的版本）、`source`（`file` 或 `github:<owner>/<repo>`）、`sha256`（`.flowmodule` 檔的）、`added`（第一次安裝的時間，升級時保留）。

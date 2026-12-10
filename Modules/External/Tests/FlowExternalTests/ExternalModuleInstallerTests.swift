@@ -72,7 +72,7 @@ final class ExternalModuleInstallerTests {
         #expect(prepared.placement == .first)
         #expect(prepared.change == .install)
         #expect(!prepared.hasOtherSourceData)
-        #expect(staged == ["\(getpid())-\(prepared.preparation.uuidString)"])
+        #expect(staged == ["\(getpid())-\(prepared.preparation.uuidString).bundle"])
         #expect(record.installed.isEmpty)
         // As if the download's mark had carried over to the extracted files.
         let stagedBinary = directory.appending(path: ".staging/\(staged[0])/Contents/MacOS/Module.dylib").path

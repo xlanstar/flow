@@ -8,7 +8,7 @@ public import Foundation
 import os
 
 /// Installs `.flowmodule` files, from disk or GitHub, into `Installed Modules/` (docs/architecture/modules.md#安裝):
-/// extracted to `.staging/<pid>-<preparation>/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition
+/// extracted to `.staging/<pid>-<preparation>.bundle/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition
 /// root offers it to the app as `ModuleInstaller`, whose fields and errors these mirror.
 @MainActor
 public final class ExternalModuleInstaller {
@@ -298,10 +298,28 @@ public final class ExternalModuleInstaller {
             try ModuleArchive.extract(file, to: destination)
             let bundle = try ModuleBundle(at: destination)
             try bundle.validate(for: .flow)
+            assessCode(of: bundle)
             return bundle
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw .invalidModule(error.description)
+        }
+    }
+
+    /// Asks library validation about each dylib, as dyld does before mapping one, so that the system assesses the new
+    /// bundle here, off the main actor: the first `dlopen` waits for that (25 ms, 330 ms with 64 MiB of resources), and
+    /// it would run when the module activates. The system keeps the assessment, also once renamed; the answer is not
+    /// needed.
+    private nonisolated static func assessCode(of bundle: ModuleBundle) {
+        for file in bundle.imageFiles() {
+            let path = file.path(percentEncoded: false)
+            // Not while quarantined, which `install` removes.
+            guard getxattr(path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) < 0 else { continue }
+            let descriptor = open(path, O_RDONLY | O_CLOEXEC)
+            guard descriptor >= 0 else { continue }
+            var check = fchecklv_t(lv_file_start: 0, lv_error_message_size: 0, lv_error_message: nil)
+            _ = fcntl(descriptor, F_CHECK_LV, &check)
+            close(descriptor)
         }
     }
 
