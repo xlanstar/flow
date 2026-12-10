@@ -10,20 +10,66 @@ public struct SemanticVersion: Sendable, Equatable, CustomStringConvertible {
 
     /// `nil` unless `text` is a strict SemVer version: no `v` prefix, leading zeros, or missing parts.
     public init?(_ text: String) {
-        // semver.org's pattern, with [0-9] for \d, which matches any Unicode digit in Swift.
-        let pattern = #/
-            (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)
-            (?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?
-            (?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?
-        /#
-        guard let match = text.wholeMatch(of: pattern),
-              let major = Int(match.output.1), let minor = Int(match.output.2), let patch = Int(match.output.3)
+        // semver.org's grammar over ASCII bytes, by hand: a Regex compiles on every call, which listing modules at
+        // launch did for each receipt and manifest.
+        let bytes = text.utf8
+        let plus = bytes.firstIndex(of: UInt8(ascii: "+"))
+        let beforeBuild = bytes[..<(plus ?? bytes.endIndex)]
+        let minus = beforeBuild.firstIndex(of: UInt8(ascii: "-"))
+        let dot = UInt8(ascii: ".")
+        let core = beforeBuild[..<(minus ?? beforeBuild.endIndex)].split(separator: dot, omittingEmptySubsequences: false)
+        guard core.count == 3, let major = Self.number(core[0]), let minor = Self.number(core[1]), let patch = Self.number(core[2])
         else { return nil }
+        var prerelease = ""
+        if let minus {
+            let identifiers = beforeBuild[bytes.index(after: minus)...]
+            guard identifiers.split(separator: dot, omittingEmptySubsequences: false)
+                .allSatisfy({ Self.isNumeric($0) || Self.isAlphanumeric($0) })
+            else { return nil }
+            prerelease = String(decoding: identifiers, as: UTF8.self)
+        }
+        var build = ""
+        if let plus {
+            let identifiers = bytes[bytes.index(after: plus)...]
+            guard identifiers.split(separator: dot, omittingEmptySubsequences: false)
+                .allSatisfy({ !$0.isEmpty && $0.allSatisfy(Self.isIdentifierByte) })
+            else { return nil }
+            build = String(decoding: identifiers, as: UTF8.self)
+        }
         self.major = major
         self.minor = minor
         self.patch = patch
-        prerelease = match.output.4.map(String.init) ?? ""
-        build = match.output.5.map(String.init) ?? ""
+        self.prerelease = prerelease
+        self.build = build
+    }
+
+    /// `0|[1-9][0-9]*` that fits in `Int`.
+    private static func number(_ bytes: Substring.UTF8View) -> Int? {
+        isNumeric(bytes) ? Int(Substring(bytes)) : nil
+    }
+
+    /// `0|[1-9][0-9]*`.
+    private static func isNumeric(_ bytes: Substring.UTF8View) -> Bool {
+        guard let first = bytes.first else { return false }
+        return (first != UInt8(ascii: "0") || bytes.count == 1) && bytes.allSatisfy(isDigit)
+    }
+
+    /// `[0-9]*[A-Za-z-][0-9A-Za-z-]*`.
+    private static func isAlphanumeric(_ bytes: Substring.UTF8View) -> Bool {
+        bytes.allSatisfy(isIdentifierByte) && !bytes.allSatisfy(isDigit)
+    }
+
+    private static func isDigit(_ byte: UInt8) -> Bool {
+        byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
+    }
+
+    /// `[0-9A-Za-z-]`.
+    static func isIdentifierByte(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+             UInt8(ascii: "-"): true
+        default: false
+        }
     }
 
     /// Has lower precedence than `other`, as SemVer orders versions: a prerelease before its release, and build

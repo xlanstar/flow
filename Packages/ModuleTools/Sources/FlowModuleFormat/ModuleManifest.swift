@@ -94,7 +94,11 @@ public struct ModuleManifest: Sendable, Equatable {
     /// Throws unless `id` is reverse DNS (two or more labels of ASCII letters, digits, and `-`), and so one path
     /// segment, and outside the first-party prefix. The prefix is compared ignoring case, as APFS compares names.
     public static func checkID(_ id: String) throws(ModuleFormatError) {
-        guard id.utf8.count <= 255, id.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil else { throw .invalidID(id) }
+        // By hand rather than a Regex, which compiles on every call.
+        let labels = id.utf8.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
+        guard id.utf8.count <= 255, labels.count >= 2,
+              labels.allSatisfy({ !$0.isEmpty && $0.allSatisfy(SemanticVersion.isIdentifierByte) })
+        else { throw .invalidID(id) }
         guard !id.lowercased().hasPrefix(firstPartyPrefix) else { throw .reservedID(id) }
     }
 }

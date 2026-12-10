@@ -115,12 +115,46 @@ struct ModuleManifestTests {
     func rejectsFirstPartyID(_ id: String) {
         #expect(throws: ModuleFormatError.reservedID(id)) { try ModuleManifest.checkID(id) }
     }
+
+    /// `checkID` parses by hand: it accepts what the documented pattern matches, on random strings.
+    @Test func checksIDAsThePattern() {
+        var random = SplitMix64(seed: 2)
+        for _ in 0..<20_000 {
+            let id = random.string(["a", "Z0", "-", "", "_", "é", "a\u{301}", "/"], separators: [".", "", "-"], count: 6)
+            let matches = id.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil
+            #expect(((try? ModuleManifest.checkID(id)) != nil) == matches, "\(id)")
+        }
+    }
+}
+
+/// Deterministic random strings for comparing parsers with their patterns.
+struct SplitMix64: RandomNumberGenerator {
+    var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return value ^ (value >> 31)
+    }
+
+    /// 1 to `count` of `parts`, each but the first after one of `separators`.
+    mutating func string(_ parts: [String], separators: [String], count: Int) -> String {
+        (0..<Int.random(in: 1...count, using: &self)).map { index in
+            (index == 0 ? "" : separators.randomElement(using: &self) ?? "") + (parts.randomElement(using: &self) ?? "")
+        }.joined()
+    }
 }
 
 struct SemanticVersionTests {
     @Test(arguments: [
         "0.0.0", "1.2.3", "10.20.30", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-0.3.7", "1.0.0-x-y.7.z.92", "1.0.0+20130313144700",
-        "1.0.0-beta+exp.sha.5114f85",
+        "1.0.0-beta+exp.sha.5114f85", "1.0.0-99999999999999999999", "1.0.0-0a.-.00a", "1.0.0+001.-",
     ])
     func parses(_ text: String) throws {
         let version = try #require(SemanticVersion(text))
@@ -138,7 +172,7 @@ struct SemanticVersionTests {
 
     @Test(arguments: [
         "", "1", "1.2", "1.2.3.4", "01.2.3", "1.02.3", "1.2.03", "v1.2.3", "1.2.3-", "1.2.3-01", "1.2.3+", "1.2.3-a..b",
-        " 1.2.3", "1.2.3 ", "١.٢.٣", "99999999999999999999.0.0",
+        " 1.2.3", "1.2.3 ", "١.٢.٣", "99999999999999999999.0.0", "1.2.3+a+b", "1.2.3-a\u{301}", "1.2.3-ａ", "1.2.3-a.",
     ])
     func rejects(_ text: String) {
         #expect(SemanticVersion(text) == nil)
@@ -155,5 +189,30 @@ struct SemanticVersionTests {
             #expect(!version.precedes(version))
         }
         #expect(try !#require(SemanticVersion("1.0.0+a")).precedes(#require(SemanticVersion("1.0.0+b"))))
+    }
+
+    /// The parser is by hand: it accepts what semver.org's pattern matches, with the same parts, on random strings.
+    @Test func parsesAsSemVerPattern() {
+        let pattern = #/
+            (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)
+            (?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?
+            (?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?
+        /#
+        var random = SplitMix64(seed: 1)
+        let numbers = ["0", "1", "12", "0", "1", "12", "00", "01", "99999999999999999999", "a", ""]
+        let identifiers = ["0", "1", "00", "01", "a", "Z-", "0a", "-", "", "é", "a\u{301}", " "]
+        for _ in 0..<20_000 {
+            var text = random.string(numbers, separators: [".", ".", ".", ".", ".", "-"], count: 4)
+            if Bool.random(using: &random) { text += "-" + random.string(identifiers, separators: [".", ".", "-", "+"], count: 3) }
+            if Bool.random(using: &random) { text += "+" + random.string(identifiers, separators: [".", ".", "+"], count: 3) }
+            let match = text.wholeMatch(of: pattern)
+            let expected = match.flatMap { match in
+                Int(match.output.1).flatMap { major in Int(match.output.2).flatMap { minor in Int(match.output.3).map { patch in
+                    "\(major) \(minor) \(patch) \(match.output.4 ?? "") \(match.output.5 ?? "")"
+                } } }
+            }
+            let parsed = SemanticVersion(text).map { "\($0.major) \($0.minor) \($0.patch) \($0.prerelease) \($0.build)" }
+            #expect(parsed == expected, "\(text)")
+        }
     }
 }
