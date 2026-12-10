@@ -47,13 +47,21 @@ struct ModuleTemplateTests {
         let files = try template.files()
         #expect(files.map(\.path).sorted() == ([".gitignore", "flowmodule.json"] + sources).sorted())
         for file in files {
-            for name in ["MyModule", "my_module", "com.example.mymodule"] {
+            for name in ["MyModule", "my_module", "com.example.mymodule", "com_example_mymodule"] {
                 #expect(!file.path.contains(name) && !file.contents.contains(name), "\(file.path) has \(name)")
             }
         }
         if language == .rust {
             #expect(try #require(files.first { $0.path == "Cargo.toml" }).contents.contains(#"name = "hello_av1""#))
         }
+    }
+
+    /// The Swift template's alias of FlowModuleSDK, after the id: `-` as `__`, so that `a-b.c` and `a.b.c` differ.
+    @Test(arguments: [("com.example.av1", "FlowModuleSDK_com_example_av1"), ("com.my-company.av1", "FlowModuleSDK_com_my__company_av1")])
+    func namesTheSDKAfterTheID(id: String, alias: String) throws {
+        let template = ModuleTemplate(directory: URL(filePath: "/tmp/av1", directoryHint: .isDirectory), language: .swift, id: id)
+        let package = try #require(template.files().first { $0.path == "Package.swift" }).contents
+        #expect(package.contains(#".product(name: "FlowModuleSDK", package: "flow-module-sdk", moduleAliases: ["FlowModuleSDK": "\#(alias)"])"#))
     }
 
     @Test func namesTheProjectAsItsLanguageDoes() {
@@ -121,6 +129,7 @@ struct ModuleTemplateTests {
         let contents = try #require(template.files().first { $0.path == file }).contents
         #expect(contents.contains(expected.replacingOccurrences(of: "<checkout>", with: checkout.url.path)))
         #expect(!contents.contains(#"package: "flow-module-sdk""#))
+        if language == .swift { #expect(contents.contains(#"moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_a_b"]"#)) }
         let notCheckout = ModuleTemplate(
             directory: URL(filePath: "/tmp/av1", directoryHint: .isDirectory),
             language: language,
@@ -145,6 +154,31 @@ struct ModuleTemplateTests {
     func buildsASwiftPMModuleThatVerifies(language: ModuleTemplate.Language) async throws {
         let built = try await #require(TemplateProjects.current).plain(language)
         expectBuild(built, binary: "libHelloAv1.dylib")
+    }
+
+    /// The SDK's classes in the built Swift template are named after the module's id, not FlowModuleSDK: two Swift
+    /// modules in Flow have none in common.
+    @Test func namesTheSDKsClassesAfterTheID() async throws {
+        let built = try await #require(TemplateProjects.current).plain(.swift)
+        let alias = ModuleTemplate.sdkAlias(id: "com.example.template")
+        #expect(built.binaryData.range(of: Data("_TtC\(alias.utf8.count)\(alias)".utf8)) != nil)
+        #expect(built.binaryData.range(of: Data("_TtC13FlowModuleSDK".utf8)) == nil)
+    }
+
+    /// `build` warns of a binary with classes of a module named FlowModuleSDK, as a project without the alias has.
+    @Test func warnsOfTheSDKsClassesUnderItsOwnName() throws {
+        let directory = try TemporaryDirectory()
+        let source = try directory.write("public final class Kernel {}\n", to: "Kernel.swift")
+        let binaries = try ["FlowModuleSDK", ModuleTemplate.sdkAlias(id: "com.example.av1")].map { name in
+            let binary = directory.url("lib\(name).dylib")
+            try run("/usr/bin/xcrun", ["swiftc", "-emit-library", "-module-name", name, "-o", binary.path, source.path])
+            return binary
+        }
+        #expect(PackageBuilder.sdkAliasWarning(binary: binaries[0], id: "com.example.av1") == """
+        libFlowModuleSDK.dylib has FlowModuleSDK's classes under the SDK's own name, as other Swift modules in Flow may; in \
+        Package.swift, add moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_com_example_av1"] to the FlowModuleSDK product
+        """)
+        #expect(PackageBuilder.sdkAliasWarning(binary: binaries[1], id: "com.example.av1") == nil)
     }
 
     /// The Rust template, with shaders at the root that `build` compiles with the Shader ABI headers; its tests pass.

@@ -100,6 +100,21 @@ struct SDKModuleTests {
         #expect(module.fixture.counter("host_capabilities") == Int64(NativeHost.capabilities.count))
     }
 
+    /// Two Swift modules, each with FlowModuleSDK aliased after its id as `flow-module init` writes it, activate in one
+    /// process without a class of the same name: the ObjC runtime has none to warn is implemented in both.
+    @Test func swiftModulesShareNoClassName() async throws {
+        let sdk = try await ActivatedSDKModule()
+        let template = try await TestModule.swiftTemplate(manifest: ["id": "com.example.mymodule", "name": "MyModule", "version": "0.1.0", "abi": 0])
+        try NativeModule(bundle: template.bundle).activate(RecordingComponentRegistrar().context)
+        #expect(sdk.registrar.mediaSources.count == 1)
+        let sdkClasses = sdk.fixture.classNames
+        let templateClasses = template.classNames
+        #expect(sdkClasses.contains { $0.hasPrefix("_TtC29FlowModuleSDK_com_example_sdk") })
+        #expect(templateClasses.contains { $0.hasPrefix("_TtC34FlowModuleSDK_com_example_mymodule") })
+        #expect(sdkClasses.isDisjoint(with: templateClasses), "\(sdkClasses.intersection(templateClasses).sorted())")
+        #expect(!sdkClasses.union(templateClasses).contains { $0.hasPrefix("_TtC13FlowModuleSDK") })
+    }
+
     @Test func refusesIDsOutsideTheModulesID() async throws {
         let fixture = try await TestModule.sdk(manifest: TestModule.sdkManifest.merging(["id": "com.example.other"]) { $1 })
         let registrar = RecordingComponentRegistrar()

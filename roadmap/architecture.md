@@ -433,10 +433,6 @@ flowchart LR
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、副本、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
 - **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
-- **SDK 的模組名稱**：每個 Swift 模組都靜態連結 `FlowModuleSDK`。載入多個時，ObjC runtime 對 SDK 的 16 個 class 警告「implemented in both」；`NSClassFromString`、`_typeByName` 等依名稱的查詢只會拿到先載入者（SDK 版本不同時 layout 也不同）；第 2 個起每個模組的啟用時間約為 3 倍（10 個模組合計 17.3 → 6.8 ms）。
-    - **做法**：`flow-module init` 在範本的 `FlowModuleSDK` 依賴寫入 `moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_<id>"]`（id 的 `.`、`-` 轉義）。SwiftPM 會把整個 graph 的模組改名；原始碼的 `import FlowModuleSDK`、`swift test` 與 `FlowMetalLibrary` 都不變。id 改名後舊的 alias 仍可沿用。
-    - **提示**：`flow-module build` 遇到 dylib 仍有 `_TtC13FlowModuleSDK` class 時發出警告，並說明怎麼補 alias。已建置的模組照常載入，只是彼此仍會重複。
-    - **驗證範圍**：已在 Swift 6.4.2 的 SwiftPM（預設與 native build system）驗證。不採「SDK 的 class 全改為泛型」：它依賴未文件化的 runtime 行為，公開 API 也會出現泛型名稱。
 - **ABI struct 的 metadata**（優先度高，凍結 ABI 1 前處理）：`flow_module.h` 的 struct 在 Swift 的 mangling 不含模組名（`So…`），runtime 以名稱在整個行程共用 metadata，Flow 自己的也算在內。header 不同時，未特化的泛型程式碼（`Array`、`MemoryLayout<T>`、值的複製）用的是先建立者的 size。module alias 解決不了這個問題。
     - **原型**：`FlowHost` 多一個欄位時靜態 size 為 144 B，後載入的舊版模組在泛型中仍得到 144 B（自己的 struct 是 112 B），泛型複製因此蓋掉相鄰欄位。
     - **現況**：release 下 SDK 只為 `FlowTrack`、`FlowAttachment`、`FlowStr` 建立 metadata，Flow 只為 factory、`FlowDisplayNode`、`FlowScratchTexture`、`FlowStr` 建立；兩邊只共用不會成長的 `FlowStr`，所以目前不會觸發。一旦有 `size` 的 struct 加欄位，用不同 SDK 版本建置的 Swift 模組就可能越界讀寫。

@@ -25,7 +25,7 @@ do throws(ToolError) {
     case .version:
         print(Invocation.versionText)
     case .initialize(let template, let warning):
-        if let warning { FileHandle.standardError.write(Data("flow-module: warning: \(warning)\n".utf8)) }
+        if let warning { Tool.warn(warning) }
         try template.write()
         print(template.summary)
     case .build(let builder, let output):

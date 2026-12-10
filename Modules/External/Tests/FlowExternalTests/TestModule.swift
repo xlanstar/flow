@@ -5,6 +5,7 @@ import FlowMedia
 import FlowModuleAPI
 import FlowModuleFormat
 import Foundation
+import ObjectiveC
 import OSLog
 import Synchronization
 
@@ -100,12 +101,21 @@ final class TestModule {
         if mapping != MAP_FAILED { munmap(mapping, length) }
     }
 
+    /// Each with FlowModuleSDK aliased after its manifest's id, as `flow-module init` writes it.
     private static let sdkBinary = Task {
-        try await buildSDKModule([sources.appending(path: "SDKModule.swift"), sources.appending(path: "SDKNodes.swift")])
+        try await buildSDKModule(
+            [sources.appending(path: "SDKModule.swift"), sources.appending(path: "SDKNodes.swift")],
+            named: "SDKModule",
+            sdk: "FlowModuleSDK_com_example_sdk"
+        )
     }
 
     private static let swiftTemplateBinary = Task {
-        try await buildSDKModule([templates.appending(path: "swift-template/Sources/MyModule/MyModule.swift")])
+        try await buildSDKModule(
+            [templates.appending(path: "swift-template/Sources/MyModule/MyModule.swift")],
+            named: "MyModule",
+            sdk: "FlowModuleSDK_com_example_mymodule"
+        )
     }
 
     /// In SDK/rust/target, which later runs reuse; signed in a temporary copy.
@@ -183,38 +193,27 @@ final class TestModule {
         "-enable-upcoming-feature", "InternalImportsByDefault",
     ]
 
-    /// FlowModuleSDK compiled into a static library and its module, as SwiftPM builds a dependency in debug: a frontend
-    /// per core rather than one for the whole module. Once per process for every SDK module.
-    private static let sdkLibrary = Task {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-library", directoryHint: .isDirectory)
+    /// The module `named` of `moduleSources` with FlowModuleSDK as `sdk`, as SwiftPM builds a `moduleAliases` dependency,
+    /// and AllocationCounter.c; the signed binary, its build directory removed. The SDK is compiled into a static library
+    /// as SwiftPM does in debug: a frontend per core rather than one for the whole module.
+    private static func buildSDKModule(_ moduleSources: [URL], named name: String, sdk: String) async throws -> Data {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let sdkSources = try FileManager.default.contentsOfDirectory(at: moduleSDK.appending(path: "Sources/FlowModuleSDK"), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
             .map(\.path)
-        let module = directory.appending(path: "FlowModuleSDK.swiftmodule")
-        let library = directory.appending(path: "libFlowModuleSDK.a")
-        try await run("swiftc", swiftFlags + [
-            "-module-name", "FlowModuleSDK", "-package-name", "ModuleSDK", "-j", "\(ProcessInfo.processInfo.activeProcessorCount)",
-            "-emit-module", "-emit-module-path", module.path, "-emit-library", "-static", "-o", library.path,
-        ] + sdkSources)
-        return try (module: Data(contentsOf: module), library: Data(contentsOf: library))
-    }
-
-    /// The module of `moduleSources` with `sdkLibrary` and AllocationCounter.c; the signed binary, its build directory
-    /// removed.
-    private static func buildSDKModule(_ moduleSources: [URL]) async throws -> Data {
-        let sdk = try await sdkLibrary.value
-        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try sdk.module.write(to: directory.appending(path: "FlowModuleSDK.swiftmodule"))
-        try sdk.library.write(to: directory.appending(path: "libFlowModuleSDK.a"))
         let counter = directory.appending(path: "AllocationCounter.o")
-        try await run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, allocationCounter.path])
+        async let library: Void = run("swiftc", swiftFlags + [
+            "-module-name", sdk, "-package-name", "ModuleSDK", "-j", "\(ProcessInfo.processInfo.activeProcessorCount)",
+            "-emit-module", "-emit-module-path", directory.appending(path: "\(sdk).swiftmodule").path,
+            "-emit-library", "-static", "-o", directory.appending(path: "lib\(sdk).a").path,
+        ] + sdkSources)
+        async let counted: Void = run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, allocationCounter.path])
+        _ = try await (library, counted)
         let output = directory.appending(path: "Module.dylib")
         try await run("swiftc", swiftFlags + [
-            "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",
+            "-module-name", name, "-module-alias", "FlowModuleSDK=\(sdk)", "-emit-library", "-I", directory.path, "-L", directory.path, "-l\(sdk)",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
         ] + moduleSources.map(\.path) + [counter.path])
         try await run("codesign", ["--force", "--sign", "-", output.path])
@@ -230,6 +229,20 @@ final class TestModule {
         guard let handle = dlopen(bundle.binary.path, RTLD_NOLOAD) else { return false }
         dlclose(handle)
         return true
+    }
+
+    /// The names of the loaded image's ObjC classes, which the runtime warns of when another image has one too.
+    var classNames: Set<String> {
+        guard let handle = dlopen(bundle.binary.path, RTLD_NOLOAD) else { preconditionFailure("not loaded") }
+        defer { dlclose(handle) }
+        var info = Dl_info()
+        guard let entry = dlsym(handle, "flow_module_v0"), dladdr(entry, &info) != 0, let image = info.dli_fname else {
+            preconditionFailure("no image of flow_module_v0")
+        }
+        var count: UInt32 = 0
+        guard let names = objc_copyClassNamesForImage(image, &count) else { return [] }
+        defer { free(names) }
+        return Set((0..<Int(count)).map { String(cString: names[$0]) })
     }
 
     /// `flow_test_counter(name)` of the loaded image.

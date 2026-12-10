@@ -108,6 +108,7 @@ struct HelloSource: MediaSource {
 | `.subtitleDecoder` | `SubtitleDecoderFactory` → `SubtitleDecoder` | 依 `support` 選用；事件寫入 `SubtitleEventSink` |
 | `.displayNode`、`.displayNodeMetal4` | `Metal4ShaderNode` | 見 [Display Graph 節點](#display-graph-節點) |
 
+- `init` 的 `Package.swift` 以 `moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_<id>"]` 把 SDK 改名（id 的 `.` 改為 `_`、`-` 改為 `__`）：每個 Swift 模組都帶一份 SDK，名稱相同時 Flow 載入多個模組會有同名的 ObjC 類別，啟用也較慢。原始碼仍 `import FlowModuleSDK`；不是 `init` 建立的專案自行補上，id 改了不必跟著改。
 - 入口在主執行緒以 `init(host:)` 建立模組；要拒絕載入（如缺少需要的 capability，可查 `host.capabilities`）就拋 `ModuleError(.incompatible, …)`。
 - 拋 `ModuleError` 可指定代碼（如 `.resetRequired`），其他 error 一律為 `.failed`，訊息為其描述；`host.log(.info, "…")` 寫入 Flow 的 log。
 - `host.storageDirectory()`、`host.resourcesDirectory()` 見[概念](#概念)；不要用 `Bundle.module`，Flow 中解析不到。
@@ -676,7 +677,7 @@ Contents/
 
 - **`'Flow/ShaderABI.h' file not found`**：target 少了 `exclude: ["Shaders"]`，SwiftPM 自行編譯了 `.metal`。
 - **`Display Graph shaders need Xcode's Metal Toolchain`**：安裝 Xcode 後執行 `xcodebuild -downloadComponent MetalToolchain`。
-- **Console 出現「Class … is implemented in both」**：多個模組都靜態連結 SDK 時會出現，不影響運作。
+- **Console 出現「Class … is implemented in both」**：類別名稱有 `FlowModuleSDK` 時，是模組的 `Package.swift` 少了 SDK 的 `moduleAliases`（見 [Swift](#swift)，`flow-module build` 也會警告並印出要補的值）；其他的是兩個模組的 target 同名，改名其一。
 - **`… is not in the module's uses`**：註冊的元件的 capability 不在模組的 `uses`（C 為 `FlowModule.uses`），加上它。
 - **`… .size is 0; set it to sizeof(…)`**：C／C++ 的 vtable 或 struct 沒設 `size`。
 - **以本機的 SDK 開發**：`flow-module init --sdk <checkout>` 建立的專案使用 Flow 的 checkout 中的 SDK。已建立的專案自行修改：Swift 與 C 把依賴改為 `.package(path: "<checkout>/Packages/ModuleSDK")`，`package: "flow-module-sdk"` 改為 `package: "ModuleSDK"`（本機依賴以資料夾名稱為 package 名稱）；Rust 在 `Cargo.toml` 加 `[patch.crates-io]` 的 `flow-module-sdk = { path = "<checkout>/SDK/rust/flow-module-sdk" }`；CMake 在 `FetchContent_MakeAvailable` 前加 `set(FETCHCONTENT_SOURCE_DIR_FLOW_MODULE_SDK "<checkout>/Packages/ModuleSDK")`。

@@ -10,6 +10,8 @@ struct TemplateBuild {
     let archive: URL
     let bundle: URL
     let binary: String
+    /// The packed binary's bytes.
+    let binaryData: Data
     let verifiedName: String
     let entries: [String]
 
@@ -19,6 +21,7 @@ struct TemplateBuild {
         self.archive = archive
         self.bundle = bundle.url
         binary = bundle.binary.lastPathComponent
+        binaryData = try Data(contentsOf: bundle.binary)
         verifiedName = try ModuleVerifier.verify(archive).name
         entries = try ModuleArchive.entries(of: archive).map(\.name)
     }

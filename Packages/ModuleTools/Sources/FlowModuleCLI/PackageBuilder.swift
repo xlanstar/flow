@@ -49,6 +49,7 @@ struct PackageBuilder: Equatable {
         case .swiftPM:
             let built = try buildSwiftPM()
             binary = built.binary
+            if let warning = Self.sdkAliasWarning(binary: binary, id: manifest.id) { Tool.warn(warning) }
             contents.metalLibraries += built.metalLibraries
         case .cargo:
             binary = try buildCargo(version: manifest.version.description)
@@ -69,6 +70,17 @@ struct PackageBuilder: Equatable {
     /// Where `build` writes the archive of `manifest` for the project at `directory`.
     static func archiveURL(for manifest: ModuleManifest, in directory: URL) -> URL {
         ModulePacker.archiveURL(for: manifest, in: directory.appending(path: outputDirectory, directoryHint: .isDirectory))
+    }
+
+    /// What to add when `binary` has FlowModuleSDK's classes under the SDK's own name, as a project from before `init`
+    /// wrote the alias does: each Swift module that has them in Flow makes the ObjC runtime find two of each.
+    static func sdkAliasWarning(binary: URL, id: String) -> String? {
+        guard let data = try? Data(contentsOf: binary, options: .mappedIfSafe), data.range(of: Data("_TtC13FlowModuleSDK".utf8)) != nil
+        else { return nil }
+        return """
+        \(binary.lastPathComponent) has FlowModuleSDK's classes under the SDK's own name, as other Swift modules in Flow may; \
+        in Package.swift, add moduleAliases: ["FlowModuleSDK": "\(ModuleTemplate.sdkAlias(id: id))"] to the FlowModuleSDK product
+        """
     }
 
     /// `<id>-<version>.flowmodule` files in `.build/flow-module/`, which `verify` and `test` would otherwise not tell apart.

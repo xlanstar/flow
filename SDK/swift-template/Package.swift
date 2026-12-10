@@ -14,7 +14,10 @@ let package = Package(
     targets: [
         .target(
             name: "MyModule",
-            dependencies: [.product(name: "FlowModuleSDK", package: "flow-module-sdk")],
+            dependencies: [
+                // Names the SDK after this module's id: Flow also loads other Swift modules, each with its own copy of it.
+                .product(name: "FlowModuleSDK", package: "flow-module-sdk", moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_com_example_mymodule"]),
+            ],
             // FlowMetalLibrary compiles Shaders/*.metal into MyModule.metallib; SwiftPM must not compile them too.
             exclude: ["Shaders"],
             plugins: [.plugin(name: "FlowMetalLibrary", package: "flow-module-sdk")]

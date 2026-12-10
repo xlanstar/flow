@@ -78,6 +78,13 @@ struct ModuleTemplate: Equatable {
         language == .rust ? crateName : targetName
     }
 
+    /// The Swift template's module alias of FlowModuleSDK, after the module's id: `.` becomes `_`, `-` `__`, e.g.
+    /// `com.example.my-av1` → `FlowModuleSDK_com_example_my__av1`. The SDK's classes are named after it in the ObjC
+    /// runtime, which would otherwise find each in every Swift module Flow loads.
+    static func sdkAlias(id: String) -> String {
+        "FlowModuleSDK_" + id.replacingOccurrences(of: "-", with: "__").replacingOccurrences(of: ".", with: "_")
+    }
+
     /// The default `name`: the directory's words capitalized, e.g. `hello-c` → `Hello C`.
     var displayName: String {
         let words = directory.lastPathComponent.split { !($0.isLetter || $0.isNumber) }
@@ -97,6 +104,7 @@ struct ModuleTemplate: Equatable {
         let replace = { (text: String) in
             text.replacingOccurrences(of: "MyModuleModule", with: typeName).replacingOccurrences(of: "MyModule", with: targetName)
                 .replacingOccurrences(of: "my_module", with: crateName).replacingOccurrences(of: "com.example.mymodule", with: id)
+                .replacingOccurrences(of: Self.sdkAlias(id: "com.example.mymodule"), with: Self.sdkAlias(id: id))
         }
         let files = language.files.map { file in
             let contents = replace(file.contents)

@@ -49,6 +49,11 @@ enum Tool {
         return String(decoding: result, as: UTF8.self)
     }
 
+    /// Prints `message` to standard error as a warning, which does not fail the command.
+    static func warn(_ message: String) {
+        FileHandle.standardError.write(Data("flow-module: warning: \(message)\n".utf8))
+    }
+
     /// Runs each `(executable, arguments)` as `run` does, all at once; returns their standard outputs in order, or throws
     /// the first one's error.
     static func runConcurrently(_ commands: [(String, [String])]) throws(ToolError) -> [String] {
