@@ -191,7 +191,12 @@ extension Isolation {
         }
         process.environment = environment
         let (exit, exited) = AsyncStream.makeStream(of: Never.self)
-        process.terminationHandler = { _ in exited.finish() }
+        let ended = DispatchSemaphore(value: 0)
+        // Signalled first: once `exit` ends, `ended` tells whether the process did.
+        process.terminationHandler = { _ in
+            ended.signal()
+            exited.finish()
+        }
         do {
             try process.run()
         } catch {
@@ -210,9 +215,7 @@ extension Isolation {
             return await group.next() ?? false
         }
         // Cancelling this task ends both waits at once, the process still running.
-        if process.isRunning {
-            kill(process.processIdentifier, SIGKILL)
-            process.waitUntilExit()
+        if Self.killIfRunning(process, ended: ended) {
             return .failed(timedOut && !Task.isCancelled ? "timed out after \(timeout.components.seconds) s" : "cancelled")
         }
         let shown = validated == true ? " with Metal's validation" : ""
@@ -221,6 +224,15 @@ extension Isolation {
         // `CrashExit` exits with 128 and the signal.
         if process.terminationReason == .uncaughtSignal || status > 128 { return .failed("crashed\(shown): signal \(status > 128 ? status - 128 : status)") }
         return .failed("exited\(shown) with \(status) before it ended")
+    }
+
+    /// Kills `process` unless its termination handler signalled `ended`, and returns once it has; whether it was still
+    /// running. Not `waitUntilExit()`, which on the main actor runs its run loop, and other work there, until well after.
+    private static func killIfRunning(_ process: Process, ended: DispatchSemaphore) -> Bool {
+        guard ended.wait(timeout: .now()) == .timedOut else { return false }
+        kill(process.processIdentifier, SIGKILL)
+        ended.wait()
+        return true
     }
 }
 
