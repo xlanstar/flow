@@ -259,9 +259,9 @@ impl MediaSource for HelloSource {
 }
 ```
 
-- 可註冊 5 種媒體元件；Display Graph 節點以 Swift SDK 或 C ABI 實作。
+- **Display Graph 節點**：實作 `ShaderNode` 與 `Metal4ShaderNode`，以 `register_display_node` 註冊（`USES` 列 `Capability::DISPLAY_NODE` 與 `DISPLAY_NODE_METAL4`），規則同[上述](#display-graph-節點)。Metal 物件為 `objc2-metal` 0.3.2 以上的型別（如 `&ProtocolObject<dyn MTLDevice>`）：呼叫 Metal 時在 `Cargo.toml` 依賴 `objc2-metal` 並開所需的 feature。方法皆取 `&self`，`prepare` 建立的 pipeline state 存在如 `OnceLock` 的欄位；`MTL4ArgumentTable`、`MTLResidencySet` 等不是 `Send`／`Sync`，存放時自行包裝。`pass.uniforms` 為 `&mut [u8]`，以 `pass.frame_info.store(pass.uniforms)` 寫入 `FlowFrameInfo`。
 - **錯誤**：回傳 `ModuleError`（如 `ErrorCode::RESET_REQUIRED`）；其他 `std::error::Error` 以 `?` 轉為 `ErrorCode::FAILED`。callback 中的 panic 不會越過邊界，該呼叫以 `ErrorCode::FAILED` 失敗；`panic = "abort"` 則直接結束 Flow。
-- **執行緒**：factory 與 media source 須為 `Send + Sync`，它們建立的物件須為 `Send`，其方法同一時間只有一個呼叫；demuxer 要從其他執行緒中止阻塞的讀取時實作 `canceller`。
+- **執行緒**：factory、media source 與節點須為 `Send + Sync`，factory 建立的物件須為 `Send`，其方法同一時間只有一個呼叫；demuxer 要從其他執行緒中止阻塞的讀取時實作 `canceller`。
 - **Flow 的物件**：`HostMediaSource`、`MediaOpener` 只保存在 demuxer，`FrameSink`、`PcmSink` 只保存在 decoder；它們在 demuxer 或 decoder 被釋放後即失效，型別不阻止留存，之後使用為 undefined behavior。`host.make_reference` 只在 Flow 的呼叫期間使用。
 - **Packet**：demuxer 以 `host.share_bytes(data)` 與 `Packet::new` 交出 packet，Flow 用完即釋放 `data`；decoder 要在 `decode` 之後使用 bytes 時呼叫 `packet.retain_bytes()`。
 - **畫面**：`PixelBuffer` 依 CF 規則持有 `CVPixelBuffer`（`from_create_rule`、`from_get_rule`）。

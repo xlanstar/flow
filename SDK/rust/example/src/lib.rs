@@ -1,6 +1,8 @@
-//! The Rust example of SDK/conformance/SPEC.md, written with flow-module, without the nodes: the SDK has no
-//! display.node.metal4 yet. FlowExternalTests build it with cargo into a .flowmodule bundle and read what SPEC.md
-//! records through flow_test_counter and flow_test_text, as for SyntheticModule.c.
+//! The Rust example of SDK/conformance/SPEC.md, written with flow-module; its nodes are nodes.rs's. FlowExternalTests
+//! build it with cargo into a .flowmodule bundle and read what SPEC.md records through flow_test_counter and
+//! flow_test_text, and count allocations with flow_test_allocations_start and _stop, as for SyntheticModule.c.
+
+mod nodes;
 
 use flow_module::sys::CVPixelBufferRef;
 use flow_module::*;
@@ -8,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::{self, addr_of};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 flow_module!(RustModule);
@@ -56,6 +58,9 @@ fn store_text(name: &str, text: &str) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn flow_test_counter(name: *const c_char) -> i64 {
     let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+    if let Some((_, value)) = nodes::RECORDED.iter().find(|(recorded, _)| *recorded == name) {
+        return value.load(Ordering::Relaxed);
+    }
     with_counters(|counters| counters.get(&*name).copied().unwrap_or(0))
 }
 
@@ -73,15 +78,74 @@ thread_local! {
     static KEPT_REGISTRY: RefCell<Option<(ComponentRegistry, ModuleHost)>> = const { RefCell::new(None) };
 }
 
-/// Registers a demuxer through the registry of the last activation, as a module that kept it would; the result.
 #[unsafe(no_mangle)]
 pub extern "C" fn flow_test_register_again() -> i32 {
+    register_again(|registry, host| registry.register_demuxer(DemuxerFactoryImpl { id: id("late"), host }))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn flow_test_register_node_again() -> i32 {
+    register_again(|registry, _| registry.register_display_node(nodes::ProbeNode::new(id("late"))))
+}
+
+/// Registers through the registry of the last activation, as a module that kept it would; the result.
+fn register_again(register: impl FnOnce(&ComponentRegistry, ModuleHost) -> Result<(), ModuleError>) -> i32 {
     KEPT_REGISTRY.with_borrow(|kept| match kept {
-        Some((registry, host)) => registry
-            .register_demuxer(DemuxerFactoryImpl { id: id("late"), host: *host })
-            .map_or_else(|error| error.code.0, |()| 0),
+        Some((registry, host)) => register(registry, *host).map_or_else(|error| error.code.0, |()| 0),
         None => -1,
     })
+}
+
+// MARK: Allocations
+
+/// libmalloc's logger, called after every allocation and free in every zone; not public API, as in AllocationCounter.c.
+type MallocLogger = unsafe extern "C" fn(u32, usize, usize, usize, usize, u32);
+
+unsafe extern "C" {
+    static mut malloc_logger: Option<MallocLogger>;
+    fn pthread_threadid_np(thread: *mut c_void, id: *mut u64) -> i32;
+}
+
+static COUNTED_THREAD: AtomicU64 = AtomicU64::new(0);
+static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+/// Whether `count_allocation` is the logger.
+static COUNTING: AtomicBool = AtomicBool::new(false);
+
+fn thread_id() -> u64 {
+    let mut id = 0;
+    unsafe { pthread_threadid_np(ptr::null_mut(), &mut id) };
+    id
+}
+
+/// Runs inside malloc on every thread: must not allocate, lock, or call back into malloc.
+unsafe extern "C" fn count_allocation(kind: u32, _: usize, _: usize, _: usize, _: usize, _: u32) {
+    // MALLOC_LOG_TYPE_ALLOCATE; realloc logs ALLOCATE | DEALLOCATE.
+    if kind & 2 != 0 && thread_id() == COUNTED_THREAD.load(Ordering::Relaxed) {
+        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Starts counting the calling thread's allocations; 0, or -1 if another logger is installed.
+#[unsafe(no_mangle)]
+pub extern "C" fn flow_test_allocations_start() -> i32 {
+    let logger = &raw mut malloc_logger;
+    if unsafe { logger.read() }.is_some() {
+        return -1;
+    }
+    COUNTED_THREAD.store(thread_id(), Ordering::SeqCst);
+    ALLOCATIONS.store(0, Ordering::SeqCst);
+    unsafe { logger.write(Some(count_allocation)) };
+    COUNTING.store(true, Ordering::SeqCst);
+    0
+}
+
+/// Stops counting; the allocations since `flow_test_allocations_start`.
+#[unsafe(no_mangle)]
+pub extern "C" fn flow_test_allocations_stop() -> u64 {
+    if COUNTING.swap(false, Ordering::SeqCst) {
+        unsafe { (&raw mut malloc_logger).write(None) };
+    }
+    ALLOCATIONS.load(Ordering::SeqCst)
 }
 
 // MARK: Module
@@ -97,6 +161,8 @@ impl FlowModule for RustModule {
         Capability::VIDEO_DECODER,
         Capability::AUDIO_DECODER,
         Capability::SUBTITLES_DECODER,
+        Capability::DISPLAY_NODE,
+        Capability::DISPLAY_NODE_METAL4,
         Capability("x-unknown-to-flow"),
     ];
 
@@ -127,6 +193,9 @@ impl FlowModule for RustModule {
         registered("video", components.register_video_decoder(VideoFactory));
         registered("audio", components.register_audio_decoder(AudioFactory));
         registered("subtitle", components.register_subtitle_decoder(SubtitleFactory));
+        registered("invert", components.register_display_node(nodes::InvertNode::new(host)));
+        registered("probe", components.register_display_node(nodes::ProbeNode::new(id("probe"))));
+        registered("broken", components.register_display_node(nodes::BrokenNode));
         Ok(())
     }
 

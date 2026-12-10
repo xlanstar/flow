@@ -66,10 +66,10 @@ struct DataPlaneAllocationTests {
         }
     }
 
-    /// The SDK's bridge adds none either.
-    @Test(.requiresMetal4) func encodingSDKNodesAllocatesNothing() async throws {
-        let module = try await ActivatedSDKModule()
-        try Self.expectEncodingAllocatesNothing(#require(module.registrar.node("com.example.sdk.probe") as? any Metal4ShaderNode), in: module.fixture)
+    /// The SDKs' bridges add none either.
+    @Test(.requiresMetal4, arguments: SDKExample.available) func encodingSDKNodesAllocatesNothing(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
+        try Self.expectEncodingAllocatesNothing(module.node("probe"), in: module.fixture)
     }
 
     /// Encodes a probe node 200 times, with two bindings and two scratch textures, and checks what it recorded.

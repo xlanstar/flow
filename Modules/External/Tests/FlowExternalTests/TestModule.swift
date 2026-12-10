@@ -57,10 +57,15 @@ final class TestModule {
         try library.write(to: resources.appending(path: "Invert.metallib"))
     }
 
-    /// SDK/rust/example, the Rust SDK's example, built by cargo once per process; needs cargo in PATH.
+    /// SDK/rust/example, the Rust SDK's example, built by cargo once per process and written into each fixture with
+    /// Contents/Resources/Invert.metallib; needs cargo in PATH.
     static func rust(manifest: [String: any Sendable] = TestModule.rustManifest) async throws -> TestModule {
         let binary = try await rustBinary.value
-        return try await TestModule(manifest: manifest, validated: true) { _, output in try binary.write(to: output) }
+        let library = try await invertLibrary.value
+        return try await TestModule(manifest: manifest, validated: true) { root, output in
+            try binary.write(to: output)
+            try writeResources(library, in: root)
+        }
     }
 
     /// SDK/swift-template's module with FlowModuleSDK linked statically, built once per process.

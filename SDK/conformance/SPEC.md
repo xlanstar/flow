@@ -1,6 +1,6 @@
 # Conformance 規格
 
-各語言的標準範例模組：`Modules/External/TestModules` 的 `SyntheticModule.c`（節點在 `SyntheticNode.m`）、`SDKModule.swift`（節點在 `SDKNodes.swift`）、`Packages/ModuleSDK/Tests/FlowModuleSDKTests/SampleModule.swift`，與 `SDK/rust/example`（Rust SDK，不含節點）。以下定義的輸入，各範例的行為只因 capability（建置時的 `uses` 與 Flow 提供的）而異；範例可另做此處未定義的事（其他 URL、codec、packet 首位元組、編譯選項、會被拒的註冊）以測 ABI 邊界，但不改變此處定義的結果。`scenarios/` 中標 `"spec": true` 的情境以 `flow-module test --spec` 經 Flow 的載入器檢查 dylib 範例；其餘為任何模組皆應通過的通用情境。
+各語言的標準範例模組：`Modules/External/TestModules` 的 `SyntheticModule.c`（節點在 `SyntheticNode.m`）、`SDKModule.swift`（節點在 `SDKNodes.swift`）、`Packages/ModuleSDK/Tests/FlowModuleSDKTests/SampleModule.swift`，與 `SDK/rust/example`（Rust SDK，節點在 `nodes.rs`）。以下定義的輸入，各範例的行為只因 capability（建置時的 `uses` 與 Flow 提供的）而異；範例可另做此處未定義的事（其他 URL、codec、packet 首位元組、編譯選項、會被拒的註冊）以測 ABI 邊界，但不改變此處定義的結果。`scenarios/` 中標 `"spec": true` 的情境以 `flow-module test --spec` 經 Flow 的載入器檢查 dylib 範例；其餘為任何模組皆應通過的通用情境。
 
 ## 模組
 

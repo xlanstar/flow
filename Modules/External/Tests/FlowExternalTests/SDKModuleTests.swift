@@ -13,15 +13,49 @@ import Metal
 import OSLog
 import Testing
 
-/// SDKModule.swift, the Swift example of SDK/conformance/SPEC.md, activated through the loader as an installed module is.
+/// An SDK's example of SDK/conformance/SPEC.md.
+enum SDKExample: String, CaseIterable, CustomTestStringConvertible {
+    /// SDKModule.swift.
+    case swift
+    /// SDK/rust/example.
+    case rust
+
+    /// Rust's needs cargo in PATH.
+    static var available: [Self] { cargoInstalled ? allCases : [.swift] }
+
+    var testDescription: String { rawValue }
+
+    /// The id its components' ids start with.
+    var moduleID: String {
+        switch self {
+        case .swift: "com.example.sdk"
+        case .rust: "com.example.rust"
+        }
+    }
+
+    func fixture() async throws -> TestModule {
+        switch self {
+        case .swift: try await TestModule.sdk()
+        case .rust: try await TestModule.rust()
+        }
+    }
+}
+
+/// An SDK's example (SDKModule.swift by default), activated through the loader as an installed module is.
 @MainActor
 struct ActivatedSDKModule {
+    let example: SDKExample
     let fixture: TestModule
     let registrar = RecordingComponentRegistrar()
 
-    init() async throws {
-        fixture = try await TestModule.sdk()
+    init(_ example: SDKExample = .swift) async throws {
+        self.example = example
+        fixture = try await example.fixture()
         try NativeModule(bundle: fixture.bundle).activate(registrar.context)
+    }
+
+    func node(_ name: String) throws -> any Metal4ShaderNode {
+        try #require(registrar.node("\(example.moduleID).\(name)") as? any Metal4ShaderNode)
     }
 
     // swiftlint:disable:next force_unwrapping - The module registered one of each.
@@ -390,29 +424,22 @@ struct SDKDecoderTests {
     }
 }
 
-/// SDKNodes.swift's nodes through the SDK's bridge and `NativeMetal4ShaderNode`.
+/// The SDKs' example nodes (SDKNodes.swift's, SDK/rust/example's) through their bridges and `NativeMetal4ShaderNode`.
 @MainActor
 struct SDKDisplayNodeTests {
-    let module: ActivatedSDKModule
-
-    init() async throws {
-        module = try await ActivatedSDKModule()
-    }
-
-    func node(_ name: String) throws -> any Metal4ShaderNode {
-        try #require(module.registrar.node("com.example.sdk.\(name)") as? any Metal4ShaderNode)
-    }
-
-    @Test func flowReadsTheDescriptors() throws {
-        #expect(try node("invert").descriptor == NodeDescriptor(id: "com.example.sdk.invert", placement: .display(.main), isPointwise: true))
-        #expect(try node("broken").descriptor == NodeDescriptor(id: "com.example.sdk.broken", placement: .display(.main)))
-        #expect(try node("probe").descriptor == NodeDescriptor(
-            id: "com.example.sdk.probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+    @Test(arguments: SDKExample.available) func flowReadsTheDescriptors(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
+        let id = example.moduleID
+        #expect(try module.node("invert").descriptor == NodeDescriptor(id: "\(id).invert", placement: .display(.main), isPointwise: true))
+        #expect(try module.node("broken").descriptor == NodeDescriptor(id: "\(id).broken", placement: .display(.main)))
+        #expect(try module.node("probe").descriptor == NodeDescriptor(
+            id: "\(id).probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
             properties: ["com.example.strength"], bindings: [.main, DisplayTextureName("NATIVE")], savedTexture: DisplayTextureName("PROBE")
         ))
     }
 
-    @Test func configureReadsFlowsSpecAndContext() throws {
+    @Test(arguments: SDKExample.available) func configureReadsFlowsSpecAndContext(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
         let input = NodeSpec(
             texture: TextureSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .bgr10a2Unorm),
             transform: TextureTransform(offset: SIMD2(0, 0.125))
@@ -434,7 +461,7 @@ struct SDKDisplayNodeTests {
             targetPeak: 203.5,
             bindings: [.main: main]
         )
-        #expect(try node("probe").configure(input: input, context: context) == NodeTextures(
+        #expect(try module.node("probe").configure(input: input, context: context) == NodeTextures(
             output: NodeSpec(
                 texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
                 transform: TextureTransform(offset: SIMD2(0.25, -0.5))
@@ -459,46 +486,51 @@ struct SDKDisplayNodeTests {
         }
     }
 
-    @Test func setQualityReachesTheNode() throws {
-        try node("probe").setQuality(1)
+    @Test(arguments: SDKExample.available) func setQualityReachesTheNode(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
+        try module.node("probe").setQuality(1)
         #expect(module.fixture.counter("probe_quality") == 1)
     }
 
-    @Test func resourcesAreTheBundles() throws {
+    @Test(arguments: SDKExample.available) func resourcesAreTheBundles(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
         let library = module.fixture.bundle.url.appending(path: "Contents/Resources/Invert.metallib")
         #expect(module.fixture.text("library") == library.path(percentEncoded: false))
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
         let context = NodeContext(hook: .main, scaledSize: spec.texture.size)
-        #expect(try node("invert").configure(input: spec, context: context) == NodeTextures(output: spec))
+        #expect(try module.node("invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: library)
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
-            try node("invert").configure(input: spec, context: context)
+            try module.node("invert").configure(input: spec, context: context)
         }
     }
 
-    @Test(.requiresMetal4) func prepareMakesTheResidencySet() throws {
+    @Test(.requiresMetal4, arguments: SDKExample.available) func prepareMakesTheResidencySet(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
         let device = try #require(MTLCreateSystemDefaultDevice())
-        try node("probe").prepare(device: device)
-        #expect(try node("probe").residencySet != nil)
-        #expect(try node("invert").residencySet == nil)
+        try module.node("probe").prepare(device: device)
+        #expect(try module.node("probe").residencySet != nil)
+        #expect(try module.node("invert").residencySet == nil)
         #expect(module.fixture.counter("probe_prepare") == 1)
     }
 
     /// As for the C module's: a failed `prepare` is not tried again, and leaves the node out of later plans.
-    @Test(.requiresMetal4) func prepareFailureLeavesTheNodeOut() throws {
+    @Test(.requiresMetal4, arguments: SDKExample.available) func prepareFailureLeavesTheNodeOut(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
         let device = try #require(MTLCreateSystemDefaultDevice())
         let failure = NativeModuleError.prepareFailed("broken on purpose (\(FLOW_ERROR_FAILED))")
-        #expect(throws: failure) { try node("broken").prepare(device: device) }
+        #expect(throws: failure) { try module.node("broken").prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
-        #expect(throws: failure) { try node("broken").configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
+        #expect(throws: failure) { try module.node("broken").configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
         #expect(module.fixture.counter("broken_prepare") == 1)
     }
 
-    @Test(.requiresMetal4) func invertDrawsAsInvertNode() throws {
+    @Test(.requiresMetal4, arguments: SDKExample.available) func invertDrawsAsInvertNode(_ example: SDKExample) async throws {
+        let module = try await ActivatedSDKModule(example)
         let runner = try NodePassRunner()
         let input = try runner.texture(width: 7, height: 5) { x, y in SIMD4(Float(x) / 7, Float(y) / 5, 0.25, 0.75) }
         var drawn: [[SIMD4<Float>]] = []
-        for node in try [node("invert"), InvertNode()] {
+        for node in try [module.node("invert"), InvertNode()] {
             try node.prepare(device: runner.device)
             let output = try runner.texture(width: 7, height: 5)
             try runner.run(textures: [input, output]) { encoder in

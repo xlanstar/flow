@@ -3,6 +3,7 @@ use crate::audio::{AudioDecoderFactory, audio_decoder_factory_vtable};
 use crate::demuxer::{DemuxerFactory, demuxer_factory_vtable};
 use crate::error::{ErrorCode, ModuleError};
 use crate::host::ModuleHost;
+use crate::node::{Metal4ShaderNode, display_node_vtable, metal4_runtime, metal4_vtable};
 use crate::source::{MediaSourceFactory, media_source_factory_vtable};
 use crate::subtitle::{SubtitleDecoderFactory, subtitle_decoder_factory_vtable};
 use crate::video::{VideoDecoderFactory, video_decoder_factory_vtable};
@@ -57,12 +58,29 @@ impl ComponentRegistry {
         )
     }
 
-    /// Passes `factory` to Flow, which copies it and destroys it once unused; on an error the module keeps it, so it
+    /// Needs `Capability::DISPLAY_NODE` and `DISPLAY_NODE_METAL4`. Flow keeps the node until the module is deactivated,
+    /// every pipeline that ran it is released, and the GPU finished every frame that ran it.
+    pub fn register_display_node<N: Metal4ShaderNode>(&self, node: N) -> Result<(), ModuleError> {
+        let descriptor = node.descriptor();
+        let json = descriptor
+            .abi_json()
+            .ok_or_else(|| ModuleError::failed(format!("Flow runs no nodes at the hook of {}", descriptor.id)))?;
+        let metal4 = metal4_vtable::<N>();
+        let vtable = FlowDisplayNode {
+            runtime: metal4_runtime(),
+            descriptor: flow_str(&json),
+            runtime_interface: ptr::from_ref(&metal4).cast(),
+            ..display_node_vtable(node, self.host, descriptor.quality_levels)
+        };
+        self.register(self.vtable.register_display_node, vtable, &descriptor.id, &[])
+    }
+
+    /// Passes `component` to Flow, which copies it and destroys it once unused; on an error the module keeps it, so it
     /// is destroyed here.
-    fn register<V: FactoryVTable>(
+    fn register<V: ComponentVTable>(
         &self,
         function: Option<unsafe extern "C" fn(*mut c_void, *const FlowComponentInfo, *const V, *mut FlowError) -> i32>,
-        factory: V,
+        component: V,
         id: &str,
         schemes: &[String],
     ) -> Result<(), ModuleError> {
@@ -76,24 +94,24 @@ impl ComponentRegistry {
                     scheme_count: names.len() as u32,
                     ..FlowComponentInfo::empty()
                 };
-                self.host.check(|error| unsafe { register(self.vtable.ctx, &info, &factory, error) })
+                self.host.check(|error| unsafe { register(self.vtable.ctx, &info, &component, error) })
             }
         };
         if result.is_err() {
-            factory.destroy();
+            component.destroy();
         }
         result
     }
 }
 
-/// A factory vtable this side made.
-trait FactoryVTable {
+/// A factory or node vtable this side made.
+trait ComponentVTable {
     fn destroy(&self);
 }
 
-macro_rules! factory_vtables {
+macro_rules! component_vtables {
     ($($name:ident),*) => {
-        $(impl FactoryVTable for $name {
+        $(impl ComponentVTable for $name {
             fn destroy(&self) {
                 if let Some(destroy) = self.destroy {
                     unsafe { destroy(self.ctx) };
@@ -103,10 +121,11 @@ macro_rules! factory_vtables {
     };
 }
 
-factory_vtables!(
+component_vtables!(
     FlowMediaSourceFactory,
     FlowDemuxerFactory,
     FlowVideoDecoderFactory,
     FlowAudioDecoderFactory,
-    FlowSubtitleDecoderFactory
+    FlowSubtitleDecoderFactory,
+    FlowDisplayNode
 );

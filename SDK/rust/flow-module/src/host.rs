@@ -25,6 +25,10 @@ impl Capability {
     pub const VIDEO_DECODER: Self = capability(FLOW_CAP_VIDEO_DECODER);
     pub const AUDIO_DECODER: Self = capability(FLOW_CAP_AUDIO_DECODER);
     pub const SUBTITLES_DECODER: Self = capability(FLOW_CAP_SUBTITLES_DECODER);
+    /// Display Graph nodes; each runtime has its own capability besides.
+    pub const DISPLAY_NODE: Self = capability(FLOW_CAP_DISPLAY_NODE);
+    /// Nodes run by Flow's Metal 4 runtime (`Metal4ShaderNode`).
+    pub const DISPLAY_NODE_METAL4: Self = capability(FLOW_CAP_DISPLAY_NODE_METAL4);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
