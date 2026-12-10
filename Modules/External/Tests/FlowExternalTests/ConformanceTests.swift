@@ -235,14 +235,7 @@ struct ConformanceTests {
             "-c", #""$0" --scenario activate --child "$1" "$2" > /dev/null 2>&1 & echo $!"#,
             #require(conformanceRunner).path, outcomeFile.path, fixture.bundle.url.path,
         ]
-        let output = Pipe()
-        shell.standardOutput = output
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            shell.terminationHandler = { _ in continuation.resume() }
-            do { try shell.run() } catch { continuation.resume(throwing: error) }
-        }
-        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        let child = try #require(pid_t(printed.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let child = try await #require(pid_t(printed(by: shell).trimmingCharacters(in: .whitespacesAndNewlines)))
         let deadline = ContinuousClock.now + .seconds(10)
         while kill(child, 0) == 0, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
@@ -250,6 +243,29 @@ struct ConformanceTests {
         let ended = kill(child, 0) != 0
         #expect(ended)
         if !ended { kill(child, SIGKILL) }
+    }
+
+    /// Cancelled, a scenario's run kills its process, still running, and waits for it to end.
+    @Test(.enabled(if: conformanceRunner != nil)) func cancellingEndsTheScenarioProcess() async throws {
+        let fixture = try await TestModule(defines: ["TEST_ACTIVATE_HANGS"])
+        let (isolation, activate) = try (isolation(), scenario("activate"))
+        let run = Task { await isolation.run("activate", activate, on: fixture.bundle.url, scenarios: nil) }
+        // The scenario's process is the one with the fixture's path among its arguments.
+        var child: pid_t?
+        let deadline = ContinuousClock.now + .seconds(10)
+        while child == nil, ContinuousClock.now < deadline {
+            let pgrep = Process()
+            pgrep.executableURL = URL(filePath: "/usr/bin/pgrep")
+            pgrep.arguments = ["-f", fixture.bundle.url.path]
+            child = try await pid_t(printed(by: pgrep).split(separator: "\n").first ?? "")
+            if child == nil { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        run.cancel()
+        #expect(await run.value == .failed("cancelled"))
+        let pid = try #require(child)
+        let ended = kill(pid, 0) != 0
+        #expect(ended)
+        if !ended { kill(pid, SIGKILL) }
     }
 
     /// With the scenarios built in, a copy outside the checkout runs them.
@@ -311,6 +327,17 @@ struct ConformanceTests {
 
     private func scenario(_ name: String) throws -> Scenario {
         try #require(Scenario.all().first { $0.name == name }).scenario
+    }
+
+    /// What `process` prints on stdout, once it ended.
+    private func printed(by process: Process) async throws -> String {
+        let output = Pipe()
+        process.standardOutput = output
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            process.terminationHandler = { _ in continuation.resume() }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+        return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     }
 
     private func isolation(timeout: Duration = .seconds(60)) throws -> Isolation {
