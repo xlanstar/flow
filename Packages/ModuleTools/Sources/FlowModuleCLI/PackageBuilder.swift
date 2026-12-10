@@ -81,10 +81,15 @@ struct PackageBuilder: Equatable {
     }
 
     private func buildSwiftPM() throws(ToolError) -> (binary: URL, metalLibraries: [URL]) {
-        let package = try DumpedPackage(json: Tool.run("swift", ["package", "dump-package", "--package-path", packagePath.path]))
+        // At once, each 0.2–0.7 s: neither resolves dependencies nor locks `.build`, which `swift build` would wait for.
+        let outputs = try Tool.runConcurrently([
+            ("swift", ["package", "dump-package", "--package-path", packagePath.path]),
+            ("swift", ["build"] + swiftArguments + ["--show-bin-path"]),
+        ])
+        let package = try DumpedPackage(json: outputs[0])
         let product: String = if let chosen = self.product { chosen } else { try package.dynamicLibrary() }
         try Tool.run("swift", ["build"] + swiftArguments + ["--product", product], showsOutput: true, failure: "swift build failed")
-        let binPath = try Tool.run("swift", ["build"] + swiftArguments + ["--show-bin-path"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let binPath = outputs[1].trimmingCharacters(in: .whitespacesAndNewlines)
         let products = URL(filePath: binPath, directoryHint: .isDirectory)
         let binary = products.appending(path: "lib\(product).dylib")
         guard FileManager.default.fileExists(atPath: binary.path) else {

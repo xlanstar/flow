@@ -1,5 +1,6 @@
 import FlowModuleFormat
 import Foundation
+import Synchronization
 
 /// A failure to report and exit 1 with.
 struct ToolError: Error, Equatable, CustomStringConvertible {
@@ -46,5 +47,16 @@ enum Tool {
             throw ToolError("\(name) failed (\(process.terminationStatus))\(detail.isEmpty ? "" : ": \(detail)")")
         }
         return String(decoding: result, as: UTF8.self)
+    }
+
+    /// Runs each `(executable, arguments)` as `run` does, all at once; returns their standard outputs in order, or throws
+    /// the first one's error.
+    static func runConcurrently(_ commands: [(String, [String])]) throws(ToolError) -> [String] {
+        let results = Mutex([Result<String, ToolError>](repeating: .success(""), count: commands.count))
+        DispatchQueue.concurrentPerform(iterations: commands.count) { index in
+            let result = Result { () throws(ToolError) in try run(commands[index].0, commands[index].1) }
+            results.withLock { $0[index] = result }
+        }
+        return try results.withLock { $0 }.map { result throws(ToolError) in try result.get() }
     }
 }
