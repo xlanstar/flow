@@ -1,0 +1,6 @@
+# Sources and the copies scripts/sync-sdk-copies.sh writes, one `<source> -> <copy>` per line (a file or a directory).
+# Edit only the sources; prek checks the copies with scripts/check-sdk-version.sh (docs/architecture/modules.md#sdk).
+SDK/abi/flow_module.h -> Packages/ModuleSDK/Sources/FlowModuleABI/include/flow_module.h
+LICENSE -> Packages/ModuleSDK/LICENSE
+NOTICE -> Packages/ModuleSDK/NOTICE
+Modules/Metal/Shaders/Include/Flow -> Packages/ModuleSDK/Shaders/Include/Flow
