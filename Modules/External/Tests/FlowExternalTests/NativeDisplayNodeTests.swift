@@ -123,7 +123,7 @@ struct NativeDisplayNodeTests {
         }
         #expect(fixture.counter("register_unknown_runtime") == Int64(FLOW_ERROR_INCOMPATIBLE))
         #expect(fixture.counter("register_bad_descriptor") == Int64(FLOW_ERROR_FAILED))
-        #expect(fixture.counter("node_destroy") == 0, "The module keeps nodes Flow refused")
+        #expect(fixture.counter("node_destroy") == 0, "Flow leaves nodes it refused to the module")
     }
 
     @Test(arguments: [FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4])
@@ -133,6 +133,7 @@ struct NativeDisplayNodeTests {
         try NativeModule(bundle: fixture.bundle, capabilities: NativeHost.capabilities.subtracting([capability])).activate(registrar.context)
         #expect(fixture.counter("register_invert") == Int64(FLOW_ERROR_INCOMPATIBLE))
         #expect(registrar.renderNodes.isEmpty)
+        #expect(fixture.counter("node_destroy") == 3, "The module lets go of nodes Flow refused")
     }
 
     @Test func registryIsRevokedAfterDeactivate() async throws {

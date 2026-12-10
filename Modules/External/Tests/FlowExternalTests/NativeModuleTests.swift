@@ -52,7 +52,7 @@ struct NativeModuleTests {
         for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
             #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
         }
-        #expect(fixture.text("register_failure") == "com.example.synthetic.subtitle does not start with \(id).")
+        #expect(fixture.text("register_failure") == "com.example.synthetic.broken does not start with \(id).")
         #expect(registrar.mediaSources.isEmpty && registrar.subtitleDecoders.isEmpty && registrar.renderNodes.isEmpty)
     }
 
@@ -137,13 +137,18 @@ struct NativeModuleTests {
     }
 
     @Test func entryFailureIsKept() async throws {
-        let fixture = try await TestModule(defines: [#"TEST_REQUIRE="x-missing""#])
-        let failure = NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks x-missing")
+        let fixture = try await TestModule()
+        let capabilities = NativeHost.capabilities.subtracting([FLOW_CAP_MEDIA_DEMUXER])
+        let failure = NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks media.demuxer")
         for _ in 0..<2 {
-            #expect(throws: failure) { try NativeModule(bundle: fixture.bundle).activate(RecordingComponentRegistrar().context) }
+            #expect(throws: failure) {
+                try NativeModule(bundle: fixture.bundle, capabilities: capabilities).activate(RecordingComponentRegistrar().context)
+            }
         }
         #expect(fixture.counter("entry") == 1)
         #expect(fixture.counter("activate") == 0)
+        #expect(fixture.counter("host_capabilities") == Int64(capabilities.count))
+        #expect(fixture.text("module_id") == "com.example.synthetic")
     }
 
     @Test func activateFailureThrows() async throws {

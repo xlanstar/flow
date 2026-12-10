@@ -1,13 +1,6 @@
-// A module written with FlowModuleSDK, for FlowExternalTests: an `sdk` media source, a demuxer of synthetic media,
-// video, audio, and subtitle decoders that make their output from the packet bytes, and the Display Graph nodes `invert`
-// (FlowMetal's flow_invert, from Contents/Resources/Invert.metallib) and `probe` (records what Flow passes and calls no
-// Metal), as SyntheticNode.m's. Tests build it with swiftc into a .flowmodule bundle, the SDK linked statically as
-// authors' builds do, and read its counters through flow_test_counter and flow_test_text, as for SyntheticModule.c.
-//
-// Media at sdk://media (also sdk://broken, sdk://opener): "FLOWSDK", then the packet count per track (4). Packets cycle
-// video (track 0), audio (1), subtitles (2); each is 4 bytes, [index, track, 0, 0], at index / 25 s.
-//
-// The entry point fails with FLOW_ERROR_INCOMPATIBLE if Flow lacks media.demuxer.
+// The Swift example of SDK/conformance/SPEC.md, written with FlowModuleSDK, for FlowExternalTests; its nodes are
+// SDKNodes.swift's. Tests build both with swiftc into a .flowmodule bundle, the SDK linked statically as authors' builds
+// do, and read what SPEC.md records through flow_test_counter and flow_test_text, as for SyntheticModule.c.
 import CoreVideo
 import FlowModuleSDK
 import Foundation
@@ -20,44 +13,34 @@ public func flowModuleV0(host: UnsafeRawPointer?, module: UnsafeMutableRawPointe
     return FlowModuleSDK.entry(SDKModule.self, host: host, module: module, error: error)
 }
 
+/// The id its components' ids start with.
+let moduleID = "com.example.sdk"
+
 // MARK: Counters
 
 private let counters = Mutex<[String: Int64]>([:])
 /// Addresses of C strings, never freed.
 private let texts = Mutex<[String: UInt]>([:])
+private let destroyed = Atomic<Bool>(false)
 
-private func count(_ name: String) {
-    counters.withLock { $0[name, default: 0] += 1 }
+/// Also counts in "used_after_destroy" an event after FlowModule.destroy.
+func count(_ name: String) {
+    let late = destroyed.load(ordering: .relaxed)
+    counters.withLock {
+        $0[name, default: 0] += 1
+        if late { $0["used_after_destroy", default: 0] += 1 }
+    }
 }
 
-private func store(_ name: String, _ value: Int64) {
+func store(_ name: String, _ value: Int64) {
     counters.withLock { $0[name] = value }
 }
 
-private func store(_ name: String, text: String) {
+func store(_ name: String, text: String) {
     let copy = UInt(bitPattern: strdup(text))
     texts.withLock { $0[name] = copy }
 }
 
-/// What probe's `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
-private enum Recorded: Int {
-    case encode, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame, scratch
-
-    static let names = [
-        "probe_encode", "probe_bindings", "probe_binding_offset_y", "probe_binding_multiplier", "probe_input_offset_x",
-        "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame", "probe_scratch",
-    ]
-}
-
-/// Zeroed slots, written by the thread that encodes and read by the test after it.
-private nonisolated(unsafe) let recorded = calloc(Recorded.names.count, MemoryLayout<Int64>.size).unsafelyUnwrapped
-    .bindMemory(to: Int64.self, capacity: Recorded.names.count)
-
-private func record(_ slot: Recorded, _ value: Int64) {
-    recorded[slot.rawValue] = value
-}
-
-/// The counter `name`, 0 if never counted.
 @_cdecl("flow_test_counter")
 public func flowTestCounter(_ name: UnsafePointer<CChar>) -> Int64 {
     let name = String(cString: name)
@@ -65,9 +48,6 @@ public func flowTestCounter(_ name: UnsafePointer<CChar>) -> Int64 {
     return counters.withLock { $0[name] ?? 0 }
 }
 
-/// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure;
-/// "probe_context": the context of probe's last configure, as the SDK read it; "module_id": `host.moduleID`;
-/// "register_failure": the message of the last registration that failed.
 @_cdecl("flow_test_text")
 public func flowTestText(_ name: UnsafePointer<CChar>) -> UnsafePointer<CChar> {
     let address = texts.withLock { $0[String(cString: name)] } ?? UInt(bitPattern: strdup(""))
@@ -75,16 +55,25 @@ public func flowTestText(_ name: UnsafePointer<CChar>) -> UnsafePointer<CChar> {
     return UnsafePointer(bitPattern: address)!
 }
 
-/// Registers a demuxer through the registry of the last activation, as a module that kept it would; the result.
 @_cdecl("flow_test_register_again")
 public func flowTestRegisterAgain() -> Int32 {
+    registerAgain { try $0.register(SDKDemuxerFactory(id: "\(moduleID).late")) }
+}
+
+@_cdecl("flow_test_register_node_again")
+public func flowTestRegisterNodeAgain() -> Int32 {
+    registerAgain { try $0.register(SDKProbeNode(id: "\(moduleID).late")) }
+}
+
+/// Registers through the registry of the last activation, as a module that kept it would; the result.
+private func registerAgain(_ register: @MainActor (ComponentRegistry) throws -> Void) -> Int32 {
     MainActor.assumeIsolated {
         guard let registry = keptRegistry else { return -1 }
-        do throws(ModuleError) {
-            try registry.register(SDKDemuxerFactory(id: "com.example.sdk.late"))
+        do {
+            try register(registry)
             return 0
         } catch {
-            return error.code.rawValue
+            return (error as? ModuleError)?.code.rawValue ?? -1
         }
     }
 }
@@ -98,42 +87,47 @@ final class SDKModule: FlowModule {
     nonisolated(unsafe) static var host: ModuleHost?
 
     init(host: ModuleHost) throws {
-        guard host.capabilities.contains(.mediaDemuxer) else { throw ModuleError(.incompatible, "Flow lacks media.demuxer") }
         store("host_capabilities", Int64(host.capabilities.count))
         store("module_id", text: host.moduleID)
+        guard host.capabilities.contains(.mediaDemuxer) else { throw ModuleError(.incompatible, "Flow lacks media.demuxer") }
         Self.host = host
     }
 
     deinit {
         count("module_destroy")
+        destroyed.store(true, ordering: .relaxed)
     }
 
     func activate(_ components: ComponentRegistry) throws {
         count("activate")
         keptRegistry = components
         let host = Self.host
-        host?.log(.default, "sdk module activated")
+        host?.log(.default, "synthetic module activated")
         if let directory = try? host?.storageDirectory() { store("storage", text: directory.path(percentEncoded: false)) }
+        if let library = try? host?.resourcesDirectory().appending(path: "Invert.metallib") {
+            store("library", text: library.path(percentEncoded: false))
+        }
         registered("source") { try components.register(SDKSourceFactory()) }
-        registered("demuxer") { try components.register(SDKDemuxerFactory(id: "com.example.sdk.demuxer")) }
+        registered("demuxer") { try components.register(SDKDemuxerFactory(id: "\(moduleID).demuxer")) }
         registered("video") { try components.register(SDKVideoDecoderFactory()) }
         registered("audio") { try components.register(SDKAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SDKSubtitleDecoderFactory()) }
         if let host {
             registered("invert") { try components.register(SDKInvertNode(host: host)) }
-            registered("probe") { try components.register(SDKProbeNode()) }
         }
+        registered("probe") { try components.register(SDKProbeNode(id: "\(moduleID).probe")) }
+        registered("broken") { try components.register(SDKBrokenNode()) }
     }
 
     func deactivate() { count("deactivate") }
 
-    /// Stores the code `register_<kind>` failed with, or 0.
-    private func registered(_ kind: String, _ register: () throws -> Void) {
+    /// Stores the code `register_<name>` failed with, or 0.
+    private func registered(_ name: String, _ register: () throws -> Void) {
         do {
             try register()
-            store("register_\(kind)", 0)
+            store("register_\(name)", 0)
         } catch {
-            store("register_\(kind)", Int64((error as? ModuleError)?.code.rawValue ?? -1))
+            store("register_\(name)", Int64((error as? ModuleError)?.code.rawValue ?? -1))
             store("register_failure", text: (error as? ModuleError)?.message ?? String(describing: error))
         }
     }
@@ -150,22 +144,28 @@ class CountedFactory: @unchecked Sendable {
 // MARK: Media source
 
 final class SDKSourceFactory: CountedFactory, MediaSourceFactory, @unchecked Sendable {
-    let id = "com.example.sdk.source"
-    let schemes: Set<String> = ["sdk"]
+    let id = "\(moduleID).source"
+    let schemes: Set<String> = ["test", "TEST2"]
 
     func open(_ url: URL) throws -> SDKSource {
-        guard url.host() != "fail" else { throw ModuleError(.failed, "cannot open \(url.absoluteString)") }
+        guard url.absoluteString != "test://fail" else { throw ModuleError(.failed, "cannot open \(url.absoluteString)") }
         return SDKSource(url: url)
     }
 }
 
 final class SDKSource: MediaSource {
     let url: URL
-    let bytes = Array("FLOWSDK".utf8) + [4]
+    let bytes: [UInt8]
     private let cancelled = Atomic<Bool>(false)
 
     init(url: URL) {
         self.url = url
+        let packets: UInt8 = switch url.absoluteString {
+        case "test://static": 255
+        case "test://long": 25
+        default: 4
+        }
+        bytes = Array((url.absoluteString == "test://other" ? "NOTFLOW!" : "FLOWTEST").utf8) + [packets]
     }
 
     deinit {
@@ -192,13 +192,13 @@ final class SDKSource: MediaSource {
 
 // MARK: Demuxer
 
-/// The packet count per track of sdk media in `source`; `nil` for other media.
+/// The packet count per track of synthetic media in `source`; `nil` for other media.
 private func header(_ source: HostMediaSource) -> Int? {
-    var bytes = [UInt8](repeating: 0, count: 8)
-    guard let length = try? bytes.withUnsafeMutableBytes({ try source.read(into: $0, at: 0) }), length == 8,
-          bytes[0..<7].elementsEqual("FLOWSDK".utf8)
+    var bytes = [UInt8](repeating: 0, count: 9)
+    guard let length = try? bytes.withUnsafeMutableBytes({ try source.read(into: $0, at: 0) }), length == 9,
+          bytes[0..<8].elementsEqual("FLOWTEST".utf8)
     else { return nil }
-    return Int(bytes[7])
+    return Int(bytes[8])
 }
 
 final class SDKDemuxerFactory: CountedFactory, DemuxerFactory, @unchecked Sendable {
@@ -213,14 +213,16 @@ final class SDKDemuxerFactory: CountedFactory, DemuxerFactory, @unchecked Sendab
     }
 
     func make(_ source: HostMediaSource, opener: MediaOpener) throws -> SDKDemuxer {
-        guard let packets = header(source) else { throw ModuleError(.failed, "not sdk media") }
-        if source.url.host() == "opener" { use(opener) }
-        return SDKDemuxer(source: source, packetsPerTrack: packets, broken: source.url.host() == "broken")
+        guard let packets = header(source) else { throw ModuleError(.failed, "not synthetic media") }
+        let url = source.url.absoluteString
+        if url == "test://opener" { use(opener) }
+        // swiftlint:disable:next force_unwrapping - Set by the entry point, before any demuxer.
+        return SDKDemuxer(packetsPerTrack: packets, broken: url == "test://broken", shared: url == "test://static", host: SDKModule.host!)
     }
 
-    /// sdk://opener: opens sdk://media and sdk://fail through the opener, as a playlist would its segments.
+    /// test://opener: opens test://media and test://fail through the opener, as a playlist would its segments.
     private func use(_ opener: MediaOpener) {
-        let media = URL(string: "sdk://media")!, failing = URL(string: "sdk://fail")!
+        let media = URL(string: "test://media")!, failing = URL(string: "test://fail")!
         if let opened = try? opener.open(media), header(opened) != nil {
             count("opened")
         }
@@ -235,7 +237,7 @@ final class SDKDemuxerFactory: CountedFactory, DemuxerFactory, @unchecked Sendab
 
 /// Bytes a packet points into; counts its release in "packet_release".
 final class PacketStorage: Sendable {
-    // Immutable after init; freed in deinit.
+    // Freed in deinit; written only by the demuxer, before Flow reads them.
     nonisolated(unsafe) let bytes: UnsafeMutableRawBufferPointer
 
     init(_ values: [UInt8], padding: Int) {
@@ -251,11 +253,13 @@ final class PacketStorage: Sendable {
 }
 
 final class SDKDemuxer: Demuxer {
+    static let assHeader = "[Script Info]\nScriptType: v4.00+\n"
+
     let tracks: [Track] = [
         Track(
             index: 0,
             format: .video(VideoFormat(
-                codec: "sdktest", codecTag: 0x7364_6B74, profile: 1, bitDepth: 8, chromaFormat: .yuv420, chromaBitDepth: 8,
+                codec: "flowtest", codecTag: 0x6674_7374, profile: 1, bitDepth: 8, chromaFormat: .yuv420, chromaBitDepth: 8,
                 size: PixelSize(width: 64, height: 48),
                 color: ColorInfo(primaries: 9, transfer: 16, matrix: 9, range: .full, chromaLocation: 2),
                 hdr: HDRMetadata(
@@ -265,31 +269,42 @@ final class SDKDemuxer: Demuxer {
                 geometry: FrameGeometry(rotation: 90, mirrored: true, pixelAspectRatio: Rational(4, 3)),
                 frameRate: Rational(25, 1), reorderDepth: 1, extradata: [1, 2, 3, 4]
             )),
-            duration: MediaTime(value: 1, timescale: 1), isDefault: true, language: "en", title: "SDK"
+            duration: MediaTime(value: 1, timescale: 1), isDefault: true, language: "en", title: "Synthetic"
         ),
-        Track(index: 1, format: .audio(AudioFormat(
-            codec: "sdktest-pcm", sampleRate: 48_000, channelCount: 2, channelMask: 3, blockAlign: 8, extradata: [1, 2, 3, 4]
-        ))),
-        Track(index: 2, format: .subtitle(SubtitleFormat(
-            codec: "sdktest-ass", size: PixelSize(width: 640, height: 480), extradata: Array("[Script Info]\nScriptType: v4.00+\n".utf8)
-        ))),
+        Track(
+            index: 1,
+            format: .audio(AudioFormat(
+                codec: "flowtest-pcm", sampleRate: 48_000, channelCount: 2, channelMask: 3, blockAlign: 8, extradata: [1, 2, 3, 4]
+            )),
+            duration: MediaTime(value: 1, timescale: 1)
+        ),
+        Track(
+            index: 2,
+            format: .subtitle(SubtitleFormat(codec: "flowtest-ass", size: PixelSize(width: 640, height: 480), extradata: Array(assHeader.utf8))),
+            duration: MediaTime(value: 1, timescale: 1)
+        ),
     ]
     let attachments = [Attachment(name: "font.ttf", mimeType: "font/ttf", data: Array("ttf".utf8))]
-    private let source: HostMediaSource
     private let packetsPerTrack: Int
     private let broken: Bool
+    private let host: ModuleHost
+    /// test://static: the bytes and reference every packet shares.
+    private let shared: (storage: PacketStorage, owner: HostReference)?
     private var next = 0
     private var read = 0
     private var enabled: Set<Int> = []
     private let cancelled = Atomic<Bool>(false)
 
-    init(source: HostMediaSource, packetsPerTrack: Int, broken: Bool) {
-        self.source = source
+    init(packetsPerTrack: Int, broken: Bool, shared: Bool, host: ModuleHost) {
         self.packetsPerTrack = packetsPerTrack
         self.broken = broken
+        self.host = host
+        let storage = shared ? PacketStorage([0, 0, 0, 0], padding: 8) : nil
+        self.shared = storage.map { ($0, host.makeReference(to: $0)) }
     }
 
     deinit {
+        shared?.owner.release()
         count("demuxer_destroy")
     }
 
@@ -306,13 +321,21 @@ final class SDKDemuxer: Demuxer {
             next += 1
             guard enabled.contains(track) else { continue }
             read += 1
-            let storage = PacketStorage([UInt8(index), UInt8(track), 0, 0], padding: 8)
+            let values = [UInt8(index), UInt8(track), 0, 0]
+            let storage: PacketStorage, owner: HostReference
+            if let shared {
+                storage = shared.storage
+                owner = shared.owner
+                storage.bytes.copyBytes(from: values)
+                owner.retain()
+            } else {
+                storage = PacketStorage(values, padding: 8)
+                owner = host.makeReference(to: storage)
+            }
+            let pts = MediaTime(value: Int64(index), timescale: 25)
             return Packet(
-                trackIndex: track, pts: MediaTime(value: Int64(index), timescale: 25), dts: MediaTime(value: Int64(index), timescale: 25),
-                duration: MediaTime(value: 1, timescale: 25), isKeyframe: true,
-                bytes: UnsafeRawBufferPointer(rebasing: storage.bytes[0..<4]),
-                // swiftlint:disable:next force_unwrapping - Set by the entry point, before any demuxer.
-                owner: SDKModule.host!.makeReference(to: storage),
+                trackIndex: track, pts: pts, dts: pts, duration: MediaTime(value: 1, timescale: 25), isKeyframe: true,
+                bytes: UnsafeRawBufferPointer(rebasing: storage.bytes[0..<4]), owner: owner,
                 trim: SampleTrim(start: track == 1 && index == 0 ? 2 : 0), padding: 8
             )
         }
@@ -320,7 +343,7 @@ final class SDKDemuxer: Demuxer {
     }
 
     func seek(to time: MediaTime, mode: SeekMode) throws {
-        let index = Int(time.value * 25 / Int64(time.timescale))
+        let index = time.timescale > 0 ? Int(time.value * 25 / Int64(time.timescale)) : 0
         guard index <= packetsPerTrack else { throw ModuleError(.failed, "seek past the end") }
         next = max(index, 0) * 3
     }
@@ -334,18 +357,19 @@ final class SDKDemuxer: Demuxer {
 // MARK: Video decoder
 
 final class SDKVideoDecoderFactory: CountedFactory, VideoDecoderFactory, @unchecked Sendable {
-    let id = "com.example.sdk.video"
+    let id = "\(moduleID).video"
 
     func support(for format: VideoFormat, accepting: Set<VideoPixelFormat>) -> DecoderSupport {
-        guard format.codec.hasPrefix("sdktest") else { return .none(reason: "only sdktest") }
+        guard ["flowtest", "flowtest-bad"].contains(format.codec) else { return .none(reason: "only flowtest") }
         return accepting.contains(.nv12) ? .software : .none(reason: "NV12 is not accepted")
     }
 
     func make(_ configuration: VideoDecoderConfiguration, sink: FrameSink) throws -> SDKVideoDecoder {
+        guard configuration.accepting.contains(.nv12) else { throw ModuleError(.failed, "NV12 is not accepted") }
         store("held_frames", Int64(configuration.heldFrames))
         if configuration.background { count("background") }
-        // sdktest-bad: a layout the display never accepts, which Flow refuses.
-        let output: VideoPixelFormat = configuration.format.codec == "sdktest-bad" ? .p010 : .nv12
+        // flowtest-bad: BGRA, a layout the display never accepts, which Flow refuses.
+        let output = configuration.format.codec == "flowtest-bad" ? VideoPixelFormat(rawValue: kCVPixelFormatType_32BGRA) : .nv12
         return try SDKVideoDecoder(configuration.format.size, output: output, sink: sink)
     }
 }
@@ -384,6 +408,9 @@ final class SDKVideoDecoder: VideoDecoder {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
         guard let buffer else { throw ModuleError(.failed, "no pixel buffer") }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.storeBytes(of: first, as: UInt8.self)
+        CVPixelBufferUnlockBaseAddress(buffer, [])
         pushHeld()
         packet.owner?.retain()
         let frame = VideoFrame(
@@ -415,10 +442,10 @@ final class SDKVideoDecoder: VideoDecoder {
 // MARK: Audio decoder
 
 final class SDKAudioDecoderFactory: CountedFactory, AudioDecoderFactory, @unchecked Sendable {
-    let id = "com.example.sdk.audio"
+    let id = "\(moduleID).audio"
 
     func support(for format: AudioFormat) -> DecoderSupport {
-        format.codec == "sdktest-pcm" ? .software : .none(reason: "only sdktest-pcm")
+        format.codec == "flowtest-pcm" ? .software : .none(reason: "only flowtest-pcm")
     }
 
     func make(_ format: AudioFormat, output: PCMFormat, sink: PCMSink) throws -> SDKAudioDecoder {
@@ -463,14 +490,14 @@ final class SDKAudioDecoder: AudioDecoder {
 // MARK: Subtitle decoder
 
 final class SDKSubtitleDecoderFactory: CountedFactory, SubtitleDecoderFactory, @unchecked Sendable {
-    let id = "com.example.sdk.subtitle"
+    let id = "\(moduleID).subtitle"
 
     func support(for format: SubtitleFormat) -> DecoderSupport {
-        ["sdktest-ass", "sdktest-bitmap"].contains(format.codec) ? .software : .none(reason: "only sdktest-ass and sdktest-bitmap")
+        ["flowtest-ass", "flowtest-bitmap"].contains(format.codec) ? .software : .none(reason: "only flowtest-ass and flowtest-bitmap")
     }
 
     func make(_ format: SubtitleFormat) throws -> SDKSubtitleDecoder {
-        SDKSubtitleDecoder(kind: format.codec == "sdktest-bitmap" ? .bitmap : .ass)
+        SDKSubtitleDecoder(kind: format.codec == "flowtest-bitmap" ? .bitmap : .ass)
     }
 }
 
@@ -485,14 +512,14 @@ final class SDKSubtitleDecoder: SubtitleDecoder {
         count("subtitle_destroy")
     }
 
-    var assHeader: String? { kind == .ass ? "[Script Info]\nScriptType: v4.00+\n" : nil }
+    var assHeader: String? { kind == .ass ? SDKDemuxer.assHeader : nil }
 
     func decode(_ packet: Packet, into events: SubtitleEventSink) throws {
         if packet.bytes.first == UInt8(ascii: "E") { throw ModuleError(.failed, "corrupt packet") }
         guard let pts = packet.pts else { return }
         switch kind {
         case .ass:
-            events.add(ASSEvent(pts: pts, duration: packet.duration, line: "0,0,Default,,0,0,0,,SDK"))
+            events.add(ASSEvent(pts: pts, duration: packet.duration, line: "0,0,Default,,0,0,0,,Synthetic"))
         case .bitmap:
             let pixels: [UInt8] = [255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]
             let rect = BitmapRect(frame: PixelRect(x: 10, y: 20, width: 2, height: 2), stride: 8, pixels: pixels)
@@ -501,143 +528,4 @@ final class SDKSubtitleDecoder: SubtitleDecoder {
     }
 
     func flush() {}
-}
-
-// MARK: Display nodes
-
-/// Holds what `prepare` made; read on the Render thread after it, when the lock is free but for a moment.
-final class Prepared<Value>: @unchecked Sendable {
-    // @unchecked Sendable: the value is guarded by `lock`, and Metal objects may be used on any thread.
-    private let lock = NSLock()
-    private var stored: Value?
-
-    var value: Value? { lock.withLock { stored } }
-
-    /// Keeps the first value `make` returns.
-    func make(_ make: () throws -> Value) rethrows {
-        guard value == nil else { return }
-        let made = try make()
-        lock.withLock { stored = stored ?? made }
-    }
-}
-
-final class SDKInvertNode: Metal4ShaderNode {
-    let descriptor = NodeDescriptor(id: "com.example.sdk.invert", hook: .main, isPointwise: true)
-    let host: ModuleHost
-    private let kernel = Prepared<(state: any MTLComputePipelineState, table: any MTL4ArgumentTable)>()
-
-    init(host: ModuleHost) {
-        self.host = host
-    }
-
-    deinit {
-        count("node_destroy")
-    }
-
-    private var library: URL {
-        get throws { try host.resourcesDirectory().appending(path: "Invert.metallib") }
-    }
-
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        guard try FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else {
-            throw ModuleError(.failed, "no Invert.metallib")
-        }
-        return NodeTextures(output: input)
-    }
-
-    func prepare(device: any MTLDevice) throws {
-        count("invert_prepare")
-        try kernel.make {
-            guard let function = try device.makeLibrary(URL: library).makeFunction(name: "flow_invert") else {
-                throw ModuleError(.failed, "no flow_invert")
-            }
-            let descriptor = MTL4ArgumentTableDescriptor()
-            descriptor.maxTextureBindCount = 2
-            return try (device.makeComputePipelineState(function: function), device.makeArgumentTable(descriptor: descriptor))
-        }
-    }
-
-    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        count("invert_encode")
-        guard let (state, table) = kernel.value else { return }
-        table.setTexture(pass.input.texture.gpuResourceID, index: 0)
-        table.setTexture(pass.output.gpuResourceID, index: 1)
-        encoder.setComputePipelineState(state)
-        encoder.setArgumentTable(table)
-        let width = state.threadExecutionWidth
-        encoder.dispatchThreads(
-            threadsPerGrid: MTLSize(width: pass.output.width, height: pass.output.height, depth: 1),
-            threadsPerThreadgroup: MTLSize(width: width, height: max(state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
-        )
-    }
-}
-
-/// `value` as text, keys sorted.
-private func describe(_ value: PropertyValue) -> String {
-    switch value {
-    case .array(let values): "[\(values.map(describe).joined(separator: ","))]"
-    case .object(let values): "{\(values.sorted { $0.key < $1.key }.map { "\($0.key):\(describe($0.value))" }.joined(separator: ","))}"
-    default: "\(value)"
-    }
-}
-
-/// Records what Flow passes; `encode` must not allocate, as on the Render thread. Fractions are stored × 1000.
-final class SDKProbeNode: Metal4ShaderNode {
-    let descriptor = NodeDescriptor(
-        id: "com.example.sdk.probe", hook: .scaled, readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
-        properties: ["com.example.strength"], bindings: ["MAIN", "NATIVE"], savedTexture: "PROBE"
-    )
-    private let residency = Prepared<any MTLResidencySet>()
-
-    deinit {
-        count("node_destroy")
-    }
-
-    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        count("probe_configure")
-        let main = context.bindings["MAIN"]
-        store("probe_context", text: [
-            "input \(input.size.width)x\(input.size.height) \(input.pixelFormat) \(input.offset.x),\(input.offset.y)",
-            "hook \(context.hook) scaled \(context.scaledSize.width)x\(context.scaledSize.height)",
-            "properties \(context.properties.sorted { $0.key < $1.key }.map { "\($0.key)=\(describe($0.value))" }.joined(separator: " "))",
-            "peaks \(context.sourcePeak.map { "\($0)" } ?? "none") \(context.targetPeak.map { "\($0)" } ?? "none")",
-            "MAIN \(main.map { "\($0.size.width)x\($0.size.height) \($0.pixelFormat) \($0.offset.x),\($0.offset.y)" } ?? "none")",
-        ].joined(separator: "; "))
-        let output = NodeSpec(size: PixelSize(width: input.size.width * 2, height: input.size.height), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5))
-        let quarter = PixelSize(width: input.size.width / 4, height: input.size.height / 4)
-        return NodeTextures(output: output, scratch: [ScratchTexture(size: quarter, format: .r16Float), ScratchTexture(size: input.size, format: .rgba32Float)])
-    }
-
-    func setQuality(_ level: Int) {
-        store("probe_quality", Int64(level))
-    }
-
-    func prepare(device: any MTLDevice) throws {
-        count("probe_prepare")
-        try residency.make { try device.makeResidencySet(descriptor: MTLResidencySetDescriptor()) }
-    }
-
-    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        record(.encode, recorded[Recorded.encode.rawValue] + 1)
-        record(.bindings, Int64(pass.bindings.count))
-        // The count, and the width of the last, which reads the texture Flow passed.
-        record(.scratch, Int64(pass.scratch.count) * 1000 + Int64(pass.scratch.isEmpty ? 0 : pass.scratch[pass.scratch.count - 1].width))
-        if pass.bindings.count > 1 {
-            record(.bindingOffsetY, Int64((pass.bindings[1].offset.y * 1000).rounded()))
-            record(.bindingMultiplier, Int64((pass.bindings[1].multiplier * 1000).rounded()))
-        }
-        record(.inputOffsetX, Int64((pass.input.offset.x * 1000).rounded()))
-        record(.inputMultiplier, Int64((pass.input.multiplier * 1000).rounded()))
-        record(.uniforms, Int64(pass.uniformLength))
-        record(.headroom, Int64((pass.headroom * 1000).rounded()))
-        record(.frameInfoLength, Int64(Metal4NodePass.frameInfoLength))
-        withUnsafeTemporaryAllocation(byteCount: Metal4NodePass.frameInfoLength, alignment: 16) { frameInfo in
-            let frameInfo = frameInfo.baseAddress.unsafelyUnwrapped
-            pass.storeFrameInfo(at: frameInfo)
-            // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
-            record(.frame, Int64(frameInfo.load(fromByteOffset: 24, as: UInt32.self)))
-        }
-    }
-
-    var residencySet: (any MTLResidencySet)? { residency.value }
 }

@@ -1,7 +1,7 @@
-// Display Graph nodes of the synthetic module, in Objective-C with ARC, so the tests also compile flow_module.h's Metal
-// types: `invert` (FlowMetal's flow_invert, 1 − R'G'B' at `main`, from Contents/Resources/Invert.metallib), `probe`
-// (records what Flow passes and calls no Metal), and `broken` (whose prepare fails). Registering `unknown-runtime` and
-// `bad-descriptor` fails.
+// The nodes of SDK/conformance/SPEC.md for SyntheticModule.c, in Objective-C with ARC, so the tests also compile
+// flow_module.h's Metal types. Beyond SPEC.md, for the ABI's edge cases: registering `unknown-runtime` and
+// `bad-descriptor` fails, probe's descriptor has a key Flow does not know, and an input 33 wide asks for more scratch
+// textures than Flow has room for.
 #include "SyntheticNode.h"
 
 #import <Foundation/Foundation.h>
@@ -207,7 +207,6 @@ static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr con
     textures->scratch[1]->width = input->width;
     textures->scratch[1]->height = input->height;
     textures->scratch[1]->format = FLOW_SCRATCH_FORMAT_RGBA32F;
-    // An input 33 wide asks for more than Flow has room for, which it must refuse.
     textures->scratch_count = input->width == 33 ? 33 : 2;
     return FLOW_OK;
 }
@@ -241,7 +240,8 @@ static void probe_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const
     for (uint32_t index = 0; index < pass->scratch_count; index++) textures &= pass->scratch[index] != nil;
     store(COUNTER_PROBE_TEXTURES, textures);
     store(COUNTER_PROBE_BINDINGS, pass->binding_count);
-    store(COUNTER_PROBE_SCRATCH, pass->scratch_count);
+    uint32_t scratch = pass->scratch_count;
+    store(COUNTER_PROBE_SCRATCH, scratch * 1000 + (scratch > 0 ? pass->scratch[scratch - 1].width : 0));
     if (pass->binding_count > 1) {
         store(COUNTER_PROBE_BINDING_OFFSET_Y, llround(pass->bindings[1]->offset_y * 1000));
         store(COUNTER_PROBE_BINDING_MULTIPLIER, llround(pass->bindings[1]->multiplier * 1000));
@@ -251,10 +251,16 @@ static void probe_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const
     store(COUNTER_PROBE_UNIFORMS, pass->uniforms && pass->uniform_address ? pass->uniform_length : 0);
     store(COUNTER_PROBE_HEADROOM, llround(pass->headroom * 1000));
     store(COUNTER_PROBE_FRAME_INFO_LENGTH, pass->frame_info_length);
-    // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
-    uint32_t frame = 0;
-    if (pass->frame_info_length >= 28) memcpy(&frame, (const uint8_t *)pass->frame_info + 24, sizeof(frame));
-    store(COUNTER_PROBE_FRAME, frame);
+    // As a shader node passes FlowFrameInfo: its 48 bytes, what Flow did not pass zero.
+    uint32_t length = pass->frame_info_length < 48 ? pass->frame_info_length : 48;
+    if (pass->uniforms && pass->uniform_length >= 48) {
+        memset(pass->uniforms, 0, 48);
+        if (length > 0) memcpy(pass->uniforms, pass->frame_info, length);
+        // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
+        uint32_t frame;
+        memcpy(&frame, (const uint8_t *)pass->uniforms + 24, sizeof(frame));
+        store(COUNTER_PROBE_FRAME, frame);
+    }
 }
 
 static FlowMTLResidencySet probe_residency_set(void *ctx) {
@@ -322,10 +328,15 @@ static const FlowDisplayNode bad_descriptor_node = {
 
 static const FlowComponentRegistry *saved_registry;
 
-static int32_t register_node(const char *id, const FlowDisplayNode *node) {
+/// The result; a node of SPEC.md Flow refused keeps its message and is destroyed, as the module lets go of it.
+static int32_t register_node(const char *id, const FlowDisplayNode *node, int specified) {
     FlowComponentInfo info = {sizeof(FlowComponentInfo), {id, strlen(id)}, NULL, 0};
     FlowError error = {sizeof(FlowError), {NULL, 0}};
     int32_t result = saved_registry->register_display_node(saved_registry->ctx, &info, node, &error);
+    if (result != FLOW_OK && specified) {
+        synthetic_registration_failed(error.message);
+        node->destroy(node->ctx);
+    }
     host->error_clear(host->ctx, &error);
     return result;
 }
@@ -342,16 +353,17 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
         strcpy(library_path + path.length, name);
     }
     host->error_clear(host->ctx, &error);
-    store(COUNTER_REGISTER_INVERT, register_node("com.example.synthetic.invert", &invert_node));
+    store(COUNTER_REGISTER_INVERT, register_node("com.example.synthetic.invert", &invert_node, 1));
 #ifndef TEST_NO_PROBE
-    store(COUNTER_REGISTER_PROBE, register_node("com.example.synthetic.probe", &probe_node));
+    store(COUNTER_REGISTER_PROBE, register_node("com.example.synthetic.probe", &probe_node, 1));
 #endif
-    store(COUNTER_REGISTER_BROKEN, register_node("com.example.synthetic.broken", &broken_node));
-    store(COUNTER_REGISTER_UNKNOWN_RUNTIME, register_node("com.example.synthetic.unknown-runtime", &unknown_runtime_node));
-    store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("com.example.synthetic.bad-descriptor", &bad_descriptor_node));
+    store(COUNTER_REGISTER_BROKEN, register_node("com.example.synthetic.broken", &broken_node, 1));
+    store(COUNTER_REGISTER_UNKNOWN_RUNTIME,
+          register_node("com.example.synthetic.unknown-runtime", &unknown_runtime_node, 0));
+    store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("com.example.synthetic.bad-descriptor", &bad_descriptor_node, 0));
 }
 
 /// Registers another probe through the registry of the last activation, as a module that kept it would; the result.
 __attribute__((visibility("default"))) int32_t flow_test_register_node_again(void) {
-    return register_node("com.example.synthetic.late", &probe_node);
+    return register_node("com.example.synthetic.late", &probe_node, 0);
 }

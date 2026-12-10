@@ -130,14 +130,23 @@ struct NativeDemuxerTests {
             index: 0, format: .video(video), duration: MediaTime(value: 1, timescale: 1), isDefault: true, language: "en",
             title: "Synthetic"
         ))
-        // The module sized its audio format before block_align: Flow reads that and what follows as unset.
-        #expect(demuxer.tracks[1].format == .audio(AudioFormat(codec: CodecID("flowtest-pcm"), sampleRate: 48_000, channelLayout: .stereo)))
+        #expect(demuxer.tracks[1].format == .audio(AudioFormat(
+            codec: CodecID("flowtest-pcm"), sampleRate: 48_000, channelLayout: .stereo, blockAlign: 8, extradata: [1, 2, 3, 4]
+        )))
         #expect(demuxer.tracks[2].format == .subtitle(SubtitleFormat(
             codec: CodecID("flowtest-ass"), extradata: Array("[Script Info]\nScriptType: v4.00+\n".utf8), size: PixelSize(width: 640, height: 480)
         )))
         #expect(demuxer.attachments.map(\.name) == ["font.ttf"])
         #expect(demuxer.attachments.first?.mimeType == "font/ttf")
         #expect(demuxer.attachments.first?.data == Data("ttf".utf8))
+    }
+
+    /// A module built against a header whose FlowAudioFormat ends before block_align: Flow reads that and what follows as
+    /// unset.
+    @Test func readsAShorterFormatAsFarAsWritten() throws {
+        #expect(try make("test://short-audio").tracks[1].format == .audio(AudioFormat(
+            codec: CodecID("flowtest-pcm"), sampleRate: 48_000, channelLayout: .stereo
+        )))
     }
 
     @Test func readsPacketsOfEnabledTracks() throws {
@@ -167,6 +176,18 @@ struct NativeDemuxerTests {
         #expect(module.fixture.counter("packet_release") == 1)
         packets.removeAll()
         #expect(module.fixture.counter("packet_release") == 4)
+    }
+
+    /// test://static's packets share one reference, released once the demuxer and every packet let go.
+    @Test func staticPacketsShareTheirOwner() throws {
+        var demuxer: (any Demuxer)? = try make("test://static")
+        demuxer?.setEnabledTracks([0])
+        var packets = try [demuxer?.readPacket(), demuxer?.readPacket()]
+        demuxer = nil
+        #expect(module.fixture.counter("packet_release") == 0)
+        packets.removeAll()
+        #expect(module.fixture.counter("packet_release") == 1)
+        #expect(module.fixture.counter("demuxer_destroy") == 1)
     }
 
     @Test func seeks() throws {
@@ -201,15 +222,19 @@ struct NativeDemuxerTests {
         #expect(module.fixture.counter("source_destroy") == 1)
     }
 
-    /// The demuxer opens test://media and test://fail through Flow's opener, which here is the module's own factory; a
-    /// FlowMediaSource too small to hold `destroy` is refused before anything opens.
+    /// The demuxer opens test://media and test://fail through Flow's opener, which here is the module's own factory.
     @Test func opensFurtherURLsThroughFlow() throws {
         _ = try module.demuxers.make(module.open("test://opener"), opener: FactoryOpener(factory: module.sources))
         #expect(module.fixture.counter("opened") == 1)
         #expect(module.fixture.counter("open_failed") == 1)
         #expect(module.fixture.text("open_failure") == "cannot open test://fail (-1)")
-        #expect(module.fixture.counter("open_too_small_refused") == 1)
         // test://media through the opener, then test://opener with the demuxer.
         #expect(module.fixture.counter("source_destroy") == 2)
+    }
+
+    @Test func refusesASourceTooSmallToHoldDestroy() throws {
+        _ = try module.demuxers.make(module.open("test://small-source"), opener: FactoryOpener(factory: module.sources))
+        #expect(module.fixture.counter("open_too_small_refused") == 1)
+        #expect(module.fixture.counter("source_destroy") == 1, "Nothing opened")
     }
 }

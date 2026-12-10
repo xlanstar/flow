@@ -52,8 +52,7 @@ struct DataPlaneAllocationTests {
         let module = NativeModule(bundle: fixture.bundle)
         try module.activate(#require(registrar).context)
         var probe: (any Metal4ShaderNode)? = try #require(registrar?.node("com.example.synthetic.probe") as? any Metal4ShaderNode)
-        try Self.expectEncodingAllocatesNothing(#require(probe), in: fixture, scratch: 2)
-        #expect(fixture.counter("probe_textures") == 1)
+        try Self.expectEncodingAllocatesNothing(#require(probe), in: fixture)
 
         // The last reference goes here, as on the Render thread: `destroy` waits for the main run loop.
         module.deactivate()
@@ -69,17 +68,11 @@ struct DataPlaneAllocationTests {
     /// The SDK's bridge adds none either.
     @Test(.requiresMetal4) func encodingSDKNodesAllocatesNothing() async throws {
         let module = try await ActivatedSDKModule()
-        // The SDK's probe also reads the last scratch texture's width.
-        try Self.expectEncodingAllocatesNothing(
-            #require(module.registrar.node("com.example.sdk.probe") as? any Metal4ShaderNode),
-            in: module.fixture,
-            scratch: 2004
-        )
+        try Self.expectEncodingAllocatesNothing(#require(module.registrar.node("com.example.sdk.probe") as? any Metal4ShaderNode), in: module.fixture)
     }
 
-    /// Encodes a probe node 200 times, with two bindings and two scratch textures, and checks what it recorded, `scratch`
-    /// as `probe_scratch`.
-    private static func expectEncodingAllocatesNothing(_ probe: any Metal4ShaderNode, in fixture: TestModule, scratch expected: Int64) throws {
+    /// Encodes a probe node 200 times, with two bindings and two scratch textures, and checks what it recorded.
+    private static func expectEncodingAllocatesNothing(_ probe: any Metal4ShaderNode, in fixture: TestModule) throws {
         let runner = try NodePassRunner()
         let input = try runner.texture(width: 4, height: 4)
         let output = try runner.texture(width: 8, height: 4)
@@ -110,10 +103,10 @@ struct DataPlaneAllocationTests {
             ("probe_encode", 201), ("probe_bindings", 2), ("probe_binding_offset_y", 500), ("probe_binding_multiplier", 1500),
             ("probe_input_offset_x", 250), ("probe_input_multiplier", 2000), ("probe_uniforms", Int64(Metal4NodePass.uniformLength)),
             ("probe_headroom", 4000), ("probe_frame_info_length", Int64(Metal4NodePass.frameInfoLength)), ("probe_frame", 7),
+            ("probe_textures", 1), ("probe_scratch", 2004),
         ]
         for (name, value) in recorded {
             #expect(fixture.counter(name) == value, "\(name)")
         }
-        #expect(fixture.counter("probe_scratch") == expected)
     }
 }

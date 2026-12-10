@@ -16,4 +16,7 @@ const char *synthetic_node_text(const char *name);
 /// Counts in "used_after_destroy" a call after FlowModule.destroy.
 void synthetic_check_alive(void);
 
+/// Keeps `message` as the text "register_failure".
+void synthetic_registration_failed(FlowStr message);
+
 #endif

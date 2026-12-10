@@ -1,4 +1,5 @@
-// SampleModule's kernels, compiled by FlowMetalLibrary as authors do (docs/module-sdk.md#display-graph-節點).
+// SampleModule's `invert` kernel, as FlowMetal's Invert.metal, compiled by FlowMetalLibrary as authors do
+// (docs/module-sdk.md#display-graph-節點).
 #include <metal_stdlib>
 
 #include "Flow/ShaderABI.h"
@@ -7,31 +8,14 @@ using namespace metal;
 
 static_assert(sizeof(flow::FlowFrameInfo) == 48, "Metal4NodePass.frameInfoLength");
 
-// 1 − R'G'B', and FlowFrameInfo.frame as alpha.
-[[kernel]] void sample_invert(texture2d<float, access::read> input [[texture(0)]],
-                              texture2d<float, access::write> output [[texture(1)]],
-                              constant flow::FlowFrameInfo &info [[buffer(0)]], uint2 pixel [[thread_position_in_grid]]) {
-    if (any(pixel >= uint2(output.get_width(), output.get_height()))) {
+// 1 − R'G'B' of the input sampled at each output pixel's normalized center, alpha kept.
+[[kernel]] void flow_invert(texture2d<float> input [[texture(0)]], texture2d<float, access::write> output [[texture(1)]],
+                            uint2 pixel [[thread_position_in_grid]]) {
+    const uint2 size = uint2(output.get_width(), output.get_height());
+    if (any(pixel >= size)) {
         return;
     }
-    output.write(float4(1.0f - input.read(pixel).rgb, float(info.frame)), pixel);
-}
-
-// Nearest-neighbor 2× upscale.
-[[kernel]] void sample_double(texture2d<float, access::read> input [[texture(0)]],
-                              texture2d<float, access::write> output [[texture(1)]],
-                              uint2 pixel [[thread_position_in_grid]]) {
-    if (any(pixel >= uint2(output.get_width(), output.get_height()))) {
-        return;
-    }
-    output.write(input.read(pixel / 2), pixel);
-}
-
-// A copy, the second dispatch of SampleDoubleNode's pass.
-[[kernel]] void sample_copy(texture2d<float, access::read> input [[texture(0)]],
-                            texture2d<float, access::write> output [[texture(1)]], uint2 pixel [[thread_position_in_grid]]) {
-    if (any(pixel >= uint2(output.get_width(), output.get_height()))) {
-        return;
-    }
-    output.write(input.read(pixel), pixel);
+    constexpr sampler nearest(coord::normalized, filter::nearest, address::clamp_to_edge);
+    const float4 color = input.sample(nearest, (float2(pixel) + 0.5f) / float2(size), level(0));
+    output.write(float4(1.0f - color.rgb, color.a), pixel);
 }

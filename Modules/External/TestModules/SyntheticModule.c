@@ -1,17 +1,17 @@
-// A C module for FlowExternalTests, IntegrationTests, and Micro: a `test` media source, a demuxer of synthetic media, and video, audio, and
-// subtitle decoders that make their output from the packet bytes. Tests build it with clang into a .flowmodule bundle and
-// read its counters through flow_test_counter and flow_test_text.
+// The C example of SDK/conformance/SPEC.md, for FlowExternalTests, IntegrationTests, and Micro; with TEST_NODE, its nodes
+// are SyntheticNode.m's, linked in. Tests build it with clang into a .flowmodule bundle and read what SPEC.md records
+// through flow_test_counter and flow_test_text.
 //
-// Media at test://media (also test://broken, test://opener, test://static, test://long): "FLOWTEST", then the packet
-// count per track, 25 for test://long, as long as its tracks.
-// Packets cycle video (track 0), audio (1), subtitles (2); each is 4 bytes: [index, track, 0, 0], at index / 25 s. Those of
-// test://static share one buffer and reference, so reading them allocates nothing.
+// Beyond SPEC.md, for the ABI's edge cases: test://short-audio's audio format is sized as by a header without
+// block_align; test://small-source opens test://media through the opener into a FlowMediaSource too small to hold
+// `destroy`, counting Flow's refusal in "open_too_small_refused"; the video decoder pushes a frame without a pixel buffer
+// for a packet starting with 'N', and for one starting with 'P' the one pixel buffer it reuses, so decoding it allocates
+// nothing; the binary also exports flow_module_v1, which aborts.
 //
-// Defines: TEST_NO_SUBTITLE_USE leaves subtitles.decoder out of FlowModule.uses; TEST_REQUIRE names a capability the
-// entry point fails without; TEST_ACTIVATE_FAILS makes activate fail; TEST_LOADING_RECORD, a quoted path, counts in
-// "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
-// TEST_NODE also uses display.node and display.node.metal4 and registers SyntheticNode.m's nodes, linked in; with
-// TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out.
+// Defines: TEST_NO_SUBTITLE_USE leaves subtitles.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
+// fail; TEST_LOADING_RECORD, a quoted path, counts in "loading_recorded" each entry and activate call during which that
+// file holds the module's id and a process id; TEST_NODE also uses display.node and display.node.metal4 and registers
+// the nodes; with TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"
@@ -81,6 +81,8 @@ static void check_alive(void) {
 void synthetic_check_alive(void) { check_alive(); }
 #endif
 
+static char register_failure[256];
+
 __attribute__((visibility("default"))) int64_t flow_test_counter(const char *name) {
     for (int index = 0; index < COUNTER_COUNT; index++) {
         if (strcmp(name, counter_names[index]) == 0) return atomic_load(&counters[index]);
@@ -96,7 +98,6 @@ static const FlowHost *host;
 static char storage_path[1024];
 static char open_failure[256];
 static char module_id[256];
-static char register_failure[256];
 
 /// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure;
 /// "module_id": FlowHost.module_id; "register_failure": the message of the last registration that failed.
@@ -118,6 +119,10 @@ static void copy_text(char *buffer, size_t size, FlowStr text) {
     if (length > 0) memcpy(buffer, text.data, length);
     buffer[length] = 0;
 }
+
+#ifdef TEST_NODE
+void synthetic_registration_failed(FlowStr message) { copy_text(register_failure, sizeof(register_failure), message); }
+#endif
 
 static int same(FlowStr text, const char *literal) {
     return text.length == strlen(literal) && memcmp(text.data, literal, text.length) == 0;
@@ -211,6 +216,7 @@ typedef struct Demuxer {
     int next;
     int read;
     int broken;
+    int short_audio;
     /// test://static: the reference every packet shares.
     FlowRef *shared;
     int enabled[3];
@@ -227,7 +233,7 @@ static uint32_t demuxer_track_count(void *ctx) {
 }
 
 static void demuxer_track(void *ctx, uint32_t index, FlowTrack *track) {
-    (void)ctx;
+    const Demuxer *demuxer = ctx;
     static FlowHDRMetadata hdr = {
         sizeof(FlowHDRMetadata), 1000, 400, {0.708, 0.292, 0.170, 0.797, 0.131, 0.046, 0.3127, 0.3290}, 0.005, 1000,
     };
@@ -243,9 +249,10 @@ static void demuxer_track(void *ctx, uint32_t index, FlowTrack *track) {
         .color_matrix = 9, .color_range = FLOW_COLOR_RANGE_FULL, .chroma_location = 2, .mirrored = 1, .hdr = &hdr,
         .extradata = extradata, .extradata_size = sizeof(extradata),
     };
-    // Written as by a module built against a header without block_align: Flow reads it as 0.
+    // test://short-audio: written as by a module built against a header without block_align, which Flow reads as 0.
     audio = (FlowAudioFormat){
-        .size = offsetof(FlowAudioFormat, block_align), .codec = FLOW_STR("flowtest-pcm"), .sample_rate = 48000,
+        .size = demuxer->short_audio ? offsetof(FlowAudioFormat, block_align) : sizeof(FlowAudioFormat),
+        .codec = FLOW_STR("flowtest-pcm"), .sample_rate = 48000,
         .channel_count = 2, .channel_mask = 3, .block_align = 8, .extradata = extradata, .extradata_size = 4,
     };
     subtitle = (FlowSubtitleFormat){
@@ -299,6 +306,13 @@ static void demuxer_set_enabled_tracks(void *ctx, const int32_t *indices, uint32
 static void packet_release(void *object) {
     check_alive();
     free(object);
+    count(COUNTER_PACKET_RELEASE);
+}
+
+/// test://static: the shared reference's release, which frees nothing.
+static void shared_release(void *object) {
+    (void)object;
+    check_alive();
     count(COUNTER_PACKET_RELEASE);
 }
 
@@ -386,7 +400,11 @@ static void use_opener(const FlowMediaOpener *opener) {
         copy_text(open_failure, sizeof(open_failure), error.message);
     }
     host->error_clear(host->ctx, &error);
-    // Built against a header whose FlowMediaSource ends before `destroy`: Flow must refuse it.
+}
+
+/// test://small-source: opens into a FlowMediaSource of a header that ends before `destroy`, which Flow must refuse.
+static void use_small_source(const FlowMediaOpener *opener) {
+    FlowError error = {sizeof(FlowError), {NULL, 0}};
     FlowMediaSource small = {.size = offsetof(FlowMediaSource, cancel)};
     if (opener->open(opener->ctx, (FlowStr)FLOW_STR("test://media"), &small, &error) != FLOW_OK && small.ctx == NULL) {
         count(COUNTER_OPEN_TOO_SMALL_REFUSED);
@@ -402,11 +420,13 @@ static int32_t demuxer_make(void *ctx, const FlowMediaSource *source, const Flow
     if (!read_header(source, header)) return fail(error, FLOW_ERROR_FAILED, "not synthetic media");
     FlowStr url = source->url(source->ctx);
     if (same(url, "test://opener")) use_opener(opener);
+    if (same(url, "test://small-source")) use_small_source(opener);
     Demuxer *state = calloc(1, sizeof(Demuxer));
     state->source = source;
     state->packets_per_track = header[8];
     state->broken = same(url, "test://broken");
-    if (same(url, "test://static")) state->shared = host->ref_make(host->ctx, NULL, NULL);
+    state->short_audio = same(url, "test://short-audio");
+    if (same(url, "test://static")) state->shared = host->ref_make(host->ctx, NULL, shared_release);
     demuxer->ctx = state;
     demuxer->track_count = demuxer_track_count;
     demuxer->track = demuxer_track;
@@ -828,13 +848,11 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
         copy_text(module_id, sizeof(module_id), flow->module_id);
     }
     atomic_store(&counters[COUNTER_HOST_CAPABILITIES], flow->capability_count);
-#ifdef TEST_REQUIRE
     int found = 0;
-    for (uint32_t index = 0; index < flow->capability_count; index++) found |= same(flow->capabilities[index], TEST_REQUIRE);
-    if (!found) return fail(error, FLOW_ERROR_INCOMPATIBLE, "Flow lacks " TEST_REQUIRE);
-#else
-    (void)error;
-#endif
+    for (uint32_t index = 0; index < flow->capability_count; index++) {
+        found |= same(flow->capabilities[index], FLOW_CAP_MEDIA_DEMUXER);
+    }
+    if (!found) return fail(error, FLOW_ERROR_INCOMPATIBLE, "Flow lacks " FLOW_CAP_MEDIA_DEMUXER);
     module->uses = uses;
 #ifdef TEST_NO_SUBTITLE_USE
     // The capability list without subtitles.decoder: it sits before the last entry, which is kept.

@@ -6,16 +6,24 @@ import Foundation
 import Metal
 import Synchronization
 
-// A module written with the SDK, for the SDK's tests: a `sample` media source, a demuxer of its media, decoders that
-// make their output from the packet bytes, and Display Graph nodes of Sample.metal. It logs what tests check through
-// `TestHost.logs`.
-//
-// Media at sample://media (also sample://broken, sample://opener): "SAMPLE" then the packet count per track (4). Packets
-// cycle video (track 0), audio (1), subtitles (2); each is 2 bytes, [index, track], at index / 25 s.
+// The SDK's example of SDK/conformance/SPEC.md (in the Flow repository), for the SDK's tests: it runs in TestHost, one
+// image for every test, so it logs what SPEC.md records through `TestHost.logs` instead of exporting it.
 
 let sampleEntry: ModuleEntryPoint = { FlowModuleSDK.entry(SampleModule.self, host: $0, module: $1, error: $2) }
-/// The manifest's id, which its components' ids start with.
+/// The id its components' ids start with.
 let sampleModuleID = "com.example.sample"
+
+extension ModuleHost {
+    /// Logs an event SPEC.md counts.
+    func count(_ name: String) {
+        log(.info, name)
+    }
+
+    /// Logs a value or text SPEC.md records.
+    func record(_ name: String, _ value: some CustomStringConvertible) {
+        log(.info, "\(name) \(value)")
+    }
+}
 
 final class SampleModule: FlowModule {
     static let uses: Set<Capability> = Capability.all.union(["x-unknown-to-flow"])
@@ -23,39 +31,43 @@ final class SampleModule: FlowModule {
     let host: ModuleHost
 
     init(host: ModuleHost) throws {
+        host.record("module_id", host.moduleID)
+        host.record("host_capabilities", host.capabilities.count)
         guard host.capabilities.contains(.mediaDemuxer) else { throw ModuleError(.incompatible, "Flow lacks media.demuxer") }
         self.host = host
-        host.log(.info, "\(host.moduleID): capabilities \(host.capabilities.count)")
     }
 
     deinit {
-        host.log(.info, "deinit")
+        host.count("module_destroy")
     }
 
     func activate(_ components: ComponentRegistry) throws {
+        host.count("activate")
+        host.log(.default, "synthetic module activated")
+        if let directory = try? host.storageDirectory() { host.record("storage", directory.path(percentEncoded: false)) }
+        if let library = SampleInvertNode.library(host) { host.record("library", library.path(percentEncoded: false)) }
         registered("source") { try components.register(SampleSourceFactory()) }
         registered("demuxer") { try components.register(SampleDemuxerFactory(host: host)) }
         registered("video") { try components.register(SampleVideoDecoderFactory(host: host)) }
         registered("audio") { try components.register(SampleAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SampleSubtitleDecoderFactory()) }
         registered("invert") { try components.register(SampleInvertNode(host: host)) }
-        registered("double") { try components.register(SampleDoubleNode(host: host)) }
-        if let directory = try? host.storageDirectory() { host.log(.debug, "storage \(directory.path(percentEncoded: false))") }
+        registered("probe") { try components.register(SampleProbeNode(host: host)) }
+        registered("broken") { try components.register(SampleBrokenNode(host: host)) }
     }
 
     func deactivate() {
-        host.log(.info, "deactivate")
+        host.count("deactivate")
     }
 
-    /// Logs `register <kind>` with the code it failed with, or 0.
-    private func registered(_ kind: String, _ register: () throws -> Void) {
+    /// Records the code `register_<name>` failed with, or 0.
+    private func registered(_ name: String, _ register: () throws -> Void) {
         do {
             try register()
-            host.log(.info, "register \(kind) 0")
-        } catch let error as ModuleError {
-            host.log(.error, "register \(kind) \(error.code.rawValue) \(error.message)")
+            host.record("register_\(name)", 0)
         } catch {
-            host.log(.error, "register \(kind) \(error)")
+            host.record("register_\(name)", (error as? ModuleError)?.code.rawValue ?? -1)
+            host.record("register_failure", (error as? ModuleError)?.message ?? String(describing: error))
         }
     }
 }
@@ -63,29 +75,36 @@ final class SampleModule: FlowModule {
 // MARK: Media source
 
 struct SampleSourceFactory: MediaSourceFactory {
-    let id = "com.example.sample.source"
-    let schemes: Set<String> = ["sample"]
+    let id = "\(sampleModuleID).source"
+    let schemes: Set<String> = ["test", "TEST2"]
 
     func open(_ url: URL) throws -> SampleSource {
-        guard url.host() != "fail" else { throw ModuleError(.failed, "cannot open \(url.absoluteString)") }
+        guard url.absoluteString != "test://fail" else { throw ModuleError(.failed, "cannot open \(url.absoluteString)") }
         return SampleSource(url: url)
     }
 }
 
 final class SampleSource: MediaSource {
     let url: URL
+    let bytes: [UInt8]
     private let cancelled = Atomic<Bool>(false)
 
     init(url: URL) {
         self.url = url
+        let packets: UInt8 = switch url.absoluteString {
+        case "test://static": 255
+        case "test://long": 25
+        default: 4
+        }
+        bytes = Array((url.absoluteString == "test://other" ? "NOTFLOW!" : "FLOWTEST").utf8) + [packets]
     }
 
-    var bytes: [UInt8] { Array("SAMPLE".utf8) + [4] }
     var isSeekable: Bool { true }
     var length: Int64? { Int64(bytes.count) }
 
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int {
         guard !cancelled.load(ordering: .relaxed) else { throw ModuleError(.failed, "cancelled") }
+        guard offset >= 0 else { throw ModuleError(.failed, "negative offset") }
         guard offset < bytes.count else { return 0 }
         let count = min(buffer.count, bytes.count - Int(offset))
         buffer.copyBytes(from: bytes[Int(offset)..<Int(offset) + count])
@@ -99,17 +118,17 @@ final class SampleSource: MediaSource {
 
 // MARK: Demuxer
 
-/// Whether `source` holds sample media, and its packet count per track.
+/// The packet count per track of synthetic media in `source`; `nil` for other media.
 private func header(_ source: some MediaSource) -> Int? {
-    var bytes = [UInt8](repeating: 0, count: 7)
-    guard let count = try? bytes.withUnsafeMutableBytes({ try source.read(into: $0, at: 0) }), count == 7,
-          bytes[0..<6].elementsEqual("SAMPLE".utf8)
+    var bytes = [UInt8](repeating: 0, count: 9)
+    guard let count = try? bytes.withUnsafeMutableBytes({ try source.read(into: $0, at: 0) }), count == 9,
+          bytes[0..<8].elementsEqual("FLOWTEST".utf8)
     else { return nil }
-    return Int(bytes[6])
+    return Int(bytes[8])
 }
 
 struct SampleDemuxerFactory: DemuxerFactory {
-    let id = "com.example.sample.demuxer"
+    let id = "\(sampleModuleID).demuxer"
     let host: ModuleHost
 
     func probe(_ source: HostMediaSource) -> ProbeScore {
@@ -117,27 +136,31 @@ struct SampleDemuxerFactory: DemuxerFactory {
     }
 
     func make(_ source: HostMediaSource, opener: MediaOpener) throws -> SampleDemuxer {
-        guard let count = header(source) else { throw ModuleError(.failed, "not sample media") }
-        if source.url.host() == "opener" {
-            let opened = try opener.open(URL(string: "sample://media")!)
-            host.log(.info, "opened \(opened.length ?? -1) bytes")
+        guard let count = header(source) else { throw ModuleError(.failed, "not synthetic media") }
+        let url = source.url.absoluteString
+        if url == "test://opener" {
+            if let opened = try? opener.open(URL(string: "test://media")!), header(opened) != nil {
+                host.count("opened")
+            }
             do {
-                _ = try opener.open(URL(string: "sample://fail")!)
+                _ = try opener.open(URL(string: "test://fail")!)
             } catch {
-                host.log(.info, "open failed: \(error.message)")
+                host.count("open_failed")
+                host.record("open_failure", error.message)
             }
         }
-        return SampleDemuxer(source: source, packetsPerTrack: count, broken: source.url.host() == "broken", host: host)
+        return SampleDemuxer(packetsPerTrack: count, broken: url == "test://broken", shared: url == "test://static", host: host)
     }
 }
 
 /// Bytes a packet points into.
 final class PacketStorage: Sendable {
-    // Immutable after init; freed in deinit.
+    // Freed in deinit; written only by the demuxer, before Flow reads them.
     nonisolated(unsafe) let bytes: UnsafeMutableRawBufferPointer
 
-    init(_ values: [UInt8]) {
-        bytes = .allocate(byteCount: values.count, alignment: 1)
+    init(_ values: [UInt8], padding: Int) {
+        bytes = .allocate(byteCount: values.count + padding, alignment: 1)
+        bytes.initializeMemory(as: UInt8.self, repeating: 0)
         bytes.copyBytes(from: values)
     }
 
@@ -147,8 +170,9 @@ final class PacketStorage: Sendable {
 }
 
 final class SampleDemuxer: Demuxer {
+    static let assHeader = "[Script Info]\nScriptType: v4.00+\n"
     static let video = VideoFormat(
-        codec: "sample", codecTag: 0x7361_6D70, profile: 1, bitDepth: 10, chromaFormat: .yuv420, chromaBitDepth: 10,
+        codec: "flowtest", codecTag: 0x6674_7374, profile: 1, bitDepth: 8, chromaFormat: .yuv420, chromaBitDepth: 8,
         size: PixelSize(width: 64, height: 48),
         color: ColorInfo(primaries: 9, transfer: 16, matrix: 9, range: .full, chromaLocation: 2),
         hdr: HDRMetadata(
@@ -156,32 +180,38 @@ final class SampleDemuxer: Demuxer {
             displayLuminance: 0.005...1000, maxCLL: 1000, maxFALL: 400
         ),
         geometry: FrameGeometry(rotation: 90, mirrored: true, pixelAspectRatio: Rational(4, 3)),
-        frameRate: Rational(25, 1), reorderDepth: 1, extradata: [1, 2, 3]
+        frameRate: Rational(25, 1), reorderDepth: 1, extradata: [1, 2, 3, 4]
     )
-    static let audio = AudioFormat(codec: "sample-pcm", sampleRate: 48_000, channelCount: 2, channelMask: 3, blockAlign: 8)
-    static let subtitle = SubtitleFormat(codec: "sample-ass", size: PixelSize(width: 640, height: 480), extradata: Array("[Script Info]".utf8))
+    static let audio = AudioFormat(codec: "flowtest-pcm", sampleRate: 48_000, channelCount: 2, channelMask: 3, blockAlign: 8, extradata: [1, 2, 3, 4])
+    static let subtitle = SubtitleFormat(codec: "flowtest-ass", size: PixelSize(width: 640, height: 480), extradata: Array(assHeader.utf8))
 
     static let tracks: [Track] = [
-        Track(index: 0, format: .video(SampleDemuxer.video), duration: MediaTime(value: 1, timescale: 1), isDefault: true, language: "en", title: "Sample"),
-        Track(index: 1, format: .audio(SampleDemuxer.audio)),
-        Track(index: 2, format: .subtitle(SampleDemuxer.subtitle)),
+        Track(index: 0, format: .video(video), duration: MediaTime(value: 1, timescale: 1), isDefault: true, language: "en", title: "Synthetic"),
+        Track(index: 1, format: .audio(audio), duration: MediaTime(value: 1, timescale: 1)),
+        Track(index: 2, format: .subtitle(subtitle), duration: MediaTime(value: 1, timescale: 1)),
     ]
     var tracks: [Track] { Self.tracks }
     let attachments = [Attachment(name: "font.ttf", mimeType: "font/ttf", data: Array("ttf".utf8))]
-    private let source: HostMediaSource
     private let packetsPerTrack: Int
     private let broken: Bool
     private let host: ModuleHost
+    /// test://static: the bytes and reference every packet shares.
+    private let shared: (storage: PacketStorage, owner: HostReference)?
     private var next = 0
     private var read = 0
     private var enabled: Set<Int> = []
     private let cancelled = Atomic<Bool>(false)
 
-    init(source: HostMediaSource, packetsPerTrack: Int, broken: Bool, host: ModuleHost) {
-        self.source = source
+    init(packetsPerTrack: Int, broken: Bool, shared: Bool, host: ModuleHost) {
         self.packetsPerTrack = packetsPerTrack
         self.broken = broken
         self.host = host
+        let storage = shared ? PacketStorage([0, 0, 0, 0], padding: 8) : nil
+        self.shared = storage.map { ($0, host.makeReference(to: $0)) }
+    }
+
+    deinit {
+        shared?.owner.release()
     }
 
     func setEnabledTracks(_ indices: Set<Int>) {
@@ -196,18 +226,29 @@ final class SampleDemuxer: Demuxer {
             next += 1
             guard enabled.contains(track) else { continue }
             read += 1
-            let storage = PacketStorage([UInt8(index), UInt8(track)])
+            let values = [UInt8(index), UInt8(track), 0, 0]
+            let storage: PacketStorage, owner: HostReference
+            if let shared {
+                storage = shared.storage
+                owner = shared.owner
+                storage.bytes.copyBytes(from: values)
+                owner.retain()
+            } else {
+                storage = PacketStorage(values, padding: 8)
+                owner = host.makeReference(to: storage)
+            }
+            let pts = MediaTime(value: Int64(index), timescale: 25)
             return Packet(
-                trackIndex: track, pts: MediaTime(value: Int64(index), timescale: 25), duration: MediaTime(value: 1, timescale: 25),
-                isKeyframe: true, bytes: UnsafeRawBufferPointer(storage.bytes), owner: host.makeReference(to: storage),
-                trim: SampleTrim(start: track == 1 && index == 0 ? 2 : 0)
+                trackIndex: track, pts: pts, dts: pts, duration: MediaTime(value: 1, timescale: 25), isKeyframe: true,
+                bytes: UnsafeRawBufferPointer(rebasing: storage.bytes[0..<4]), owner: owner,
+                trim: SampleTrim(start: track == 1 && index == 0 ? 2 : 0), padding: 8
             )
         }
         return nil
     }
 
     func seek(to time: MediaTime, mode: SeekMode) throws {
-        let index = Int(time.value * 25 / Int64(time.timescale))
+        let index = time.timescale > 0 ? Int(time.value * 25 / Int64(time.timescale)) : 0
         guard index <= packetsPerTrack else { throw ModuleError(.failed, "seek past the end") }
         next = max(index, 0) * 3
     }
@@ -220,18 +261,21 @@ final class SampleDemuxer: Demuxer {
 // MARK: Video decoder
 
 struct SampleVideoDecoderFactory: VideoDecoderFactory {
-    let id = "com.example.sample.video"
+    let id = "\(sampleModuleID).video"
     let host: ModuleHost
 
     func support(for format: VideoFormat, accepting: Set<VideoPixelFormat>) -> DecoderSupport {
-        guard format.codec.hasPrefix("sample") else { return .none(reason: "only sample") }
+        guard ["flowtest", "flowtest-bad"].contains(format.codec) else { return .none(reason: "only flowtest") }
         return accepting.contains(.nv12) ? .software : .none(reason: "NV12 is not accepted")
     }
 
     func make(_ configuration: VideoDecoderConfiguration, sink: FrameSink) throws -> SampleVideoDecoder {
-        host.log(.info, "held \(configuration.heldFrames) background \(configuration.background)")
-        // sample-bad: a layout the display never accepts, which Flow refuses.
-        return try SampleVideoDecoder(configuration.format, output: configuration.format.codec == "sample-bad" ? .p010 : .nv12, sink: sink)
+        guard configuration.accepting.contains(.nv12) else { throw ModuleError(.failed, "NV12 is not accepted") }
+        host.record("held_frames", configuration.heldFrames)
+        if configuration.background { host.count("background") }
+        // flowtest-bad: BGRA, a layout the display never accepts, which Flow refuses.
+        let output = configuration.format.codec == "flowtest-bad" ? VideoPixelFormat(rawValue: kCVPixelFormatType_32BGRA) : .nv12
+        return try SampleVideoDecoder(configuration.format, output: output, sink: sink)
     }
 }
 
@@ -268,6 +312,9 @@ final class SampleVideoDecoder: VideoDecoder {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
         guard let buffer else { throw ModuleError(.failed, "no pixel buffer") }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.storeBytes(of: first, as: UInt8.self)
+        CVPixelBufferUnlockBaseAddress(buffer, [])
         pushHeld()
         packet.owner?.retain()
         held = (
@@ -300,10 +347,10 @@ final class SampleVideoDecoder: VideoDecoder {
 // MARK: Audio decoder
 
 struct SampleAudioDecoderFactory: AudioDecoderFactory {
-    let id = "com.example.sample.audio"
+    let id = "\(sampleModuleID).audio"
 
     func support(for format: AudioFormat) -> DecoderSupport {
-        format.codec == "sample-pcm" ? .software : .none(reason: "only sample-pcm")
+        format.codec == "flowtest-pcm" ? .software : .none(reason: "only flowtest-pcm")
     }
 
     func make(_ format: AudioFormat, output: PCMFormat, sink: PCMSink) throws -> SampleAudioDecoder {
@@ -327,6 +374,7 @@ final class SampleAudioDecoder: AudioDecoder {
     }
 
     func decode(_ packet: Packet) throws {
+        if packet.bytes.first == UInt8(ascii: "E") { throw ModuleError(.failed, "corrupt packet") }
         guard !packet.isDiscardable else { return }
         let frames = 4 - min(Int(packet.trim.start), 4)
         let samples = [Float](repeating: Float(packet.bytes.first ?? 0) / 255, count: frames * channels)
@@ -343,14 +391,14 @@ final class SampleAudioDecoder: AudioDecoder {
 // MARK: Subtitle decoder
 
 struct SampleSubtitleDecoderFactory: SubtitleDecoderFactory {
-    let id = "com.example.sample.subtitle"
+    let id = "\(sampleModuleID).subtitle"
 
     func support(for format: SubtitleFormat) -> DecoderSupport {
-        ["sample-ass", "sample-bitmap"].contains(format.codec) ? .software : .none(reason: "only sample-ass and sample-bitmap")
+        ["flowtest-ass", "flowtest-bitmap"].contains(format.codec) ? .software : .none(reason: "only flowtest-ass and flowtest-bitmap")
     }
 
     func make(_ format: SubtitleFormat) throws -> SampleSubtitleDecoder {
-        SampleSubtitleDecoder(kind: format.codec == "sample-bitmap" ? .bitmap : .ass)
+        SampleSubtitleDecoder(kind: format.codec == "flowtest-bitmap" ? .bitmap : .ass)
     }
 }
 
@@ -361,15 +409,17 @@ final class SampleSubtitleDecoder: SubtitleDecoder {
         self.kind = kind
     }
 
-    var assHeader: String? { kind == .ass ? "[Script Info]\nScriptType: v4.00+\n" : nil }
+    var assHeader: String? { kind == .ass ? SampleDemuxer.assHeader : nil }
 
     func decode(_ packet: Packet, into events: SubtitleEventSink) throws {
+        if packet.bytes.first == UInt8(ascii: "E") { throw ModuleError(.failed, "corrupt packet") }
         guard let pts = packet.pts else { return }
         switch kind {
         case .ass:
-            events.add(ASSEvent(pts: pts, duration: packet.duration, line: "0,0,Default,,0,0,0,,Sample"))
+            events.add(ASSEvent(pts: pts, duration: packet.duration, line: "0,0,Default,,0,0,0,,Synthetic"))
         case .bitmap:
-            let rect = BitmapRect(frame: PixelRect(x: 10, y: 20, width: 2, height: 2), stride: 8, pixels: [UInt8](repeating: 255, count: 16))
+            let pixels: [UInt8] = [255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]
+            let rect = BitmapRect(frame: PixelRect(x: 10, y: 20, width: 2, height: 2), stride: 8, pixels: pixels)
             events.add(BitmapEvent(pts: pts, duration: nil, canvasSize: PixelSize(width: 640, height: 480), rects: [rect]))
         }
     }
@@ -379,146 +429,145 @@ final class SampleSubtitleDecoder: SubtitleDecoder {
 
 // MARK: Display nodes
 
-/// A kernel of Shaders/Sample.metal with its argument table and a residency set for resources of its own (none here),
-/// made once, for one device.
-struct SampleKernel: @unchecked Sendable {
-    // @unchecked Sendable: immutable, and thread-safe but the table, which only the Render thread uses.
-    let device: any MTLDevice
-    let state: any MTLComputePipelineState
-    let table: any MTL4ArgumentTable
-    let residency: any MTLResidencySet
-
-    init(_ function: String, host: ModuleHost, device: any MTLDevice) throws {
-        let library = try device.makeLibrary(URL: host.resourcesDirectory().appending(path: SampleResources.library))
-        guard let function = library.makeFunction(name: function) else { throw ModuleError(.failed, "no \(function)") }
-        let descriptor = MTL4ArgumentTableDescriptor()
-        descriptor.maxTextureBindCount = 2
-        descriptor.maxBufferBindCount = 1
-        self.device = device
-        state = try device.makeComputePipelineState(function: function)
-        table = try device.makeArgumentTable(descriptor: descriptor)
-        residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
-    }
-
-    /// One thread per pixel of `output`.
-    func dispatch(_ encoder: any MTL4ComputeCommandEncoder, output: any MTLTexture) {
-        encoder.setComputePipelineState(state)
-        encoder.setArgumentTable(table)
-        let width = state.threadExecutionWidth
-        encoder.dispatchThreads(
-            threadsPerGrid: MTLSize(width: output.width, height: output.height, depth: 1),
-            threadsPerThreadgroup: MTLSize(width: width, height: max(state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
-        )
-    }
-}
-
-/// Makes a kernel on the first `prepare`, thread-safely, and refuses other devices.
-final class SampleKernelCache: Sendable {
-    let function: String
+/// Logs its release as "node_destroy", and "node_destroy_off_main" off the main thread.
+class SampleNode: @unchecked Sendable {
+    // @unchecked Sendable: immutable.
     let host: ModuleHost
-    private let kernel = Mutex<SampleKernel?>(nil)
-
-    init(_ function: String, host: ModuleHost) {
-        self.function = function
-        self.host = host
-    }
-
-    func prepare(device: any MTLDevice) throws {
-        if let made = kernel.withLock({ $0 }) {
-            guard made.device.registryID == device.registryID else { throw ModuleError(.failed, "made for another device") }
-            return
-        }
-        let made = try SampleKernel(function, host: host, device: device)
-        kernel.withLock { $0 = $0 ?? made }
-    }
-
-    /// Render thread: after `prepare`, so the lock is free but for a moment.
-    var prepared: SampleKernel? { kernel.withLock { $0 } }
-}
-
-/// 1 − R'G'B' at `main`, with FlowFrameInfo.frame as alpha.
-final class SampleInvertNode: Metal4ShaderNode {
-    let descriptor = NodeDescriptor(id: "com.example.sample.invert", hook: .main, isPointwise: true)
-    let host: ModuleHost
-    private let kernel: SampleKernelCache
 
     init(host: ModuleHost) {
         self.host = host
-        kernel = SampleKernelCache("sample_invert", host: host)
     }
 
     deinit {
-        host.log(.info, "invert deinit on main \(pthread_main_np() != 0)")
+        host.count("node_destroy")
+        if pthread_main_np() == 0 { host.count("node_destroy_off_main") }
+    }
+}
+
+/// Makes a value on the first `prepare`, thread-safely, and refuses other devices.
+final class Prepared<Value: Sendable>: Sendable {
+    private let stored = Mutex<(device: UInt64, value: Value)?>(nil)
+
+    /// Render thread: after `prepare`, so the lock is free but for a moment.
+    var value: Value? { stored.withLock { $0?.value } }
+
+    func make(for device: any MTLDevice, _ make: () throws -> Value) throws {
+        if let made = stored.withLock({ $0?.device }) {
+            guard made == device.registryID else { throw ModuleError(.failed, "made for another device") }
+            return
+        }
+        let made = try make()
+        stored.withLock { $0 = $0 ?? (device.registryID, made) }
+    }
+}
+
+/// `flow_invert` of Shaders/Sample.metal with its argument table.
+struct InvertKernel: @unchecked Sendable {
+    // @unchecked Sendable: immutable, and thread-safe but the table, which only the Render thread uses.
+    let state: any MTLComputePipelineState
+    let table: any MTL4ArgumentTable
+}
+
+final class SampleInvertNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
+    let descriptor = NodeDescriptor(id: "\(sampleModuleID).invert", hook: .main, isPointwise: true)
+    private let kernel = Prepared<InvertKernel>()
+
+    /// Invert.metallib in the bundle's resources; `nil` without them.
+    static func library(_ host: ModuleHost) -> URL? {
+        try? host.resourcesDirectory().appending(path: "Invert.metallib")
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        let library = try host.resourcesDirectory().appending(path: SampleResources.library)
-        guard FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else { throw ModuleError(.failed, "no \(SampleResources.library)") }
+        guard let library = Self.library(host), FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else {
+            throw ModuleError(.failed, "no Invert.metallib")
+        }
         return NodeTextures(output: input)
     }
 
     func prepare(device: any MTLDevice) throws {
-        try kernel.prepare(device: device)
+        host.count("invert_prepare")
+        try kernel.make(for: device) {
+            guard let library = Self.library(host), let function = try device.makeLibrary(URL: library).makeFunction(name: "flow_invert") else {
+                throw ModuleError(.failed, "no flow_invert")
+            }
+            let descriptor = MTL4ArgumentTableDescriptor()
+            descriptor.maxTextureBindCount = 2
+            return try InvertKernel(state: device.makeComputePipelineState(function: function), table: device.makeArgumentTable(descriptor: descriptor))
+        }
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        guard let kernel = kernel.prepared else { return }
-        pass.storeFrameInfo(at: pass.uniforms)
+        guard let kernel = kernel.value else { return }
         kernel.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
         kernel.table.setTexture(pass.output.gpuResourceID, index: 1)
-        kernel.table.setAddress(pass.uniformAddress, index: 0)
-        kernel.dispatch(encoder, output: pass.output)
+        encoder.setComputePipelineState(kernel.state)
+        encoder.setArgumentTable(kernel.table)
+        let width = kernel.state.threadExecutionWidth
+        encoder.dispatchThreads(
+            threadsPerGrid: MTLSize(width: pass.output.width, height: pass.output.height, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: width, height: max(kernel.state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
+        )
     }
 }
 
-/// A 2× upscale at `main` into a scratch texture, then copied to the output, only when the output is at least twice the
-/// picture and `com.example.sample.double` is not `false`; two quality levels, and a residency set of its own.
-final class SampleDoubleNode: Metal4ShaderNode {
-    let descriptor = NodeDescriptor(id: "com.example.sample.double", hook: .main, qualityLevels: 2, properties: ["com.example.sample.double"])
-    let host: ModuleHost
-    private let double: SampleKernelCache
-    private let copy: SampleKernelCache
-
-    init(host: ModuleHost) {
-        self.host = host
-        double = SampleKernelCache("sample_double", host: host)
-        copy = SampleKernelCache("sample_copy", host: host)
-    }
+/// Logs what Flow passes; fractions × 1000. Its `encode` logs, which allocates: only TestHost runs it.
+final class SampleProbeNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
+    let descriptor = NodeDescriptor(
+        id: "\(sampleModuleID).probe", hook: .scaled, readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+        properties: ["com.example.strength"], bindings: ["MAIN", "NATIVE"], savedTexture: "PROBE"
+    )
+    private let residency = Prepared<SampleResidency>()
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        if context.properties["com.example.sample.double"] == .bool(false) { throw ModuleError(.failed, "turned off") }
-        let size = PixelSize(width: input.size.width * 2, height: input.size.height * 2)
-        guard context.scaledSize.width >= size.width, context.scaledSize.height >= size.height else {
-            throw ModuleError(.failed, "no 2× upscale needed")
-        }
-        return NodeTextures(
-            output: NodeSpec(size: size, pixelFormat: .rgba16Float, offset: input.offset),
-            scratch: [ScratchTexture(size: size, format: .rgba16Float)]
-        )
+        host.count("probe_configure")
+        host.record("probe_spec_width", input.size.width)
+        host.record("probe_spec_height", input.size.height)
+        host.record("probe_spec_offset_y", Int((input.offset.y * 1000).rounded()))
+        let output = NodeSpec(size: PixelSize(width: input.size.width * 2, height: input.size.height), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5))
+        let quarter = PixelSize(width: input.size.width / 4, height: input.size.height / 4)
+        return NodeTextures(output: output, scratch: [ScratchTexture(size: quarter, format: .r16Float), ScratchTexture(size: input.size, format: .rgba32Float)])
     }
 
     func setQuality(_ level: Int) {
-        host.log(.info, "double quality \(level)")
+        host.record("probe_quality", level)
     }
 
     func prepare(device: any MTLDevice) throws {
-        try double.prepare(device: device)
-        try copy.prepare(device: device)
+        host.count("probe_prepare")
+        try residency.make(for: device) { try SampleResidency(set: device.makeResidencySet(descriptor: MTLResidencySetDescriptor())) }
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        // Indexed: `first`, generic, allocates in debug builds.
-        guard let double = double.prepared, let copy = copy.prepared, !pass.scratch.isEmpty else { return }
-        let scratch = pass.scratch[0]
-        double.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
-        double.table.setTexture(scratch.gpuResourceID, index: 1)
-        double.dispatch(encoder, output: scratch)
-        // The copy reads what the upscale wrote.
-        encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)
-        copy.table.setTexture(scratch.gpuResourceID, index: 0)
-        copy.table.setTexture(pass.output.gpuResourceID, index: 1)
-        copy.dispatch(encoder, output: pass.output)
+        host.count("probe_encode")
+        host.record("probe_textures", 1)
+        host.record("probe_bindings", pass.bindings.count)
+        host.record("probe_scratch", pass.scratch.count * 1000 + (pass.scratch.isEmpty ? 0 : pass.scratch[pass.scratch.count - 1].width))
+        host.record("probe_uniforms", pass.uniformLength)
+        host.record("probe_headroom", Int((pass.headroom * 1000).rounded()))
+        pass.storeFrameInfo(at: pass.uniforms)
+        // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
+        host.record("probe_frame", pass.uniforms.load(fromByteOffset: 24, as: UInt32.self))
     }
 
-    var residencySet: (any MTLResidencySet)? { double.prepared?.residency }
+    var residencySet: (any MTLResidencySet)? { residency.value?.set }
+}
+
+/// A residency set, which Metal lets any thread use.
+struct SampleResidency: @unchecked Sendable {
+    let set: any MTLResidencySet
+}
+
+final class SampleBrokenNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
+    let descriptor = NodeDescriptor(id: "\(sampleModuleID).broken", hook: .main)
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        NodeTextures(output: input)
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        host.count("broken_prepare")
+        throw ModuleError(.failed, "broken on purpose")
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {}
 }

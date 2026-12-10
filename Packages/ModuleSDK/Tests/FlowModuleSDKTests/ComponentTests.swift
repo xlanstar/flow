@@ -18,11 +18,18 @@ struct ActivatedSample {
         try host.mediaSources[0].open(#require(URL(string: url)))
     }
 
-    func demuxer(_ url: String = "sample://media", tracks: Set<Int> = [0, 1, 2]) throws -> TestDemuxer {
+    func demuxer(_ url: String = "test://media", tracks: Set<Int> = [0, 1, 2]) throws -> TestDemuxer {
         let demuxer = try host.demuxers[0].make(open(url))
         demuxer.setEnabledTracks(tracks)
         return demuxer
     }
+}
+
+/// The first byte of `buffer`'s first plane.
+func firstByte(of buffer: CVPixelBuffer) -> UInt8? {
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    return CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.load(as: UInt8.self)
 }
 
 /// Bytes in memory, as Flow's own sources serve them.
@@ -50,25 +57,26 @@ struct MediaSourceTests {
     }
 
     @Test func readsTheModulesBytes() throws {
-        let source = try sample.open("sample://media")
-        #expect(source.url.absoluteString == "sample://media")
+        let source = try sample.open("test://media")
+        #expect(source.url.absoluteString == "test://media")
         #expect(source.isSeekable)
-        #expect(source.length == 7)
+        #expect(source.length == 9)
         var bytes = [UInt8](repeating: 0, count: 16)
-        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 3) } == 4)
-        #expect(Array(bytes[0..<4]) == Array("PLE".utf8) + [4])
-        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 7) } == 0)
+        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 4) } == 5)
+        #expect(Array(bytes[0..<5]) == Array("TEST".utf8) + [4])
+        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 9) } == 0)
+        #expect(throws: ModuleError(.failed, "negative offset")) { try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: -1) } }
     }
 
     @Test func cancelFailsLaterReads() throws {
-        let source = try sample.open("sample://media")
+        let source = try sample.open("test://media")
         source.cancel()
         var bytes = [UInt8](repeating: 0, count: 4)
         #expect(throws: ModuleError(.failed, "cancelled")) { try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 0) } }
     }
 
     @Test func openFailureCarriesTheModulesMessage() {
-        #expect(throws: ModuleError(.failed, "cannot open sample://fail")) { try sample.open("sample://fail") }
+        #expect(throws: ModuleError(.failed, "cannot open test://fail")) { try sample.open("test://fail") }
     }
 }
 
@@ -90,9 +98,9 @@ struct DemuxerTests {
 
     @Test func probesThroughFlowsSource() throws {
         let factory = sample.host.demuxers[0]
-        #expect(try factory.probe(sample.open("sample://media")) == .certain)
-        #expect(try factory.probe(BytesSource(url: #require(URL(string: "memory://other")), bytes: Array("OTHER!!".utf8))) == .unsupported)
-        #expect(throws: ModuleError(.failed, "not sample media")) {
+        #expect(try factory.probe(sample.open("test://media")) == .certain)
+        #expect(try factory.probe(sample.open("test://other")) == .unsupported)
+        #expect(throws: ModuleError(.failed, "not synthetic media")) {
             try factory.make(BytesSource(url: #require(URL(string: "memory://other")), bytes: []))
         }
     }
@@ -113,7 +121,8 @@ struct DemuxerTests {
         #expect(audio.duration == MediaTime(value: 1, timescale: 25))
         #expect(audio.trim == SampleTrim(start: 2))
         #expect(audio.isKeyframe)
-        #expect(audio.bytes == [0, 1])
+        #expect(audio.bytes == [0, 1, 0, 0])
+        #expect(audio.padding == 8)
 
         demuxer.setEnabledTracks([0])
         try demuxer.seek(to: MediaTime(value: 80, timescale: 1000), mode: .exact)
@@ -131,8 +140,19 @@ struct DemuxerTests {
         #expect(sample.host.liveReferences == 0)
     }
 
+    /// test://static's packets share one reference, which outlives the demuxer while a packet holds it.
+    @Test func staticPacketsShareTheirOwner() throws {
+        var demuxer: TestDemuxer? = try sample.demuxer("test://static", tracks: [0])
+        var packets = try [#require(try demuxer?.readPacket()), #require(try demuxer?.readPacket())]
+        #expect(sample.host.liveReferences == 1)
+        demuxer = nil
+        #expect(sample.host.liveReferences == 1)
+        packets.removeAll()
+        #expect(sample.host.liveReferences == 0)
+    }
+
     @Test func readErrorCarriesTheModulesMessage() throws {
-        let demuxer = try sample.demuxer("sample://broken")
+        let demuxer = try sample.demuxer("test://broken")
         _ = try demuxer.readPacket()
         _ = try demuxer.readPacket()
         #expect(throws: ModuleError(.failed, "broken stream")) { try demuxer.readPacket() }
@@ -146,16 +166,17 @@ struct DemuxerTests {
 
     @Test func opensFurtherURLsThroughFlow() throws {
         let sources = sample.host.mediaSources[0]
-        _ = try sample.host.demuxers[0].make(sample.open("sample://opener")) { try sources.open($0) }
-        #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "opened 7 bytes")))
-        #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "open failed: cannot open sample://fail")))
+        _ = try sample.host.demuxers[0].make(sample.open("test://opener")) { try sources.open($0) }
+        #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "opened")))
+        #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "open_failed")))
+        #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "open_failure cannot open test://fail")))
     }
 }
 
 @MainActor
 struct VideoDecoderTests {
     let sample: ActivatedSample
-    let format = VideoFormat(codec: "sample", size: PixelSize(width: 32, height: 16))
+    let format = VideoFormat(codec: "flowtest", size: PixelSize(width: 32, height: 16))
 
     init() throws {
         sample = try ActivatedSample()
@@ -171,7 +192,7 @@ struct VideoDecoderTests {
         #expect(factory.support(for: format, accepting: [.p010]) == .none(reason: "NV12 is not accepted"))
         var other = format
         other.codec = "h264"
-        #expect(factory.support(for: other, accepting: [.nv12]) == .none(reason: "only sample"))
+        #expect(factory.support(for: other, accepting: [.nv12]) == .none(reason: "only flowtest"))
     }
 
     @Test func makeNegotiatesTheConfiguration() throws {
@@ -180,15 +201,18 @@ struct VideoDecoderTests {
         #expect(decoder.outputIsNative)
         #expect(decoder.outputDelay == 1)
         #expect(decoder.framesInFlight == 0)
-        #expect(sample.host.logs.last == TestHost.LogEntry(.info, "held 6 background false"))
+        #expect(sample.host.logs.last == TestHost.LogEntry(.info, "held_frames 6"))
         _ = try sample.host.videoDecoders[0].make(VideoDecoderConfiguration(format: format, accepting: [.nv12], heldFrames: 2, background: true))
-        #expect(sample.host.logs.last == TestHost.LogEntry(.info, "held 2 background true"))
+        #expect(sample.host.logs.suffix(2) == [TestHost.LogEntry(.info, "held_frames 2"), TestHost.LogEntry(.info, "background")])
+        #expect(throws: ModuleError(.failed, "NV12 is not accepted")) {
+            try sample.host.videoDecoders[0].make(VideoDecoderConfiguration(format: format, accepting: [.p010], heldFrames: 2))
+        }
     }
 
     @Test func refusesAnOutputFormatNotAccepted() {
         var bad = format
-        bad.codec = "sample-bad"
-        #expect(throws: ModuleError(.failed, "output format \(VideoPixelFormat.p010.rawValue) is not accepted")) {
+        bad.codec = "flowtest-bad"
+        #expect(throws: ModuleError(.failed, "output format \(kCVPixelFormatType_32BGRA) is not accepted")) {
             try sample.host.videoDecoders[0].make(VideoDecoderConfiguration(format: bad, accepting: [.nv12], heldFrames: 2))
         }
     }
@@ -212,6 +236,7 @@ struct VideoDecoderTests {
         #expect(frames.first?.color == ColorInfo(primaries: 9, transfer: 16, matrix: 9, range: .full, chromaLocation: 2))
         #expect(frames.first?.geometry == FrameGeometry(rotation: 90, mirrored: true, pixelAspectRatio: Rational(4, 3)))
         #expect(frames.first?.duration == MediaTime(value: 1, timescale: 25))
+        #expect(frames.map { firstByte(of: $0.pixelBuffer) } == [0, 1])
         #expect(decoder.rejectedFrames.isEmpty)
     }
 
@@ -240,7 +265,7 @@ struct VideoDecoderTests {
 @MainActor
 struct AudioDecoderTests {
     let sample: ActivatedSample
-    let format = AudioFormat(codec: "sample-pcm", sampleRate: 48_000, channelCount: 2)
+    let format = AudioFormat(codec: "flowtest-pcm", sampleRate: 48_000, channelCount: 2)
 
     init() throws {
         sample = try ActivatedSample()
@@ -248,7 +273,7 @@ struct AudioDecoderTests {
 
     @Test func supportCarriesTheModulesReason() {
         #expect(sample.host.audioDecoders[0].support(for: format) == .software)
-        #expect(sample.host.audioDecoders[0].support(for: AudioFormat(codec: "aac", sampleRate: 48_000, channelCount: 2)) == .none(reason: "only sample-pcm"))
+        #expect(sample.host.audioDecoders[0].support(for: AudioFormat(codec: "aac", sampleRate: 48_000, channelCount: 2)) == .none(reason: "only flowtest-pcm"))
     }
 
     @Test func writesPCMInTheOutputFormat() throws {
@@ -261,10 +286,12 @@ struct AudioDecoderTests {
         ])
     }
 
-    @Test func makeFailureCarriesTheModulesMessage() {
+    @Test func failuresCarryTheModulesMessage() throws {
         #expect(throws: ModuleError(.failed, "1 to 8 channels")) {
             try sample.host.audioDecoders[0].make(format, output: PCMFormat(sampleRate: 48_000, channelCount: 9))
         }
+        let decoder = try sample.host.audioDecoders[0].make(format, output: PCMFormat(sampleRate: 48_000, channelCount: 2))
+        #expect(throws: ModuleError(.failed, "corrupt packet")) { try decoder.decode(TestPacket(bytes: Array("E".utf8))) }
     }
 
     @Test func passthroughFormat() {
@@ -285,24 +312,26 @@ struct SubtitleDecoderTests {
 
     @Test func supportCarriesTheModulesReason() {
         let factory = sample.host.subtitleDecoders[0]
-        #expect(factory.support(for: SubtitleFormat(codec: "sample-ass")) == .software)
-        #expect(factory.support(for: SubtitleFormat(codec: "ass")) == .none(reason: "only sample-ass and sample-bitmap"))
+        #expect(factory.support(for: SubtitleFormat(codec: "flowtest-ass")) == .software)
+        #expect(factory.support(for: SubtitleFormat(codec: "ass")) == .none(reason: "only flowtest-ass and flowtest-bitmap"))
     }
 
     @Test func decodesASSEvents() throws {
-        let decoder = try sample.host.subtitleDecoders[0].make(SubtitleFormat(codec: "sample-ass"))
+        let decoder = try sample.host.subtitleDecoders[0].make(SubtitleFormat(codec: "flowtest-ass"))
         #expect(decoder.kind == .ass)
         #expect(decoder.assHeader == "[Script Info]\nScriptType: v4.00+\n")
         let events = try decoder.decode(TestPacket(bytes: [0], pts: .zero, duration: MediaTime(value: 1, timescale: 25)))
-        #expect(events == [.ass(ASSEvent(pts: .zero, duration: MediaTime(value: 1, timescale: 25), line: "0,0,Default,,0,0,0,,Sample"))])
+        #expect(events == [.ass(ASSEvent(pts: .zero, duration: MediaTime(value: 1, timescale: 25), line: "0,0,Default,,0,0,0,,Synthetic"))])
+        #expect(throws: ModuleError(.failed, "corrupt packet")) { try decoder.decode(TestPacket(bytes: Array("E".utf8))) }
     }
 
     @Test func decodesBitmapEvents() throws {
-        let decoder = try sample.host.subtitleDecoders[0].make(SubtitleFormat(codec: "sample-bitmap"))
+        let decoder = try sample.host.subtitleDecoders[0].make(SubtitleFormat(codec: "flowtest-bitmap"))
         #expect(decoder.kind == .bitmap)
         #expect(decoder.assHeader == nil)
         let events = try decoder.decode(TestPacket(bytes: [0], pts: .zero))
-        let rect = BitmapRect(frame: PixelRect(x: 10, y: 20, width: 2, height: 2), stride: 8, pixels: [UInt8](repeating: 255, count: 16))
+        let pixels: [UInt8] = [255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]
+        let rect = BitmapRect(frame: PixelRect(x: 10, y: 20, width: 2, height: 2), stride: 8, pixels: pixels)
         #expect(events == [.bitmap(BitmapEvent(pts: .zero, duration: nil, canvasSize: PixelSize(width: 640, height: 480), rects: [rect]))])
     }
 }

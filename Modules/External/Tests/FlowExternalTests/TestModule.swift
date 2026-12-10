@@ -37,8 +37,8 @@ final class TestModule {
         }
     }
 
-    /// SDKModule.swift with FlowModuleSDK linked statically, and AllocationCounter.c, built once per process and written
-    /// into each fixture with Contents/Resources/Invert.metallib.
+    /// SDKModule.swift and SDKNodes.swift with FlowModuleSDK linked statically, and AllocationCounter.c, built once per
+    /// process and written into each fixture with Contents/Resources/Invert.metallib.
     static func sdk(manifest: [String: any Sendable] = TestModule.sdkManifest) async throws -> TestModule {
         let binary = try await sdkBinary.value
         let library = try await invertLibrary.value
@@ -116,7 +116,7 @@ final class TestModule {
         return try Data(contentsOf: output)
     }
 
-    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then SDKModule.swift against it with
+    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then the SDK module against it with
     /// AllocationCounter.c; the signed binary, its build directory removed.
     private static func buildSDKModule() async throws -> Data {
         let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
@@ -141,7 +141,7 @@ final class TestModule {
         try await run("swiftc", common + [
             "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
-            sources.appending(path: "SDKModule.swift").path, counter.path,
+            sources.appending(path: "SDKModule.swift").path, sources.appending(path: "SDKNodes.swift").path, counter.path,
         ])
         try await run("codesign", ["--force", "--sign", "-", output.path])
         return try Data(contentsOf: output)
@@ -184,7 +184,8 @@ final class TestModule {
         symbol("flow_test_register_again", as: (@convention(c) () -> Int32).self)()
     }
 
-    /// `flow_test_register_node_again()`: what a module that kept its registry gets from it now; TEST_NODE only.
+    /// `flow_test_register_node_again()`: what a module that kept its registry gets from it now; the C module's
+    /// with TEST_NODE only.
     @MainActor
     func registerNodeAgain() -> Int32 {
         symbol("flow_test_register_node_again", as: (@convention(c) () -> Int32).self)()
