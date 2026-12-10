@@ -1,0 +1,21 @@
+{
+  "summary": "Flow runs the module's Metal 4 nodes through its adapter: invert draws on the GPU, and a node whose prepare fails is left out.",
+  "uses": ["display.node.metal4"],
+  "steps": [
+    { "do": "activate" },
+    {
+      "do": "render",
+      "node": "invert",
+      "input": [0.25, 0.5, 0.75, 1],
+      "output": [0.75, 0.5, 0.25, 1],
+      "counters": { "invert_prepare": 1, "invert_encode": 1 }
+    },
+    {
+      "do": "render",
+      "node": "broken",
+      "input": [0, 0, 0, 1],
+      "error": "prepare failed: broken on purpose (-1)",
+      "counters": { "broken_prepare": 1 }
+    }
+  ]
+}

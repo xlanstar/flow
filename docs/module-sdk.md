@@ -232,6 +232,7 @@ struct HelloTests {
 | `flow-module run` | 建置後以 `--module` 開一個新的 Flow（見[啟動參數](cli.md#flowapp-的啟動參數)），Flow 結束後返回 |
 | `flow-module install <檔案>` | 在 Flow 開啟 `.flowmodule`，確認後安裝（同在 Finder 開啟） |
 | `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 不用 SwiftPM 時打包 |
+| `flow-module test <檔案>` | 對實作 conformance 規格的模組，以 Flow 的載入器跑 conformance 情境 |
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
 | `flow-module --version` | 印出它依循的 SDK、ABI 與 capability |
 
@@ -239,6 +240,7 @@ struct HelloTests {
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
 - `run` 也接受已打包的 `.flowmodule`；`run` 與 `install` 以 `--app` 指定 Flow.app。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。
+- `test` 供各語言 SDK 的作者檢查 SDK：模組須實作 `SDK/conformance/SPEC.md` 的標準範例（含其觀測函式）。它呼叫的 `flow-module-conformance` 依賴 Flow 的程式碼，不隨 `flow-module` 發行：在 Flow 的 checkout 以 `swift build --package-path Modules/External --product flow-module-conformance` 建置，放在 `flow-module` 旁、PATH 中或以 `--runner` 指定；預設跑該 checkout 的 `SDK/conformance/scenarios/`，`--scenarios` 另指資料夾，`--scenario <名稱>`（可重複）只跑指定的情境。
 
 `verify` 檢查以下各項；Flow 以 `--module` 載入時只檢查 `abi` 與 `requires`，自行打包的 bundle 發布前請先跑 `verify`。
 

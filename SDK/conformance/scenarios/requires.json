@@ -1,0 +1,5 @@
+{
+  "summary": "Flow refuses a module whose manifest requires a capability Flow lacks, without loading it.",
+  "manifest": { "requires": ["x-missing"] },
+  "steps": [{ "do": "activate", "error": "Flow lacks x-missing", "loaded": false }]
+}

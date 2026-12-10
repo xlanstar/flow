@@ -1,0 +1,33 @@
+{
+  "summary": "Flow registers each component the module uses and plays test://media through its source, demuxer, and decoders.",
+  "steps": [
+    {
+      "do": "activate",
+      "registered": {
+        "media.source": ["source"],
+        "media.demuxer": ["demuxer"],
+        "video.decoder": ["video"],
+        "audio.decoder": ["audio"],
+        "subtitles.decoder": ["subtitle"],
+        "display.node": ["invert", "probe", "broken"]
+      },
+      "counters": {
+        "entry": 1,
+        "activate": 1,
+        "register_source": "FLOW_OK",
+        "register_demuxer": "FLOW_OK",
+        "register_video": "FLOW_OK",
+        "register_audio": "FLOW_OK",
+        "register_subtitle": "FLOW_OK"
+      },
+      "texts": { "module_id": "{id}" }
+    },
+    {
+      "do": "check",
+      "uses": ["display.node.metal4"],
+      "counters": { "register_invert": "FLOW_OK", "register_probe": "FLOW_OK", "register_broken": "FLOW_OK" }
+    },
+    { "do": "play", "url": "test://media", "packets": [4, 4, 4], "frames": 4, "pcmFrames": 15, "events": 4 },
+    { "do": "play", "url": "test://broken", "error": "broken stream (-1)" }
+  ]
+}

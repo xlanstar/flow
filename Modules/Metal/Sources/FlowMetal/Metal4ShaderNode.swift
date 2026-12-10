@@ -84,6 +84,27 @@ public struct Metal4NodePass {
     /// Bytes `storeFrameInfo(at:)` writes, a multiple of 16.
     public static let frameInfoLength = MemoryLayout<FlowFrameInfo>.stride
 
+    /// A pass outside a runtime, as tools and tests run a node: its `FlowFrameInfo` holds only `frame`; the sizes,
+    /// offset, and `random` are 0, and the transfer is SDR.
+    public init(
+        input: any MTLTexture,
+        inputTransform: TextureTransform = .identity,
+        output: any MTLTexture,
+        uniforms: UnsafeMutableRawPointer,
+        uniformAddress: UInt64,
+        headroom: Double = 1,
+        inputMultiplier: Float = 1,
+        bindings: Metal4NodeBindings = Metal4NodeBindings(),
+        scratch: [any MTLTexture] = [],
+        frame: UInt32 = 0
+    ) {
+        self.init(
+            input: input, inputTransform: inputTransform, output: output, uniforms: uniforms, uniformAddress: uniformAddress,
+            headroom: headroom, inputMultiplier: inputMultiplier, bindings: bindings, scratch: scratch,
+            frameInfo: FlowFrameInfo(size: .zero, textureOffset: .zero, frame: frame, random: 0, transfer: FLOW_TRANSFER_SDR)
+        )
+    }
+
     init(
         input: any MTLTexture,
         inputTransform: TextureTransform,

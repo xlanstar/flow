@@ -1,0 +1,16 @@
+{
+  "summary": "A registry the module keeps registers while the module is active, and returns FLOW_ERROR_REVOKED after deactivate.",
+  "steps": [
+    { "do": "activate" },
+    { "do": "registerAgain", "result": "FLOW_OK", "registered": { "media.demuxer": ["demuxer", "late"] } },
+    { "do": "registerNodeAgain", "uses": ["display.node.metal4"], "result": "FLOW_OK" },
+    { "do": "deactivate", "counters": { "deactivate": 1 } },
+    { "do": "registerAgain", "result": "FLOW_ERROR_REVOKED", "registered": { "media.demuxer": ["demuxer", "late"] } },
+    {
+      "do": "registerNodeAgain",
+      "uses": ["display.node.metal4"],
+      "result": "FLOW_ERROR_REVOKED",
+      "registered": { "display.node": ["invert", "probe", "broken", "late"] }
+    }
+  ]
+}

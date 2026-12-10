@@ -48,18 +48,18 @@ Flow/
 │   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
 │   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
 │   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
-│   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；TestModules/ 為測試用的 C 與 SDK 模組
+│   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；FlowModuleConformance：conformance runner flow-module-conformance；TestModules/ 為測試用的 C 與 SDK 模組
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
-├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；copies.txt：正本與副本的清單（modules.md#sdk）
+├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；conformance/：標準範例模組的規格 SPEC.md 與情境 scenarios/；copies.txt：正本與副本的清單（modules.md#sdk）
 ├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
 └── docs/
 ```
 
 ## 命名
 
-資料夾與 package 以角色命名（`Core`、`UI`、`FFmpeg`），product 與 module 加 `Flow` 前綴（`FlowUI`、`FlowFFmpeg`），以免與 Apple framework 撞名。`Core`、`IntegrationTests`、`Vendor`（FFmpeg 的各 framework）、`ModuleSDK` 與 `ModuleTools` 以外皆為單一 library product `Flow<資料夾>`（`Metal` 另有供模組共用的 plugin product）；`ModuleSDK`、`ModuleTools` 的 product 以角色命名（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowModuleFormat`，plugin `FlowMetalLibrary`，執行檔 `flow-module`）。
+資料夾與 package 以角色命名（`Core`、`UI`、`FFmpeg`），product 與 module 加 `Flow` 前綴（`FlowUI`、`FlowFFmpeg`），以免與 Apple framework 撞名。`Core`、`IntegrationTests`、`Vendor`（FFmpeg 的各 framework）、`ModuleSDK` 與 `ModuleTools` 以外皆為單一 library product `Flow<資料夾>`（`Metal` 另有供模組共用的 plugin product，`External` 另有 executable `flow-module-conformance`）；`ModuleSDK`、`ModuleTools` 的 product 以角色命名（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowModuleFormat`，plugin `FlowMetalLibrary`，執行檔 `flow-module`）。
 
 ## 分層
 
@@ -70,7 +70,7 @@ Core 的層即 `Sources/` 下的目錄，`check-deps.sh` 據此判定 target 所
 | 契約 | `FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI`、`FlowModuleAPI` | 契約 |
 | Kernel | `FlowComponents`、`FlowGraph`、`FlowController`、`FlowSettings`、`FlowEngine`、`FlowModuleHost` | 契約、Kernel |
 | 模組 UI 契約 | `ModuleUI`（`FlowModuleUI`） | `FlowModuleAPI`、`FlowPlayerAPI` |
-| 模組 | `Modules/*` | 契約（`FlowSettingsAPI` 除外）、`FlowModuleUI`、runtime 模組、語言前端；`External` 另可用 `FlowModuleABI`、`FlowModuleFormat` |
+| 模組 | `Modules/*` | 契約（`FlowSettingsAPI` 除外）、`FlowModuleUI`、runtime 模組、語言前端；`External` 另可用 `FlowModuleABI`、`FlowModuleFormat`；測試與 executable 另可用開發用 |
 | 組裝 | `Composition` | 契約、Kernel、模組、`FlowModuleUI`；測試另可用開發用 |
 | 前端 | `UI`、`MCP`、`Library` | `FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI`；`UI` 另可用 `FlowModuleUI` |
 | 模組 SDK 與工具 | `ModuleSDK`（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowMetalLibrary`）、`ModuleTools`（`FlowModuleFormat`、`FlowModuleCLI`） | 不依賴其他 package；`ModuleTools` 只用 Foundation、Security、MachO，`FlowModuleCLI` 另用 CryptoKit 與 `FlowModuleFormat` |
@@ -114,6 +114,7 @@ FlowController → FlowPlayerAPI
 {FlowSampling, FlowTestSupport} → FlowModuleAPI
 Modules/* → {FlowModuleAPI, FlowDiagnostics, FlowModuleUI}
 FlowExternal → {FlowModuleABI, FlowModuleFormat, FlowMetal}
+FlowModuleConformance → {FlowExternal, FlowMetal, FlowModuleABI, FlowModuleFormat, FlowTestSupport}
 ```
 
 - `FlowModuleAPI` 依賴 `FlowPlayerAPI` 只為 `ModuleContext.player` 與 `vocabulary`：模組經它們使用與登記 Command／Property。
@@ -131,14 +132,14 @@ FlowExternal → {FlowModuleABI, FlowModuleFormat, FlowMetal}
 
 ### 公開範圍
 
-- 模組只公開 `FlowModule` 型別，測試以 `@testable import` 存取其餘。例外：語言前端模組（`FlowGLSL`）不註冊元件，公開編譯 API。
+- 模組只公開 `FlowModule` 型別，測試以 `@testable import`、同 package 的工具（`FlowModuleConformance`）以 `package` 存取其餘。例外：語言前端模組（`FlowGLSL`）不註冊元件，公開編譯 API。
 - 只有 Benchmarks 需要的型別（如 `FrameQueue`、`PlaybackClock`）以 `@_spi(Benchmark)` 開放，簽名只用契約型別；模組的內部型別（如 `SurfaceTextureCache`、`FrameReorder`）不開放，Micro 經模組的 probe（如 `TextureCacheProbe`、`FrameReorderProbe`）量測，內部型別與其框架不必 `public import`；probe 只在 `Metrics` trait 編譯，App 不含；`FlowPlayer` 以此開放指定模組與必要元件的 init、額外 presenter 與 `PresentationSurface`，不暴露 `ComponentStore`、display runtime 與 `PlayerSession`。
 - App 與前端不得以 `@_spi`、`@testable` import。
 
 ### 檢查
 
 - `Package.swift` 宣告依賴，explicit module build 把 import 限制在依賴閉包內；閉包含間接依賴（如 `FlowUI` 經 `FlowModuleUI` 可見 `FlowModuleAPI`），故 App 與前端的 import 另行檢查。
-- `scripts/check-deps.sh` 依[分層](#分層)檢查各 manifest、`project.yml` 連結的 product、App 與前端的 import 與命名；Core 的每個 target 另只能依賴[依賴方向](#依賴方向)圖中它以下的 target（圖須列出每個 target），模組只能依賴 runtime 模組與語言前端（`FlowExternal` 另可依賴 `FlowModuleABI`、`FlowModuleFormat`），`ModuleSDK`、`ModuleTools` 不依賴其他 package、`ModuleSDK` 不用 `unsafeFlags`。先以違規的例子自我測試各規則，含只給模組、`FlowUI` 與組裝的 `FlowModuleUI`（App 不得匯入），以及 `FlowUI` 不得匯入 `FlowModuleAPI`。
+- `scripts/check-deps.sh` 依[分層](#分層)檢查各 manifest、`project.yml` 連結的 product、App 與前端的 import 與命名；Core 的每個 target 另只能依賴[依賴方向](#依賴方向)圖中它以下的 target（圖須列出每個 target），模組只能依賴 runtime 模組與語言前端（`FlowExternal` 另可依賴 `FlowModuleABI`、`FlowModuleFormat`），模組的測試與 executable（App 不連結的工具，如 `FlowModuleConformance`）另可依賴開發用，`ModuleSDK`、`ModuleTools` 不依賴其他 package、`ModuleSDK` 不用 `unsafeFlags`。先以違規的例子自我測試各規則，含只給模組、`FlowUI` 與組裝的 `FlowModuleUI`（App 不得匯入），以及 `FlowUI` 不得匯入 `FlowModuleAPI`。
 - 所有 target 啟用 `MemberImportVisibility`、`ExistentialAny`、`InternalImportsByDefault`（公開 API 用到的型別才 `public import`，vendored C 型別因此出不了公開 API），警告視為錯誤；`scripts/check-settings.sh` 確認各 `Package.swift` 與 `project.yml` 一致。
 
 ## 最佳化等級

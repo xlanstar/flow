@@ -12,6 +12,7 @@ enum Invocation: Equatable {
     case verify(URL)
     case run(FlowLauncher)
     case install(FlowInstallHandoff)
+    case test(ConformanceTest)
     case checksum([URL])
 
     static let usage = """
@@ -34,6 +35,9 @@ enum Invocation: Equatable {
           Build the package unless a module is given, then launch Flow with it (--module) until Flow quits
       install [--app <Flow.app>] <file.flowmodule>
           Open the module in Flow, which asks you to confirm installing it
+      test [--runner <path>] [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
+          Run the conformance scenarios against a module that implements SDK/conformance/SPEC.md, through Flow's loader,
+          with flow-module-conformance (default: next to flow-module, else in PATH), built from a Flow checkout
       checksum <file>...
           Print SHA-256 checksums
 
@@ -94,6 +98,8 @@ enum Invocation: Equatable {
             let options = try Options(rest, values: ["--app"])
             guard let module = try options.positional(atMost: 1).first else { throw UsageError("install needs a .flowmodule file") }
             self = try .install(FlowInstallHandoff(app: options.single("--app").map { path($0, true) }, module: path(module, false)))
+        case "test":
+            self = try .test(Self.conformanceTest(rest, currentDirectory: currentDirectory))
         case "checksum":
             let options = try Options(rest)
             guard !options.positionals.isEmpty else { throw UsageError("checksum needs a file") }
@@ -127,6 +133,17 @@ enum Invocation: Equatable {
 
     private static let bundleOptions: Set<String> = ["--resources", "--framework"]
     private static let buildOptions = bundleOptions.union(["--package-path", "--product"])
+
+    private static func conformanceTest(_ arguments: ArraySlice<String>, currentDirectory: URL) throws(UsageError) -> ConformanceTest {
+        let options = try Options(arguments, values: ["--runner", "--scenarios", "--scenario"])
+        guard let module = try options.positional(atMost: 1).first else { throw UsageError("test needs a module") }
+        return try ConformanceTest(
+            runner: options.single("--runner").map { url($0, isDirectory: false, in: currentDirectory) },
+            scenarios: options.single("--scenarios").map { url($0, isDirectory: true, in: currentDirectory) },
+            names: options.values["--scenario"] ?? [],
+            module: url(module, isDirectory: false, in: currentDirectory)
+        )
+    }
 
     private static func builder(_ options: Options, currentDirectory: URL) throws(UsageError) -> PackageBuilder {
         try PackageBuilder(

@@ -1,5 +1,6 @@
 @testable import FlowExternal
 @_spi(Benchmark) @testable import FlowMetal
+@testable import FlowModuleConformance
 import FlowMedia
 import FlowModuleABI
 import FlowModuleAPI

@@ -105,12 +105,17 @@ target_dependencies() {
         | join(" ")' <<<"$1"
 }
 
-# check_manifest <label> <dumped manifest> <allowed for regular targets> <allowed for test targets>
+# check_manifest <label> <dumped manifest> <allowed for regular targets> <allowed for test targets> [<allowed for
+# executable targets>, default: as regular]
 check_manifest() {
-    local label=$1 manifest=$2 regular=$3 test=$4 own name type deps allowed bad
+    local label=$1 manifest=$2 regular=$3 test=$4 executable=${5:-$3} own name type deps allowed bad
     own="$(jq -r '[.targets[].name] | join(" ")' <<<"$manifest")"
     while read -r name type deps; do
-        [[ $type == test ]] && allowed="$test $own" || allowed="$regular $own"
+        case $type in
+            test) allowed="$test $own" ;;
+            executable) allowed="$executable $own" ;;
+            *) allowed="$regular $own" ;;
+        esac
         bad="$(disallowed "$deps" "$allowed" | xargs)"
         [[ -z $bad ]] || fail "$label: target $name must not depend on $bad"
     done < <(target_dependencies "$manifest")
@@ -148,11 +153,12 @@ check_safe_flags() {
 }
 
 # check_module <label> <dumped manifest> <runtime modules>: modules depend on the contract but not the frontends' part,
-# on the modules' UI contract, and on runtime modules only; their tests also on development targets.
+# on the modules' UI contract, and on runtime modules only; their tests, and tools the app does not link (executables
+# such as the conformance runner), also on development targets.
 check_module() {
     local contract
     contract="$(disallowed "$CONTRACT" "$FRONTEND_CONTRACT" | xargs) $MODULE_UI"
-    check_manifest "$1" "$2" "$contract $3" "$contract $3 $DEVELOPMENT"
+    check_manifest "$1" "$2" "$contract $3" "$contract $3 $DEVELOPMENT" "$contract $3 $DEVELOPMENT"
 }
 
 # module_extras <dir>: what the module at <dir> may depend on beyond other modules: the module SDK and tools for the one
@@ -371,6 +377,10 @@ self_test() {
     expect fail "a module on a development target" check_module Codec "$(printf "$module" regular FlowTestSupport)" "$runtimes"
     # shellcheck disable=SC2059
     expect pass "module tests on a development target" check_module Codec "$(printf "$module" test FlowTestSupport)" "$runtimes"
+    # shellcheck disable=SC2059
+    expect pass "a module's executable on a development target" check_module Codec "$(printf "$module" executable FlowTestSupport)" "$runtimes"
+    # shellcheck disable=SC2059
+    expect fail "a module's executable on the kernel" check_module Codec "$(printf "$module" executable FlowEngine)" "$runtimes"
     # shellcheck disable=SC2059
     is_frontend "$(printf "$module" regular glslang)" || fail "self-test: a module on no Flow target is a language frontend"
     # shellcheck disable=SC2059

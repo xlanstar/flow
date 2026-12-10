@@ -1,0 +1,35 @@
+{
+  "summary": "Flow refuses component and node ids that do not start with the manifest's id and a dot.",
+  "manifest": { "id": "{id}x" },
+  "steps": [
+    {
+      "do": "activate",
+      "registered": {
+        "media.source": [],
+        "media.demuxer": [],
+        "video.decoder": [],
+        "audio.decoder": [],
+        "subtitles.decoder": [],
+        "display.node": []
+      },
+      "counters": {
+        "register_source": "FLOW_ERROR_FAILED",
+        "register_demuxer": "FLOW_ERROR_FAILED",
+        "register_video": "FLOW_ERROR_FAILED",
+        "register_audio": "FLOW_ERROR_FAILED",
+        "register_subtitle": "FLOW_ERROR_FAILED"
+      },
+      "texts": { "module_id": "{id}x" }
+    },
+    {
+      "do": "check",
+      "uses": ["display.node.metal4"],
+      "counters": {
+        "register_invert": "FLOW_ERROR_FAILED",
+        "register_probe": "FLOW_ERROR_FAILED",
+        "register_broken": "FLOW_ERROR_FAILED"
+      },
+      "texts": { "register_failure": "{id}.broken does not start with {id}x." }
+    }
+  ]
+}

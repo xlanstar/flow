@@ -43,7 +43,7 @@ final class ModuleObject<VTable: ModuleVTable>: @unchecked Sendable {
 /// last.
 // @unchecked Sendable: `module` is written once, on the main thread, after the entry point (whose references may already
 // hold this) and before `LoadedImage` gives up the host's count, after which alone `deinit` can run.
-final class ModuleLifetime: @unchecked Sendable {
+package final class ModuleLifetime: @unchecked Sendable {
     /// What the entry point filled in; `nil` if it failed, which leaves nothing to destroy.
     var module: FlowModuleABI.FlowModule?
 

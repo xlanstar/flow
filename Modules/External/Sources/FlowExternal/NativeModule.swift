@@ -1,17 +1,17 @@
 import Darwin
 import FlowDiagnostics
 import FlowModuleABI
-import FlowModuleAPI
-import FlowModuleFormat
+package import FlowModuleAPI
+package import FlowModuleFormat
 import Foundation
 import os
 
 /// A module from a `.flowmodule` bundle, called through the C ABI of `flow_module.h`
 /// (docs/architecture/modules.md#外部模組). Loads nothing until `activate`; a loaded image stays loaded.
-final class NativeModule: FlowModuleAPI.FlowModule {
+package final class NativeModule: FlowModuleAPI.FlowModule {
     /// Not the module's: its `ExternalModule` carries the id and name from the manifest.
-    static let id = "dev.lanstar.flow.external"
-    static let name = "External"
+    package static let id = "dev.lanstar.flow.external"
+    package static let name = "External"
 
     private let bundle: ModuleBundle?
     private let capabilities: Set<String>
@@ -19,14 +19,14 @@ final class NativeModule: FlowModuleAPI.FlowModule {
     private var image: LoadedImage?
 
     /// No bundle: `activate` throws.
-    convenience init() {
+    package convenience init() {
         self.init(bundle: nil)
     }
 
     /// - Parameters:
     ///   - capabilities: What the host lists in `FlowHost` if this loads the image.
     ///   - loading: Holds the module's id while its code runs in `activate`.
-    init(bundle: ModuleBundle?, capabilities: Set<String> = NativeHost.capabilities, loading: LoadingRecord? = nil) {
+    package init(bundle: ModuleBundle?, capabilities: Set<String> = NativeHost.capabilities, loading: LoadingRecord? = nil) {
         self.bundle = bundle
         self.capabilities = capabilities
         self.loading = loading
@@ -34,7 +34,7 @@ final class NativeModule: FlowModuleAPI.FlowModule {
 
     /// Loads the binary on first use (`dlopen`, the newest entry point Flow supports), then lets the module register.
     @MainActor
-    func activate(_ context: ModuleContext) throws {
+    package func activate(_ context: ModuleContext) throws {
         guard let bundle else { throw NativeModuleError.noBundle }
         let id = bundle.manifest.id
         loading?.begin(id)
@@ -48,7 +48,7 @@ final class NativeModule: FlowModuleAPI.FlowModule {
     }
 
     @MainActor
-    func deactivate() {
+    package func deactivate() {
         image?.deactivate()
         image = nil
     }
@@ -57,7 +57,7 @@ final class NativeModule: FlowModuleAPI.FlowModule {
 /// A module binary loaded into the process, and what its entry point filled in. Kept until the process ends: a
 /// module's image cannot be unloaded safely, and its entry point runs once.
 @MainActor
-final class LoadedImage {
+package final class LoadedImage {
     /// ABI majors with an adapter, newest first.
     static let abiMajors = [Int(FLOW_MODULE_ABI_MAJOR)]
     /// By the binary's resolved path; a failure after `dlopen` is kept too, as the image stays.
@@ -65,6 +65,8 @@ final class LoadedImage {
 
     let host: NativeHost
     let registry: NativeRegistry
+    /// `FlowModule.uses`.
+    package let uses: Set<String>
     private let module: FlowModuleABI.FlowModule
     /// `retire()` ran: never activated again.
     private var isRetired = false
@@ -73,16 +75,27 @@ final class LoadedImage {
     /// The host's count on `host.lifetime`, which `releaseLifetime()` gives up once.
     private var holdsLifetime = true
 
-    private init(host: NativeHost, registry: NativeRegistry, module: FlowModuleABI.FlowModule) {
+    private init(host: NativeHost, registry: NativeRegistry, uses: Set<String>, module: FlowModuleABI.FlowModule) {
         self.host = host
         self.registry = registry
+        self.uses = uses
         self.module = module
     }
 
     /// The module at `bundle` was retired: an image loaded from its binary is never activated again in this process.
-    static func retire(_ bundle: ModuleBundle) {
+    package static func retire(_ bundle: ModuleBundle) {
         guard case .success(let image) = images[path(of: bundle)] else { return }
         image.retire()
+    }
+
+    /// The image of `bundle` if its entry point succeeded, retired or not.
+    package static func loaded(_ bundle: ModuleBundle) -> LoadedImage? {
+        try? images[path(of: bundle)]?.get()
+    }
+
+    /// Gone once `FlowModule.destroy` ran; `nil` once retired and inactive, when it may be gone already.
+    package var lifetime: ModuleLifetime? {
+        holdsLifetime ? host.lifetime.takeUnretainedValue() : nil
     }
 
     private static func path(of bundle: ModuleBundle) -> String {
@@ -137,7 +150,7 @@ final class LoadedImage {
             lifetime: host.lifetime,
             releases: host.releases
         )
-        return LoadedImage(host: host, registry: registry, module: module)
+        return LoadedImage(host: host, registry: registry, uses: uses, module: module)
     }
 
     func activate(_ context: ModuleContext) throws(NativeModuleError) {

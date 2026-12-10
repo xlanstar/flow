@@ -36,6 +36,8 @@ do throws(ToolError) {
         try launcher.run()
     case .install(let handoff):
         try handoff.run()
+    case .test(let test):
+        try test.run()
     case .checksum(let files):
         for file in files {
             try print("\(Checksum.sha256(of: file))  \(file.path)")

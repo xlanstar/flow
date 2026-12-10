@@ -28,6 +28,7 @@
 - 第三方模組可經 `flow_module.h` 或 Swift 的 `FlowModuleSDK`（模組 SDK 0.3.0）註冊 Display Graph 節點：以 bundle 的 `Contents/Resources/` 中自帶的 metallib 在 Flow 的 Metal 4 runtime 上執行，可讀取 Property；一個節點可有多次 dispatch，其間的中間紋理（含單通道）由 Flow 依畫面尺寸配置，並與其他時候使用的紋理共用記憶體；SDK 附 Flow 的 shader 標頭與把 target 的 `Shaders/` 編成 metallib 的 plugin `FlowMetalLibrary`（`flow-module build` 把編好的 metallib 放進 `.flowmodule`，`verify` 檢查它），`FlowModuleSDKTesting` 可在 GPU 上跑節點測試（可指定輸出紋理與 uniforms），並檢查節點每幀的 `encode` 不配置記憶體
 - 第三方模組使 Flow 崩潰時，下次啟動提示：載入中崩潰的模組已停用；執行中崩潰的可選擇停用；啟動後不久連續崩潰時可改以安全模式重新啟動（或啟動時按住 ⇧）
 - `flow-module --version` 列出它依循的模組 SDK、ABI 與 capability；`verify` 回報缺少的 capability 時一併列出此版支援的
+- `flow-module test`：以 Flow 的載入器對實作 `SDK/conformance/SPEC.md` 的模組跑 conformance 情境（協商、`requires`、各元件的註冊與呼叫、`REVOKED`、`INCOMPATIBLE`、id 前綴、`retire` 後 `FlowModule.destroy` 只執行一次且無殘留的 `FlowRef`、節點的 GPU pass），供各語言 SDK 的作者檢查 SDK；它呼叫的 `flow-module-conformance` 不隨 `flow-module` 發行，須從 Flow 的原始碼建置（見 `docs/module-sdk.md`）
 
 ### Improvement
 

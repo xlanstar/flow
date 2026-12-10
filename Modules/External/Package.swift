@@ -9,6 +9,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "FlowExternal", targets: ["FlowExternal"]),
+        // Runs SDK/conformance/scenarios against a module; `flow-module test` calls it (docs/architecture/modules.md#sdk).
+        .executable(name: "flow-module-conformance", targets: ["FlowModuleConformance"]),
     ],
     dependencies: [
         .package(path: "../../Packages/Core"),
@@ -30,10 +32,21 @@ let package = Package(
             ],
             swiftSettings: noReflection
         ),
+        .executableTarget(
+            name: "FlowModuleConformance",
+            dependencies: [
+                "FlowExternal",
+                .product(name: "FlowMetal", package: "Metal"),
+                .product(name: "FlowModuleABI", package: "ModuleSDK"),
+                .product(name: "FlowModuleFormat", package: "ModuleTools"),
+                .product(name: "FlowTestSupport", package: "Core"),
+            ]
+        ),
         .testTarget(
             name: "FlowExternalTests",
             dependencies: [
                 "FlowExternal",
+                "FlowModuleConformance",
                 .product(name: "FlowMetal", package: "Metal"),
                 .product(name: "FlowTestSupport", package: "Core"),
             ]

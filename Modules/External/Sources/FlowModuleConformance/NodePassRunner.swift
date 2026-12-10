@@ -1,18 +1,9 @@
-@testable import FlowMetal
-import CoreVideo
+import FlowMetal
 import FlowModuleAPI
-import FlowShaderABI
 import Metal
-import Testing
 
-extension Trait where Self == ConditionTrait {
-    /// Skips where there is no Metal 4 GPU, as on a virtual machine's paravirtual GPU.
-    static var requiresMetal4: Self {
-        .enabled(if: MTLCreateSystemDefaultDevice()?.supportsFamily(.metal4) == true, "Requires a Metal 4 GPU")
-    }
-}
-
-/// Encodes node passes as `Metal4DisplayRuntime` does, on a queue of its own, and waits for the GPU.
+/// Encodes node passes as `Metal4DisplayRuntime` does, on a queue of its own, and waits for the GPU; shared with
+/// FlowExternalTests.
 final class NodePassRunner {
     let device: any MTLDevice
     private let queue: any MTL4CommandQueue
@@ -75,31 +66,9 @@ final class NodePassRunner {
         frame: UInt32 = 0
     ) -> Metal4NodePass {
         Metal4NodePass(
-            input: input,
-            inputTransform: inputTransform,
-            output: output,
-            uniforms: uniforms.contents(),
-            uniformAddress: uniforms.gpuAddress,
-            headroom: headroom,
-            inputMultiplier: inputMultiplier,
-            bindings: bindings,
-            scratch: scratch,
-            frameInfo: FlowFrameInfo(size: .zero, textureOffset: .zero, frame: frame, random: 0, transfer: FLOW_TRANSFER_SDR)
+            input: input, inputTransform: inputTransform, output: output, uniforms: uniforms.contents(), uniformAddress: uniforms.gpuAddress,
+            headroom: headroom, inputMultiplier: inputMultiplier, bindings: bindings, scratch: scratch, frame: frame
         )
-    }
-
-    /// The planes of a 4 × 4 NV12 frame, as `Metal4NodeBindings` take decoded planes.
-    func decodedPlanes() throws -> SourceTextures {
-        let attributes: [CFString: Any] = [
-            kCVPixelBufferIOSurfacePropertiesKey: [CFString: Any](),
-            kCVPixelBufferMetalCompatibilityKey: true,
-        ]
-        var created: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 4, 4, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, attributes as CFDictionary, &created)
-        guard let buffer = created, let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
-              let planes = SourceTextures.make(surface, of: buffer, device: device, descriptor: SourceTextures.makeDescriptor())
-        else { throw RunnerError.texture }
-        return planes
     }
 
     /// Runs `encode` in one compute encoder, with `textures` resident, and waits for the GPU.

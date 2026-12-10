@@ -1,5 +1,6 @@
 @testable import FlowExternal
 @testable import FlowMetal
+@testable import FlowModuleConformance
 import FlowMedia
 import FlowModuleAPI
 import FlowTestSupport

@@ -11,7 +11,8 @@
 // Defines: TEST_NO_SUBTITLE_USE leaves subtitles.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
 // fail; TEST_LOADING_RECORD, a quoted path, counts in "loading_recorded" each entry and activate call during which that
 // file holds the module's id and a process id; TEST_NODE also uses display.node and display.node.metal4 and registers
-// the nodes; with TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out.
+// the nodes; with TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out;
+// TEST_LEAK_REF makes a FlowRef in activate and never releases it, so FlowModule.destroy never runs.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"
@@ -788,6 +789,9 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
     host->error_clear(host->ctx, &storage_error);
 #ifdef TEST_ACTIVATE_FAILS
     return fail(error, FLOW_ERROR_FAILED, "activation failed on purpose");
+#endif
+#ifdef TEST_LEAK_REF
+    (void)host->ref_make(host->ctx, NULL, NULL);
 #endif
 
     static const FlowStr schemes[] = {FLOW_STR("test"), FLOW_STR("TEST2")};

@@ -8,9 +8,9 @@ import Synchronization
 
 /// What one loaded image gets as `FlowHost`: the module's id, Flow's capabilities, its log under that id, errors,
 /// references, storage, and resources. Never freed, like the image it serves.
-final class NativeHost: Sendable {
+package final class NativeHost: Sendable {
     /// `FLOW_CAP_*` Flow implements.
-    static let capabilities: Set<String> = [
+    package static let capabilities: Set<String> = [
         FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
         FLOW_CAP_SUBTITLES_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
     ]

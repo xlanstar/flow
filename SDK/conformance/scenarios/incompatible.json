@@ -1,0 +1,16 @@
+{
+  "summary": "Registering a component of a capability Flow lacks fails with FLOW_ERROR_INCOMPATIBLE, and Flow keeps none.",
+  "without": ["audio.decoder", "display.node.metal4"],
+  "steps": [
+    {
+      "do": "activate",
+      "registered": { "video.decoder": ["video"], "audio.decoder": [], "display.node": [] },
+      "counters": { "register_video": "FLOW_OK", "register_audio": "FLOW_ERROR_INCOMPATIBLE" }
+    },
+    {
+      "do": "check",
+      "uses": ["display.node.metal4"],
+      "counters": { "register_invert": "FLOW_ERROR_INCOMPATIBLE", "node_destroy": 3 }
+    }
+  ]
+}

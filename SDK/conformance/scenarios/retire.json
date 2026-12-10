@@ -1,0 +1,19 @@
+{
+  "summary": "Retired, and once Flow let go of every factory, object, and reference, the module's FlowModule.destroy runs once: it holds no FlowRef of its own; Flow neither calls nor activates it again.",
+  "steps": [
+    { "do": "activate" },
+    { "do": "play", "url": "test://media" },
+    {
+      "do": "retire",
+      "destroyed": true,
+      "counters": { "module_destroy": 1, "factory_destroy": 5, "used_after_destroy": 0 }
+    },
+    { "do": "check", "uses": ["display.node.metal4"], "counters": { "node_destroy": 3, "node_destroy_off_main": 0 } },
+    {
+      "do": "activate",
+      "error": "retired until Flow restarts",
+      "counters": { "entry": 1, "module_destroy": 1, "used_after_destroy": 0 }
+    },
+    { "do": "registerAgain", "result": "FLOW_ERROR_REVOKED" }
+  ]
+}
