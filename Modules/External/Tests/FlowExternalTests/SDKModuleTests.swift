@@ -10,7 +10,6 @@ import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
 import Metal
-import OSLog
 import Testing
 
 /// An SDK's example of SDK/conformance/SPEC.md.
@@ -156,11 +155,7 @@ struct SDKModuleTests {
         let start = Date()
         let module = try await ActivatedSDKModule()
         #expect(module.fixture.text("storage") == module.registrar.storage.url.path(percentEncoded: false))
-        let store = try OSLogStore(scope: .currentProcessIdentifier)
-        let entries = try store.getEntries(at: store.position(date: start))
-            .compactMap { $0 as? OSLogEntryLog }
-            .filter { $0.subsystem == "Flow" && $0.category == "com.example.sdk" }
-        #expect(entries.map(\.composedMessage).contains("synthetic module activated"))
+        #expect(try await flowLogMessages(category: "com.example.sdk", since: start).contains("synthetic module activated"))
     }
 
     /// The module's `deinit` runs from FlowModule.destroy, once it is retired and nothing made from it is in use.

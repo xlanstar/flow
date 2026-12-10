@@ -5,6 +5,7 @@ import FlowMedia
 import FlowModuleAPI
 import FlowModuleFormat
 import Foundation
+import OSLog
 import Synchronization
 
 /// A `.flowmodule` bundle in a temporary directory, built from `TestModules/` as authors' tools do and signed ad hoc;
@@ -80,9 +81,23 @@ final class TestModule {
         root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: manifest).write(to: root.appending(path: "Contents/flowmodule.json"))
-        try await build(root, root.appending(path: "Contents/MacOS/Module.dylib"))
+        let binary = root.appending(path: "Contents/MacOS/Module.dylib")
+        try await build(root, binary)
+        Self.checkCode(of: binary)
         bundle = try ModuleBundle(at: root)
         if validated { try bundle.validate(for: HostSupport(abiMajors: 0...0, capabilities: NativeHost.capabilities)) }
+    }
+
+    /// Has the system check the new binary, as it does the first time a file is mapped executable (20 ms or more), here off
+    /// the main actor rather than in activate's dlopen, which every main-actor test would wait for. The mapping itself
+    /// fails: dyld registers the signature first.
+    private static func checkCode(of binary: URL) {
+        let file = open(binary.path, O_RDONLY)
+        guard file >= 0 else { return }
+        defer { close(file) }
+        let length = Int(getpagesize())
+        let mapping = mmap(nil, length, PROT_READ | PROT_EXEC, MAP_PRIVATE, file, 0)
+        if mapping != MAP_FAILED { munmap(mapping, length) }
     }
 
     private static let sdkBinary = Task {
@@ -270,6 +285,17 @@ final class TestModule {
             throw try TestModuleError(message: "\(tool): \(String(decoding: Data(contentsOf: errors), as: UTF8.self))")
         }
     }
+}
+
+/// The messages Flow logged under `category` since `start`; read off the main actor, as reading the store takes a second
+/// or more.
+@concurrent
+func flowLogMessages(category: String, since start: Date) async throws -> [String] {
+    let store = try OSLogStore(scope: .currentProcessIdentifier)
+    return try store.getEntries(at: store.position(date: start))
+        .compactMap { $0 as? OSLogEntryLog }
+        .filter { $0.subsystem == "Flow" && $0.category == category }
+        .map(\.composedMessage)
 }
 
 struct TestModuleError: Error, CustomStringConvertible {

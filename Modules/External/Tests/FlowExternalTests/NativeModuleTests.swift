@@ -5,7 +5,6 @@ import FlowModuleFormat
 import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
-import OSLog
 import Testing
 
 @MainActor
@@ -318,12 +317,9 @@ struct NativeModuleTests {
         let fixture = try await TestModule()
         let start = Date()
         try NativeModule(bundle: fixture.bundle).activate(RecordingComponentRegistrar().context)
-        let store = try OSLogStore(scope: .currentProcessIdentifier)
-        let entries = try store.getEntries(at: store.position(date: start))
-            .compactMap { $0 as? OSLogEntryLog }
-            .filter { $0.subsystem == "Flow" && $0.category == "com.example.synthetic" }
-        #expect(entries.map(\.composedMessage).contains("synthetic module activated"))
-        #expect(entries.contains { $0.composedMessage.hasPrefix("activated in ") }, "How long activate took")
+        let messages = try await flowLogMessages(category: "com.example.synthetic", since: start)
+        #expect(messages.contains("synthetic module activated"))
+        #expect(messages.contains { $0.hasPrefix("activated in ") }, "How long activate took")
     }
 }
 
