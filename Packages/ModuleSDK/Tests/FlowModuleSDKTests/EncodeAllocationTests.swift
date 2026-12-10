@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct EncodeAllocationTests {
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func countsTheAllocationsOfEncode() throws {
-        let host = try TestHost(entry: { FlowModuleSDK.entry(UniformsModule.self, host: $0, module: $1, error: $2) })
+        let host = try TestHost(moduleID: "com.example.uniforms", entry: { FlowModuleSDK.entry(UniformsModule.self, host: $0, module: $1, error: $2) })
         try host.activate()
         let device = try #require(MTLCreateSystemDefaultDevice())
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 2, height: 2, mipmapped: false)
@@ -39,7 +39,7 @@ final class UniformsNode: Metal4ShaderNode {
     private let frames = Mutex<[[UInt32]]>([])
 
     init(allocates: Bool) {
-        descriptor = NodeDescriptor(id: allocates ? "allocating" : "quiet", hook: .main, isPointwise: true)
+        descriptor = NodeDescriptor(id: allocates ? "com.example.uniforms.allocating" : "com.example.uniforms.quiet", hook: .main, isPointwise: true)
         self.allocates = allocates
     }
 

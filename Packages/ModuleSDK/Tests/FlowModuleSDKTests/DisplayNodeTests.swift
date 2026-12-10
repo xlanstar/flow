@@ -47,7 +47,7 @@ struct DisplayNodeTests {
 
     init() async throws {
         resources = try await SampleResources()
-        host = try TestHost(entry: sampleEntry, resources: resources.directory)
+        host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, resources: resources.directory)
         try host.activate()
     }
 
@@ -85,7 +85,7 @@ struct DisplayNodeTests {
 
     @Test(arguments: [Capability.displayNode, .displayNodeMetal4])
     func nodesNeedBothCapabilities(_ capability: Capability) throws {
-        let host = try TestHost(entry: sampleEntry, capabilities: Capability.all.subtracting([capability]))
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, capabilities: Capability.all.subtracting([capability]))
         try host.activate()
         #expect(host.displayNodes.isEmpty)
         #expect(host.logs.contains(TestHost.LogEntry(.error, "register invert -5 \(capability.rawValue) is not used by both Flow and the module")))
@@ -130,7 +130,7 @@ struct DisplayNodeTests {
         let context = NodeContext(hook: .main, scaledSize: input.size)
         #expect(try node("invert").configure(input: input, context: context) == NodeTextures(output: input))
 
-        let without = try TestHost(entry: sampleEntry)
+        let without = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         try without.activate()
         let invert = try #require(without.displayNodes.first)
         #expect(throws: ModuleError(.failed, "the bundle has no Contents/Resources")) { try invert.configure(input: input, context: context) }

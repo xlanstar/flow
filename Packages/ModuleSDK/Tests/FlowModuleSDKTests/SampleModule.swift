@@ -14,6 +14,8 @@ import Synchronization
 // cycle video (track 0), audio (1), subtitles (2); each is 2 bytes, [index, track], at index / 25 s.
 
 let sampleEntry: ModuleEntryPoint = { FlowModuleSDK.entry(SampleModule.self, host: $0, module: $1, error: $2) }
+/// The manifest's id, which its components' ids start with.
+let sampleModuleID = "com.example.sample"
 
 final class SampleModule: FlowModule {
     static let uses: Set<Capability> = Capability.all.union(["x-unknown-to-flow"])
@@ -23,7 +25,7 @@ final class SampleModule: FlowModule {
     init(host: ModuleHost) throws {
         guard host.capabilities.contains(.mediaDemuxer) else { throw ModuleError(.incompatible, "Flow lacks media.demuxer") }
         self.host = host
-        host.log(.info, "capabilities \(host.capabilities.count)")
+        host.log(.info, "\(host.moduleID): capabilities \(host.capabilities.count)")
     }
 
     deinit {

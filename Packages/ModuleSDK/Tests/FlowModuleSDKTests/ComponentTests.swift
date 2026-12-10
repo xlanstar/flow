@@ -10,7 +10,7 @@ struct ActivatedSample {
     let host: TestHost
 
     init() throws {
-        host = try TestHost(entry: sampleEntry)
+        host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         try host.activate()
     }
 

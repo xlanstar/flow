@@ -110,11 +110,12 @@ struct NativeDisplayNodeTests {
 
     @Test func registersEachNodeForItsRuntime() async throws {
         let (fixture, registrar) = try await Self.activate()
-        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken"])
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken"].map { "com.example.synthetic.\($0)" })
         #expect(registrar.renderNodes.allSatisfy { $0 is NativeMetal4ShaderNode && $0.runtime == Metal4DisplayRuntime.runtimeID })
-        #expect(registrar.node("invert").descriptor == NodeDescriptor(id: "invert", placement: .display(.main), isPointwise: true))
-        #expect(registrar.node("probe").descriptor == NodeDescriptor(
-            id: "probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+        let invert = NodeDescriptor(id: "com.example.synthetic.invert", placement: .display(.main), isPointwise: true)
+        #expect(registrar.node(invert.id).descriptor == invert)
+        #expect(registrar.node("com.example.synthetic.probe").descriptor == NodeDescriptor(
+            id: "com.example.synthetic.probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
             properties: ["com.example.strength"], bindings: [.main, DisplayTextureName("NATIVE")], savedTexture: DisplayTextureName("PROBE")
         ))
         for node in ["invert", "probe", "broken"] {
@@ -142,7 +143,7 @@ struct NativeDisplayNodeTests {
         #expect(fixture.registerNodeAgain() == FLOW_OK)
         module.deactivate()
         #expect(fixture.registerNodeAgain() == FLOW_ERROR_REVOKED)
-        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken", "late"])
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken", "late"].map { "com.example.synthetic.\($0)" })
     }
 
     @Test func resourcesAreTheBundles() async throws {
@@ -151,10 +152,10 @@ struct NativeDisplayNodeTests {
         #expect(fixture.text("library") == library.path(percentEncoded: false))
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
         let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2))
-        #expect(try registrar.node("invert").configure(input: spec, context: context) == NodeTextures(output: spec))
+        #expect(try registrar.node("com.example.synthetic.invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: library)
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
-            try registrar.node("invert").configure(input: spec, context: context)
+            try registrar.node("com.example.synthetic.invert").configure(input: spec, context: context)
         }
     }
 
@@ -179,7 +180,7 @@ struct NativeDisplayNodeTests {
             properties: ["com.example.strength": .int(40)],
             bindings: [.main: input]
         )
-        let textures = try registrar.node("probe").configure(input: input, context: context)
+        let textures = try registrar.node("com.example.synthetic.probe").configure(input: input, context: context)
         #expect(textures == NodeTextures(
             output: NodeSpec(
                 texture: TextureSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float),
@@ -202,7 +203,7 @@ struct NativeDisplayNodeTests {
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 33, height: 4), pixelFormat: .rgba16Float))
         let context = NodeContext(hook: .scaled, scaledSize: input.texture.size, bindings: [.main: input, .native: input])
         #expect(throws: NativeModuleError.invalid("33 scratch textures, room for 32")) {
-            try registrar.node("probe").configure(input: input, context: context)
+            try registrar.node("com.example.synthetic.probe").configure(input: input, context: context)
         }
     }
 
@@ -222,17 +223,17 @@ struct NativeDisplayNodeTests {
 
     @Test func setQualityReachesTheNode() async throws {
         let (fixture, registrar) = try await Self.activate()
-        registrar.node("probe").setQuality(1)
+        registrar.node("com.example.synthetic.probe").setQuality(1)
         #expect(fixture.counter("probe_quality") == 1)
     }
 
     @Test(.requiresMetal4) func prepareMakesTheResidencySet() async throws {
         let (fixture, registrar) = try await Self.activate()
         let device = try #require(MTLCreateSystemDefaultDevice())
-        let probe = try #require(registrar.node("probe") as? any Metal4ShaderNode)
+        let probe = try #require(registrar.node("com.example.synthetic.probe") as? any Metal4ShaderNode)
         try probe.prepare(device: device)
         #expect(probe.residencySet != nil)
-        #expect(try #require(registrar.node("invert") as? any Metal4ShaderNode).residencySet == nil)
+        #expect(try #require(registrar.node("com.example.synthetic.invert") as? any Metal4ShaderNode).residencySet == nil)
         #expect(fixture.counter("probe_prepare") == 1)
     }
 
@@ -240,7 +241,7 @@ struct NativeDisplayNodeTests {
     @Test(.requiresMetal4) func prepareFailureLeavesTheNodeOut() async throws {
         let (fixture, registrar) = try await Self.activate()
         let device = try #require(MTLCreateSystemDefaultDevice())
-        let broken = try #require(registrar.node("broken") as? any Metal4ShaderNode)
+        let broken = try #require(registrar.node("com.example.synthetic.broken") as? any Metal4ShaderNode)
         let failure = NativeModuleError.prepareFailed("broken on purpose (\(FLOW_ERROR_FAILED))")
         #expect(throws: failure) { try broken.prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
@@ -256,7 +257,7 @@ struct NativeDisplayNodeTests {
         let runner = try NodePassRunner()
         let input = try runner.texture(width: 7, height: 5) { x, y in SIMD4(Float(x) / 7, Float(y) / 5, 0.25, 0.75) }
         var drawn: [[SIMD4<Float>]] = []
-        let nodes: [any Metal4ShaderNode] = try [#require(registrar.node("invert") as? any Metal4ShaderNode), InvertNode()]
+        let nodes: [any Metal4ShaderNode] = try [#require(registrar.node("com.example.synthetic.invert") as? any Metal4ShaderNode), InvertNode()]
         for node in nodes {
             try node.prepare(device: runner.device)
             let output = try runner.texture(width: 7, height: 5)

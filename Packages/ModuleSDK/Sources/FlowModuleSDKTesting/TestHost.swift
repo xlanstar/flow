@@ -7,7 +7,7 @@ import Synchronization
 /// A module's entry point, `flow_module_v0`, as a Swift function:
 ///
 /// ```swift
-/// let host = try TestHost(entry: { host, module, error in
+/// let host = try TestHost(moduleID: "com.example.hello", entry: { host, module, error in
 ///     FlowModuleSDK.entry(MyModule.self, host: host, module: module, error: error)
 /// })
 /// ```
@@ -15,7 +15,7 @@ public typealias ModuleEntryPoint = @convention(c) (UnsafeRawPointer?, UnsafeMut
 
 /// A fake Flow for one module: calls its entry point, activates it, and drives the components it registers through
 /// flow_module.h as Flow does, so a module can be tested without Flow. Registration follows Flow's rules: main thread,
-/// only while active, only capabilities both sides list.
+/// only while active, only capabilities both sides list, only ids that start with the module's id and a dot.
 @MainActor
 public final class TestHost {
     /// What `FlowHost.log` received.
@@ -29,6 +29,8 @@ public final class TestHost {
         }
     }
 
+    /// `FlowHost.module_id`: the manifest's id.
+    public let moduleID: String
     /// The capabilities the module lists in `FlowModule.uses`.
     public let uses: Set<Capability>
     public private(set) var isActive = false
@@ -44,16 +46,17 @@ public final class TestHost {
     private let module: FlowModuleABI.FlowModule
     private let registry: RegistryState
 
-    /// Calls `entry` with a host listing `capabilities`; `storage` is what `FlowHost.storage_directory` makes and returns
-    /// from the first activation on, `resources` what `FlowHost.resources_directory` returns, as the bundle's
-    /// `Contents/Resources/` (none if `nil`).
+    /// Calls `entry` with a host of the module `moduleID` listing `capabilities`; `storage` is what
+    /// `FlowHost.storage_directory` makes and returns from the first activation on, `resources` what
+    /// `FlowHost.resources_directory` returns, as the bundle's `Contents/Resources/` (none if `nil`).
     public init(
+        moduleID: String,
         entry: ModuleEntryPoint,
         capabilities: Set<Capability> = Capability.all,
         storage: URL? = nil,
         resources: URL? = nil
     ) throws(ModuleError) {
-        let state = HostState(capabilities: capabilities, storage: storage, resources: resources)
+        let state = HostState(moduleID: moduleID, capabilities: capabilities, storage: storage, resources: resources)
         var module = FlowModuleABI.FlowModule.empty()
         var error = FlowError.empty()
         let code = withUnsafeMutablePointer(to: &module) { module in
@@ -68,6 +71,7 @@ public final class TestHost {
                 uses.insert(Capability(rawValue: list[index].string))
             }
         }
+        self.moduleID = moduleID
         self.uses = uses
         self.module = module
         self.state = state
@@ -132,6 +136,8 @@ public final class TestHost {
             throw ModuleError(.incompatible, "\(capability.rawValue) is not used by both Flow and the module")
         }
         guard !id.isEmpty else { throw ModuleError(.failed, "a component without an id") }
+        let prefix = moduleID + "."
+        guard id.hasPrefix(prefix), id.count > prefix.count else { throw ModuleError(.failed, "\(id) does not start with \(prefix)") }
         try add(state.lifetime.takeUnretainedValue())
     }
 
@@ -164,7 +170,7 @@ final class HostState: Sendable {
     /// `resources`' path, never freed; empty for none. Immutable, so read on any thread.
     private nonisolated(unsafe) let resources: FlowStr
 
-    init(capabilities: Set<Capability>, storage: URL?, resources: URL?) {
+    init(moduleID: String, capabilities: Set<Capability>, storage: URL?, resources: URL?) {
         self.storage = storage
         self.resources = arena.str(resources?.path(percentEncoded: false))
         let destroyed = destroyed
@@ -172,6 +178,7 @@ final class HostState: Sendable {
         let names = capabilities.map(\.rawValue).sorted().map(arena.str)
         vtable = .allocate(capacity: 1)
         var flow = FlowHost.empty()
+        flow.module_id = arena.str(moduleID)
         flow.capabilities = arena.copy(names)
         flow.capability_count = UInt32(names.count)
         flow.log = { ctx, level, message in

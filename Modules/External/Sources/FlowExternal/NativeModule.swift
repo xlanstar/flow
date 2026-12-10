@@ -131,7 +131,12 @@ final class LoadedImage {
             }
         }
         host.lifetime.takeUnretainedValue().module = module
-        let registry = NativeRegistry(capabilities: host.capabilities.intersection(uses), lifetime: host.lifetime, releases: host.releases)
+        let registry = NativeRegistry(
+            moduleID: host.moduleID,
+            capabilities: host.capabilities.intersection(uses),
+            lifetime: host.lifetime,
+            releases: host.releases
+        )
         return LoadedImage(host: host, registry: registry, module: module)
     }
 

@@ -47,21 +47,21 @@ final class FailingModule: FlowModule {
 
 @MainActor
 struct ModuleTests {
-    @Test func entryListsUsesAndSeesFlowsCapabilities() throws {
-        let host = try TestHost(entry: sampleEntry)
+    @Test func entryListsUsesAndSeesItsIDAndFlowsCapabilities() throws {
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         #expect(host.uses == Capability.all.union(["x-unknown-to-flow"]))
-        #expect(host.logs == [TestHost.LogEntry(.info, "capabilities \(Capability.all.count)")])
+        #expect(host.logs == [TestHost.LogEntry(.info, "com.example.sample: capabilities \(Capability.all.count)")])
         #expect(!host.isActive)
     }
 
     @Test func entryFailureCarriesTheModulesCodeAndMessage() {
         #expect(throws: ModuleError(.incompatible, "Flow lacks media.demuxer")) {
-            try TestHost(entry: sampleEntry, capabilities: [.videoDecoder])
+            try TestHost(moduleID: sampleModuleID, entry: sampleEntry, capabilities: [.videoDecoder])
         }
     }
 
     @Test func activateRegistersEveryComponent() throws {
-        let host = try TestHost(entry: sampleEntry)
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         try host.activate()
         #expect(host.mediaSources.map(\.id) == ["com.example.sample.source"])
         #expect(host.mediaSources.first?.schemes == ["sample"])
@@ -75,8 +75,21 @@ struct ModuleTests {
         }
     }
 
+    /// Only ids that start with the module's id and a dot: `com.example.samp` is a prefix of the sample's ids without one.
+    @Test(arguments: ["com.example.other", "com.example.samp"])
+    func registersOnlyIDsUnderTheModulesID(_ moduleID: String) throws {
+        let host = try TestHost(moduleID: moduleID, entry: sampleEntry)
+        try host.activate()
+        #expect(host.mediaSources.isEmpty)
+        #expect(host.displayNodes.isEmpty)
+        for kind in ["source", "invert"] {
+            let message = "register \(kind) -1 com.example.sample.\(kind) does not start with \(moduleID)."
+            #expect(host.logs.contains(TestHost.LogEntry(.error, message)))
+        }
+    }
+
     @Test func registersOnlyCapabilitiesFlowLists() throws {
-        let host = try TestHost(entry: sampleEntry, capabilities: Capability.all.subtracting([.audioDecoder]))
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, capabilities: Capability.all.subtracting([.audioDecoder]))
         try host.activate()
         #expect(host.audioDecoders.isEmpty)
         #expect(host.videoDecoders.count == 1)
@@ -84,7 +97,7 @@ struct ModuleTests {
     }
 
     @Test func registrationFollowsFlowsRules() throws {
-        let host = try TestHost(entry: { FlowModuleSDK.entry(RuleModule.self, host: $0, module: $1, error: $2) })
+        let host = try TestHost(moduleID: sampleModuleID, entry: { FlowModuleSDK.entry(RuleModule.self, host: $0, module: $1, error: $2) })
         try host.activate()
         #expect(host.logs.map(\.message) == [
             "demuxer: ok",
@@ -105,13 +118,13 @@ struct ModuleTests {
     }
 
     @Test func activateFailureCarriesTheModulesError() throws {
-        let host = try TestHost(entry: { FlowModuleSDK.entry(FailingModule.self, host: $0, module: $1, error: $2) })
+        let host = try TestHost(moduleID: sampleModuleID, entry: { FlowModuleSDK.entry(FailingModule.self, host: $0, module: $1, error: $2) })
         #expect(throws: ModuleError.self) { try host.activate() }
         #expect(!host.isActive)
     }
 
     @Test func reactivationRegistersAgain() throws {
-        let host = try TestHost(entry: sampleEntry)
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         try host.activate()
         host.deactivate()
         #expect(host.videoDecoders.isEmpty)
@@ -123,19 +136,19 @@ struct ModuleTests {
     @Test func storageDirectoryIsTheHosts() throws {
         let storage = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: storage) }
-        let host = try TestHost(entry: sampleEntry, storage: storage)
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, storage: storage)
         try host.activate()
         #expect(host.logs.contains(TestHost.LogEntry(.debug, "storage \(storage.path(percentEncoded: false))")))
         #expect(FileManager.default.fileExists(atPath: storage.path(percentEncoded: false)))
 
-        let without = try TestHost(entry: sampleEntry)
+        let without = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         try without.activate()
         #expect(!without.logs.contains { $0.message.hasPrefix("storage") })
     }
 
     /// Destroyed only once retired and every object made from the module is released; the module's `deinit` runs then.
     @Test func retiredModuleIsDestroyedAfterItsObjects() throws {
-        let host = try TestHost(entry: sampleEntry)
+        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
         try host.activate()
         var demuxer: TestDemuxer? = try host.demuxers[0].make(host.mediaSources[0].open(#require(URL(string: "sample://media"))))
         demuxer?.setEnabledTracks([0])

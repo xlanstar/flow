@@ -58,12 +58,24 @@ struct SDKModuleTests {
         #expect(registrar.videoDecoders.map(\.id) == ["com.example.sdk.video"])
         #expect(registrar.audioDecoders.map(\.id) == ["com.example.sdk.audio"])
         #expect(registrar.subtitleDecoders.map(\.id) == ["com.example.sdk.subtitle"])
-        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe"])
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["com.example.sdk.invert", "com.example.sdk.probe"])
         for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe"] {
             #expect(module.fixture.counter("register_\(kind)") == Int64(FLOW_OK), "\(kind)")
         }
         #expect(module.fixture.counter("entry") == 1)
         #expect(module.fixture.counter("host_capabilities") == Int64(NativeHost.capabilities.count))
+    }
+
+    @Test func refusesIDsOutsideTheModulesID() async throws {
+        let fixture = try await TestModule.sdk(manifest: TestModule.sdkManifest.merging(["id": "com.example.other"]) { $1 })
+        let registrar = RecordingComponentRegistrar()
+        try NativeModule(bundle: fixture.bundle).activate(registrar.context)
+        #expect(fixture.text("module_id") == "com.example.other")
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe"] {
+            #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
+        }
+        #expect(fixture.text("register_failure") == "com.example.sdk.probe does not start with com.example.other.")
+        #expect(registrar.mediaSources.isEmpty && registrar.subtitleDecoders.isEmpty && registrar.renderNodes.isEmpty)
     }
 
     @Test func registersOnlyCapabilitiesFlowHas() async throws {
@@ -361,14 +373,14 @@ struct SDKDisplayNodeTests {
         module = try await ActivatedSDKModule()
     }
 
-    func node(_ id: String) throws -> any Metal4ShaderNode {
-        try #require(module.registrar.node(id) as? any Metal4ShaderNode)
+    func node(_ name: String) throws -> any Metal4ShaderNode {
+        try #require(module.registrar.node("com.example.sdk.\(name)") as? any Metal4ShaderNode)
     }
 
     @Test func flowReadsTheDescriptors() throws {
-        #expect(try node("invert").descriptor == NodeDescriptor(id: "invert", placement: .display(.main), isPointwise: true))
+        #expect(try node("invert").descriptor == NodeDescriptor(id: "com.example.sdk.invert", placement: .display(.main), isPointwise: true))
         #expect(try node("probe").descriptor == NodeDescriptor(
-            id: "probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+            id: "com.example.sdk.probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
             properties: ["com.example.strength"], bindings: [.main, DisplayTextureName("NATIVE")], savedTexture: DisplayTextureName("PROBE")
         ))
     }

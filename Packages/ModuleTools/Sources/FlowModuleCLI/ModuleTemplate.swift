@@ -46,7 +46,7 @@ struct ModuleTemplate: Equatable {
             files += [
                 ("Package.swift", Self.swiftPackage(target)),
                 ("Sources/\(target)/\(target).swift", Self.swiftModule(target)),
-                ("Tests/\(target)Tests/\(target)Tests.swift", Self.swiftTests(target)),
+                ("Tests/\(target)Tests/\(target)Tests.swift", Self.swiftTests(target, id: id)),
             ]
         case .c:
             files += [("Package.swift", Self.cPackage(target)), ("Sources/\(target)/\(target).c", Self.cModule)]
@@ -136,7 +136,8 @@ struct ModuleTemplate: Equatable {
             }
 
             func activate(_ components: ComponentRegistry) throws {
-                // Register components here, e.g. `try components.register(MyVideoDecoderFactory())`.
+                // Register components here, e.g. `try components.register(MyVideoDecoderFactory())`; their ids start
+                // with the module's id and a dot.
                 host.log(.info, "activated")
             }
         }
@@ -144,7 +145,7 @@ struct ModuleTemplate: Equatable {
         """
     }
 
-    private static func swiftTests(_ target: String) -> String {
+    private static func swiftTests(_ target: String, id: String) -> String {
         """
         import FlowModuleSDK
         import FlowModuleSDKTesting
@@ -155,7 +156,7 @@ struct ModuleTemplate: Equatable {
         struct \(target)Tests {
             @Test func activates() throws {
                 // A closure: passing flowModuleV0 itself would define flow_module_v0 again in the tests.
-                let host = try TestHost(entry: { FlowModuleSDK.entry(\(target)Module.self, host: $0, module: $1, error: $2) })
+                let host = try TestHost(moduleID: \(json(id)), entry: { FlowModuleSDK.entry(\(target)Module.self, host: $0, module: $1, error: $2) })
                 try host.activate()
                 #expect(host.logs == [TestHost.LogEntry(.info, "activated")])
             }
@@ -201,8 +202,8 @@ struct ModuleTemplate: Equatable {
         (void)ctx;
         (void)registry;
         (void)error;
-        // Register components here, e.g. registry->register_video_decoder(registry->ctx, &info, &factory, error), and
-        // list their capabilities in FlowModule.uses.
+        // Register components here, e.g. registry->register_video_decoder(registry->ctx, &info, &factory, error), with
+        // ids that start with FlowHost.module_id and a dot, and list their capabilities in FlowModule.uses.
         flow_host->log(flow_host->ctx, FLOW_LOG_INFO, (FlowStr)FLOW_STR("activated"));
         return FLOW_OK;
     }

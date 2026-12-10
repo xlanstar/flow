@@ -66,7 +66,8 @@ public func flowTestCounter(_ name: UnsafePointer<CChar>) -> Int64 {
 }
 
 /// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure;
-/// "probe_context": the context of probe's last configure, as the SDK read it.
+/// "probe_context": the context of probe's last configure, as the SDK read it; "module_id": `host.moduleID`;
+/// "register_failure": the message of the last registration that failed.
 @_cdecl("flow_test_text")
 public func flowTestText(_ name: UnsafePointer<CChar>) -> UnsafePointer<CChar> {
     let address = texts.withLock { $0[String(cString: name)] } ?? UInt(bitPattern: strdup(""))
@@ -99,6 +100,7 @@ final class SDKModule: FlowModule {
     init(host: ModuleHost) throws {
         guard host.capabilities.contains(.mediaDemuxer) else { throw ModuleError(.incompatible, "Flow lacks media.demuxer") }
         store("host_capabilities", Int64(host.capabilities.count))
+        store("module_id", text: host.moduleID)
         Self.host = host
     }
 
@@ -123,9 +125,7 @@ final class SDKModule: FlowModule {
         }
     }
 
-    func deactivate() {
-        count("deactivate")
-    }
+    func deactivate() { count("deactivate") }
 
     /// Stores the code `register_<kind>` failed with, or 0.
     private func registered(_ kind: String, _ register: () throws -> Void) {
@@ -134,6 +134,7 @@ final class SDKModule: FlowModule {
             store("register_\(kind)", 0)
         } catch {
             store("register_\(kind)", Int64((error as? ModuleError)?.code.rawValue ?? -1))
+            store("register_failure", text: (error as? ModuleError)?.message ?? String(describing: error))
         }
     }
 }
@@ -521,7 +522,7 @@ final class Prepared<Value>: @unchecked Sendable {
 }
 
 final class SDKInvertNode: Metal4ShaderNode {
-    let descriptor = NodeDescriptor(id: "invert", hook: .main, isPointwise: true)
+    let descriptor = NodeDescriptor(id: "com.example.sdk.invert", hook: .main, isPointwise: true)
     let host: ModuleHost
     private let kernel = Prepared<(state: any MTLComputePipelineState, table: any MTL4ArgumentTable)>()
 
@@ -583,7 +584,7 @@ private func describe(_ value: PropertyValue) -> String {
 /// Records what Flow passes; `encode` must not allocate, as on the Render thread. Fractions are stored × 1000.
 final class SDKProbeNode: Metal4ShaderNode {
     let descriptor = NodeDescriptor(
-        id: "probe", hook: .scaled, readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
+        id: "com.example.sdk.probe", hook: .scaled, readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
         properties: ["com.example.strength"], bindings: ["MAIN", "NATIVE"], savedTexture: "PROBE"
     )
     private let residency = Prepared<any MTLResidencySet>()

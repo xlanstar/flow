@@ -103,7 +103,7 @@ enum SyntheticModuleBundle {
     /// The module's `invert`, FlowMetal's `InvertNode` in Objective-C behind the C ABI.
     @MainActor
     static func invertNode() throws -> any ShaderNode {
-        guard let node = try activated().renderNodes.first(where: { $0.descriptor.id == "invert" }) as? any ShaderNode else {
+        guard let node = try activated().renderNodes.first(where: { $0.descriptor.id == "com.example.synthetic.invert" }) as? any ShaderNode else {
             throw BundleError(message: "no invert node")
         }
         return node

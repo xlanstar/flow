@@ -32,6 +32,7 @@
 ### Improvement
 
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）
+- 第三方模組的元件與節點 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗，避免與其他模組撞名；模組以 `FlowHost.module_id`（SDK 的 `ModuleHost.moduleID`）取得自己的 id，`FlowModuleSDKTesting` 的 `TestHost` 須指定 `moduleID` 並同樣檢查
 - ProRes 改用 VideoToolbox 原生的 16-bit 輸出，解碼少一次轉換；ProRes 4444 保留 12-bit，不再降為 10-bit
 - 有 AV1 硬體解碼器的晶片（M3 起）改以硬體解碼 AV1（Main），1080p 的 CPU 用量約為軟體解碼的三分之一；硬體解碼失敗時改以軟體解碼繼續播放。這些晶片也可播放 10-bit 單色 AV1
 - MCP `command` tool 的說明列出各 Command 的用法與說明；設定視窗編輯快捷鍵時，參數不符會列出該 Command 的用法

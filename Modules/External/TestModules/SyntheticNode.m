@@ -342,16 +342,16 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
         strcpy(library_path + path.length, name);
     }
     host->error_clear(host->ctx, &error);
-    store(COUNTER_REGISTER_INVERT, register_node("invert", &invert_node));
+    store(COUNTER_REGISTER_INVERT, register_node("com.example.synthetic.invert", &invert_node));
 #ifndef TEST_NO_PROBE
-    store(COUNTER_REGISTER_PROBE, register_node("probe", &probe_node));
+    store(COUNTER_REGISTER_PROBE, register_node("com.example.synthetic.probe", &probe_node));
 #endif
-    store(COUNTER_REGISTER_BROKEN, register_node("broken", &broken_node));
-    store(COUNTER_REGISTER_UNKNOWN_RUNTIME, register_node("unknown-runtime", &unknown_runtime_node));
-    store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("bad-descriptor", &bad_descriptor_node));
+    store(COUNTER_REGISTER_BROKEN, register_node("com.example.synthetic.broken", &broken_node));
+    store(COUNTER_REGISTER_UNKNOWN_RUNTIME, register_node("com.example.synthetic.unknown-runtime", &unknown_runtime_node));
+    store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("com.example.synthetic.bad-descriptor", &bad_descriptor_node));
 }
 
 /// Registers another probe through the registry of the last activation, as a module that kept it would; the result.
 __attribute__((visibility("default"))) int32_t flow_test_register_node_again(void) {
-    return register_node("late", &probe_node);
+    return register_node("com.example.synthetic.late", &probe_node);
 }

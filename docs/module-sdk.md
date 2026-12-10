@@ -103,6 +103,7 @@ struct HelloSource: MediaSource {
 | `.subtitlesDecoder` | `SubtitleDecoderFactory` → `SubtitleDecoder` | 依 `support` 選用；事件寫入 `SubtitleEventSink` |
 | `.displayNode`、`.displayNodeMetal4` | `Metal4ShaderNode` | 見 [Display Graph 節點](#display-graph-節點) |
 
+- 元件與節點的 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗；模組 id 為 `host.moduleID`（C 為 `FlowHost.module_id`），即 manifest 的 `id`。
 - `make`、`open` 拋錯時 Flow 改試下一個實作。
 - 元件的方法都在 Flow 的背景執行緒呼叫，可阻塞；只有 `cancel` 可能來自任何執行緒，用來讓阻塞中的呼叫盡快返回。
 - 各方法的細節寫在 SDK 的文件註解。
@@ -141,7 +142,7 @@ struct Kernel: @unchecked Sendable {   // pipeline state 可跨執行緒；argum
 }
 
 final class InvertNode: Metal4ShaderNode {
-    let descriptor = NodeDescriptor(id: "invert", hook: .main, isPointwise: true)
+    let descriptor = NodeDescriptor(id: "com.example.hello.invert", hook: .main, isPointwise: true)
     let host: ModuleHost
     private let kernel = Mutex<Kernel?>(nil)
 
@@ -204,7 +205,7 @@ import Testing
 @MainActor
 struct HelloTests {
     @Test func readsHelloURLs() throws {
-        let host = try TestHost(entry: { FlowModuleSDK.entry(HelloModule.self, host: $0, module: $1, error: $2) })
+        let host = try TestHost(moduleID: "com.example.hello", entry: { FlowModuleSDK.entry(HelloModule.self, host: $0, module: $1, error: $2) })
         try host.activate()
         let source = try host.mediaSources[0].open(#require(URL(string: "hello://world")))
         var bytes = [UInt8](repeating: 0, count: 8)
@@ -217,7 +218,7 @@ struct HelloTests {
 - `mediaSources`、`demuxers`、`videoDecoders`、`audioDecoders`、`subtitleDecoders` 是註冊的元件，會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
 - `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:textures:)` 以 `configure` 的結果在 GPU 上跑一次 pass（含 scratch 紋理）並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
 - `encodeAllocations(input:textures:)` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
-- `TestHost(entry:capabilities:storage:resources:)` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowModuleShaders` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
+- `TestHost(moduleID:entry:capabilities:storage:resources:)`：`moduleID` 為 manifest 的 `id`，同 Flow 檢查元件的 id；`capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowModuleShaders` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 
 ## 建置與打包
@@ -265,7 +266,7 @@ struct HelloTests {
 
 | 鍵 | 說明 |
 | --- | --- |
-| `id` | 必要；反向 DNS，也是模組資料夾的名稱 |
+| `id` | 必要；反向 DNS，也是模組資料夾的名稱與元件 id 的前綴 |
 | `name` | 必要；顯示名稱 |
 | `version` | 必要；SemVer |
 | `abi` | 必要；ABI 版本，須與入口 `flow_module_v<abi>` 相符 |

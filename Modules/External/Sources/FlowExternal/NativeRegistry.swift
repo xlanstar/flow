@@ -11,6 +11,8 @@ final class NativeRegistry {
     var registry: (any ComponentRegistry)?
     /// Flow's and the module's in common.
     let capabilities: Set<String>
+    /// What every component id starts with: the module's id and a dot.
+    let idPrefix: String
     /// The struct the module may keep a pointer to; never freed, like the image.
     let vtable: UnsafeMutablePointer<FlowComponentRegistry>
     /// Each factory registered holds it.
@@ -18,8 +20,9 @@ final class NativeRegistry {
     /// Releases display nodes on the main thread.
     let releases: MainThreadRelease
 
-    init(capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>, releases: MainThreadRelease) {
+    init(moduleID: String, capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>, releases: MainThreadRelease) {
         self.capabilities = capabilities
+        idPrefix = moduleID + "."
         self.lifetime = lifetime
         self.releases = releases
         vtable = .allocate(capacity: 1)
@@ -58,8 +61,8 @@ final class NativeRegistry {
         vtable.pointee.ctx = Unmanaged.passUnretained(self).toOpaque()
     }
 
-    /// One `register_*`: checks the thread, the activation, and the capability, then lets `register` wrap the factory
-    /// and register it. The module keeps a factory whose registration failed.
+    /// One `register_*`: checks the thread, the activation, the capability, and the id, then lets `register` wrap the
+    /// factory and register it. The module keeps a factory whose registration failed.
     private nonisolated static func register<VTable: ModuleVTable>(
         _ ctx: UnsafeMutableRawPointer?,
         _ capability: String,
@@ -103,6 +106,10 @@ extension NativeRegistry {
         guard let registry else { return (FLOW_ERROR_REVOKED, "the module is deactivated") }
         guard capabilities.contains(capability) else {
             return (FLOW_ERROR_INCOMPATIBLE, "\(capability) is not used by both Flow and the module")
+        }
+        // One namespace across Flow and every module: e.g. `render.scale` names a node by its id.
+        guard info.id.hasPrefix(idPrefix), info.id.count > idPrefix.count else {
+            return (FLOW_ERROR_FAILED, "\(info.id) does not start with \(idPrefix)")
         }
         let object = ModuleObject(vtable, lifetime: lifetime.takeUnretainedValue())
         do {

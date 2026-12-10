@@ -146,6 +146,10 @@ typedef struct FlowHost {
     /// The bundle's Contents/Resources/ (e.g. a metallib) as a path valid for the life of the process. Fails if the
     /// bundle has none.
     int32_t (*resources_directory)(void *ctx, FlowStr *path, FlowError *error);
+    /// The manifest's id, valid for the life of the process. Every FlowComponentInfo.id starts with it and a dot, e.g.
+    /// `com.example.av1.decoder`; registering any other fails. Added in ABI 0 without a capability: check `size` first,
+    /// as Flow before it ends FlowHost before this field.
+    FlowStr module_id;
 } FlowHost;
 
 // MARK: Media descriptions
@@ -795,7 +799,7 @@ typedef struct FlowMetal4Node {
 /// Identifies a component.
 typedef struct FlowComponentInfo {
     uint32_t size;
-    /// Stable id, e.g. `com.example.av1.decoder`.
+    /// Stable id: FlowHost.module_id, a dot, and a name, e.g. `com.example.av1.decoder`.
     FlowStr id;
     /// Media sources: the lowercased URL schemes they open, e.g. `smb`.
     const FlowStr *schemes;

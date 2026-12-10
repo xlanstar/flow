@@ -95,16 +95,28 @@ __attribute__((visibility("default"))) int64_t flow_test_counter(const char *nam
 static const FlowHost *host;
 static char storage_path[1024];
 static char open_failure[256];
+static char module_id[256];
+static char register_failure[256];
 
-/// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure.
+/// "storage": the directory storage_directory returned; "open_failure": the message of the opener's failure;
+/// "module_id": FlowHost.module_id; "register_failure": the message of the last registration that failed.
 __attribute__((visibility("default"))) const char *flow_test_text(const char *name) {
     if (strcmp(name, "storage") == 0) return storage_path;
     if (strcmp(name, "open_failure") == 0) return open_failure;
+    if (strcmp(name, "module_id") == 0) return module_id;
+    if (strcmp(name, "register_failure") == 0) return register_failure;
 #ifdef TEST_NODE
     const char *text = synthetic_node_text(name);
     if (text) return text;
 #endif
     return "";
+}
+
+/// `text` into `buffer`, NUL-terminated and cut to fit.
+static void copy_text(char *buffer, size_t size, FlowStr text) {
+    size_t length = text.length < size - 1 ? (size_t)text.length : size - 1;
+    if (length > 0) memcpy(buffer, text.data, length);
+    buffer[length] = 0;
 }
 
 static int same(FlowStr text, const char *literal) {
@@ -371,9 +383,7 @@ static void use_opener(const FlowMediaOpener *opener) {
     }
     if (opener->open(opener->ctx, (FlowStr)FLOW_STR("test://fail"), &opened, &error) != FLOW_OK) {
         count(COUNTER_OPEN_FAILED);
-        uint64_t length = error.message.length < sizeof(open_failure) - 1 ? error.message.length : sizeof(open_failure) - 1;
-        memcpy(open_failure, error.message.data, length);
-        open_failure[length] = 0;
+        copy_text(open_failure, sizeof(open_failure), error.message);
     }
     host->error_clear(host->ctx, &error);
     // Built against a header whose FlowMediaSource ends before `destroy`: Flow must refuse it.
@@ -718,10 +728,13 @@ __attribute__((visibility("default"))) int32_t flow_test_register_again(void) {
     return result;
 }
 
-/// Records the result; the module keeps and destroys a factory Flow refused.
+/// Records the result and a failure's message; the module keeps and destroys a factory Flow refused.
 static void registered(int counter, int32_t result, void (*destroy)(void *ctx), FlowError *error) {
     atomic_store(&counters[counter], result);
-    if (result != FLOW_OK) destroy(NULL);
+    if (result != FLOW_OK) {
+        destroy(NULL);
+        copy_text(register_failure, sizeof(register_failure), error->message);
+    }
     host->error_clear(host->ctx, error);
 }
 
@@ -811,6 +824,9 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
     count(COUNTER_ENTRY);
     check_loading_record();
     host = flow;
+    if (flow->size >= offsetof(FlowHost, module_id) + sizeof(FlowStr)) {
+        copy_text(module_id, sizeof(module_id), flow->module_id);
+    }
     atomic_store(&counters[COUNTER_HOST_CAPABILITIES], flow->capability_count);
 #ifdef TEST_REQUIRE
     int found = 0;

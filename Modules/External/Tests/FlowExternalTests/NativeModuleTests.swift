@@ -42,6 +42,20 @@ struct NativeModuleTests {
         #expect(fixture.counter("host_capabilities") == Int64(NativeHost.capabilities.count))
     }
 
+    /// Ids must start with the manifest's id and a dot: `com.example.synth` is a prefix of the module's ids without one.
+    @Test(arguments: ["com.example.other", "com.example.synth"])
+    func refusesIDsOutsideTheModulesID(_ id: String) async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"], manifest: TestModule.manifest.merging(["id": id]) { $1 })
+        let registrar = RecordingComponentRegistrar()
+        try NativeModule(bundle: fixture.bundle).activate(registrar.context)
+        #expect(fixture.text("module_id") == id)
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
+            #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
+        }
+        #expect(fixture.text("register_failure") == "com.example.synthetic.subtitle does not start with \(id).")
+        #expect(registrar.mediaSources.isEmpty && registrar.subtitleDecoders.isEmpty && registrar.renderNodes.isEmpty)
+    }
+
     @Test func entryRunsOncePerProcess() async throws {
         let fixture = try await TestModule()
         for _ in 0..<2 {

@@ -6,8 +6,8 @@ import Foundation
 import os
 import Synchronization
 
-/// What one loaded image gets as `FlowHost`: Flow's capabilities, its log under the module's id, errors, references,
-/// storage, and resources. Never freed, like the image it serves.
+/// What one loaded image gets as `FlowHost`: the module's id, Flow's capabilities, its log under that id, errors,
+/// references, storage, and resources. Never freed, like the image it serves.
 final class NativeHost: Sendable {
     /// `FLOW_CAP_*` Flow implements.
     static let capabilities: Set<String> = [
@@ -43,6 +43,7 @@ final class NativeHost: Sendable {
         let list = UnsafeMutablePointer<FlowStr>.allocate(capacity: max(names.count, 1))
         list.initialize(from: names, count: names.count)
         var host = FlowHost.empty()
+        host.module_id = NativeHost.persistentStr(moduleID)
         host.capabilities = UnsafePointer(list)
         host.capability_count = UInt32(names.count)
         host.log = { ctx, level, message in

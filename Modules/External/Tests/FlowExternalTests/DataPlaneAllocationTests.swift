@@ -51,7 +51,7 @@ struct DataPlaneAllocationTests {
         var registrar: RecordingComponentRegistrar? = RecordingComponentRegistrar()
         let module = NativeModule(bundle: fixture.bundle)
         try module.activate(#require(registrar).context)
-        var probe: (any Metal4ShaderNode)? = try #require(registrar?.node("probe") as? any Metal4ShaderNode)
+        var probe: (any Metal4ShaderNode)? = try #require(registrar?.node("com.example.synthetic.probe") as? any Metal4ShaderNode)
         try Self.expectEncodingAllocatesNothing(#require(probe), in: fixture, scratch: 2)
         #expect(fixture.counter("probe_textures") == 1)
 
@@ -70,7 +70,11 @@ struct DataPlaneAllocationTests {
     @Test(.requiresMetal4) func encodingSDKNodesAllocatesNothing() async throws {
         let module = try await ActivatedSDKModule()
         // The SDK's probe also reads the last scratch texture's width.
-        try Self.expectEncodingAllocatesNothing(#require(module.registrar.node("probe") as? any Metal4ShaderNode), in: module.fixture, scratch: 2004)
+        try Self.expectEncodingAllocatesNothing(
+            #require(module.registrar.node("com.example.sdk.probe") as? any Metal4ShaderNode),
+            in: module.fixture,
+            scratch: 2004
+        )
     }
 
     /// Encodes a probe node 200 times, with two bindings and two scratch textures, and checks what it recorded, `scratch`

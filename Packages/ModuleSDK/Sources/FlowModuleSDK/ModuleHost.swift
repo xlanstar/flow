@@ -57,8 +57,8 @@ public enum LogLevel: Sendable, Hashable {
     }
 }
 
-/// What Flow gives the module (`FlowHost`): its capabilities, its log, references it counts, and storage. Valid for the
-/// life of the process; every method may be called on any thread.
+/// What Flow gives the module (`FlowHost`): its id, Flow's capabilities, its log, references it counts, and storage.
+/// Valid for the life of the process; every method may be called on any thread.
 public struct ModuleHost: @unchecked Sendable {
     /// The SDK's copy of Flow's struct, zero past the size Flow wrote; never freed, like Flow's.
     // @unchecked Sendable: the copy is immutable, and Flow's functions may be called on any thread.
@@ -75,6 +75,10 @@ public struct ModuleHost: @unchecked Sendable {
     package init(borrowing host: UnsafePointer<FlowHost>) {
         vtable = host
     }
+
+    /// The manifest's id. Every component id starts with it and a dot, e.g. `com.example.av1.decoder` for
+    /// `com.example.av1`; registering any other fails.
+    public var moduleID: String { vtable.pointee.module_id.string }
 
     /// The capabilities Flow implements.
     public var capabilities: Set<Capability> {

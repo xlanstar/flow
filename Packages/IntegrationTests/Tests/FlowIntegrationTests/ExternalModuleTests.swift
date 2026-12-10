@@ -122,15 +122,15 @@ struct ExternalModuleTests {
         #expect(player.nodes.isEmpty)
 
         // The same id: plans name their nodes.
-        let builtIn = try InvertNode(id: "invert")
+        let builtIn = try InvertNode(id: "com.example.synthetic.invert")
         try player.registrar.register(builtIn)
-        let expected = try await player.picture(running: "invert")
+        let expected = try await player.picture(running: builtIn.descriptor.id)
         let invertPlan = player.session.displayPlan
         try player.registrar.unregister(builtIn)
         #expect(await player.harness.wait { player.session.displayPlan == plain })
 
         try player.harness.host.setEnabled(true, module: SyntheticModuleBundle.id)
-        let drawn = try await player.picture(running: "invert")
+        let drawn = try await player.picture(running: builtIn.descriptor.id)
         #expect(player.session.displayPlan == invertPlan)
         #expect(drawn.count == expected.count)
         #expect(zip(drawn, expected).count { $0 != $1 } == 0)
@@ -146,8 +146,9 @@ struct ExternalModuleTests {
     @Test(.requiresMetal4) func failedPrepareLeavesOnlyThatNodeOut() async throws {
         let module = try await SyntheticModuleBundle(nodes: true)
         let player = try await OffscreenNodePlayer(module: module, enabled: true, nodes: [InvertNode(id: "flow-invert")])
-        #expect(await player.harness.wait { ["flow-invert", "invert"].allSatisfy { id in player.nodes.contains { $0.id == id && $0.pass != nil } } })
-        let broken = player.nodes.first { $0.id == "broken" }
+        let running = ["flow-invert", "com.example.synthetic.invert"]
+        #expect(await player.harness.wait { running.allSatisfy { id in player.nodes.contains { $0.id == id && $0.pass != nil } } })
+        let broken = player.nodes.first { $0.id == "com.example.synthetic.broken" }
         #expect(broken?.pass == nil)
         #expect(broken?.skippedReason == "configure failed: prepare failed: broken on purpose (-1)")
         await player.session.shutdown()
