@@ -6,7 +6,8 @@
 // block_align; test://small-source opens test://media through the opener into a FlowMediaSource too small to hold
 // `destroy`, counting Flow's refusal in "open_too_small_refused"; the video decoder pushes a frame without a pixel buffer
 // for a packet starting with 'N', and for one starting with 'P' the one pixel buffer it reuses, so decoding it allocates
-// nothing; the binary also exports flow_module_v1, which aborts.
+// nothing; for 'F', 'W', and 'M' a new 64x48 buffer: full-range NV12, BGRA, and NV12 not IOSurface-backed; the binary
+// also exports flow_module_v1, which aborts.
 //
 // Defines: TEST_NO_SUBTITLE_USE leaves subtitle.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
 // fail, TEST_ACTIVATE_CRASHES crash, and TEST_ACTIVATE_HANGS never return; TEST_LOADING_RECORD, a quoted path, counts
@@ -483,6 +484,26 @@ static void video_push_held(VideoDecoder *decoder) {
     video_release_held(decoder);
 }
 
+/// Pushes a new buffer of `type` and releases it.
+static int32_t video_push_made(VideoDecoder *decoder, const FlowPacket *packet, OSType type, int iosurface, FlowError *error) {
+    CFDictionaryRef surface = CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks,
+                                                 &kCFTypeDictionaryValueCallBacks);
+    const void *keys[] = {kCVPixelBufferIOSurfacePropertiesKey};
+    const void *objects[] = {surface};
+    CFDictionaryRef attributes = CFDictionaryCreate(NULL, keys, objects, iosurface ? 1 : 0, &kCFTypeDictionaryKeyCallBacks,
+                                                    &kCFTypeDictionaryValueCallBacks);
+    CVPixelBufferRef buffer = NULL;
+    CVReturn made = CVPixelBufferCreate(NULL, 64, 48, type, attributes, &buffer);
+    CFRelease(attributes);
+    CFRelease(surface);
+    if (made != kCVReturnSuccess) return fail(error, FLOW_ERROR_FAILED, "no pixel buffer");
+    FlowVideoFrame frame = {.size = sizeof(FlowVideoFrame), .generation = packet->generation, .pixel_buffer = buffer,
+                            .pts = packet->pts, .duration = packet->duration};
+    decoder->sink.push(decoder->sink.ctx, &frame);
+    CVPixelBufferRelease(buffer);
+    return FLOW_OK;
+}
+
 static int32_t video_decode(void *ctx, const FlowPacket *packet, FlowError *error) {
     VideoDecoder *decoder = ctx;
     uint8_t first = packet->byte_count > 0 ? packet->bytes[0] : 0;
@@ -493,6 +514,9 @@ static int32_t video_decode(void *ctx, const FlowPacket *packet, FlowError *erro
         decoder->sink.push(decoder->sink.ctx, &frame);
         return FLOW_OK;
     }
+    if (first == 'F') return video_push_made(decoder, packet, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, 1, error);
+    if (first == 'W') return video_push_made(decoder, packet, kCVPixelFormatType_32BGRA, 1, error);
+    if (first == 'M') return video_push_made(decoder, packet, FLOW_PIXEL_FORMAT_NV12, 0, error);
     if (first == 'P') {
         if (!decoder->reused && CVPixelBufferPoolCreatePixelBuffer(NULL, decoder->pool, &decoder->reused) != kCVReturnSuccess) {
             return fail(error, FLOW_ERROR_FAILED, "no pixel buffer");

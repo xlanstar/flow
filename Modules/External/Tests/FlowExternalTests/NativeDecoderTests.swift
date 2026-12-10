@@ -109,6 +109,23 @@ struct NativeVideoDecoderTests {
         #expect(sink.decreases == 1)
     }
 
+    @Test(arguments: ["W000", "M000"])
+    func dropsAFrameNotIOSurfaceBackedInTheOutputFormat(_ packet: String) throws {
+        let sink = RecordingFrameSink()
+        let decoder = try make(sink: sink)
+        try decoder.decode(PacketBytes(Array(packet.utf8)).packet())
+        #expect(sink.frames.isEmpty)
+        #expect(sink.decreases == 1)
+    }
+
+    @Test func pushesAFullRangeFrame() throws {
+        let sink = RecordingFrameSink()
+        let decoder = try make(sink: sink)
+        try decoder.decode(PacketBytes(Array("F000".utf8)).packet())
+        #expect(sink.frames.map { CVPixelBufferGetPixelFormatType($0.pixelBuffer) } == [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange])
+        #expect(sink.decreases == 0)
+    }
+
     @Test func destroyedWhenReleased() throws {
         _ = try make()
         #expect(module.fixture.counter("video_destroy") == 1)

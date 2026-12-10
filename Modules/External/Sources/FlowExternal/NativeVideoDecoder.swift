@@ -3,6 +3,7 @@ import FlowDiagnostics
 import FlowMedia
 import FlowModuleABI
 import FlowModuleAPI
+import IOSurface
 import os
 import Synchronization
 
@@ -189,14 +190,18 @@ final class FrameSinkBridge: Sendable {
 
     private func push(_ frame: FlowVideoFrame) {
         guard let unmanaged = frame.pixel_buffer, let pts = frame.pts.mediaTime else { return reject("a frame without a buffer or time") }
-        // Borrowed, by CF's Get rule: the frame retains it.
-        let buffer = unmanaged.takeUnretainedValue()
-        let type = UInt64(CVPixelBufferGetPixelFormatType(buffer)), expected = expected.load(ordering: .relaxed)
-        guard expected == 0 || type == expected >> 32 || type == expected & 0xFFFF_FFFF, CVPixelBufferGetIOSurface(buffer) != nil else {
+        // Borrowed, by CF's Get rule: the frame retains the buffer, and the buffer its surface; only VideoFrame retains.
+        // The surface's format is CoreVideo's; CVPixelBufferGetPixelFormatType looks it up in a dictionary, half the
+        // adapter's cost per frame.
+        let type = unmanaged._withUnsafeGuaranteedRef { buffer in
+            CVPixelBufferGetIOSurface(buffer)?._withUnsafeGuaranteedRef { UInt64(IOSurfaceGetPixelFormat($0)) }
+        }
+        let expected = expected.load(ordering: .relaxed)
+        guard let type, expected == 0 || type == expected >> 32 || type == expected & 0xFFFF_FFFF else {
             return reject("a frame not IOSurface-backed in the output format")
         }
         sink.push(VideoFrame(
-            pixelBuffer: buffer,
+            pixelBuffer: unmanaged.takeUnretainedValue(),
             pts: pts,
             duration: frame.duration.mediaTime ?? .zero,
             color: ColorInfo(
