@@ -118,8 +118,8 @@ private final class ScenarioSession {
     /// The original manifest id, for `{id}`.
     let id: String
     let capabilities: Set<String>
-    /// Where each activation's `ModuleContext.storage` goes.
-    let storage: URL
+    /// Every activation's `ModuleContext.storage`: Flow keeps one per module, and the host its first path.
+    let storage: TemporaryModuleStorage
     private var module: NativeModule?
     private var registrar: RecordingComponentRegistrar?
     /// An `activate` step that expected no error threw.
@@ -131,7 +131,7 @@ private final class ScenarioSession {
         self.bundle = bundle
         self.id = id
         self.capabilities = capabilities
-        self.storage = storage
+        self.storage = TemporaryModuleStorage(in: storage)
     }
 
     /// `FlowModule.uses`, once the entry point succeeded.
@@ -177,7 +177,7 @@ private final class ScenarioSession {
             break
         case .activate:
             if self.registrar != nil { previousRegistrations = registrations }
-            let registrar = RecordingComponentRegistrar(storage: TemporaryModuleStorage(in: storage))
+            let registrar = RecordingComponentRegistrar(storage: storage)
             // Also when activate fails, so `registered` sees what this activation registered.
             self.registrar = registrar
             let module = NativeModule(bundle: bundle, capabilities: capabilities)

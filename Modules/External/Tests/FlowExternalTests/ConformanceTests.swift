@@ -224,6 +224,27 @@ struct ConformanceTests {
         #expect(most.mostOnGPU == 1)
     }
 
+    /// Activated again, a module writes into the storage directory it was given first, as in Flow.
+    @Test func reactivatedModuleWritesIntoItsStorage() async throws {
+        let fixture = try await TestModule(defines: ["TEST_WRITES_STORAGE"])
+        #expect(try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario("activate")) == .passed)
+    }
+
+    /// A scenario's process that ends on its own removes its module copy, and at exit the storage Flow's host still holds.
+    @Test(.enabled(if: conformanceRunner != nil)) func scenarioProcessRemovesItsFilesAtExit() async throws {
+        let fixture = try await TestModule(defines: ["TEST_WRITES_STORAGE"])
+        let work = FileManager.default.temporaryDirectory.appending(path: "conformance-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let outcomeFile = work.appending(path: "outcome.json")
+        try await TestModule.run(
+            #require(conformanceRunner),
+            ["--scenario", "activate", "--child", outcomeFile.path, fixture.bundle.url.path]
+        )
+        #expect(try JSONDecoder().decode(Outcome.self, from: Data(contentsOf: outcomeFile)) == .passed)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: work.path) == ["outcome.json"])
+    }
+
     /// A scenario's process ends with the runner's rather than holding its output as an orphan.
     @Test(.enabled(if: conformanceRunner != nil)) func scenarioProcessEndsWithTheRunner() async throws {
         let fixture = try await TestModule(defines: ["TEST_ACTIVATE_HANGS"])

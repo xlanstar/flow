@@ -15,7 +15,9 @@
 // TEST_NODE also uses display.node and display.node.metal4 and registers the nodes; with TEST_NO_PROBE, all but probe,
 // whose NATIVE binding adds a pass to the plan even where it is left out; with TEST_INVERT_ONLY, only invert, whose
 // encode allocates with TEST_INVERT_ALLOCATES, writes nothing with TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with
-// TEST_INVERT_BARRIERS, and never returns without Metal's validation with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never releases it, so FlowModule.destroy never runs.
+// TEST_INVERT_BARRIERS, and never returns without Metal's validation with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF
+// makes a FlowRef in activate and never releases it, so FlowModule.destroy never runs; TEST_WRITES_STORAGE makes
+// activate write a file into its storage directory, failing if it cannot.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"
@@ -814,6 +816,13 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
         storage_path[path.length] = 0;
     }
     host->error_clear(host->ctx, &storage_error);
+#ifdef TEST_WRITES_STORAGE
+    char written[sizeof(storage_path) + 16];
+    snprintf(written, sizeof(written), "%s/activated", storage_path);
+    FILE *file = fopen(written, "w");
+    if (!file) return fail(error, FLOW_ERROR_FAILED, "cannot write into the storage directory");
+    fclose(file);
+#endif
 #ifdef TEST_ACTIVATE_FAILS
     return fail(error, FLOW_ERROR_FAILED, "activation failed on purpose");
 #endif
