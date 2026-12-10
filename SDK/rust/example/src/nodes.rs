@@ -3,13 +3,10 @@
 use crate::{count, id, store, store_text};
 use flow_module_sdk::objc2::rc::Retained;
 use flow_module_sdk::objc2::runtime::ProtocolObject;
-use flow_module_sdk::*;
-use objc2_foundation::{NSString, NSURL};
-use objc2_metal::{
-    MTL4ArgumentTable, MTL4ArgumentTableDescriptor, MTL4ComputeCommandEncoder, MTLComputePipelineState, MTLDevice,
-    MTLLibrary, MTLResidencySet, MTLResidencySetDescriptor, MTLSize, MTLTexture,
+use flow_module_sdk::objc2_metal::{
+    MTL4ComputeCommandEncoder, MTLDevice, MTLResidencySet, MTLResidencySetDescriptor, MTLTexture,
 };
-use std::path::PathBuf;
+use flow_module_sdk::*;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -66,54 +63,16 @@ fn count_drop() {
     }
 }
 
-/// What `prepare` made, kept for the first device; Metal objects may be used on any thread.
-struct Prepared<T>(OnceLock<(u64, T)>);
-
-unsafe impl<T> Send for Prepared<T> {}
-unsafe impl<T> Sync for Prepared<T> {}
-
-impl<T> Prepared<T> {
-    const fn new() -> Self {
-        Self(OnceLock::new())
-    }
-
-    fn value(&self) -> Option<&T> {
-        self.0.get().map(|(_, value)| value)
-    }
-
-    /// Keeps the first value `make` returns; refuses another device afterwards.
-    fn make(
-        &self,
-        device: &ProtocolObject<dyn MTLDevice>,
-        make: impl FnOnce() -> Result<T, ModuleError>,
-    ) -> Result<(), ModuleError> {
-        if self.0.get().is_none() {
-            let _ = self.0.set((device.registryID(), make()?));
-        }
-        match self.0.get() {
-            Some((made, _)) if *made != device.registryID() => Err(ModuleError::failed("made for another device")),
-            _ => Ok(()),
-        }
-    }
-}
-
 // MARK: invert
-
-/// The pipeline state and the argument table that binds its input and output.
-type Kernel = (Retained<ProtocolObject<dyn MTLComputePipelineState>>, Retained<ProtocolObject<dyn MTL4ArgumentTable>>);
 
 pub(crate) struct InvertNode {
     host: ModuleHost,
-    kernel: Prepared<Kernel>,
+    kernel: Metal4ComputeKernel,
 }
 
 impl InvertNode {
     pub(crate) fn new(host: ModuleHost) -> Self {
-        Self { host, kernel: Prepared::new() }
-    }
-
-    fn library(&self) -> Option<PathBuf> {
-        Some(self.host.resources_directory().ok()?.join("Invert.metallib")).filter(|library| library.exists())
+        Self { host, kernel: Metal4ComputeKernel::new("flow_invert", 2, 0) }
     }
 }
 
@@ -129,43 +88,24 @@ impl ShaderNode for InvertNode {
     }
 
     fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
-        self.library().ok_or_else(|| ModuleError::failed("no Invert.metallib"))?;
-        Ok(NodeTextures { output: *input, scratch: Vec::new() })
+        let library = self.host.resources_directory().ok().map(|directory| directory.join("Invert.metallib"));
+        library.filter(|library| library.exists()).ok_or_else(|| ModuleError::failed("no Invert.metallib"))?;
+        Ok((*input).into())
     }
 }
 
 impl Metal4ShaderNode for InvertNode {
     fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
         count("invert_prepare");
-        self.kernel.make(device, || {
-            let failed = |error: Retained<objc2_foundation::NSError>| ModuleError::failed(error.to_string());
-            let path = self.library().ok_or_else(|| ModuleError::failed("no Invert.metallib"))?;
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
-            let library = device.newLibraryWithURL_error(&url).map_err(failed)?;
-            let function = library
-                .newFunctionWithName(&NSString::from_str("flow_invert"))
-                .ok_or_else(|| ModuleError::failed("no flow_invert"))?;
-            let state = device.newComputePipelineStateWithFunction_error(&function).map_err(failed)?;
-            let descriptor = MTL4ArgumentTableDescriptor::new();
-            descriptor.setMaxTextureBindCount(2);
-            Ok((state, device.newArgumentTableWithDescriptor_error(&descriptor).map_err(failed)?))
-        })
+        self.kernel.prepare(device, || self.host.make_shader_library(device, Some("Invert")))
     }
 
     fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4NodePass<'_>) {
         count("invert_encode");
-        let Some((state, table)) = self.kernel.value() else { return };
-        unsafe {
-            table.setTexture_atIndex(pass.input.texture.gpuResourceID(), 0);
-            table.setTexture_atIndex(pass.output.gpuResourceID(), 1);
-        }
-        encoder.setComputePipelineState(state);
-        encoder.setArgumentTable(Some(table));
-        let width = state.threadExecutionWidth();
-        encoder.dispatchThreads_threadsPerThreadgroup(
-            MTLSize { width: pass.output.width(), height: pass.output.height(), depth: 1 },
-            MTLSize { width, height: (state.maxTotalThreadsPerThreadgroup() / width / 2).max(1), depth: 1 },
-        );
+        self.kernel.dispatch(encoder, pass.output, |table| {
+            table.set_texture(pass.input.texture, 0);
+            table.set_texture(pass.output, 1);
+        });
     }
 }
 
@@ -174,12 +114,19 @@ impl Metal4ShaderNode for InvertNode {
 /// Records what Flow passes; `encode` must not allocate, as on the Render thread. Fractions are stored × 1000.
 pub(crate) struct ProbeNode {
     id: String,
-    residency: Prepared<Retained<ProtocolObject<dyn MTLResidencySet>>>,
+    residency: Residency,
 }
+
+/// The residency set `prepare` makes once.
+struct Residency(OnceLock<Retained<ProtocolObject<dyn MTLResidencySet>>>);
+
+// Set once, then only read; Metal objects may be used on any thread.
+unsafe impl Send for Residency {}
+unsafe impl Sync for Residency {}
 
 impl ProbeNode {
     pub(crate) fn new(id: String) -> Self {
-        Self { id, residency: Prepared::new() }
+        Self { id, residency: Residency(OnceLock::new()) }
     }
 }
 
@@ -293,14 +240,14 @@ impl ShaderNode for ProbeNode {
 impl Metal4ShaderNode for ProbeNode {
     fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
         count("probe_prepare");
-        self.residency.make(device, || {
-            device
-                .newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())
-                .map_err(|error| ModuleError::failed(error.to_string()))
-        })
+        if self.residency.0.get().is_none() {
+            let _ =
+                self.residency.0.set(device.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())?);
+        }
+        Ok(())
     }
 
-    fn encode(&self, _encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4NodePass<'_>) {
+    fn encode(&self, _encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, mut pass: Metal4NodePass<'_>) {
         RECORDED[Recorded::Encode as usize].1.fetch_add(1, Ordering::Relaxed);
         // The SDK passes no missing texture.
         record(Recorded::Textures, 1);
@@ -313,17 +260,21 @@ impl Metal4ShaderNode for ProbeNode {
         }
         record(Recorded::InputOffsetX, thousandths(pass.input.offset[0]));
         record(Recorded::InputMultiplier, thousandths(pass.input.multiplier.into()));
-        record(Recorded::Uniforms, pass.uniforms.len() as i64);
+        record(Recorded::Uniforms, pass.uniform_length() as i64);
         record(Recorded::Headroom, thousandths(pass.headroom));
-        record(Recorded::FrameInfoLength, FrameInfo::LENGTH as i64);
-        pass.frame_info.store(pass.uniforms);
+        record(Recorded::FrameInfoLength, Metal4NodePass::FRAME_INFO_LENGTH as i64);
+        pass.store_frame_info(0);
+        // Unread: puts `store_uniform` under the allocation count.
+        pass.store_uniform(Metal4NodePass::FRAME_INFO_LENGTH, &1u32);
         // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
-        let frame = pass.uniforms.get(24..28).and_then(|bytes| bytes.try_into().ok()).unwrap_or_default();
+        // Initialized: Flow's memory, FlowFrameInfo, and a u32.
+        let uniforms = unsafe { pass.uniforms() };
+        let frame = uniforms.get(24..28).and_then(|bytes| bytes.try_into().ok()).unwrap_or_default();
         record(Recorded::Frame, u32::from_ne_bytes(frame).into());
     }
 
     fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
-        self.residency.value().map(|set| &**set)
+        self.residency.0.get().map(|set| &**set)
     }
 }
 
@@ -343,7 +294,7 @@ impl ShaderNode for BrokenNode {
     }
 
     fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
-        Ok(NodeTextures { output: *input, scratch: Vec::new() })
+        Ok((*input).into())
     }
 }
 

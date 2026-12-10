@@ -242,8 +242,8 @@ impl MediaSourceFactory for SourceFactory {
         "com.example.rust.source"
     }
 
-    fn schemes(&self) -> Vec<String> {
-        vec!["test".into(), "TEST2".into()]
+    fn schemes(&self) -> &[&str] {
+        &["test", "TEST2"]
     }
 
     fn open(&self, url: &str) -> Result<Source, ModuleError> {
@@ -257,12 +257,11 @@ impl MediaSourceFactory for SourceFactory {
         };
         let mut bytes = if url == "test://other" { *b"NOTFLOW!\0" } else { *b"FLOWTEST\0" };
         bytes[8] = packets;
-        Ok(Source { url: url.to_owned(), bytes, cancelled: AtomicBool::new(false) })
+        Ok(Source { bytes, cancelled: AtomicBool::new(false) })
     }
 }
 
 struct Source {
-    url: String,
     bytes: [u8; 9],
     cancelled: AtomicBool,
 }
@@ -274,10 +273,6 @@ impl Drop for Source {
 }
 
 impl MediaSource for Source {
-    fn url(&self) -> &str {
-        &self.url
-    }
-
     fn is_seekable(&self) -> bool {
         true
     }
@@ -694,10 +689,10 @@ impl AudioDecoderFactory for AudioFactory {
         }
     }
 
-    fn make(&self, _format: AudioFormat, output: PcmFormat, sink: PcmSink) -> Result<AudioDecoderImpl, ModuleError> {
+    fn make(&self, _format: AudioFormat, output: PcmFormat) -> Result<AudioDecoderImpl, ModuleError> {
         let channels = usize::try_from(output.channel_count).ok().filter(|channels| (1..=8).contains(channels));
         let channels = channels.ok_or_else(|| ModuleError::failed("1 to 8 channels"))?;
-        Ok(AudioDecoderImpl { sink, channels })
+        Ok(AudioDecoderImpl { channels })
     }
 
     fn passthrough_format(&self, format: &AudioFormat) -> Option<PcmFormat> {
@@ -710,7 +705,6 @@ impl AudioDecoderFactory for AudioFactory {
 }
 
 struct AudioDecoderImpl {
-    sink: PcmSink,
     channels: usize,
 }
 
@@ -722,7 +716,7 @@ impl Drop for AudioDecoderImpl {
 
 impl AudioDecoder for AudioDecoderImpl {
     /// Four frames of `bytes[0] / 255` per packet, less its start trim.
-    fn decode(&mut self, packet: &Packet) -> Result<(), ModuleError> {
+    fn decode(&mut self, packet: &Packet, pcm: &PcmSink) -> Result<(), ModuleError> {
         let first = packet.bytes().first().copied().unwrap_or(0);
         if first == b'E' {
             return Err(ModuleError::failed("corrupt packet"));
@@ -732,12 +726,12 @@ impl AudioDecoder for AudioDecoderImpl {
         }
         let frames = 4 - packet.trim.start.clamp(0, 4) as usize;
         let samples = [f32::from(first) / 255.0; 4 * 8];
-        self.sink.write(&samples[..frames * self.channels], packet.pts);
+        pcm.write(&samples[..frames * self.channels], packet.pts);
         Ok(())
     }
 
-    fn drain(&mut self) -> Result<(), ModuleError> {
-        self.sink.write(&[0.0; 8][..self.channels], None);
+    fn drain(&mut self, pcm: &PcmSink) -> Result<(), ModuleError> {
+        pcm.write(&[0.0; 8][..self.channels], None);
         Ok(())
     }
 

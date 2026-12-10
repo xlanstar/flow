@@ -11,18 +11,3 @@ crate-type = ["cdylib"]
 
 [dependencies]
 flow-module-sdk.workspace = true
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString", "NSURL"] }
-objc2-metal = { version = "0.3.2", default-features = false, features = [
-    "std",
-    "MTL4ArgumentTable",
-    "MTL4CommandEncoder",
-    "MTL4ComputeCommandEncoder",
-    "MTLAllocation",
-    "MTLComputePipeline",
-    "MTLDevice",
-    "MTLLibrary",
-    "MTLResidencySet",
-    "MTLResource",
-    "MTLTexture",
-    "MTLTypes",
-] }

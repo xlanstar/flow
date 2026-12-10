@@ -38,7 +38,7 @@ Listed so their terms are settled before adoption; none ships today.
 
 - VapourSynth (LGPL-2.1-or-later), its Python, and its plugins: installed by the user with Homebrew; the Cask depends on the `vapoursynth` formula, so Homebrew installs it with Flow, and DMG users run `brew install vapoursynth`. `FlowVapourSynth` loads `libvsscript` from that install with `dlopen` at the first script it runs, neither linking nor shipping it. The `VapourSynth4.h` and `VSScript4.h` it compiles against are vendored from R82 in `Modules/VapourSynth/Sources/CVapourSynth/include/`, LGPL-2.1-or-later and unmodified, with the LGPL-2.1 text (`COPYING.LESSER`) next to them. Flow uses only their data structure layouts and small macros, which LGPL-2.1 §5 leaves unrestricted, so the LGPL Compliance terms below do not apply.
 - User-imported shaders and scripts: licensing is the user's responsibility.
-- The Rust SDK's crate `flow-module-sdk` (`SDK/rust`) depends on objc2 (MIT), objc2-metal (Zlib OR Apache-2.0 OR MIT), and serde_json (MIT OR Apache-2.0), with their dependencies (MIT, MIT OR Apache-2.0, Unlicense OR MIT); Cargo builds them into the modules authors make, never into the app. `SDK/rust/Cargo.lock` pins their versions for the SDK's own builds.
+- The Rust SDK's crate `flow-module-sdk` (`SDK/rust`) depends on objc2 (MIT), objc2-foundation (MIT), objc2-metal (Zlib OR Apache-2.0 OR MIT), and serde_json (MIT OR Apache-2.0), with their dependencies (MIT, MIT OR Apache-2.0, Unlicense OR MIT); Cargo builds them into the modules authors make, never into the app. `SDK/rust/Cargo.lock` pins their versions for the SDK's own builds.
 
 ## Development Only
 

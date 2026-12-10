@@ -29,7 +29,8 @@ impl ComponentRegistry {
     }
 
     pub fn register_media_source(&self, factory: impl MediaSourceFactory) -> Result<(), ModuleError> {
-        let (id, schemes) = (factory.id().to_owned(), factory.schemes());
+        let id = factory.id().to_owned();
+        let schemes: Vec<String> = factory.schemes().iter().map(|scheme| (*scheme).to_owned()).collect();
         self.register(self.vtable.register_media_source, media_source_factory_vtable(factory, self.host), &id, &schemes)
     }
 
@@ -104,8 +105,8 @@ impl ComponentRegistry {
     }
 }
 
-/// A factory or node vtable this side made.
-trait ComponentVTable {
+/// A vtable this side made: a factory's, a node's, or, for `testing::TestHost`, an object's.
+pub(crate) trait ComponentVTable {
     fn destroy(&self);
 }
 
@@ -127,5 +128,10 @@ component_vtables!(
     FlowVideoDecoderFactory,
     FlowAudioDecoderFactory,
     FlowSubtitleDecoderFactory,
-    FlowDisplayNode
+    FlowDisplayNode,
+    FlowMediaSource,
+    FlowDemuxer,
+    FlowVideoDecoder,
+    FlowAudioDecoder,
+    FlowSubtitleDecoder
 );

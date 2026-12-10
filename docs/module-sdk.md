@@ -29,7 +29,7 @@ flow-module run      # 建置、打包，開一個新的 Flow 載入它
 | `Tests/HelloTests/HelloTests.swift` | 測試 |
 
 - `--id` 為反向 DNS，不可用 `dev.lanstar.flow.` 開頭；`--name` 為顯示名稱，預設為資料夾名稱。
-- `--lang rust` 改產生依賴 Rust SDK 的 Cargo `cdylib`（Rust 1.85 以上，見 [Rust](#rust)），以 `cargo test` 跑範本的測試。
+- `--lang rust` 改產生依賴 Rust SDK 的 Cargo 專案（Rust 1.85 以上，見 [Rust](#rust)），以 `cargo test` 跑 `tests/` 的測試。
 - `--lang c`、`cpp` 改產生直接用 `flow_module.h` 的專案（C++ 需 CMake 3.24 以上），規則寫在 header 的註解：C 為 SwiftPM package，C++ 為 CMake 專案（以 FetchContent 取得 SDK 的 header），在 `flow-module build` 之後以 `ctest --test-dir .build/cmake` 跑範本的測試。
 - 不覆寫已有的檔案。
 
@@ -194,7 +194,7 @@ final class InvertNode: Metal4ShaderNode {
 
 ### Rust
 
-crate `flow-module-sdk` 的 trait 對應上述的 Swift 協定，命名依 Rust 慣例（`MediaSourceFactory`、`register_media_source`、`PcmFormat`），細節見其文件註解。前面的 `hello://` 模組：
+crate `flow-module-sdk` 的 trait 對應上述的 Swift 協定，命名依 Rust 慣例（`MediaSourceFactory`、`register_media_source`、`PcmFormat`）；API 文件以 `cargo doc -p flow-module-sdk --features flow-module-sdk/testing --open` 開啟。前面的 `hello://` 模組：
 
 ```rust
 use flow_module_sdk::*;
@@ -202,45 +202,43 @@ use flow_module_sdk::*;
 // 匯出 Flow 找的入口 flow_module_v0。
 flow_module!(HelloModule);
 
-struct HelloModule;
+pub struct HelloModule {
+    host: ModuleHost,
+}
 
 impl FlowModule for HelloModule {
-    const USES: &'static [Capability] = &[Capability::MEDIA_SOURCE];
-
-    fn new(_host: ModuleHost) -> Result<Self, ModuleError> {
-        Ok(Self)
+    fn new(host: ModuleHost) -> Result<Self, ModuleError> {
+        Ok(Self { host })
     }
 
     fn activate(&mut self, components: &ComponentRegistry) -> Result<(), ModuleError> {
-        components.register_media_source(HelloSourceFactory)
+        components.register_media_source(HelloSourceFactory { id: self.host.component_id("source") })
     }
 }
 
-struct HelloSourceFactory;
+struct HelloSourceFactory {
+    id: String,
+}
 
 impl MediaSourceFactory for HelloSourceFactory {
     type Product = HelloSource;
 
     fn id(&self) -> &str {
-        "com.example.hello.source"
+        &self.id
     }
 
-    fn schemes(&self) -> Vec<String> {
-        vec!["hello".into()]
+    fn schemes(&self) -> &[&str] {
+        &["hello"]
     }
 
-    fn open(&self, url: &str) -> Result<HelloSource, ModuleError> {
-        Ok(HelloSource(url.to_owned()))
+    fn open(&self, _url: &str) -> Result<HelloSource, ModuleError> {
+        Ok(HelloSource)
     }
 }
 
-struct HelloSource(String);
+struct HelloSource;
 
 impl MediaSource for HelloSource {
-    fn url(&self) -> &str {
-        &self.0
-    }
-
     fn is_seekable(&self) -> bool {
         true
     }
@@ -258,13 +256,62 @@ impl MediaSource for HelloSource {
 }
 ```
 
-- **Display Graph 節點**：實作 `ShaderNode` 與 `Metal4ShaderNode`，以 `register_display_node` 註冊（`USES` 列 `Capability::DISPLAY_NODE` 與 `DISPLAY_NODE_METAL4`），規則同[上述](#display-graph-節點)。Metal 物件為 `objc2-metal` 0.3.2 以上的型別（如 `&ProtocolObject<dyn MTLDevice>`）：呼叫 Metal 時在 `Cargo.toml` 依賴 `objc2-metal` 並開所需的 feature。方法皆取 `&self`，`prepare` 建立的 pipeline state 存在如 `OnceLock` 的欄位；`MTL4ArgumentTable`、`MTLResidencySet` 等不是 `Send`／`Sync`，存放時自行包裝。`pass.uniforms` 為 `&mut [u8]`，以 `pass.frame_info.store(pass.uniforms)` 寫入 `FlowFrameInfo`。
-- **錯誤**：回傳 `ModuleError`（如 `ErrorCode::RESET_REQUIRED`）；其他 `std::error::Error` 以 `?` 轉為 `ErrorCode::FAILED`。callback 中的 panic 不會越過邊界，該呼叫以 `ErrorCode::FAILED` 失敗；`panic = "abort"` 則直接結束 Flow。
+上述的 `InvertNode`，shader 放在專案根目錄的 `Shaders/Invert.metal`，由 `flow-module build` 編成 `Contents/Resources/<library>.metallib`（見[建置與打包](#建置與打包)）：
+
+```rust
+use flow_module_sdk::objc2::runtime::ProtocolObject;
+use flow_module_sdk::objc2_metal::{MTL4ComputeCommandEncoder, MTLDevice};
+use flow_module_sdk::*;
+
+pub struct InvertNode {
+    host: ModuleHost,
+    // 函式名稱與 argument table 的紋理、buffer 數。
+    kernel: Metal4ComputeKernel,
+}
+
+impl InvertNode {
+    pub fn new(host: ModuleHost) -> Self {
+        Self { host, kernel: Metal4ComputeKernel::new("invert", 2, 0) }
+    }
+}
+
+impl ShaderNode for InvertNode {
+    fn descriptor(&self) -> NodeDescriptor {
+        NodeDescriptor { is_pointwise: true, ..NodeDescriptor::new(self.host.component_id("invert"), Hook::Main) }
+    }
+
+    // 主執行緒：回傳輸出的規格；回傳錯誤即略過這個節點。
+    fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+        Ok((*input).into())
+    }
+}
+
+impl Metal4ShaderNode for InvertNode {
+    // 任一執行緒，可能同時：建立 pipeline state；同一個 device 只建一次。
+    fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
+        self.kernel.prepare(device, || self.host.make_shader_library(device, None))
+    }
+
+    // Render 執行緒，每幀：不可阻塞或配置記憶體。
+    fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4NodePass<'_>) {
+        self.kernel.dispatch(encoder, pass.output, |table| {
+            table.set_texture(pass.input.texture, 0);
+            table.set_texture(pass.output, 1);
+        });
+    }
+}
+```
+
+- **註冊**：`USES` 預設為 `Capability::ALL`，要排除某些或加上 `x-` capability 時才覆寫；id 以 `host.component_id("source")` 組成。
+- **節點**：規則同[上述](#display-graph-節點)，以 `register_display_node` 註冊。`dispatch` 的 `table` 以 `set_texture`、`set_address`（如 `pass.uniform_address`）綁定，索引須小於 `Metal4ComputeKernel::new` 給的數量，否則 panic。`pass.scratch` 為紋理的 slice，`pass.bindings` 以 `get`、`iter` 讀取。
+- **Uniforms**：`encode` 取 `mut pass`，以 `pass.store_frame_info(0)` 寫入 `FlowFrameInfo`，`pass.store_uniform(offset, &value)` 寫入自己的常數（`#[repr(C)]` 的型別）；超出 `pass.uniform_length()` 或未對齊即 panic。
+- **Metal 型別**：crate re-export 已開節點所需 feature 的 `objc2`、`objc2_metal`、`objc2_foundation`；用到其他 Metal API 時才自行依賴 `objc2-metal` 0.3.2 以上並開所需的 feature。
+- **錯誤**：回傳 `ModuleError`（如 `ErrorCode::RESET_REQUIRED`），顯示為 `訊息 (代碼)`；其他 `std::error::Error`（含 Metal 回傳的 `NSError`）以 `?` 轉為 `ErrorCode::FAILED`。`ModuleError` 本身不是 `std::error::Error`，在回傳 `Box<dyn Error>` 的函式中以 `.map_err(|error| error.to_string())` 轉換。
+- **Panic**：callback 中的 panic 不會越過邊界，該呼叫以 `ErrorCode::FAILED` 失敗；不可設 `panic = "abort"`，否則 panic 直接結束 Flow。
 - **執行緒**：factory、media source 與節點須為 `Send + Sync`，factory 建立的物件須為 `Send`，其方法同一時間只有一個呼叫；demuxer 要從其他執行緒中止阻塞的讀取時實作 `canceller`。
-- **Flow 的物件**：`HostMediaSource`、`MediaOpener` 只保存在 demuxer，`FrameSink`、`PcmSink` 只保存在 decoder；它們在 demuxer 或 decoder 被釋放後即失效，型別不阻止留存，之後使用為 undefined behavior。`host.make_reference` 只在 Flow 的呼叫期間使用。
-- **Packet**：demuxer 以 `host.share_bytes(data)` 與 `Packet::new` 交出 packet，Flow 用完即釋放 `data`；decoder 要在 `decode` 之後使用 bytes 時呼叫 `packet.retain_bytes()`。
+- **Flow 的物件**：Flow 傳入的 `HostMediaSource`、`MediaOpener`、`FrameSink` 在其 demuxer 或 decoder 釋放前有效，之後 `read`、`open` 以 `ErrorCode::REVOKED` 失敗，其餘不做事；`MediaOpener` 開啟的 source 有效到 drop 為止；`PcmSink` 只借給 `decode` 與 `drain`。
+- **Packet**：demuxer 以 `host.share_bytes(data)` 與 `Packet::new` 交出 packet，Flow 用完即釋放 `data`；decoder 要在 `decode` 之後使用 bytes 時呼叫 `packet.retain_bytes()`。`share_bytes`、`make_reference` 只能在 Flow 的呼叫中使用，否則 panic；在模組自己的執行緒上改用 `unsafe` 的 `share_bytes_unchecked`、`make_reference_unchecked`，並確保 Flow 仍持有模組的物件。
 - **畫面**：`PixelBuffer` 依 CF 規則持有 `CVPixelBuffer`（`from_create_rule`、`from_get_rule`）。
-- **測試**：沒有 `TestHost`；範本的測試以只有 log 的假 `FlowHost` 呼叫入口與 `activate`。
 
 ## 測試
 
@@ -305,6 +352,28 @@ struct HelloTests {
 - `encodeAllocations` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
 - 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如尺寸不同的 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
+
+Rust 的 `TestHost` 在 crate 的 feature `testing`，名稱同上（`media_source("source")`、`open`、`logs`、`live_references`、`is_destroyed` 等）。範本已在 `[dev-dependencies]` 開啟它，測試放在 `tests/`（`crate-type` 含 `rlib`）：
+
+```rust
+use flow_module_sdk::ModuleError;
+use flow_module_sdk::testing::TestHost;
+use hello::HelloModule;
+
+#[test]
+fn reads_hello_urls() -> Result<(), ModuleError> {
+    let host = TestHost::new::<HelloModule>()?;
+    host.activate()?;
+    let source = host.open("hello://world")?;
+    let mut bytes = [0; 8];
+    assert_eq!(source.read(&mut bytes, 0)?, 5);
+    Ok(())
+}
+```
+
+- `TestHost::new::<HelloModule>()` 的模組 id 取自 package（`CARGO_MANIFEST_DIR`）的 `flowmodule.json`；`TestHost::builder()` 另可設 `module_id`、`capabilities`、`storage`、`resources`，再 `load::<HelloModule>()`。
+- `host.packet(track, bytes)` 建立給 decoder 的 packet；decoder 記錄幀、PCM 與字幕事件。
+- 節點只有 `configure`、`prepare`、`set_quality`，不在 GPU 上執行 `encode`。
 
 ## 建置與打包
 

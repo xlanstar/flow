@@ -6,12 +6,17 @@
 //!   media sources, and nodes are `Send + Sync`, and the objects factories make `Send`, each called on one thread at a
 //!   time.
 //! - Metal: nodes take and give Metal objects as `objc2-metal`'s types, borrowed as flow_module.h passes them; the crate
-//!   re-exports `objc2` and `objc2_metal` with only the features it uses, so a node that calls Metal depends on
-//!   `objc2-metal` 0.3.2 or later itself with the features it needs.
+//!   re-exports `objc2`, `objc2_foundation`, and `objc2_metal` with the features a compute node uses
+//!   (`Metal4ComputeKernel`, `ModuleHost::make_shader_library`). Depend on `objc2-metal` 0.3.2 or later yourself only
+//!   for other features.
+//! - Validity: what Flow passes a demuxer or decoder (its `HostMediaSource`, `MediaOpener`, `FrameSink`) stays valid
+//!   while it lives and fails or does nothing afterwards; `PcmSink` is lent to each call. Sources a `MediaOpener`
+//!   opened stay valid until dropped.
 //! - Panics: every callback stops a panic at the boundary; one that returns a code fails with `ErrorCode::FAILED`. Build
-//!   with `panic = "unwind"` (the default).
+//!   with `panic = "unwind"` (the default), never `"abort"`.
 //! - Ownership: CF objects follow CF rules (`PixelBuffer`); references Flow counts (`HostReference`) retain when cloned
 //!   and release when dropped.
+//! - Tests: the feature `testing` adds `testing::TestHost`, a fake Flow.
 //!
 //! ```no_run
 //! use flow_module_sdk::*;
@@ -19,8 +24,6 @@
 //! struct Hello;
 //!
 //! impl FlowModule for Hello {
-//!     const USES: &'static [Capability] = &[Capability::MEDIA_SOURCE];
-//!
 //!     fn new(host: ModuleHost) -> Result<Self, ModuleError> {
 //!         host.log(LogLevel::Info, "hello");
 //!         Ok(Hello)
@@ -39,6 +42,7 @@ mod audio;
 mod demuxer;
 mod error;
 mod host;
+mod kernel;
 mod media;
 mod module;
 mod node;
@@ -47,6 +51,8 @@ mod packet;
 mod registry;
 mod source;
 mod subtitle;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod video;
 
 pub use audio::{AudioDecoder, AudioDecoderFactory, PcmSink};
@@ -54,6 +60,7 @@ pub use demuxer::{Canceller, Demuxer, DemuxerFactory};
 pub use error::{ErrorCode, ModuleError};
 pub use flow_module_sdk_sys as sys;
 pub use host::{Capability, HostReference, LogLevel, ModuleHost, SharedBytes};
+pub use kernel::{Metal4ComputeKernel, Metal4KernelTable};
 pub use media::{
     Attachment, AudioFormat, ChromaFormat, ColorInfo, ColorRange, DecoderSupport, FrameGeometry, HdrMetadata,
     MediaTime, PcmFormat, PixelBuffer, PixelRect, PixelSize, ProbeScore, Rational, SeekMode, SubtitleFormat, Track,
@@ -61,9 +68,9 @@ pub use media::{
 };
 pub use module::{FlowModule, entry};
 pub use node::{
-    DisplayPixelFormat, FrameInfo, Hook, Metal4NodeBindings, Metal4NodePass, Metal4NodeTexture, Metal4ShaderNode,
-    NodeColorSpace, NodeContext, NodeDescriptor, NodeSpec, NodeTextures, PropertyValue, ScratchFormat, ScratchTexture,
-    ShaderNode, VideoPlane,
+    DisplayPixelFormat, Hook, Metal4NodeBindings, Metal4NodePass, Metal4NodeTexture, Metal4ShaderNode, NodeColorSpace,
+    NodeContext, NodeDescriptor, NodeSpec, NodeTextures, PropertyValue, ScratchFormat, ScratchTexture, ShaderNode,
+    VideoPlane,
 };
 pub use packet::{Packet, SampleTrim};
 pub use registry::ComponentRegistry;
@@ -74,4 +81,4 @@ pub use subtitle::{
 pub use video::{
     FrameSink, MAX_OUTPUT_DELAY, VideoDecoder, VideoDecoderConfiguration, VideoDecoderFactory, VideoFrame,
 };
-pub use {objc2, objc2_metal};
+pub use {objc2, objc2_foundation, objc2_metal};

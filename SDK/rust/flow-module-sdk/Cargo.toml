@@ -1,6 +1,7 @@
 [package]
 name = "flow-module-sdk"
 description = "Rust SDK of Flow's third-party modules"
+readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,26 +14,36 @@ categories = ["api-bindings", "multimedia::video"]
 [package.metadata.docs.rs]
 # Flow runs on Apple silicon Macs only.
 targets = ["aarch64-apple-darwin"]
+features = ["testing"]
+
+[features]
+# testing::TestHost, a fake Flow for a module's tests: enable it in [dev-dependencies].
+testing = []
 
 [dependencies]
 flow-module-sdk-sys.workspace = true
-# Display Graph nodes take and give Metal objects as objc2-metal's types; 0.3.2 is the first with MTL4.
+# Display Graph nodes take and give Metal objects as objc2-metal's types; 0.3.2 is the first with MTL4. The features
+# are what a compute node uses, so its author needs no objc2 dependency of their own.
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString", "NSURL"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = [
     "std",
+    "MTL4ArgumentTable",
     "MTL4CommandEncoder",
     "MTL4ComputeCommandEncoder",
     "MTLAllocation",
+    "MTLComputePipeline",
     "MTLDevice",
+    "MTLLibrary",
     "MTLPixelFormat",
     "MTLResidencySet",
     "MTLResource",
     "MTLTexture",
+    "MTLTypes",
 ] }
 # Node descriptors and contexts cross the ABI as JSON.
 serde_json = { version = "1", default-features = false, features = ["std"] }
 
-[[test]]
-# The tests share a fake Flow's state, so they run in order.
-name = "bridges"
-harness = false
+[dev-dependencies]
+# The SDK's own tests use its TestHost.
+flow-module-sdk = { path = ".", features = ["testing"] }

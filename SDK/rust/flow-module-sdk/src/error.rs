@@ -1,8 +1,8 @@
 use flow_module_sdk_sys::*;
 use std::fmt;
 
-/// A `FLOW_ERROR_*`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// A `FLOW_ERROR_*`. `Debug` prints its name, e.g. `INCOMPATIBLE`; `Display` prints it in lowercase, as Flow does.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ErrorCode(pub i32);
 
 impl ErrorCode {
@@ -16,11 +16,42 @@ impl ErrorCode {
     pub const REVOKED: Self = Self(FLOW_ERROR_REVOKED);
     /// A capability is missing from Flow or from `FlowModule::USES`.
     pub const INCOMPATIBLE: Self = Self(FLOW_ERROR_INCOMPATIBLE);
+
+    /// The name of its `FLOW_ERROR_*`; `None` for another code.
+    fn name(self) -> Option<&'static str> {
+        Some(match self {
+            Self::FAILED => "FAILED",
+            Self::RESET_REQUIRED => "RESET_REQUIRED",
+            Self::DUPLICATE => "DUPLICATE",
+            Self::REVOKED => "REVOKED",
+            Self::INCOMPATIBLE => "INCOMPATIBLE",
+            _ => return None,
+        })
+    }
+}
+
+impl fmt::Debug for ErrorCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.name() {
+            Some(name) => formatter.write_str(name),
+            None => write!(formatter, "ErrorCode({})", self.0),
+        }
+    }
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.name() {
+            Some(name) => formatter.write_str(&name.to_ascii_lowercase()),
+            None => write!(formatter, "{}", self.0),
+        }
+    }
 }
 
 /// A `FLOW_ERROR_*` with its message: what a call to Flow failed with, and what a module returns to fail with a
 /// specific code. Any `std::error::Error` converts to it with `?` as `ErrorCode::FAILED` and its description, so it
-/// does not implement `Error` itself.
+/// does not implement `Error` itself: where one is needed, convert it with `.map_err(|error| error.to_string())`.
+/// `Display` prints `message (code)`, e.g. `Flow lacks media.demuxer (incompatible)`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ModuleError {
     pub code: ErrorCode,
@@ -41,7 +72,7 @@ impl ModuleError {
 
 impl fmt::Display for ModuleError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} ({})", self.message, self.code.0)
+        write!(formatter, "{} ({})", self.message, self.code)
     }
 }
 

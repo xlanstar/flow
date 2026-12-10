@@ -1,13 +1,15 @@
 //! What the bridges share: callbacks that stop panics at the boundary, structs read and written as far as their `size`,
-//! and strings.
+//! what Flow passes a component for its life, and strings.
 
-use crate::error::ModuleError;
+use crate::error::{ErrorCode, ModuleError};
 use crate::host::ModuleHost;
 use flow_module_sdk_sys::*;
 use std::any::Any;
+use std::cell::Cell;
 use std::mem::size_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::{Arc, PoisonError, RwLock};
 
 /// A `flow_module.h` struct that starts with `uint32_t size` and grows only at the end.
 pub(crate) trait AbiStruct: Default + Copy {
@@ -98,9 +100,27 @@ abi_structs!(
     FlowModule,
 );
 
+thread_local! {
+    /// Calls from Flow this thread is in, but FlowModule.destroy: what `ModuleHost::make_reference` checks.
+    static FLOW_CALLS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Whether this thread is in a call from Flow.
+pub(crate) fn in_flow_call() -> bool {
+    FLOW_CALLS.with(Cell::get) > 0
+}
+
+/// Runs `body`, which does not unwind, counted as a call from Flow.
+fn counted<R>(body: impl FnOnce() -> R) -> R {
+    FLOW_CALLS.with(|calls| calls.set(calls.get() + 1));
+    let result = body();
+    FLOW_CALLS.with(|calls| calls.set(calls.get() - 1));
+    result
+}
+
 /// Runs a callback from Flow, which a panic must not unwind into: `fallback` if it panics.
 pub(crate) fn guard<R>(fallback: R, body: impl FnOnce() -> R) -> R {
-    catch_unwind(AssertUnwindSafe(body)).unwrap_or(fallback)
+    counted(|| catch_unwind(AssertUnwindSafe(body)).unwrap_or(fallback))
 }
 
 /// Runs a callback that reports a failure in a `FlowError`: the code of its error, with the message set in `error`. A
@@ -110,7 +130,7 @@ pub(crate) fn report<R: From<i32>>(
     error: *mut FlowError,
     body: impl FnOnce() -> Result<R, ModuleError>,
 ) -> R {
-    let failure = match catch_unwind(AssertUnwindSafe(body)) {
+    let failure = match counted(|| catch_unwind(AssertUnwindSafe(body))) {
         Ok(Ok(value)) => return value,
         Ok(Err(failure)) => failure,
         Err(payload) => ModuleError::failed(format!("panicked: {}", panic_message(&*payload))),
@@ -124,6 +144,50 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
         .copied()
         .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
         .unwrap_or("unknown")
+}
+
+/// Whether what Flow passed a component for its life is still valid, shared by the SDK's wrappers of it (a demuxer's
+/// source and opener, a video decoder's sink). A call through a wrapper holds the read lock, so the bridge's `destroy`
+/// waits for it before `Revoker` marks it invalid.
+#[derive(Clone)]
+pub(crate) struct Validity(Arc<RwLock<bool>>);
+
+impl Validity {
+    /// Never revoked: for what is valid until dropped, such as a source `MediaOpener` opened.
+    pub(crate) fn permanent() -> Self {
+        Self(Arc::new(RwLock::new(true)))
+    }
+
+    /// `body`'s result while valid; `None` after the component was destroyed.
+    pub(crate) fn with<R>(&self, body: impl FnOnce() -> R) -> Option<R> {
+        let valid = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        valid.then(body)
+    }
+
+    /// What a wrapper's call fails with once invalid.
+    pub(crate) fn revoked() -> ModuleError {
+        ModuleError::new(ErrorCode::REVOKED, "the component it was passed to is destroyed")
+    }
+}
+
+/// Marks a `Validity` invalid when dropped: the last field of a component's bridge, so it drops after the component;
+/// or a local of `make`, so a failed `make` revokes what it passed.
+pub(crate) struct Revoker(Validity);
+
+impl Revoker {
+    pub(crate) fn new() -> Self {
+        Self(Validity(Arc::new(RwLock::new(true))))
+    }
+
+    pub(crate) fn validity(&self) -> Validity {
+        self.0.clone()
+    }
+}
+
+impl Drop for Revoker {
+    fn drop(&mut self) {
+        *self.0.0.write().unwrap_or_else(PoisonError::into_inner) = false;
+    }
 }
 
 /// `ctx` of a bridge this side made, boxed: `destroy` drops it.

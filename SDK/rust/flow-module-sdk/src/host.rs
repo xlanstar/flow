@@ -1,6 +1,10 @@
-use crate::abi::{AbiStruct, bytes, flow_str, guard, string};
+use crate::abi::{AbiStruct, bytes, flow_str, guard, in_flow_call, string};
 use crate::error::{ErrorCode, ModuleError};
 use flow_module_sdk_sys::*;
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_foundation::{NSString, NSURL};
+use objc2_metal::{MTLDevice, MTLLibrary};
 use std::ffi::{CStr, OsStr, c_void};
 use std::ops::Deref;
 use std::os::unix::ffi::OsStrExt;
@@ -29,6 +33,17 @@ impl Capability {
     pub const DISPLAY_NODE: Self = capability(FLOW_CAP_DISPLAY_NODE);
     /// Nodes run by Flow's Metal 4 runtime (`Metal4ShaderNode`).
     pub const DISPLAY_NODE_METAL4: Self = capability(FLOW_CAP_DISPLAY_NODE_METAL4);
+
+    /// Every capability above: the default of `FlowModule::USES`.
+    pub const ALL: &'static [Self] = &[
+        Self::MEDIA_SOURCE,
+        Self::MEDIA_DEMUXER,
+        Self::VIDEO_DECODER,
+        Self::AUDIO_DECODER,
+        Self::SUBTITLE_DECODER,
+        Self::DISPLAY_NODE,
+        Self::DISPLAY_NODE_METAL4,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,6 +56,14 @@ pub enum LogLevel {
 }
 
 impl LogLevel {
+    #[cfg(feature = "testing")]
+    pub(crate) fn from_raw(raw: i32) -> Self {
+        [Self::Debug, Self::Info, Self::Error, Self::Fault]
+            .into_iter()
+            .find(|level| level.raw() == raw)
+            .unwrap_or(Self::Default)
+    }
+
     fn raw(self) -> i32 {
         match self {
             Self::Debug => FLOW_LOG_DEBUG,
@@ -79,6 +102,11 @@ impl ModuleHost {
         std::str::from_utf8(unsafe { bytes(self.vtable.module_id) }).unwrap_or_default()
     }
 
+    /// The id of the module's component `name`: `module_id`, a dot, and `name`.
+    pub fn component_id(&self, name: &str) -> String {
+        format!("{}.{name}", self.module_id())
+    }
+
     /// The capabilities Flow implements.
     pub fn capabilities(&self) -> impl Iterator<Item = Capability> {
         let list = unsafe { crate::abi::slice::<'static>(self.vtable.capabilities, self.vtable.capability_count) };
@@ -98,9 +126,19 @@ impl ModuleHost {
     }
 
     /// A reference Flow counts, of count 1, that keeps `object` until the count drops to 0, when Flow drops it on any
-    /// thread; e.g. a packet's owner. Make one only during a call from Flow or while an object Flow holds is alive;
-    /// the type does not prevent other uses, which are undefined behavior.
+    /// thread; e.g. a packet's owner. Panics outside a call from Flow on this thread, such as on a thread of the
+    /// module's own: there use `make_reference_unchecked`.
     pub fn make_reference<T: Send + 'static>(&self, object: T) -> HostReference {
+        assert!(in_flow_call(), "make_reference outside a call from Flow; see make_reference_unchecked");
+        unsafe { self.make_reference_unchecked(object) }
+    }
+
+    /// `make_reference` on any thread.
+    ///
+    /// # Safety
+    /// An object Flow holds (a factory, node, or object of the module's, or a `HostReference`) is alive for the whole
+    /// call, so `FlowModule.destroy` has not run and cannot meanwhile.
+    pub unsafe fn make_reference_unchecked<T: Send + 'static>(&self, object: T) -> HostReference {
         self.make_boxed_reference(Box::new(object))
     }
 
@@ -113,8 +151,18 @@ impl ModuleHost {
         HostReference { host: *self, raw: NonNull::new(raw).expect("ref_make returns a reference") }
     }
 
-    /// `data` kept by a reference Flow counts, as a demuxer passes packet bytes: see `Packet::new`.
+    /// `data` kept by a reference Flow counts, as a demuxer passes packet bytes: see `Packet::new`. Panics outside a
+    /// call from Flow on this thread, as `make_reference` does.
     pub fn share_bytes<T: AsRef<[u8]> + Send + Sync + 'static>(&self, data: T) -> SharedBytes {
+        assert!(in_flow_call(), "share_bytes outside a call from Flow; see share_bytes_unchecked");
+        unsafe { self.share_bytes_unchecked(data) }
+    }
+
+    /// `share_bytes` on any thread.
+    ///
+    /// # Safety
+    /// As for `make_reference_unchecked`.
+    pub unsafe fn share_bytes_unchecked<T: AsRef<[u8]> + Send + Sync + 'static>(&self, data: T) -> SharedBytes {
         let data = Box::new(data);
         let bytes: &[u8] = (*data).as_ref();
         let (start, length) = (bytes.as_ptr(), bytes.len());
@@ -138,6 +186,45 @@ impl ModuleHost {
             .resources_directory
             .ok_or_else(|| ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow has no resources"))?;
         self.directory(directory)
+    }
+
+    /// The Metal library `<name>.metallib` in `resources_directory`, for `device`; without `name`, the only `.metallib`
+    /// there, such as the one `flow-module build` compiles from `Shaders/`.
+    pub fn make_shader_library(
+        &self,
+        device: &ProtocolObject<dyn MTLDevice>,
+        name: Option<&str>,
+    ) -> Result<Retained<ProtocolObject<dyn MTLLibrary>>, ModuleError> {
+        let directory = self.resources_directory()?;
+        let shown = directory.display();
+        let mut libraries: Vec<String> = std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|file| file.ends_with(".metallib"))
+            .collect();
+        libraries.sort();
+        let has = libraries.join(", ");
+        let file = match name {
+            Some(name) => {
+                let file = format!("{name}.metallib");
+                if !libraries.contains(&file) {
+                    let has = if has.is_empty() { String::new() } else { format!(" (has {has})") };
+                    return Err(ModuleError::failed(format!("no {file} in {shown}{has}")));
+                }
+                file
+            }
+            None => match libraries.as_slice() {
+                [only] => only.clone(),
+                [] => return Err(ModuleError::failed(format!("no .metallib in {shown}"))),
+                _ => return Err(ModuleError::failed(format!("{shown} has {has}; pass a name"))),
+            },
+        };
+        let path = directory.join(file);
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+        device
+            .newLibraryWithURL_error(&url)
+            .map_err(|error| ModuleError::failed(format!("{}: {}", path.display(), error.localizedDescription())))
     }
 
     fn directory(
@@ -206,6 +293,20 @@ impl HostReference {
             unsafe { retain(host.vtable.ctx, raw.as_ptr()) };
         }
         Some(Self { host, raw })
+    }
+
+    /// A count of `raw` the caller passes.
+    ///
+    /// # Safety
+    /// `raw` is a live reference of `host` whose count the caller owns, or NULL.
+    #[cfg(feature = "testing")]
+    pub(crate) unsafe fn adopting(host: ModuleHost, raw: *mut FlowRef) -> Option<Self> {
+        Some(Self { host, raw: NonNull::new(raw)? })
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn as_raw(&self) -> *mut FlowRef {
+        self.raw.as_ptr()
     }
 
     /// The count, passed to Flow.

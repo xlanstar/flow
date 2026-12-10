@@ -25,7 +25,7 @@ struct ModuleTemplateTests {
             "Package.swift", "Sources/HelloAv1/HelloAv1.swift", "Sources/HelloAv1/Shaders/.gitkeep", "Tests/HelloAv1Tests/HelloAv1Tests.swift",
         ]),
         (.c, ["Package.swift", "Sources/HelloAv1/HelloAv1.c"]),
-        (.rust, ["Cargo.toml", "src/lib.rs"]),
+        (.rust, ["Cargo.toml", "src/lib.rs", "tests/hello_av1.rs"]),
         (.cpp, ["CMakeLists.txt", "Sources/HelloAv1.cpp", "Tests/HelloAv1Tests.cpp"]),
     ])
     func replacesTheTemplatesNames(language: ModuleTemplate.Language, sources: [String]) throws {
@@ -169,33 +169,41 @@ struct ModuleTemplateTests {
         let template = ModuleTemplate(directory: directory.url("hello-av1"), language: language, id: "com.example.template")
         try template.write()
         let version = ModuleTemplate.sdkVersion
-        let (file, dependency, local) = switch language {
+        let (file, dependencies): (String, [(release: String, local: String)]) = switch language {
         case .swift, .c:
-            ("Package.swift", #".package(url: "https://github.com/xlanstar/flow-module-sdk", from: "\#(version)")"#, #".package(path: "../flow-module-sdk")"#)
-        case .cpp:
             (
-                "CMakeLists.txt",
-                "GIT_REPOSITORY https://github.com/xlanstar/flow-module-sdk GIT_TAG \(version) GIT_SHALLOW TRUE",
-                "SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk"
+                "Package.swift",
+                [(#".package(url: "https://github.com/xlanstar/flow-module-sdk", from: "\#(version)")"#, #".package(path: "../flow-module-sdk")"#)]
             )
+        case .cpp:
+            ("CMakeLists.txt", [
+                (
+                    "GIT_REPOSITORY https://github.com/xlanstar/flow-module-sdk GIT_TAG \(version) GIT_SHALLOW TRUE",
+                    "SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk"
+                ),
+            ])
         case .rust:
-            try ("Cargo.toml", rustDependency(in: directory.url("hello-av1/Cargo.toml")), #"flow-module-sdk = { path = "\#(Self.rustSDK.path)" }"#)
+            // The dependency, and the dev-dependency that adds `testing`.
+            ("Cargo.toml", [
+                (#"flow-module-sdk = "\#(Self.rustSDKVersion)""#, #"flow-module-sdk = { path = "\#(Self.rustSDK.path)" }"#),
+                (#"flow-module-sdk = { version = "\#(Self.rustSDKVersion)","#, #"flow-module-sdk = { path = "\#(Self.rustSDK.path)","#),
+            ])
         }
         let url = directory.url("hello-av1/\(file)")
-        let contents = try String(contentsOf: url, encoding: .utf8)
-        #expect(contents.contains(dependency))
-        try contents.replacingOccurrences(of: dependency, with: local).write(to: url, atomically: true, encoding: .utf8)
+        var contents = try String(contentsOf: url, encoding: .utf8)
+        for dependency in dependencies {
+            #expect(contents.contains(dependency.release))
+            contents = contents.replacingOccurrences(of: dependency.release, with: dependency.local)
+        }
+        try contents.write(to: url, atomically: true, encoding: .utf8)
         return template
     }
 
-    /// SDK/rust/flow-module-sdk, the crate the Rust template depends on.
+    /// SDK/rust/flow-module-sdk, the crate the Rust template depends on, and its version.
     private static let rustSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../SDK/rust/flow-module-sdk")
         .standardizedFileURL
-
-    /// The line of `manifest` that depends on the Rust SDK's release.
-    private func rustDependency(in manifest: URL) throws -> String {
-        try #require(String(contentsOf: manifest, encoding: .utf8).split(separator: "\n").first { $0.hasPrefix("flow-module-sdk = ") }.map(String.init))
-    }
+    private static let rustSDKVersion = (try? String(contentsOf: rustSDK.appending(path: "../VERSION"), encoding: .utf8))?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
     /// The parts of Packages/ModuleSDK SwiftPM reads, as the `flow-module-sdk` package the templates name.
     private func copySDK(to destination: URL) throws {

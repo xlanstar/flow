@@ -1,8 +1,10 @@
 //! The JSON of FlowDisplayNode's descriptor and context (flow_module.h): keys are the Swift SDK's names, sizes
-//! `{width, height}`. The bridge writes descriptors and reads contexts.
+//! `{width, height}`. The bridge writes descriptors and reads contexts; `testing::TestHost`, as Flow, the reverse.
 
 use crate::error::ModuleError;
 use crate::media::PixelSize;
+#[cfg(feature = "testing")]
+use crate::node::NodeColorSpace;
 use crate::node::{DisplayPixelFormat, Hook, NodeContext, NodeDescriptor, NodeSpec, PropertyValue};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -25,6 +27,80 @@ impl NodeDescriptor {
             object["savedTexture"] = name.as_str().into();
         }
         Some(object.to_string())
+    }
+
+    /// The descriptor of node `id` Flow reads from `json`.
+    #[cfg(feature = "testing")]
+    pub(crate) fn from_abi_json(id: &str, json: &str) -> Result<Self, ModuleError> {
+        let fields = Fields::new(json.as_bytes())?;
+        let strings = |key: &str| -> Result<Vec<String>, ModuleError> {
+            let list = fields.value(key, "an array", Value::as_array)?.into_iter().flatten();
+            list.map(|value| {
+                value.as_str().map(str::to_owned).ok_or_else(|| fields.error(&format!("{key} has a non-string")))
+            })
+            .collect()
+        };
+        let color_space = match fields.string("colorSpace")? {
+            Some(name) => Some(NodeColorSpace::from_abi_name(name).ok_or_else(|| fields.error("colorSpace"))?),
+            None => None,
+        };
+        Ok(Self {
+            id: id.to_owned(),
+            hook: fields.string("hook")?.and_then(Hook::from_abi_name).ok_or_else(|| fields.error("hook"))?,
+            is_pointwise: fields.value("isPointwise", "a boolean", Value::as_bool)?.unwrap_or(false),
+            reads_input: fields.value("readsInput", "a boolean", Value::as_bool)?.unwrap_or(true),
+            color_space,
+            quality_levels: fields.value("qualityLevels", "a count", Value::as_u64)?.map_or(1, |levels| levels as u32),
+            properties: strings("properties")?,
+            bindings: strings("bindings")?,
+            saved_texture: fields.string("savedTexture")?.map(str::to_owned),
+        })
+    }
+}
+
+impl NodeContext {
+    /// FlowDisplayNode.configure's `context`, as Flow writes it.
+    #[cfg(feature = "testing")]
+    pub(crate) fn abi_json(&self) -> String {
+        let size = |size: PixelSize| json!({ "width": size.width, "height": size.height });
+        let bindings: Map<String, Value> = self
+            .bindings
+            .iter()
+            .map(|(name, spec)| {
+                let mut object = size(spec.size);
+                object["pixelFormat"] = spec.pixel_format.raw().into();
+                object["offset"] = json!({ "x": spec.offset[0], "y": spec.offset[1] });
+                (name.clone(), object)
+            })
+            .collect();
+        let properties: Map<String, Value> =
+            self.properties.iter().map(|(name, value)| (name.clone(), Value::from(value))).collect();
+        json!({
+            "hook": self.hook.abi_name(),
+            "scaledSize": size(self.scaled_size),
+            "properties": properties,
+            "sourcePeak": self.source_peak,
+            "targetPeak": self.target_peak,
+            "bindings": bindings,
+        })
+        .to_string()
+    }
+}
+
+#[cfg(feature = "testing")]
+impl From<&PropertyValue> for Value {
+    fn from(value: &PropertyValue) -> Self {
+        match value {
+            PropertyValue::Null => Self::Null,
+            PropertyValue::Bool(value) => Self::Bool(*value),
+            PropertyValue::Int(value) => (*value).into(),
+            PropertyValue::Double(value) => (*value).into(),
+            PropertyValue::String(value) => value.as_str().into(),
+            PropertyValue::Array(values) => Self::Array(values.iter().map(Self::from).collect()),
+            PropertyValue::Object(values) => {
+                Self::Object(values.iter().map(|(key, value)| (key.clone(), Self::from(value))).collect())
+            }
+        }
     }
 }
 

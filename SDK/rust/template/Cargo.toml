@@ -5,8 +5,15 @@ edition = "2024"
 publish = false
 
 [lib]
-# `flow-module build` packs it with flowmodule.json into a .flowmodule.
-crate-type = ["cdylib"]
+# cdylib: what `flow-module build` packs with flowmodule.json into a .flowmodule; rlib: what tests/ link.
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 flow-module-sdk = "0.1.0"
+
+[dev-dependencies]
+flow-module-sdk = { version = "0.1.0", features = ["testing"] }
+
+[profile.release]
+strip = "debuginfo"
+# Keep the default panic = "unwind": the SDK fails a callback that panics; "abort" would end Flow.

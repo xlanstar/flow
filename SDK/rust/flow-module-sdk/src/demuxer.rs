@@ -1,4 +1,4 @@
-use crate::abi::{AbiStruct, drop_context, guard, into_context, report, slice};
+use crate::abi::{AbiStruct, Revoker, drop_context, guard, into_context, report, slice};
 use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::{Attachment, FlowAttachmentStorage, FlowTrackStorage, MediaTime, ProbeScore, SeekMode, Track};
@@ -14,7 +14,7 @@ pub trait DemuxerFactory: Send + Sync + 'static {
     fn id(&self) -> &str;
     /// Control plane. `ProbeScore::UNSUPPORTED` if this demuxer cannot read `source`.
     fn probe(&self, source: &HostMediaSource) -> ProbeScore;
-    /// Control plane. `source` and `opener` stay valid while the demuxer lives: keep them only in the demuxer.
+    /// Control plane. `source` and `opener` stay valid while the demuxer lives.
     fn make(&self, source: HostMediaSource, opener: MediaOpener) -> Result<Self::Product, ModuleError>;
 }
 
@@ -56,9 +56,11 @@ struct DemuxerBridge<D> {
     tracks: Vec<FlowTrackStorage>,
     attachments: Vec<FlowAttachmentStorage>,
     host: ModuleHost,
+    /// Last, so it revokes the source and opener after the demuxer and canceller dropped.
+    _revoker: Revoker,
 }
 
-fn demuxer_vtable<D: Demuxer>(demuxer: D, host: ModuleHost) -> FlowDemuxer {
+fn demuxer_vtable<D: Demuxer>(demuxer: D, host: ModuleHost, revoker: Revoker) -> FlowDemuxer {
     unsafe extern "C" fn track_count<D: Demuxer>(ctx: *mut c_void) -> u32 {
         unsafe { &(*ctx.cast::<DemuxerBridge<D>>()).tracks }.len() as u32
     }
@@ -115,7 +117,7 @@ fn demuxer_vtable<D: Demuxer>(demuxer: D, host: ModuleHost) -> FlowDemuxer {
     let tracks = demuxer.tracks().into_iter().map(FlowTrackStorage::new).collect();
     let attachments = demuxer.attachments().into_iter().map(FlowAttachmentStorage::new).collect();
     FlowDemuxer {
-        ctx: into_context(DemuxerBridge { demuxer, canceller, tracks, attachments, host }),
+        ctx: into_context(DemuxerBridge { demuxer, canceller, tracks, attachments, host, _revoker: revoker }),
         track_count: Some(track_count::<D>),
         track: Some(track::<D>),
         attachment_count: Some(attachment_count::<D>),
@@ -141,7 +143,8 @@ pub(crate) fn demuxer_factory_vtable<F: DemuxerFactory>(factory: F, host: Module
             return FLOW_PROBE_UNSUPPORTED;
         }
         // Valid only during the call: Flow's source has no destroy.
-        let source = unsafe { HostMediaSource::new(source, bridge.host) };
+        let revoker = Revoker::new();
+        let source = unsafe { HostMediaSource::new(source, bridge.host, revoker.validity()) };
         guard(FLOW_PROBE_UNSUPPORTED, || bridge.factory.probe(&source).0)
     }
     unsafe extern "C" fn make<F: DemuxerFactory>(
@@ -156,10 +159,12 @@ pub(crate) fn demuxer_factory_vtable<F: DemuxerFactory>(factory: F, host: Module
             if source.is_null() || opener.is_null() || demuxer.is_null() {
                 return Err(ModuleError::failed("no source, opener, or demuxer"));
             }
-            let source = unsafe { HostMediaSource::new(source, bridge.host) };
-            let opener = unsafe { MediaOpener::new(opener, bridge.host) };
+            // A failed make drops `revoker`, revoking the source and opener the factory may have kept.
+            let revoker = Revoker::new();
+            let source = unsafe { HostMediaSource::new(source, bridge.host, revoker.validity()) };
+            let opener = unsafe { MediaOpener::new(opener, bridge.host, revoker.validity()) };
             let made = bridge.factory.make(source, opener)?;
-            unsafe { demuxer_vtable(made, bridge.host).write(demuxer) };
+            unsafe { demuxer_vtable(made, bridge.host, revoker).write(demuxer) };
             Ok(FLOW_OK)
         })
     }

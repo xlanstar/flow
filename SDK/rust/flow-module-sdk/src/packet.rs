@@ -113,10 +113,40 @@ impl Packet {
 
     /// The FlowPacket a demuxer passes; the owner's count passes with it.
     pub(crate) fn into_flow(self) -> FlowPacket {
+        let flow = self.flow(ptr::null_mut());
         let owner = match self.owner {
             Owner::Counted(owner) => owner.into_raw(),
             Owner::None | Owner::Borrowed(..) => ptr::null_mut(),
         };
+        FlowPacket { owner, ..flow }
+    }
+
+    /// The FlowPacket Flow passes a decoder, its owner borrowed.
+    #[cfg(feature = "testing")]
+    pub(crate) fn borrowed_flow(&self) -> FlowPacket {
+        self.flow(match &self.owner {
+            Owner::None => ptr::null_mut(),
+            Owner::Counted(owner) => owner.as_raw(),
+            Owner::Borrowed(_, raw) => *raw,
+        })
+    }
+
+    /// A packet a demuxer passed, taking the owner's count it passed.
+    ///
+    /// # Safety
+    /// `flow`'s owner is a reference of `host`, or NULL; its bytes stay valid while the owner is counted.
+    #[cfg(feature = "testing")]
+    pub(crate) unsafe fn taking(flow: FlowPacket, host: ModuleHost) -> Self {
+        let owner = flow.owner;
+        let mut packet = unsafe { Self::borrowing(&flow, host) };
+        packet.owner = match unsafe { HostReference::adopting(host, owner) } {
+            Some(owner) => Owner::Counted(owner),
+            None => Owner::None,
+        };
+        packet
+    }
+
+    fn flow(&self, owner: *mut FlowRef) -> FlowPacket {
         FlowPacket {
             track_index: self.track_index,
             pts: MediaTime::flow(self.pts),

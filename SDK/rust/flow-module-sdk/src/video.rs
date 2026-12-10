@@ -1,4 +1,4 @@
-use crate::abi::{AbiStruct, drop_context, guard, into_context, report, slice};
+use crate::abi::{AbiStruct, Revoker, Validity, drop_context, guard, into_context, report, slice};
 use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::{ColorInfo, DecoderSupport, FrameGeometry, MediaTime, PixelBuffer, VideoFormat, VideoPixelFormat};
@@ -35,11 +35,14 @@ pub struct VideoDecoderConfiguration {
     pub background: bool,
 }
 
-/// Where a video decoder pushes frames, from Flow; never blocks. Valid while the decoder lives: keep it only in the
-/// decoder, as using it afterwards is undefined behavior the type does not prevent.
-pub struct FrameSink(FlowFrameSink);
+/// Where a video decoder pushes frames, from Flow; never blocks. Valid while the decoder lives; afterwards its methods
+/// do nothing.
+pub struct FrameSink {
+    vtable: FlowFrameSink,
+    validity: Validity,
+}
 
-// Flow's sink takes frames from the decode thread or the decoder's callback.
+// Flow's sink takes frames from the decode thread or the decoder's callback, while `validity` holds.
 unsafe impl Send for FrameSink {}
 unsafe impl Sync for FrameSink {}
 
@@ -62,16 +65,16 @@ impl FrameSink {
             mirrored: u8::from(frame.geometry.mirrored),
             ..FlowVideoFrame::empty()
         };
-        if let Some(push) = self.0.push {
-            unsafe { push(self.0.ctx, &flow) };
+        if let Some(push) = self.vtable.push {
+            self.validity.with(|| unsafe { push(self.vtable.ctx, &flow) });
         }
     }
 
     /// Decoder's callback, after `frames_in_flight` dropped without a `push` in the same callback, so Flow can resume
     /// decoding. Extra calls are harmless.
     pub fn frames_in_flight_did_decrease(&self) {
-        if let Some(decrease) = self.0.frames_in_flight_did_decrease {
-            unsafe { decrease(self.0.ctx) };
+        if let Some(decrease) = self.vtable.frames_in_flight_did_decrease {
+            self.validity.with(|| unsafe { decrease(self.vtable.ctx) });
         }
     }
 }
@@ -82,7 +85,7 @@ pub trait VideoDecoderFactory: Send + Sync + 'static {
     fn id(&self) -> &str;
     /// `DecoderSupport::None` also when none of the layouts the decoder can output for `format` is in `accepting`.
     fn support(&self, format: &VideoFormat, accepting: &[VideoPixelFormat]) -> DecoderSupport;
-    /// Control plane. Fail to fall back to the next factory. Keep `sink` only in the decoder.
+    /// Control plane. Fail to fall back to the next factory. `sink` stays valid while the decoder lives.
     fn make(&self, configuration: VideoDecoderConfiguration, sink: FrameSink) -> Result<Self::Product, ModuleError>;
 }
 
@@ -117,9 +120,11 @@ pub trait VideoDecoder: Send + 'static {
 struct VideoDecoderBridge<D> {
     decoder: D,
     host: ModuleHost,
+    /// Last, so it revokes the sink after the decoder dropped.
+    _revoker: Revoker,
 }
 
-fn video_decoder_vtable<D: VideoDecoder>(decoder: D, host: ModuleHost) -> FlowVideoDecoder {
+fn video_decoder_vtable<D: VideoDecoder>(decoder: D, host: ModuleHost, revoker: Revoker) -> FlowVideoDecoder {
     /// # Safety
     /// `ctx` is the bridge's, called on the decode thread.
     unsafe fn bridge<'a, D>(ctx: *mut c_void) -> &'a mut VideoDecoderBridge<D> {
@@ -159,7 +164,7 @@ fn video_decoder_vtable<D: VideoDecoder>(decoder: D, host: ModuleHost) -> FlowVi
         guard((), || unsafe { bridge::<D>(ctx) }.decoder.flush());
     }
     FlowVideoDecoder {
-        ctx: into_context(VideoDecoderBridge { decoder, host }),
+        ctx: into_context(VideoDecoderBridge { decoder, host, _revoker: revoker }),
         output_format: Some(output_format::<D>),
         output_is_native: Some(output_is_native::<D>),
         frames_in_flight: Some(frames_in_flight::<D>),
@@ -172,7 +177,48 @@ fn video_decoder_vtable<D: VideoDecoder>(decoder: D, host: ModuleHost) -> FlowVi
     }
 }
 
+#[cfg(feature = "testing")]
+impl VideoFrame {
+    /// The frame a decoder pushed, its buffer retained; `None` without a buffer or time.
+    ///
+    /// # Safety
+    /// `frame`'s buffer is valid during the call.
+    pub(crate) unsafe fn from_flow(frame: &FlowVideoFrame) -> Option<Self> {
+        Some(Self {
+            pixel_buffer: unsafe { PixelBuffer::from_get_rule(frame.pixel_buffer) }?,
+            pts: MediaTime::from_flow(frame.pts)?,
+            duration: MediaTime::from_flow(frame.duration),
+            color: ColorInfo::from_raw(
+                frame.color_primaries,
+                frame.color_transfer,
+                frame.color_matrix,
+                frame.color_range,
+                frame.chroma_location,
+            ),
+            geometry: FrameGeometry {
+                rotation: frame.rotation,
+                mirrored: frame.mirrored != 0,
+                pixel_aspect_ratio: crate::media::Rational::new(
+                    frame.pixel_aspect_numerator,
+                    frame.pixel_aspect_denominator,
+                ),
+            },
+            generation: frame.generation,
+        })
+    }
+}
+
 impl DecoderSupport {
+    /// What a factory's `support` returned, with the reason it set for `FLOW_SUPPORT_NONE`.
+    #[cfg(feature = "testing")]
+    pub(crate) fn from_raw(code: i32, reason: String) -> Self {
+        match code {
+            FLOW_SUPPORT_HARDWARE => Self::Hardware,
+            FLOW_SUPPORT_SOFTWARE => Self::Software,
+            _ => Self::None(reason),
+        }
+    }
+
     /// FLOW_SUPPORT_*, with the reason set in `reason` for `None`.
     pub(crate) fn report(&self, reason: *mut FlowError, host: &ModuleHost) -> i32 {
         match self {
@@ -239,8 +285,11 @@ pub(crate) fn video_decoder_factory_vtable<F: VideoDecoderFactory>(
                 held_frames: flow.held_frames.max(0) as usize,
                 background: flow.background != 0,
             };
-            let made = bridge.factory.make(configuration, FrameSink(unsafe { FlowFrameSink::read(sink) }))?;
-            unsafe { video_decoder_vtable(made, bridge.host).write(decoder) };
+            // A failed make drops `revoker`, revoking the sink the factory may have kept.
+            let revoker = Revoker::new();
+            let sink = FrameSink { vtable: unsafe { FlowFrameSink::read(sink) }, validity: revoker.validity() };
+            let made = bridge.factory.make(configuration, sink)?;
+            unsafe { video_decoder_vtable(made, bridge.host, revoker).write(decoder) };
             Ok(FLOW_OK)
         })
     }

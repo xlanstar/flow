@@ -1,16 +1,18 @@
-use crate::abi::{AbiStruct, drop_context, flow_str, guard, into_context, report};
+use crate::abi::{AbiStruct, flow_str, guard, into_context, report};
 use crate::error::ModuleError;
 use crate::host::{Capability, ModuleHost};
 use crate::registry::ComponentRegistry;
 use flow_module_sdk_sys::{FLOW_ERROR_FAILED, FLOW_OK, FlowComponentRegistry, FlowError, FlowHost, FlowStr};
 use std::ffi::c_void;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// A third-party module (`FlowModule` in flow_module.h), exported with `flow_module!`. Flow makes it once per process
 /// through the entry point, then activates and deactivates it on the main thread; when the module is retired, Flow drops
 /// it on any thread, after every factory, object, and reference made from it is gone.
 pub trait FlowModule: Send + Sized + 'static {
-    /// The capabilities the module uses; only those Flow also lists can be registered.
-    const USES: &'static [Capability];
+    /// The capabilities the module uses; only those Flow also lists can be registered. Every one the SDK knows by
+    /// default; list them to leave some out or to add an `x-` capability.
+    const USES: &'static [Capability] = Capability::ALL;
     /// From the entry point, on the main thread, once per process. Fail with `ErrorCode::INCOMPATIBLE` if `host` lacks a
     /// capability the module needs.
     fn new(host: ModuleHost) -> Result<Self, ModuleError>;
@@ -85,6 +87,10 @@ fn module_vtable<M: FlowModule>(module: M, host: ModuleHost) -> flow_module_sdk_
     unsafe extern "C" fn deactivate<M: FlowModule>(ctx: *mut c_void) {
         guard((), || unsafe { &mut *ctx.cast::<ModuleBridge<M>>() }.module.deactivate());
     }
+    /// Not `guard`: no call from Flow may make a reference once FlowModule.destroy runs.
+    unsafe extern "C" fn destroy<M: FlowModule>(ctx: *mut c_void) {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(ctx.cast::<ModuleBridge<M>>()) })));
+    }
     let uses: &'static [FlowStr] = Vec::leak(M::USES.iter().map(|capability| flow_str(capability.0)).collect());
     flow_module_sdk_sys::FlowModule {
         ctx: into_context(ModuleBridge { module, host }),
@@ -92,7 +98,7 @@ fn module_vtable<M: FlowModule>(module: M, host: ModuleHost) -> flow_module_sdk_
         use_count: uses.len() as u32,
         activate: Some(activate::<M>),
         deactivate: Some(deactivate::<M>),
-        destroy: Some(drop_context::<ModuleBridge<M>>),
+        destroy: Some(destroy::<M>),
         ..flow_module_sdk_sys::FlowModule::empty()
     }
 }

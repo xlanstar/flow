@@ -683,3 +683,59 @@ impl FlowAttachmentStorage {
         Self { flow, _attachment: attachment }
     }
 }
+
+// MARK: From a module, for testing::TestHost
+
+impl ColorInfo {
+    #[cfg(feature = "testing")]
+    pub(crate) fn from_raw(primaries: u8, transfer: u8, matrix: u8, range: u8, chroma_location: u8) -> Self {
+        Self {
+            primaries,
+            transfer,
+            matrix,
+            range: if range == FLOW_COLOR_RANGE_FULL { ColorRange::Full } else { ColorRange::Limited },
+            chroma_location: (chroma_location != FLOW_CHROMA_LOCATION_UNSPECIFIED).then_some(chroma_location),
+        }
+    }
+}
+
+impl Track {
+    /// # Safety
+    /// What `track` points to is valid during the call.
+    #[cfg(feature = "testing")]
+    pub(crate) unsafe fn from_flow(track: &FlowTrack) -> Self {
+        let format = match track.kind {
+            FLOW_TRACK_VIDEO if !track.video.is_null() => {
+                TrackFormat::Video(unsafe { VideoFormat::from_flow(track.video) })
+            }
+            FLOW_TRACK_AUDIO if !track.audio.is_null() => {
+                TrackFormat::Audio(unsafe { AudioFormat::from_flow(track.audio) })
+            }
+            FLOW_TRACK_SUBTITLE if !track.subtitle.is_null() => {
+                TrackFormat::Subtitle(unsafe { SubtitleFormat::from_flow(track.subtitle) })
+            }
+            _ => TrackFormat::Other,
+        };
+        Self {
+            index: track.index,
+            format,
+            duration: MediaTime::from_flow(track.duration),
+            is_default: track.is_default != 0,
+            language: optional(unsafe { string(track.language) }),
+            title: optional(unsafe { string(track.title) }),
+        }
+    }
+}
+
+impl Attachment {
+    /// # Safety
+    /// What `attachment` points to is valid during the call.
+    #[cfg(feature = "testing")]
+    pub(crate) unsafe fn from_flow(attachment: &FlowAttachment) -> Self {
+        Self {
+            name: unsafe { string(attachment.name) },
+            mime_type: optional(unsafe { string(attachment.mime_type) }),
+            data: unsafe { extradata(attachment.data, attachment.data_size) },
+        }
+    }
+}

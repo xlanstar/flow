@@ -133,6 +133,19 @@ pub struct NodeTextures {
     pub scratch: Vec<ScratchTexture>,
 }
 
+impl NodeTextures {
+    /// `output` without scratch textures; `(*input).into()` for an output like the input.
+    pub fn new(output: NodeSpec) -> Self {
+        Self { output, scratch: Vec::new() }
+    }
+}
+
+impl From<NodeSpec> for NodeTextures {
+    fn from(output: NodeSpec) -> Self {
+        Self::new(output)
+    }
+}
+
 /// A texture of a node's own within its pass: private, shader read and write. Its memory holds other textures outside
 /// the pass, so its contents are undefined when the pass starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -285,24 +298,6 @@ impl<'a> Metal4NodeBindings<'a> {
     }
 }
 
-/// This frame's `FlowFrameInfo` (`Shaders/Include/Flow/ShaderABI.h` of Flow's SDK), as Flow gave it.
-#[derive(Clone, Copy)]
-pub struct FrameInfo<'a>(&'a [u8]);
-
-impl FrameInfo<'_> {
-    /// Bytes of `FlowFrameInfo` in this SDK's `ShaderABI.h`: what `store` writes.
-    pub const LENGTH: usize = 48;
-
-    /// Writes `LENGTH` bytes at the start of `target`: what Flow gave, zero past it when Flow is older than the SDK.
-    /// Panics if `target` is shorter.
-    pub fn store(&self, target: &mut [u8]) {
-        let target = &mut target[..Self::LENGTH];
-        let count = self.0.len().min(Self::LENGTH);
-        target[..count].copy_from_slice(&self.0[..count]);
-        target[count..].fill(0);
-    }
-}
-
 /// One frame of a node's pass; valid only during `Metal4ShaderNode::encode`.
 pub struct Metal4NodePass<'a> {
     /// The picture at its hook. Without `NodeDescriptor::reads_input`, its memory may hold another texture: do not
@@ -314,17 +309,61 @@ pub struct Metal4NodePass<'a> {
     pub scratch: &'a [&'a ProtocolObject<dyn MTLTexture>],
     /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
     pub output: &'a ProtocolObject<dyn MTLTexture>,
-    /// Shared memory the GPU reads only for this frame; bind it at `uniform_address`.
-    pub uniforms: &'a mut [u8],
+    /// The address of `uniform_length` bytes of shared memory the GPU reads only for this frame, which
+    /// `store_frame_info` and `store_uniform` write.
     pub uniform_address: u64,
     /// The display's EDR headroom: a `Hook::Tonemap` node without `NodeContext::target_peak` maps to it times SDR
     /// white.
     pub headroom: f64,
-    /// Write it into `uniforms` for shaders that read `FlowFrameInfo`: `pass.frame_info.store(pass.uniforms)`.
-    pub frame_info: FrameInfo<'a>,
+    /// Not public: `store_uniform` may leave padding bytes uninitialized, which safe code must not read.
+    uniforms: &'a mut [u8],
+    /// This frame's `FlowFrameInfo`, as Flow gave it.
+    frame_info: &'a [u8],
 }
 
 impl<'a> Metal4NodePass<'a> {
+    /// Bytes of `FlowFrameInfo` in this SDK's `Shaders/Include/Flow/ShaderABI.h`: what `store_frame_info` writes.
+    pub const FRAME_INFO_LENGTH: usize = 48;
+    /// `FlowFrameInfo`'s alignment: that of its `float4`.
+    const FRAME_INFO_ALIGNMENT: usize = 16;
+
+    /// Writes this frame's `FlowFrameInfo` (`flow::FlowFrameInfo` in `Shaders/Include/Flow/ShaderABI.h`),
+    /// `FRAME_INFO_LENGTH` bytes, into the uniforms at `offset`, a multiple of 16: what Flow gave, zero past it when
+    /// Flow is older than the SDK. Panics past `uniform_length` or unaligned.
+    pub fn store_frame_info(&mut self, offset: usize) {
+        let given = self.frame_info;
+        let target = self.uniform(offset, Self::FRAME_INFO_LENGTH, Self::FRAME_INFO_ALIGNMENT);
+        let count = given.len().min(Self::FRAME_INFO_LENGTH);
+        target[..count].copy_from_slice(&given[..count]);
+        target[count..].fill(0);
+    }
+
+    /// Writes `value` into the uniforms at `offset`, a multiple of its alignment, as the shader's struct lays it out
+    /// (`#[repr(C)]`); its padding bytes, if any, are left uninitialized. Panics past `uniform_length` or unaligned.
+    pub fn store_uniform<T: Copy>(&mut self, offset: usize, value: &T) {
+        let target = self.uniform(offset, size_of::<T>(), align_of::<T>());
+        unsafe { target.as_mut_ptr().cast::<T>().write_unaligned(*value) };
+    }
+
+    pub fn uniform_length(&self) -> usize {
+        self.uniforms.len()
+    }
+
+    /// The uniforms, to read back what was stored.
+    ///
+    /// # Safety
+    /// No `store_uniform` of this pass wrote a type with padding bytes, so every byte is initialized.
+    pub unsafe fn uniforms(&self) -> &[u8] {
+        self.uniforms
+    }
+
+    /// `length` bytes of `uniforms` at `offset`, checked.
+    fn uniform(&mut self, offset: usize, length: usize, alignment: usize) -> &mut [u8] {
+        assert!(offset.checked_add(length).is_some_and(|end| end <= self.uniforms.len()), "uniform past uniforms");
+        assert!(offset % alignment == 0, "uniform offset not aligned");
+        &mut self.uniforms[offset..offset + length]
+    }
+
     /// `pass`'s frame; `None` if Flow left out a texture.
     ///
     /// # Safety
@@ -361,7 +400,7 @@ impl<'a> Metal4NodePass<'a> {
             uniforms,
             uniform_address: pass.uniform_address,
             headroom: pass.headroom,
-            frame_info: FrameInfo(unsafe { slice(pass.frame_info.cast::<u8>(), pass.frame_info_length) }),
+            frame_info: unsafe { slice(pass.frame_info.cast::<u8>(), pass.frame_info_length) },
         })
     }
 }
@@ -402,12 +441,20 @@ impl Hook {
 }
 
 impl NodeColorSpace {
+    #[cfg(feature = "testing")]
+    const ALL: [Self; 3] = [Self::YCbCr, Self::NonlinearRgb, Self::LinearRgb];
+
     pub(crate) fn abi_name(self) -> &'static str {
         match self {
             Self::YCbCr => "yCbCr",
             Self::NonlinearRgb => "nonlinearRGB",
             Self::LinearRgb => "linearRGB",
         }
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn from_abi_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|space| space.abi_name() == name)
     }
 }
 
@@ -430,6 +477,15 @@ impl DisplayPixelFormat {
 }
 
 impl ScratchFormat {
+    #[cfg(feature = "testing")]
+    const ALL: [Self; 6] =
+        [Self::R16Float, Self::Rg16Float, Self::Rgba16Float, Self::R32Float, Self::Rg32Float, Self::Rgba32Float];
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn from_raw(raw: i32) -> Option<Self> {
+        Self::ALL.into_iter().find(|format| format.raw() == raw)
+    }
+
     /// FLOW_SCRATCH_FORMAT_*.
     fn raw(self) -> i32 {
         match self {
@@ -444,7 +500,7 @@ impl ScratchFormat {
 }
 
 impl NodeSpec {
-    fn from_flow(spec: FlowNodeSpec) -> Result<Self, ModuleError> {
+    pub(crate) fn from_flow(spec: FlowNodeSpec) -> Result<Self, ModuleError> {
         if spec.width <= 0 || spec.height <= 0 {
             return Err(ModuleError::failed(format!("size {} × {}", spec.width, spec.height)));
         }
@@ -457,7 +513,7 @@ impl NodeSpec {
         })
     }
 
-    fn flow(&self) -> FlowNodeSpec {
+    pub(crate) fn flow(&self) -> FlowNodeSpec {
         FlowNodeSpec {
             width: self.size.width,
             height: self.size.height,
@@ -604,4 +660,236 @@ pub(crate) fn metal4_vtable<N: Metal4ShaderNode>() -> FlowMetal4Node {
 /// `ctx` is the bridge's.
 unsafe fn bridge<'a, N>(ctx: *mut c_void) -> &'a ShaderNodeBridge<N> {
     unsafe { &*ctx.cast::<ShaderNodeBridge<N>>() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::abi::flow_str;
+    use crate::testing::tests::module_host;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::Mutex;
+
+    /// What `encode` saw, textures as addresses.
+    #[derive(Debug, PartialEq)]
+    struct SeenPass {
+        input: (usize, [f64; 2], f32),
+        bindings: Vec<(usize, [f64; 2], f32)>,
+        scratch: Vec<usize>,
+        output: usize,
+        uniforms: Vec<u8>,
+        uniform_address: u64,
+        headroom: f64,
+    }
+
+    static SEEN_PASS: Mutex<Option<SeenPass>> = Mutex::new(None);
+
+    fn address<T: ?Sized>(object: &T) -> usize {
+        ptr::from_ref(object).cast::<u8>() as usize
+    }
+
+    /// Records each pass with its frame info at 0 and a `u32` 7 after it; configures twice its input's width.
+    struct Recorder;
+
+    impl ShaderNode for Recorder {
+        fn descriptor(&self) -> NodeDescriptor {
+            NodeDescriptor::new("com.example.test.recorder", Hook::Main)
+        }
+
+        fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+            Ok(NodeTextures::new(NodeSpec { size: PixelSize { width: input.size.width * 2, ..input.size }, ..*input }))
+        }
+    }
+
+    impl Metal4ShaderNode for Recorder {
+        fn prepare(&self, _device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
+            Ok(())
+        }
+
+        fn encode(&self, _encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, mut pass: Metal4NodePass<'_>) {
+            let texture =
+                |texture: Metal4NodeTexture<'_>| (address(texture.texture), texture.offset, texture.multiplier);
+            pass.store_frame_info(0);
+            pass.store_uniform(Metal4NodePass::FRAME_INFO_LENGTH, &7u32);
+            *SEEN_PASS.lock().unwrap() = Some(SeenPass {
+                input: texture(pass.input),
+                bindings: pass.bindings.iter().map(texture).collect(),
+                scratch: pass.scratch.iter().map(|texture| address(*texture)).collect(),
+                output: address(pass.output),
+                uniforms: pass.uniforms[..Metal4NodePass::FRAME_INFO_LENGTH + 4].to_vec(),
+                uniform_address: pass.uniform_address,
+                headroom: pass.headroom,
+            });
+        }
+    }
+
+    #[test]
+    fn descriptors_cross_as_json() {
+        let probe = NodeDescriptor {
+            reads_input: false,
+            color_space: Some(NodeColorSpace::LinearRgb),
+            quality_levels: 2,
+            properties: vec!["com.example.strength".into()],
+            bindings: vec!["MAIN".into(), "NATIVE".into()],
+            saved_texture: Some("PROBE".into()),
+            ..NodeDescriptor::new("com.example.test.probe", Hook::PlaneScaled(VideoPlane::Chroma))
+        };
+        let json = concat!(
+            r#"{"bindings":["MAIN","NATIVE"],"colorSpace":"linearRGB","hook":"plane-scaled(chroma)","#,
+            r#""isPointwise":false,"properties":["com.example.strength"],"qualityLevels":2,"#,
+            r#""readsInput":false,"savedTexture":"PROBE"}"#
+        );
+        assert_eq!(probe.abi_json().as_deref(), Some(json));
+        let plain = NodeDescriptor::new("com.example.test.plain", Hook::Main);
+        let json =
+            r#"{"bindings":[],"hook":"main","isPointwise":false,"properties":[],"qualityLevels":1,"readsInput":true}"#;
+        assert_eq!(plain.abi_json().as_deref(), Some(json));
+        assert_eq!(NodeDescriptor::new("n", Hook::PlaneScaled(VideoPlane::Luma)).abi_json(), None);
+    }
+
+    /// Flow's FlowNodeTextures with room for `capacity` scratch textures.
+    fn configure(
+        node: &FlowDisplayNode,
+        input: FlowNodeSpec,
+        context: &str,
+        capacity: usize,
+    ) -> Result<(), ModuleError> {
+        let mut output = FlowNodeSpec::empty();
+        let mut scratch = vec![FlowScratchTexture::empty(); capacity];
+        let slots: Vec<*mut FlowScratchTexture> = scratch.iter_mut().map(ptr::from_mut).collect();
+        let mut textures = FlowNodeTextures {
+            output: &mut output,
+            scratch: slots.as_ptr(),
+            scratch_capacity: capacity as u32,
+            ..FlowNodeTextures::empty()
+        };
+        let host = module_host();
+        host.check(|error| unsafe {
+            node.configure.unwrap()(node.ctx, &input, flow_str(context), &mut textures, error)
+        })
+    }
+
+    #[test]
+    fn configure_refuses_what_flow_would_not_pass() {
+        let node = display_node_vtable(Recorder, module_host(), 1);
+        let input = FlowNodeSpec {
+            width: 640,
+            height: 360,
+            pixel_format: FLOW_DISPLAY_FORMAT_BGR10A2,
+            ..FlowNodeSpec::empty()
+        };
+        let scaled = r#"{"hook": "scaled", "scaledSize": {"width": 1, "height": 1}"#;
+        assert_eq!(configure(&node, input, &format!("{scaled}}}"), 0), Ok(()));
+        let failures = [
+            (input, r#"{"hook": "nowhere"}"#.to_owned(), "context: hook"),
+            (input, format!(r#"{scaled}, "sourcePeak": "high"}}"#), "context: sourcePeak is not a number"),
+            (input, format!(r#"{scaled}, "bindings": {{"MAIN": {{}}}}}}"#), "context: binding MAIN"),
+            (input, "[]".to_owned(), "context: not a JSON object"),
+            (FlowNodeSpec { pixel_format: 9, ..input }, format!("{scaled}}}"), "pixel format 9"),
+            (FlowNodeSpec { width: 0, ..input }, format!("{scaled}}}"), "size 0 × 360"),
+        ];
+        for (input, context, message) in failures {
+            assert_eq!(configure(&node, input, &context, 0), Err(ModuleError::failed(message)));
+        }
+        unsafe { node.destroy.unwrap()(node.ctx) };
+    }
+
+    #[test]
+    fn encode_reads_the_pass_and_skips_one_missing_a_texture() {
+        let node = display_node_vtable(Recorder, module_host(), 1);
+        let metal4 = metal4_vtable::<Recorder>();
+        // Stand-ins for Metal objects: the node only takes their addresses.
+        let objects = [0u64; 6];
+        let object = |index: usize| ptr::from_ref(&objects[index]).cast_mut().cast::<c_void>();
+        let binding = |index, offset_y, multiplier| FlowMetal4NodeTexture {
+            texture: object(index),
+            offset_y,
+            multiplier,
+            ..FlowMetal4NodeTexture::empty()
+        };
+        let bindings = [binding(1, 0.0, 1.0), binding(2, 0.5, 1.5)];
+        let binding_list: Vec<*const FlowMetal4NodeTexture> = bindings.iter().map(ptr::from_ref).collect();
+        let scratch = [object(3), object(4)];
+        let mut uniforms = [0xffu8; 256];
+        let frame_info: Vec<u8> = (1..=40).collect();
+        let pass = FlowMetal4NodePass {
+            input: object(0),
+            input_offset_x: 0.25,
+            input_multiplier: 2.0,
+            bindings: binding_list.as_ptr(),
+            binding_count: 2,
+            output: object(5),
+            uniforms: uniforms.as_mut_ptr().cast(),
+            uniform_address: 0x1000,
+            uniform_length: 256,
+            headroom: 4.0,
+            frame_info: frame_info.as_ptr().cast(),
+            frame_info_length: 40,
+            scratch: scratch.as_ptr(),
+            scratch_count: 2,
+            ..FlowMetal4NodePass::empty()
+        };
+        let encoder = object(0);
+        unsafe { metal4.encode.unwrap()(node.ctx, encoder, &pass) };
+        // Flow's 40 bytes, zero to the SDK's 48, then the u32.
+        let mut stored = frame_info.clone();
+        stored.resize(Metal4NodePass::FRAME_INFO_LENGTH, 0);
+        stored.extend(7u32.to_ne_bytes());
+        let at = |index| object(index) as usize;
+        let seen = SeenPass {
+            input: (at(0), [0.25, 0.0], 2.0),
+            bindings: vec![(at(1), [0.0, 0.0], 1.0), (at(2), [0.0, 0.5], 1.5)],
+            scratch: vec![at(3), at(4)],
+            output: at(5),
+            uniforms: stored,
+            uniform_address: 0x1000,
+            headroom: 4.0,
+        };
+        assert_eq!(SEEN_PASS.lock().unwrap().take(), Some(seen));
+
+        let missing = [object(3), ptr::null_mut()];
+        unsafe { metal4.encode.unwrap()(node.ctx, encoder, &FlowMetal4NodePass { scratch: missing.as_ptr(), ..pass }) };
+        let unbound = [binding(1, 0.0, 1.0), FlowMetal4NodeTexture { texture: ptr::null_mut(), ..bindings[1] }];
+        let unbound_list: Vec<*const FlowMetal4NodeTexture> = unbound.iter().map(ptr::from_ref).collect();
+        let pass_unbound = FlowMetal4NodePass { bindings: unbound_list.as_ptr(), ..pass };
+        unsafe { metal4.encode.unwrap()(node.ctx, encoder, &pass_unbound) };
+        unsafe { metal4.encode.unwrap()(node.ctx, encoder, &FlowMetal4NodePass { output: ptr::null_mut(), ..pass }) };
+        assert!(SEEN_PASS.lock().unwrap().is_none());
+        unsafe { node.destroy.unwrap()(node.ctx) };
+    }
+
+    /// FRAME_INFO_LENGTH against FlowFrameInfo in the layout snapshot.
+    #[test]
+    fn frame_info_length_is_the_shader_abis() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../flow-module-sdk-sys/tests/layout.json");
+        let snapshot: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let size = snapshot["structs"]["FlowFrameInfo"]["size"].as_u64();
+        assert_eq!(size, Some(Metal4NodePass::FRAME_INFO_LENGTH as u64));
+    }
+
+    #[test]
+    fn uniforms_stay_in_range_and_aligned() {
+        let objects = [0u64; 2];
+        let object = |index: usize| ptr::from_ref(&objects[index]).cast_mut().cast::<c_void>();
+        let mut uniforms = [0xffu8; 64];
+        let flow = FlowMetal4NodePass {
+            input: object(0),
+            output: object(1),
+            uniforms: uniforms.as_mut_ptr().cast(),
+            uniform_length: 64,
+            ..FlowMetal4NodePass::empty()
+        };
+        let mut pass = unsafe { Metal4NodePass::new(&flow) }.unwrap();
+        pass.store_frame_info(16);
+        pass.store_uniform(60, &1u32);
+        // Past the end, unaligned, unaligned for FlowFrameInfo, past the end, overflowing.
+        for (offset, frame_info) in [(62, false), (2, false), (8, true), (32, true), (usize::MAX, false)] {
+            let stored = catch_unwind(AssertUnwindSafe(|| {
+                if frame_info { pass.store_frame_info(offset) } else { pass.store_uniform(offset, &1u32) }
+            }));
+            assert!(stored.is_err(), "{offset}");
+        }
+        assert!(uniforms[..16].iter().all(|byte| *byte == 0xff) && uniforms[16..60].iter().all(|byte| *byte == 0));
+        assert_eq!(&uniforms[60..], &1u32.to_ne_bytes());
+    }
 }

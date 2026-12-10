@@ -1,0 +1,129 @@
+use crate::error::ModuleError;
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_foundation::NSString;
+use objc2_metal::{
+    MTL4ArgumentTable, MTL4ArgumentTableDescriptor, MTL4ComputeCommandEncoder, MTLComputePipelineState, MTLDevice,
+    MTLLibrary, MTLSize, MTLTexture,
+};
+use std::sync::OnceLock;
+
+/// One compute function of a `Metal4ShaderNode` with its pipeline state and argument table: made by `prepare` and
+/// dispatched in `encode` without allocating.
+///
+/// ```no_run
+/// # use flow_module_sdk::*;
+/// # use flow_module_sdk::objc2::runtime::ProtocolObject;
+/// # use flow_module_sdk::objc2_metal::*;
+/// # struct InvertNode { host: ModuleHost, kernel: Metal4ComputeKernel }
+/// # impl InvertNode {
+/// // kernel: Metal4ComputeKernel::new("invert", 2, 0)
+/// fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
+///     self.kernel.prepare(device, || self.host.make_shader_library(device, None))
+/// }
+///
+/// fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4NodePass<'_>) {
+///     self.kernel.dispatch(encoder, pass.output, |table| {
+///         table.set_texture(pass.input.texture, 0);
+///         table.set_texture(pass.output, 1);
+///     });
+/// }
+/// # }
+/// ```
+pub struct Metal4ComputeKernel {
+    function: String,
+    /// Bind counts of its argument table.
+    textures: usize,
+    buffers: usize,
+    prepared: OnceLock<Prepared>,
+}
+
+/// What `prepare` made for one device.
+struct Prepared {
+    device: u64,
+    state: Retained<ProtocolObject<dyn MTLComputePipelineState>>,
+    table: Retained<ProtocolObject<dyn MTL4ArgumentTable>>,
+}
+
+// Immutable once made: the pipeline state is thread-safe, and only `dispatch`, on the Render thread, uses the table.
+unsafe impl Send for Prepared {}
+unsafe impl Sync for Prepared {}
+
+impl Metal4ComputeKernel {
+    /// `function` of the library `prepare` takes, with an argument table of `textures` textures and `buffers` buffers.
+    pub fn new(function: impl Into<String>, textures: usize, buffers: usize) -> Self {
+        Self { function: function.into(), textures, buffers, prepared: OnceLock::new() }
+    }
+
+    /// From `Metal4ShaderNode::prepare`, on any thread, possibly concurrently: makes the pipeline state from `library`
+    /// once; again for the same device returns at once, without calling `library`. Fails for another device.
+    pub fn prepare(
+        &self,
+        device: &ProtocolObject<dyn MTLDevice>,
+        library: impl FnOnce() -> Result<Retained<ProtocolObject<dyn MTLLibrary>>, ModuleError>,
+    ) -> Result<(), ModuleError> {
+        if self.prepared.get().is_none() {
+            let compute = library()?
+                .newFunctionWithName(&NSString::from_str(&self.function))
+                .ok_or_else(|| ModuleError::failed(format!("no function {} in the library", self.function)))?;
+            let descriptor = MTL4ArgumentTableDescriptor::new();
+            descriptor.setMaxTextureBindCount(self.textures);
+            descriptor.setMaxBufferBindCount(self.buffers);
+            let _ = self.prepared.set(Prepared {
+                device: device.registryID(),
+                state: device.newComputePipelineStateWithFunction_error(&compute)?,
+                table: device.newArgumentTableWithDescriptor_error(&descriptor)?,
+            });
+        }
+        match self.prepared.get() {
+            Some(prepared) if prepared.device == device.registryID() => Ok(()),
+            _ => Err(ModuleError::failed(format!("{} was made for another device", self.function))),
+        }
+    }
+
+    /// From `Metal4ShaderNode::encode`: lets `bind` fill the argument table, then dispatches one thread per pixel of
+    /// `size`. Does nothing before `prepare`.
+    pub fn dispatch(
+        &self,
+        encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>,
+        size: &ProtocolObject<dyn MTLTexture>,
+        bind: impl FnOnce(&Metal4KernelTable<'_>),
+    ) {
+        let Some(prepared) = self.prepared.get() else { return };
+        bind(&Metal4KernelTable { table: &prepared.table, textures: self.textures, buffers: self.buffers });
+        encoder.setComputePipelineState(&prepared.state);
+        encoder.setArgumentTable(Some(&prepared.table));
+        let width = prepared.state.threadExecutionWidth();
+        encoder.dispatchThreads_threadsPerThreadgroup(
+            MTLSize { width: size.width(), height: size.height(), depth: 1 },
+            MTLSize { width, height: (prepared.state.maxTotalThreadsPerThreadgroup() / width / 2).max(1), depth: 1 },
+        );
+    }
+}
+
+/// The argument table `Metal4ComputeKernel::dispatch` lends its `bind`: binds by index below the kernel's counts, which
+/// objc2's unchecked methods leave to the caller.
+pub struct Metal4KernelTable<'a> {
+    table: &'a ProtocolObject<dyn MTL4ArgumentTable>,
+    textures: usize,
+    buffers: usize,
+}
+
+impl Metal4KernelTable<'_> {
+    /// Panics at or past the kernel's `textures`.
+    pub fn set_texture(&self, texture: &ProtocolObject<dyn MTLTexture>, index: usize) {
+        assert!(index < self.textures, "texture index {index} of a table of {}", self.textures);
+        unsafe { self.table.setTexture_atIndex(texture.gpuResourceID(), index) };
+    }
+
+    /// Binds the buffer at `address`, e.g. `Metal4NodePass::uniform_address`. Panics at or past the kernel's `buffers`.
+    pub fn set_address(&self, address: u64, index: usize) {
+        assert!(index < self.buffers, "buffer index {index} of a table of {}", self.buffers);
+        unsafe { self.table.setAddress_atIndex(address, index) };
+    }
+
+    /// The table, for what the methods above do not bind.
+    pub fn table(&self) -> &ProtocolObject<dyn MTL4ArgumentTable> {
+        self.table
+    }
+}
