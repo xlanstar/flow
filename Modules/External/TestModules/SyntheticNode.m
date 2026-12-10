@@ -176,6 +176,10 @@ static void invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, cons
     NSUInteger height = invert_state.maxTotalThreadsPerThreadgroup / width / 2;
     [encoder dispatchThreads:MTLSizeMake(pass->output.width, pass->output.height, 1)
         threadsPerThreadgroup:MTLSizeMake(width, height > 0 ? height : 1, 1)];
+#ifdef TEST_INVERT_BARRIERS
+    [encoder barrierAfterEncoderStages:MTLStageDispatch beforeEncoderStages:MTLStageDispatch
+                     visibilityOptions:MTL4VisibilityOptionDevice];
+#endif
 }
 
 static const FlowMetal4Node invert_metal4 = {sizeof(FlowMetal4Node), invert_prepare, invert_encode, NULL};

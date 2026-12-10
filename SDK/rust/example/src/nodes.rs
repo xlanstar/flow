@@ -1,13 +1,11 @@
 //! The nodes of SDK/conformance/SPEC.md, as SDKNodes.swift implements them for the Swift SDK.
 
 use crate::{count, id, store, store_text};
-use flow_module_sdk::objc2::rc::Retained;
 use flow_module_sdk::objc2::runtime::ProtocolObject;
 use flow_module_sdk::objc2_metal::{
     MTL4ComputeCommandEncoder, MTLDevice, MTLResidencySet, MTLResidencySetDescriptor, MTLTexture,
 };
 use flow_module_sdk::*;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 unsafe extern "C" {
@@ -114,19 +112,12 @@ impl Metal4ShaderNode for InvertNode {
 /// Records what Flow passes; `encode` must not allocate, as on the Render thread. Fractions are stored × 1000.
 pub(crate) struct ProbeNode {
     id: String,
-    residency: Residency,
+    residency: Metal4NodeObject<dyn MTLResidencySet>,
 }
-
-/// The residency set `prepare` makes once.
-struct Residency(OnceLock<Retained<ProtocolObject<dyn MTLResidencySet>>>);
-
-// Set once, then only read; Metal objects may be used on any thread.
-unsafe impl Send for Residency {}
-unsafe impl Sync for Residency {}
 
 impl ProbeNode {
     pub(crate) fn new(id: String) -> Self {
-        Self { id, residency: Residency(OnceLock::new()) }
+        Self { id, residency: Metal4NodeObject::new() }
     }
 }
 
@@ -240,10 +231,8 @@ impl ShaderNode for ProbeNode {
 impl Metal4ShaderNode for ProbeNode {
     fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
         count("probe_prepare");
-        if self.residency.0.get().is_none() {
-            let _ =
-                self.residency.0.set(device.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())?);
-        }
+        self.residency
+            .prepare(device, || Ok(device.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())?))?;
         Ok(())
     }
 
@@ -274,7 +263,7 @@ impl Metal4ShaderNode for ProbeNode {
     }
 
     fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
-        self.residency.0.get().map(|set| &**set)
+        self.residency.get()
     }
 }
 

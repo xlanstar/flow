@@ -216,6 +216,20 @@ pub struct NodeContext {
     pub bindings: BTreeMap<String, NodeSpec>,
 }
 
+impl NodeContext {
+    /// At `hook`, with no properties, peaks, or bindings; set those as fields.
+    pub fn new(hook: Hook, scaled_size: PixelSize) -> Self {
+        Self {
+            hook,
+            scaled_size,
+            properties: BTreeMap::new(),
+            source_peak: None,
+            target_peak: None,
+            bindings: BTreeMap::new(),
+        }
+    }
+}
+
 /// A Display Graph node: one pass of GPU work at its hook, run by the runtime its subtrait names. A pass of several
 /// dispatches is one node, its intermediate textures scratch textures; nodes at other hooks share textures by
 /// `saved_texture` and `bindings`. Its methods take `&self`, as Flow may call several at once.

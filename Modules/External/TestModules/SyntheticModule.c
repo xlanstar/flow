@@ -13,8 +13,8 @@
 // in "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
 // TEST_NODE also uses display.node and display.node.metal4 and registers the nodes; with TEST_NO_PROBE, all but probe,
 // whose NATIVE binding adds a pass to the plan even where it is left out; with TEST_INVERT_ONLY, only invert, whose
-// encode allocates with TEST_INVERT_ALLOCATES and writes nothing with TEST_INVERT_SKIPS_OUTPUT; TEST_LEAK_REF makes a
-// FlowRef in activate and never releases it, so FlowModule.destroy never runs.
+// encode allocates with TEST_INVERT_ALLOCATES, writes nothing with TEST_INVERT_SKIPS_OUTPUT, and ends with a barrier with
+// TEST_INVERT_BARRIERS; TEST_LEAK_REF makes a FlowRef in activate and never releases it, so FlowModule.destroy never runs.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"

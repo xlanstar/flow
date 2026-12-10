@@ -60,7 +60,7 @@ pub use demuxer::{Canceller, Demuxer, DemuxerFactory};
 pub use error::{ErrorCode, ModuleError};
 pub use flow_module_sdk_sys as sys;
 pub use host::{Capability, HostReference, LogLevel, ModuleHost, SharedBytes};
-pub use kernel::{Metal4ComputeKernel, Metal4KernelTable};
+pub use kernel::{Metal4ComputeKernel, Metal4KernelTable, Metal4NodeObject, ThreadSafeMetal};
 pub use media::{
     Attachment, AudioFormat, ChromaFormat, ColorInfo, ColorRange, DecoderSupport, FrameGeometry, HdrMetadata,
     MediaTime, PcmFormat, PixelBuffer, PixelRect, PixelSize, ProbeScore, Rational, SeekMode, SubtitleFormat, Track,

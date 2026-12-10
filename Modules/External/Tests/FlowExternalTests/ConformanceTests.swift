@@ -141,9 +141,11 @@ struct ConformanceTests {
     }
 
     /// Encodes a frame of each node through Flow's adapter, with Metal's validation, then without it to count
-    /// allocations: the run is the runner's, so the validation scripts/test.sh turns on does not hide them.
+    /// allocations: the run is the runner's, so the validation scripts/test.sh turns on does not hide them. Metal's
+    /// allocation at an encoder's first barrier is not the node's.
     @Test(.requiresMetal4, .enabled(if: conformanceRunner != nil), arguments: [
         ([String](), nil),
+        (["TEST_INVERT_BARRIERS"], nil),
         (["TEST_INVERT_SKIPS_OUTPUT"], "step 2 (encode): com.example.synthetic.invert: encode did not write all of pass.output"),
         (["TEST_INVERT_ALLOCATES"], "step 2 (encode): com.example.synthetic.invert: encode allocated"),
     ])

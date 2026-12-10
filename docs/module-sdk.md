@@ -43,7 +43,7 @@ flow-module run      # 開一個新的 Flow 載入它
 - **元件 id**：模組 id（manifest 的 `id`）加 `.` 與名稱，如 `com.example.hello.source`，否則註冊失敗。Swift 以 `host.componentID("source")`、Rust 以 `host.component_id("source")` 組成，C 為 `FlowHost.module_id` 加名稱。
 - **執行緒**：元件的方法在 Flow 的背景執行緒呼叫，可阻塞；只有 `cancel` 可能來自任何執行緒，用來讓阻塞中的呼叫盡快返回。節點的規則見 [Display Graph 節點](#display-graph-節點)。各方法的細節寫在 SDK 的文件註解與 `flow_module.h`。
 - **生命週期**：每次啟用時呼叫 `activate`，停用時呼叫 `deactivate`，Flow 自動撤銷註冊；解除安裝或更新時，Flow 放開所有元件後呼叫模組的 `destroy`。dylib 不會卸載。
-- **錯誤與 log**：錯誤以 `訊息 (代碼)` 顯示，代碼為小寫的 `FLOW_ERROR_*` 名稱，如 `Flow lacks media.demuxer (incompatible)`。模組寫的 log 以 `log stream --predicate 'subsystem == "Flow" && category == "com.example.hello"'` 查看。
+- **錯誤與 log**：錯誤以 `訊息 (代碼)` 顯示，代碼為小寫的 `FLOW_ERROR_*` 名稱，如 `Flow lacks media.demuxer (incompatible)`。模組寫的 log 以 `log stream --level info --predicate 'subsystem == "Flow" && category == "com.example.hello"'` 查看。
 - **資料**：模組專屬的資料夾為 `storageDirectory()`（C 為 `FlowHost.storage_directory`）；`.flowmodule` 的 `Contents/Resources/`（如 metallib）為 `resourcesDirectory()`。
 
 ## 寫一個模組
@@ -91,7 +91,7 @@ struct HelloSource: MediaSource {
     var length: Int64? { Int64(bytes.count) }
 
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int {
-        guard offset < bytes.count else { return 0 }
+        guard offset >= 0, offset < bytes.count else { return 0 }
         let count = min(buffer.count, bytes.count - Int(offset))
         buffer.copyBytes(from: bytes[Int(offset)..<Int(offset) + count])
         return count
@@ -283,7 +283,7 @@ Swift 與 Rust 以 `host.makeShaderLibrary(device:)`／`host.make_shader_library
 - **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。順序依模式而變時，依位置註冊節點，由 `configure` 決定該位置做什麼，不需要時失敗略過。
 - **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
 - **略過**：`configure` 失敗時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
-- **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（`encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`）。每次 dispatch 可各用一個 `Metal4ComputeKernel`，`size` 為該次寫入的紋理（如 `pass.scratch[0]`）。
+- **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（Swift 為 `encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`，Rust 為 `encoder.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions(MTLStages::Dispatch, MTLStages::Dispatch, MTL4VisibilityOptions::Device)`，需 `use` `objc2_metal` 的 `MTL4CommandEncoder`、`MTLStages` 與 `MTL4VisibilityOptions`）。每次 dispatch 可各用一個 `Metal4ComputeKernel`，`size` 為該次寫入的紋理（如 `pass.scratch[0]`）。
 - **跨 hook 的紋理**：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後（含其他 hook）的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。名稱與 Flow、使用者 shader 及其他模組共用，Flow 不加前綴：同 id 與 Property 名稱，以模組 id 為前綴（如 `com.example.hello.STATS`）。
 - **參數**：`properties` 列出的 Property 值在 `context.properties`（同 MCP 的 JSON：整數的 `double` 可能讀成 `.int`，用 `value.double` 取數值），改變時重新 `configure`。只能列 Flow 已有的 Property（見 [Property](properties.md)），模組無法定義自己的。
 - **`configure` 到 `encode`**：`configure` 的決定（如讀到的 Property、選的模式）存在節點上，以 atomic 等保存；`configure` 可能在舊的 plan 仍在 `encode` 時執行，舊 plan 因此可能讀到新值，模式改變 scratch 的數量時以 `pass.scratch.count` 判斷是哪一個 plan。
@@ -293,7 +293,7 @@ Swift 與 Rust 以 `host.makeShaderLibrary(device:)`／`host.make_shader_library
 
 ### Swift
 
-實作 `Metal4ShaderNode` 並以 `components.register(_:)` 註冊：
+實作 `Metal4ShaderNode`，在 `HelloModule.activate` 加 `try components.register(InvertNode(host: host))` 註冊：
 
 ```swift
 import FlowModuleSDK
@@ -332,7 +332,7 @@ final class InvertNode: Metal4ShaderNode {
 
 ### Rust
 
-實作 `ShaderNode` 與 `Metal4ShaderNode`，以 `register_display_node` 註冊：
+實作 `ShaderNode` 與 `Metal4ShaderNode`，如放在 `src/invert.rs`，在 `lib.rs` 加 `mod invert;`，`HelloModule::activate` 加 `components.register_display_node(invert::InvertNode::new(self.host))?;` 註冊：
 
 ```rust
 use flow_module_sdk::objc2::runtime::ProtocolObject;
@@ -376,6 +376,7 @@ impl Metal4ShaderNode for InvertNode {
 ```
 
 - `dispatch` 的 `table` 以 `set_texture`、`set_address`（如 `pass.uniform_address`）綁定，索引須小於 `Metal4ComputeKernel::new` 給的數量，否則 panic。`pass.scratch` 為紋理的 slice，`pass.bindings` 以 `get`、`iter` 讀取；寫 uniforms 時 `encode` 取 `mut pass`。
+- 自己的 residency set、buffer 與 texture 存在 `Metal4NodeObject`（如 `Metal4NodeObject<dyn MTLResidencySet>`），`prepare` 中以 `self.residency.prepare(device, || …)` 建立一次，`residency_set` 回傳 `self.residency.get()`；它是 `Send + Sync`，節點不必寫 `unsafe`。
 - crate re-export 已開節點所需 feature 的 `objc2`、`objc2_metal`、`objc2_foundation`；用到其他 Metal API 時才自行依賴 `objc2-metal` 0.3.2 以上並開所需的 feature。
 
 ### C 與 C++
@@ -530,7 +531,28 @@ fn reads_hello_urls() -> Result<(), ModuleError> {
 
 - `TestHost::new::<HelloModule>()` 的模組 id 取自 package（`CARGO_MANIFEST_DIR`）的 `flowmodule.json`；`TestHost::builder()` 另可設 `module_id`、`capabilities`、`storage`、`resources`，再 `load::<HelloModule>()`。
 - `host.packet(track, bytes)` 建立給 decoder 的 packet；decoder 記錄幀、PCM 與字幕事件。
-- 節點只有 `configure`、`prepare`、`set_quality`，`encode` 由 `flow-module test` 檢查。
+- 節點只有 `configure`、`prepare`、`set_quality`，`encode` 由 `flow-module test` 檢查。`cargo test` 不編 shader，`prepare` 要的 metallib 由 `flow-module build` 編到 `.build/flow-module/`，先 build 再以 `resources` 指向它：
+
+    ```rust
+    use flow_module_sdk::objc2_metal::MTLCreateSystemDefaultDevice;
+    use flow_module_sdk::testing::TestHost;
+    use flow_module_sdk::*;
+    use hello::HelloModule;
+
+    #[test]
+    fn prepares_invert() -> Result<(), ModuleError> {
+        let resources = concat!(env!("CARGO_MANIFEST_DIR"), "/.build/flow-module");
+        let host = TestHost::builder().resources(resources).load::<HelloModule>()?;
+        host.activate()?;
+        let invert = host.display_node("invert").expect("activate registers it");
+        let size = PixelSize { width: 64, height: 64 };
+        let input = NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.0, 0.0] };
+        assert_eq!(invert.configure(&input, &NodeContext::new(Hook::Main, size))?, input.into());
+        invert.prepare(&MTLCreateSystemDefaultDevice().expect("a Metal device"))
+    }
+    ```
+
+- `NodeContext::new(hook, scaled_size)` 之外的欄位（`properties`、`bindings` 等）直接設定。
 
 ### C++
 
@@ -550,7 +572,7 @@ flow-module test     # 或 flow-module test <檔案>
 | `activate` | 載入並啟用，Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊；停用後再啟用註冊相同的元件 |
 | `destroy` | 解除安裝後 Flow 放開一切，模組的 `destroy` 執行（模組未殘留自己的 `FlowRef`） |
 | `nodes` | 各 Metal 4 節點以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗 |
-| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時第二次 `encode` 不配置記憶體 |
+| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
 | `requires` | manifest 的 `requires` 有 Flow 缺少的 capability 時不載入 |
 
 - `activate` 失敗時，之後需要啟用的項目標為 `skip: activate failed`；模組不使用某 capability 時略過相關項目，沒有 Metal 4 GPU 時略過節點的項目。

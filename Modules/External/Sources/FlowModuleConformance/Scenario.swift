@@ -84,7 +84,8 @@ struct ScenarioStep: Decodable {
         /// Configures every Metal 4 node at its hook for a 64 × 64 input scaled to 128 × 128, and prepares it.
         case prepare
         /// As `prepare`, then encodes a frame of each node without bindings through Flow's adapter: no GPU error, every
-        /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode.
+        /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode in the
+        /// same encoder.
         case encode
         /// Deactivates and retires the module, lets go of everything Flow holds, and waits for `FlowModule.destroy`.
         case retire

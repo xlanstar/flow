@@ -1,5 +1,5 @@
 {
-  "summary": "Each Metal 4 node the module registers without bindings configures and prepares as in nodes, and encodes a frame through Flow's adapter, with Metal's validation: no GPU error, every pixel of an rgba16Float output written, and no heap allocation on the Render thread in a second encode.",
+  "summary": "Each Metal 4 node the module registers without bindings configures and prepares as in nodes, and encodes a frame through Flow's adapter, with Metal's validation: no GPU error, every pixel of an rgba16Float output written, and no heap allocation on the Render thread in a second encode in the same encoder.",
   "uses": ["display.node.metal4"],
   "steps": [{ "do": "activate" }, { "do": "encode" }]
 }

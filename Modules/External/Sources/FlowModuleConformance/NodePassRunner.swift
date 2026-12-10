@@ -108,7 +108,7 @@ final class NodePassRunner {
 
     /// Configures `node` at `hook` for a 64 × 64 `rgba16Float` input scaled to 128 × 128, prepares it, and encodes a frame
     /// as Flow does, with the scratch textures it asks for; throws if the GPU reports an error, an `rgba16Float` output
-    /// is left partly unwritten, or, if `countsAllocations`, a second encode allocates on this thread.
+    /// is left partly unwritten, or, if `countsAllocations`, a second encode in the same encoder allocates on this thread.
     func encodeFrame(_ node: any Metal4ShaderNode, hook: Hook, countsAllocations: Bool) throws {
         let size = PixelSize(width: 64, height: 64)
         let textures = try node.configure(
@@ -150,6 +150,9 @@ final class NodePassRunner {
 
         guard countsAllocations else { return }
         encoder = try begin(textures: [input, output] + scratch, residencySet: node.residencySet)
+        // Metal allocates at an encoder's first barrier, which in Flow's encoder passes before the node may have set,
+        // as `TestDisplayNode.encodeAllocations` warms up.
+        node.encode(encoder, pass: pass)
         guard flow_test_allocations_start() == 0 else {
             try end(encoder, commits: false)
             throw NodeFrameError("cannot count encode's allocations: another malloc logger is installed, e.g. by MallocStackLogging")

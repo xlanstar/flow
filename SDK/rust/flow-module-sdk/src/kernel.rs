@@ -3,8 +3,8 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTL4ArgumentTable, MTL4ArgumentTableDescriptor, MTL4ComputeCommandEncoder, MTLComputePipelineState, MTLDevice,
-    MTLLibrary, MTLSize, MTLTexture,
+    MTL4ArgumentTable, MTL4ArgumentTableDescriptor, MTL4ComputeCommandEncoder, MTLBuffer, MTLComputePipelineState,
+    MTLDevice, MTLLibrary, MTLResidencySet, MTLSize, MTLTexture,
 };
 use std::sync::OnceLock;
 
@@ -127,3 +127,81 @@ impl Metal4KernelTable<'_> {
         self.table
     }
 }
+
+/// A Metal object of a node's own, e.g. its residency set or a lookup texture: made once by `prepare`, then only read,
+/// and `Send + Sync` as a node must be.
+///
+/// ```no_run
+/// # use flow_module_sdk::*;
+/// # use flow_module_sdk::objc2::runtime::ProtocolObject;
+/// # use flow_module_sdk::objc2_metal::*;
+/// # struct LutNode { residency: Metal4NodeObject<dyn MTLResidencySet> }
+/// # impl LutNode {
+/// // residency: Metal4NodeObject::new()
+/// fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
+///     self.residency.prepare(device, || Ok(device.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())?))?;
+///     Ok(())
+/// }
+///
+/// fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
+///     self.residency.get()
+/// }
+/// # }
+/// ```
+pub struct Metal4NodeObject<P: ?Sized + ThreadSafeMetal> {
+    /// The device's `registryID` and the object.
+    prepared: OnceLock<(u64, Retained<ProtocolObject<P>>)>,
+}
+
+// Metal lets any thread use the objects `ThreadSafeMetal` admits.
+unsafe impl<P: ?Sized + ThreadSafeMetal> Send for Metal4NodeObject<P> {}
+unsafe impl<P: ?Sized + ThreadSafeMetal> Sync for Metal4NodeObject<P> {}
+
+impl<P: ?Sized + ThreadSafeMetal> Metal4NodeObject<P> {
+    pub const fn new() -> Self {
+        Self { prepared: OnceLock::new() }
+    }
+
+    /// From `Metal4ShaderNode::prepare`, on any thread, possibly concurrently: makes the object with `make` once; again
+    /// for the same device returns it at once, without calling `make`. Fails for another device.
+    pub fn prepare(
+        &self,
+        device: &ProtocolObject<dyn MTLDevice>,
+        make: impl FnOnce() -> Result<Retained<ProtocolObject<P>>, ModuleError>,
+    ) -> Result<&ProtocolObject<P>, ModuleError> {
+        if self.prepared.get().is_none() {
+            let _ = self.prepared.set((device.registryID(), make()?));
+        }
+        match self.prepared.get() {
+            Some((registry_id, object)) if *registry_id == device.registryID() => Ok(object),
+            _ => Err(ModuleError::failed("a Metal object of the node was made for another device")),
+        }
+    }
+
+    /// The object, after `prepare`.
+    pub fn get(&self) -> Option<&ProtocolObject<P>> {
+        self.prepared.get().map(|(_, object)| &**object)
+    }
+}
+
+impl<P: ?Sized + ThreadSafeMetal> Default for Metal4NodeObject<P> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The Metal protocols `Metal4NodeObject` holds: those whose objects any thread may use.
+pub trait ThreadSafeMetal: sealed::Sealed {}
+
+mod sealed {
+    pub trait Sealed {}
+}
+
+macro_rules! thread_safe_metal {
+    ($($protocol:ident),*) => {$(
+        impl sealed::Sealed for dyn $protocol {}
+        impl ThreadSafeMetal for dyn $protocol {}
+    )*};
+}
+
+thread_safe_metal!(MTLBuffer, MTLResidencySet, MTLTexture);

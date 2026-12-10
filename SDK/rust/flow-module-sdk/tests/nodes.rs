@@ -5,7 +5,8 @@ use flow_module_sdk::objc2::runtime::{NSObject, ProtocolObject};
 use flow_module_sdk::objc2::{ClassType, define_class, msg_send};
 use flow_module_sdk::objc2_foundation::NSString;
 use flow_module_sdk::objc2_metal::{
-    MTL4ComputeCommandEncoder, MTLCreateSystemDefaultDevice, MTLDevice, MTLGPUFamily, MTLLibrary,
+    MTL4ComputeCommandEncoder, MTLCreateSystemDefaultDevice, MTLDevice, MTLGPUFamily, MTLLibrary, MTLResidencySet,
+    MTLResidencySetDescriptor,
 };
 use flow_module_sdk::testing::TestHost;
 use flow_module_sdk::*;
@@ -164,16 +165,14 @@ fn configure_passes_the_context_and_reads_the_textures() {
         ),
     ];
     let context = NodeContext {
-        hook: Hook::Scaled,
-        scaled_size: size(1280, 720),
         properties: properties.into_iter().map(|(key, value)| (key.to_owned(), value)).collect(),
         source_peak: Some(1000.0),
-        target_peak: None,
         bindings: [(
             "MAIN".to_owned(),
             NodeSpec { size: size(320, 180), pixel_format: DisplayPixelFormat::Rgb10a2Unorm, offset: [0.5, -0.25] },
         )]
         .into(),
+        ..NodeContext::new(Hook::Scaled, size(1280, 720))
     };
     let textures = probe.configure(&input, &context).unwrap();
     assert_eq!(CONFIGURED.lock().unwrap().take(), Some((input, context.clone())));
@@ -299,4 +298,20 @@ fn kernels_prepare_once_for_one_device() {
     let refused = kernel.prepare(as_device(&other), library);
     assert_eq!(refused, Err(ModuleError::failed("flow_invert was made for another device")));
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn node_objects_are_made_once_for_one_device() {
+    let Some(device) = MTLCreateSystemDefaultDevice() else { return };
+    let residency = Metal4NodeObject::<dyn MTLResidencySet>::new();
+    assert!(residency.get().is_none());
+    let failed = residency.prepare(&device, || Err(ModuleError::failed("no set"))).map(|_| ());
+    assert_eq!(failed, Err(ModuleError::failed("no set")));
+    let make = || Ok(device.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())?);
+    let made = std::ptr::from_ref(residency.prepare(&device, make).unwrap());
+    let again = residency.prepare(&device, || Err(ModuleError::failed("made again"))).unwrap();
+    assert!(std::ptr::eq(again, made) && std::ptr::eq(residency.get().unwrap(), made));
+    let other = other_device();
+    let refused = residency.prepare(as_device(&other), make).map(|_| ());
+    assert_eq!(refused, Err(ModuleError::failed("a Metal object of the node was made for another device")));
 }
