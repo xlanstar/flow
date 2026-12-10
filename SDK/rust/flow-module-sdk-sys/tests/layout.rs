@@ -1,7 +1,7 @@
 //! The bindings' layout against layout.json, the copy of SDK/abi/layout.json: every struct of flow_module.h with its
 //! size, alignment, and fields in order. FlowFrameInfo is the Shader ABI's, not in the bindings.
 
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use serde_json::Value;
 use std::mem::{align_of, offset_of, size_of};
 

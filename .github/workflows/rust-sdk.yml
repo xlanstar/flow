@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 
-# One publish at a time: flow-module needs the flow-module-sys of the same version.
+# One publish at a time: flow-module-sdk needs the flow-module-sdk-sys of the same version.
 concurrency:
   group: rust-sdk
 
@@ -43,7 +43,7 @@ jobs:
           fi
           version="$(<SDK/rust/VERSION)"
           # In dependency order; a published version never changes, so one crates.io has stays.
-          for crate in flow-module-sys flow-module; do
+          for crate in flow-module-sdk-sys flow-module-sdk; do
             status="$(curl -sS -o /dev/null -w '%{http_code}' -A 'xlanstar/flow (https://github.com/xlanstar/flow)' \
               "https://crates.io/api/v1/crates/$crate/$version")"
             if [[ $status == 200 ]]; then

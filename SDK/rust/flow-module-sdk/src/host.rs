@@ -1,6 +1,6 @@
 use crate::abi::{AbiStruct, bytes, flow_str, guard, string};
 use crate::error::{ErrorCode, ModuleError};
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::{CStr, OsStr, c_void};
 use std::ops::Deref;
 use std::os::unix::ffi::OsStrExt;

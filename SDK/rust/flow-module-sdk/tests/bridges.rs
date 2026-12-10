@@ -1,9 +1,9 @@
 //! The bridges against a fake Flow that keeps what the module registers, in one process without the test harness: the
 //! tests share the fake's state, so they run in order.
 
-use flow_module::FlowModule;
-use flow_module::sys::*;
-use flow_module::*;
+use flow_module_sdk::FlowModule;
+use flow_module_sdk::sys::*;
+use flow_module_sdk::*;
 use std::ffi::c_void;
 use std::mem::offset_of;
 use std::ptr;
@@ -170,8 +170,10 @@ fn activated(flow: &FlowComponentRegistry) -> (ComponentRegistry, ModuleHost) {
             Ok(())
         }
     }
-    let mut module =
-        flow_module_sys::FlowModule { size: size_of::<flow_module_sys::FlowModule>() as u32, ..Default::default() };
+    let mut module = flow_module_sdk_sys::FlowModule {
+        size: size_of::<flow_module_sdk_sys::FlowModule>() as u32,
+        ..Default::default()
+    };
     assert_eq!(unsafe { entry::<Keeper>(Box::leak(Box::new(host())), &mut module, &mut new_error()) }, FLOW_OK);
     assert_eq!(unsafe { module.activate.unwrap()(module.ctx, flow, &mut new_error()) }, FLOW_OK);
     let kept = KEPT.lock().unwrap().take().unwrap();
@@ -306,8 +308,10 @@ fn make_demuxer(factory: &FlowDemuxerFactory) -> (i32, FlowDemuxer, String) {
 
 fn entry_fills_the_module() {
     let flow = Box::leak(Box::new(host()));
-    let mut module =
-        flow_module_sys::FlowModule { size: size_of::<flow_module_sys::FlowModule>() as u32, ..Default::default() };
+    let mut module = flow_module_sdk_sys::FlowModule {
+        size: size_of::<flow_module_sdk_sys::FlowModule>() as u32,
+        ..Default::default()
+    };
     assert_eq!(unsafe { flow_module_v0(flow, &mut module, &mut new_error()) }, FLOW_OK);
     let uses: Vec<String> =
         (0..module.use_count as usize).map(|index| text(unsafe { *module.uses.add(index) })).collect();
@@ -329,8 +333,10 @@ fn entry_fills_the_module() {
 
 fn entry_fails_with_the_modules_error() {
     let flow = Box::leak(Box::new(host()));
-    let mut module =
-        flow_module_sys::FlowModule { size: size_of::<flow_module_sys::FlowModule>() as u32, ..Default::default() };
+    let mut module = flow_module_sdk_sys::FlowModule {
+        size: size_of::<flow_module_sdk_sys::FlowModule>() as u32,
+        ..Default::default()
+    };
     let mut error = new_error();
     assert_eq!(unsafe { entry::<Incompatible>(flow, &mut module, &mut error) }, FLOW_ERROR_INCOMPATIBLE);
     assert_eq!(text(error.message), "Flow lacks x-test");
@@ -881,7 +887,7 @@ fn encode_reads_the_pass_and_skips_one_missing_a_texture() {
 
 /// FrameInfo::LENGTH against FlowFrameInfo in the layout snapshot.
 fn frame_info_length_is_the_shader_abis() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../flow-module-sys/tests/layout.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../flow-module-sdk-sys/tests/layout.json");
     let snapshot: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(snapshot["structs"]["FlowFrameInfo"]["size"].as_u64(), Some(FrameInfo::LENGTH as u64));
 }

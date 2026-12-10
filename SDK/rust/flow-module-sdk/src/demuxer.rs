@@ -4,7 +4,7 @@ use crate::host::ModuleHost;
 use crate::media::{Attachment, FlowAttachmentStorage, FlowTrackStorage, MediaTime, ProbeScore, SeekMode, Track};
 use crate::packet::Packet;
 use crate::source::{HostMediaSource, MediaOpener};
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::c_void;
 use std::ptr::addr_of_mut;
 

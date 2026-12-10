@@ -1,5 +1,5 @@
 [package]
-name = "flow-module"
+name = "flow-module-sdk"
 description = "Rust SDK of Flow's third-party modules"
 version.workspace = true
 edition.workspace = true
@@ -15,7 +15,7 @@ categories = ["api-bindings", "multimedia::video"]
 targets = ["aarch64-apple-darwin"]
 
 [dependencies]
-flow-module-sys.workspace = true
+flow-module-sdk-sys.workspace = true
 # Display Graph nodes take and give Metal objects as objc2-metal's types; 0.3.2 is the first with MTL4.
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
 objc2-metal = { version = "0.3.2", default-features = false, features = [

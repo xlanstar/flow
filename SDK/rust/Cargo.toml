@@ -1,7 +1,7 @@
-# The Rust SDK (docs/architecture/modules.md#sdk): flow-module-sys binds flow_module.h, flow-module wraps it, and example
-# is SDK/conformance/SPEC.md's example. Every version here is VERSION's (scripts/check-sdk-version.sh).
+# The Rust SDK (docs/architecture/modules.md#sdk): flow-module-sdk-sys binds flow_module.h, flow-module-sdk wraps it, and
+# example is SDK/conformance/SPEC.md's example. Every version here is VERSION's (scripts/check-sdk-version.sh).
 [workspace]
-members = ["flow-module-sys", "flow-module", "example"]
+members = ["flow-module-sdk-sys", "flow-module-sdk", "example"]
 exclude = ["template"]
 resolver = "3"
 
@@ -14,5 +14,5 @@ repository = "https://github.com/xlanstar/flow"
 homepage = "https://flow.lanstar.dev/docs/module-sdk"
 
 [workspace.dependencies]
-flow-module-sys = { version = "=0.1.0", path = "flow-module-sys" }
-flow-module = { version = "=0.1.0", path = "flow-module" }
+flow-module-sdk-sys = { version = "=0.1.0", path = "flow-module-sdk-sys" }
+flow-module-sdk = { version = "=0.1.0", path = "flow-module-sdk" }

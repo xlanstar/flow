@@ -1,6 +1,6 @@
-//! A Flow module written with the flow-module crate, whose documentation holds the rules.
+//! A Flow module written with the flow-module-sdk crate, whose documentation holds the rules.
 
-use flow_module::*;
+use flow_module_sdk::*;
 
 flow_module!(MyModule);
 
@@ -26,7 +26,7 @@ impl FlowModule for MyModule {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flow_module::sys::{FLOW_OK, FlowComponentRegistry, FlowError, FlowHost, FlowStr};
+    use flow_module_sdk::sys::{FLOW_OK, FlowComponentRegistry, FlowError, FlowHost, FlowStr};
     use std::sync::Mutex;
 
     static LOGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -41,8 +41,8 @@ mod tests {
     fn activates() {
         let host =
             Box::leak(Box::new(FlowHost { size: size_of::<FlowHost>() as u32, log: Some(log), ..Default::default() }));
-        let mut module = flow_module::sys::FlowModule {
-            size: size_of::<flow_module::sys::FlowModule>() as u32,
+        let mut module = flow_module_sdk::sys::FlowModule {
+            size: size_of::<flow_module_sdk::sys::FlowModule>() as u32,
             ..Default::default()
         };
         let mut error = FlowError::default();

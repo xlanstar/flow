@@ -4,7 +4,7 @@ use crate::abi::{AbiStruct, bytes, drop_context, guard, into_context, report, sl
 use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::PixelSize;
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{MTL4ComputeCommandEncoder, MTLDevice, MTLPixelFormat, MTLResidencySet, MTLTexture};
 use std::collections::BTreeMap;

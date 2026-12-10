@@ -10,7 +10,7 @@ cd "$root"
 readonly HEADER=SDK/abi/flow_module.h
 readonly TEMPLATE=Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate.swift
 # Each SDK's VERSION, and what the template lines that depend on it contain.
-readonly SDKS=("Packages/ModuleSDK/VERSION github.com/xlanstar/flow-module-sdk" "SDK/rust/VERSION flow-module =")
+readonly SDKS=("Packages/ModuleSDK/VERSION github.com/xlanstar/flow-module-sdk" "SDK/rust/VERSION flow-module-sdk =")
 readonly RUST_WORKSPACE=SDK/rust/Cargo.toml
 readonly SWIFT_VERSION_FILE=Packages/ModuleSDK/VERSION
 

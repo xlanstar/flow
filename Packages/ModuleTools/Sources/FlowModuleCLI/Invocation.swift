@@ -24,8 +24,8 @@ enum Invocation: Equatable {
 
     Commands:
       init [--lang swift|c|rust|cpp] --id <id> [--name <name>] [<dir>]
-          Create a module project in <dir> (default: .): Swift with FlowModuleSDK (default), Rust with the flow-module
-          crate, or C or C++ with flow_module.h
+          Create a module project in <dir> (default: .): Swift with FlowModuleSDK (default), Rust with the
+          flow-module-sdk crate, or C or C++ with flow_module.h
       build [--package-path <dir>] [--product <name>] [<bundle options>] [--output <file>]
           Build the project's dynamic library (SwiftPM, Cargo, or CMake) for arm64 in release, compile Shaders/*.metal
           of Cargo and CMake projects, and pack them with its flowmodule.json

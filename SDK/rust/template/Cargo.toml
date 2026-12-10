@@ -9,4 +9,4 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-flow-module = "0.1.0"
+flow-module-sdk = "0.1.0"

@@ -3,7 +3,7 @@ use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::{DecoderSupport, MediaTime, PixelRect, PixelSize, SubtitleFormat, data_pointer};
 use crate::packet::Packet;
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::c_void;
 use std::ptr;
 

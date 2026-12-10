@@ -29,7 +29,7 @@ CI 失敗時的本機重現見 [`signing.md`](signing.md) §2。
 | `NOTARY_ISSUER_ID` | Issuer ID |
 | `TAP_DEPLOY_KEY` | `xlanstar/homebrew-tap` 可寫入的 deploy key 私鑰 |
 | `MODULE_SDK_DEPLOY_KEY` | `xlanstar/flow-module-sdk` 可寫入的 deploy key 私鑰（§4） |
-| `CARGO_REGISTRY_TOKEN` | crates.io 的 API token，scope `publish-update`，限 `flow-module`、`flow-module-sys`（§5） |
+| `CARGO_REGISTRY_TOKEN` | crates.io 的 API token，scope `publish-update`，限 `flow-module-sdk`、`flow-module-sdk-sys`（§5） |
 | `CLOUDFLARE_API_TOKEN` | 權限 Workers Scripts:Edit、Zone:Workers Routes:Edit（`lanstar.dev`） |
 | `CLOUDFLARE_ACCOUNT_ID` | Worker 與 `lanstar.dev` 所在的 Cloudflare 帳號 |
 
@@ -79,9 +79,9 @@ gh secret set CLOUDFLARE_ACCOUNT_ID --body <account-id>
 
 `.github/workflows/rust-sdk.yml` 在 `main` 的 `SDK/rust` 變更時（或手動 Run workflow）發布 crate，與 Flow 的發行無關：
 
-1. 依序處理 `flow-module-sys`、`flow-module`：crates.io 尚無 `SDK/rust/VERSION` 該版本者以 `cargo publish --locked` 發布，已有者只在 job 留 notice。要發布變更須更新 `VERSION`；`SDK/rust/Cargo.toml` 的版本與 crate 間的依賴須相同（`scripts/check-sdk-version.sh`）
+1. 依序處理 `flow-module-sdk-sys`、`flow-module-sdk`：crates.io 尚無 `SDK/rust/VERSION` 該版本者以 `cargo publish --locked` 發布，已有者只在 job 留 notice。要發布變更須更新 `VERSION`；`SDK/rust/Cargo.toml` 的版本與 crate 間的依賴須相同（`scripts/check-sdk-version.sh`）
 2. 未設定 `CARGO_REGISTRY_TOKEN`（§2）時略過並留 warning
 
 - crates.io 的版本發布後不能修改或刪除（只能 yank），發布前以 `cargo publish --workspace --dry-run`（`check.yml` 的 Rust job）確認。
-- 部分發布後失敗（如 `flow-module-sys` 已發布、`flow-module` 失敗）時，修正後重跑 workflow 即接續。
+- 部分發布後失敗（如 `flow-module-sdk-sys` 已發布、`flow-module-sdk` 失敗）時，修正後重跑 workflow 即接續。
 - 首次發行 Flow 前發布一次：發行的 `flow-module init --lang rust` 依賴 crates.io 上的該版本，不存在時 `flow-module build` 失敗。

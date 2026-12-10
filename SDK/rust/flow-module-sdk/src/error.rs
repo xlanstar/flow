@@ -1,4 +1,4 @@
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::fmt;
 
 /// A `FLOW_ERROR_*`.

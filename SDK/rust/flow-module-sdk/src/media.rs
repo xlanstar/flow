@@ -1,7 +1,7 @@
 //! Media descriptions, as flow_module.h's structs carry them. H.273 code points stay numbers: the ABI passes them as is.
 
 use crate::abi::{AbiStruct, flow_str, slice, string};
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 

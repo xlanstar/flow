@@ -62,26 +62,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "flow-module"
+name = "flow-module-example"
 version = "0.1.0"
 dependencies = [
- "flow-module-sys",
+ "flow-module-sdk",
+ "objc2-foundation",
+ "objc2-metal",
+]
+
+[[package]]
+name = "flow-module-sdk"
+version = "0.1.0"
+dependencies = [
+ "flow-module-sdk-sys",
  "objc2",
  "objc2-metal",
  "serde_json",
 ]
 
 [[package]]
-name = "flow-module-example"
-version = "0.1.0"
-dependencies = [
- "flow-module",
- "objc2-foundation",
- "objc2-metal",
-]
-
-[[package]]
-name = "flow-module-sys"
+name = "flow-module-sdk-sys"
 version = "0.1.0"
 dependencies = [
  "bindgen",

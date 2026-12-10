@@ -179,7 +179,7 @@ struct ModuleTemplateTests {
                 "SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk"
             )
         case .rust:
-            try ("Cargo.toml", rustDependency(in: directory.url("hello-av1/Cargo.toml")), #"flow-module = { path = "\#(Self.rustSDK.path)" }"#)
+            try ("Cargo.toml", rustDependency(in: directory.url("hello-av1/Cargo.toml")), #"flow-module-sdk = { path = "\#(Self.rustSDK.path)" }"#)
         }
         let url = directory.url("hello-av1/\(file)")
         let contents = try String(contentsOf: url, encoding: .utf8)
@@ -188,12 +188,13 @@ struct ModuleTemplateTests {
         return template
     }
 
-    /// SDK/rust/flow-module, the crate the Rust template depends on.
-    private static let rustSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../SDK/rust/flow-module").standardizedFileURL
+    /// SDK/rust/flow-module-sdk, the crate the Rust template depends on.
+    private static let rustSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../SDK/rust/flow-module-sdk")
+        .standardizedFileURL
 
     /// The line of `manifest` that depends on the Rust SDK's release.
     private func rustDependency(in manifest: URL) throws -> String {
-        try #require(String(contentsOf: manifest, encoding: .utf8).split(separator: "\n").first { $0.hasPrefix("flow-module = ") }.map(String.init))
+        try #require(String(contentsOf: manifest, encoding: .utf8).split(separator: "\n").first { $0.hasPrefix("flow-module-sdk = ") }.map(String.init))
     }
 
     /// The parts of Packages/ModuleSDK SwiftPM reads, as the `flow-module-sdk` package the templates name.

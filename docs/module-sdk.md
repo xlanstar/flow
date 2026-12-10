@@ -2,7 +2,7 @@
 
 > 用 Swift、C、C++ 或 Rust 為 Flow 寫第三方模組，加入新的來源、容器格式、解碼器或影像處理。
 
-模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）、[Rust SDK](#rust)（crate `flow-module`）或 C ABI（`flow_module.h`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。以下以 Swift 為例。
+模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）、[Rust SDK](#rust)（crate `flow-module-sdk`）或 C ABI（`flow_module.h`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。以下以 Swift 為例。
 
 **注意**：ABI 0 為預覽，任何版本都可能變更（見[版本](#版本)）。
 
@@ -194,10 +194,10 @@ final class InvertNode: Metal4ShaderNode {
 
 ### Rust
 
-crate `flow-module` 的 trait 對應上述的 Swift 協定，命名依 Rust 慣例（`MediaSourceFactory`、`register_media_source`、`PcmFormat`），細節見其文件註解。前面的 `hello://` 模組：
+crate `flow-module-sdk` 的 trait 對應上述的 Swift 協定，命名依 Rust 慣例（`MediaSourceFactory`、`register_media_source`、`PcmFormat`），細節見其文件註解。前面的 `hello://` 模組：
 
 ```rust
-use flow_module::*;
+use flow_module_sdk::*;
 
 // 匯出 Flow 找的入口 flow_module_v0。
 flow_module!(HelloModule);
@@ -396,7 +396,7 @@ Contents/
 
 - **ABI**：`flow_module_v<major>` 的 major，只在破壞性變更時遞增，與 Flow 的版本無關。
 - **Capability**：新功能以新的 capability 加入，舊模組不受影響；`x-` 開頭的不保證穩定。
-- **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability 或 product（如 plugin）；以 `from:` 引用即可取得同一 ABI 的更新。Rust SDK（crates.io 的 `flow-module`、`flow-module-sys`）的版本規則相同，但 Cargo 把 0.x 的 minor 視為不相容，ABI 0 期間須手動改版本取得新 capability。
+- **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability 或 product（如 plugin）；以 `from:` 引用即可取得同一 ABI 的更新。Rust SDK（crates.io 的 crate `flow-module-sdk`、`flow-module-sdk-sys`）的版本規則相同，但 Cargo 把 0.x 的 minor 視為不相容，ABI 0 期間須手動改版本取得新 capability。
 - **Shader 標頭**：SDK 的 `Shaders/Include/Flow/` 與 Flow 的相同，`FLOW_SHADER_ABI_MAJOR` 只表示原始碼的相容；`FlowFrameInfo` 只追加欄位，舊的 Flow 未提供的欄位讀為 0。
 - **`flow-module`**：與 Flow 同版本發行，請使用與目標 Flow 相同的版本；`verify` 回報缺少 capability 時列出它支援的，可能只是工具太舊。
 
@@ -405,4 +405,4 @@ Contents/
 - **`'Flow/ShaderABI.h' file not found`**：target 少了 `exclude: ["Shaders"]`，SwiftPM 自行編譯了 `.metal`。
 - **`Display Graph shaders need Xcode's Metal Toolchain`**：安裝 Xcode 後執行 `xcodebuild -downloadComponent MetalToolchain`。
 - **Console 出現「Class … is implemented in both」**：多個模組都靜態連結 SDK 時會出現，不影響運作。
-- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。CMake 專案把 `FetchContent_Declare` 的 `GIT_REPOSITORY … GIT_SHALLOW TRUE` 換成 `SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk`。Rust 專案在 `Cargo.toml` 加 `[patch.crates-io]` 的 `flow-module = { path = "<Flow>/SDK/rust/flow-module" }`。
+- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。CMake 專案把 `FetchContent_Declare` 的 `GIT_REPOSITORY … GIT_SHALLOW TRUE` 換成 `SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk`。Rust 專案在 `Cargo.toml` 加 `[patch.crates-io]` 的 `flow-module-sdk = { path = "<Flow>/SDK/rust/flow-module-sdk" }`。

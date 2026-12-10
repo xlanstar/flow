@@ -1,7 +1,7 @@
 use crate::abi::AbiStruct;
 use crate::host::{HostReference, ModuleHost, SharedBytes};
 use crate::media::MediaTime;
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ptr;
 
 /// Audio sample frames of a packet's decoded output that are not played, at the decoded sample rate.

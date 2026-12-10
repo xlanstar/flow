@@ -1,7 +1,7 @@
 use crate::abi::{AbiStruct, bytes, drop_context, flow_str, guard, into_context, report};
 use crate::error::{ErrorCode, ModuleError};
 use crate::host::ModuleHost;
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::c_void;
 
 /// Random-access bytes. Read on Flow's Demux thread; `cancel` comes from any thread.

@@ -1,5 +1,5 @@
 [package]
-name = "flow-module-sys"
+name = "flow-module-sdk-sys"
 description = "Raw bindings of flow_module.h, the C ABI of Flow's third-party modules"
 version.workspace = true
 edition.workspace = true

@@ -7,7 +7,7 @@ use crate::node::{Metal4ShaderNode, display_node_vtable, metal4_runtime, metal4_
 use crate::source::{MediaSourceFactory, media_source_factory_vtable};
 use crate::subtitle::{SubtitleDecoderFactory, subtitle_decoder_factory_vtable};
 use crate::video::{VideoDecoderFactory, video_decoder_factory_vtable};
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::c_void;
 use std::ptr;
 

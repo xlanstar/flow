@@ -1,5 +1,5 @@
 //! src/bindings.rs is bindgen's output for flow_module.h, the copy of SDK/abi/flow_module.h. After the header changes,
-//! run `FLOW_UPDATE_BINDINGS=1 cargo test -p flow-module-sys --test bindings` to write it.
+//! run `FLOW_UPDATE_BINDINGS=1 cargo test -p flow-module-sdk-sys --test bindings` to write it.
 
 use bindgen::callbacks::{IntKind, ParseCallbacks};
 use std::path::Path;

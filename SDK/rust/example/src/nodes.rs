@@ -1,9 +1,9 @@
 //! The nodes of SDK/conformance/SPEC.md, as SDKNodes.swift implements them for the Swift SDK.
 
 use crate::{count, id, store, store_text};
-use flow_module::objc2::rc::Retained;
-use flow_module::objc2::runtime::ProtocolObject;
-use flow_module::*;
+use flow_module_sdk::objc2::rc::Retained;
+use flow_module_sdk::objc2::runtime::ProtocolObject;
+use flow_module_sdk::*;
 use objc2_foundation::{NSString, NSURL};
 use objc2_metal::{
     MTL4ArgumentTable, MTL4ArgumentTableDescriptor, MTL4ComputeCommandEncoder, MTLComputePipelineState, MTLDevice,
@@ -197,7 +197,7 @@ fn swift_case(name: String) -> String {
 
 /// FLOW_DISPLAY_FORMAT_* of flow_module.h.
 fn code(format: DisplayPixelFormat) -> i64 {
-    use flow_module::sys::*;
+    use flow_module_sdk::sys::*;
     match format {
         DisplayPixelFormat::Bgra8Unorm => FLOW_DISPLAY_FORMAT_BGRA8.into(),
         DisplayPixelFormat::Rgb10a2Unorm => FLOW_DISPLAY_FORMAT_RGB10A2.into(),

@@ -14,7 +14,7 @@
 //!   and release when dropped.
 //!
 //! ```no_run
-//! use flow_module::*;
+//! use flow_module_sdk::*;
 //!
 //! struct Hello;
 //!
@@ -52,7 +52,7 @@ mod video;
 pub use audio::{AudioDecoder, AudioDecoderFactory, PcmSink};
 pub use demuxer::{Canceller, Demuxer, DemuxerFactory};
 pub use error::{ErrorCode, ModuleError};
-pub use flow_module_sys as sys;
+pub use flow_module_sdk_sys as sys;
 pub use host::{Capability, HostReference, LogLevel, ModuleHost, SharedBytes};
 pub use media::{
     Attachment, AudioFormat, ChromaFormat, ColorInfo, ColorRange, DecoderSupport, FrameGeometry, HdrMetadata,

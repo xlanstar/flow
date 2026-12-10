@@ -1,11 +1,11 @@
-//! The Rust example of SDK/conformance/SPEC.md, written with flow-module; its nodes are nodes.rs's. FlowExternalTests
+//! The Rust example of SDK/conformance/SPEC.md, written with flow-module-sdk; its nodes are nodes.rs's. FlowExternalTests
 //! build it with cargo into a .flowmodule bundle and read what SPEC.md records through flow_test_counter and
 //! flow_test_text, and count allocations with flow_test_allocations_start and _stop, as for SyntheticModule.c.
 
 mod nodes;
 
-use flow_module::sys::CVPixelBufferRef;
-use flow_module::*;
+use flow_module_sdk::sys::CVPixelBufferRef;
+use flow_module_sdk::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};

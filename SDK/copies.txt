@@ -5,9 +5,9 @@ LICENSE -> Packages/ModuleSDK/LICENSE
 NOTICE -> Packages/ModuleSDK/NOTICE
 Modules/Metal/Shaders/Include/Flow -> Packages/ModuleSDK/Shaders/Include/Flow
 SDK/abi/layout.json -> Packages/ModuleSDK/Tests/FlowModuleABITests/layout.json
-SDK/abi/flow_module.h -> SDK/rust/flow-module-sys/flow_module.h
-SDK/abi/layout.json -> SDK/rust/flow-module-sys/tests/layout.json
-LICENSE -> SDK/rust/flow-module-sys/LICENSE
-NOTICE -> SDK/rust/flow-module-sys/NOTICE
-LICENSE -> SDK/rust/flow-module/LICENSE
-NOTICE -> SDK/rust/flow-module/NOTICE
+SDK/abi/flow_module.h -> SDK/rust/flow-module-sdk-sys/flow_module.h
+SDK/abi/layout.json -> SDK/rust/flow-module-sdk-sys/tests/layout.json
+LICENSE -> SDK/rust/flow-module-sdk-sys/LICENSE
+NOTICE -> SDK/rust/flow-module-sdk-sys/NOTICE
+LICENSE -> SDK/rust/flow-module-sdk/LICENSE
+NOTICE -> SDK/rust/flow-module-sdk/NOTICE

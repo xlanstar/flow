@@ -3,7 +3,7 @@ use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::{ColorInfo, DecoderSupport, FrameGeometry, MediaTime, PixelBuffer, VideoFormat, VideoPixelFormat};
 use crate::packet::Packet;
-use flow_module_sys::*;
+use flow_module_sdk_sys::*;
 use std::ffi::c_void;
 
 /// Most frames a video decoder keeps after a call returns besides those in flight; Flow refuses a decoder that delays
