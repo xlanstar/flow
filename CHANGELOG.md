@@ -30,6 +30,7 @@
 - `flow-module --version` 列出它依循的模組 SDK、ABI 與 capability；`verify` 回報缺少的 capability 時一併列出此版支援的
 - `flow-module test`：以 Flow 的載入器檢查任何模組（載入與啟用、Flow 不因 capability、id 前綴或重複而拒絕註冊、停用後再啟用註冊相同的元件、`retire` 後 `FlowModule.destroy` 執行且無殘留的 `FlowRef`、節點的 `configure` 與 `prepare` 不失敗、`requires`）；`--spec` 改對實作 `SDK/conformance/SPEC.md` 的模組跑各元件的註冊與呼叫、`REVOKED`、`INCOMPATIBLE`、id 前綴與節點的 GPU pass，供各語言 SDK 的作者檢查 SDK。它呼叫的 `flow-module-conformance` 不隨 `flow-module` 發行，須從 Flow 的原始碼建置（見 `docs/module-sdk.md`）
 - `flow-module init --lang swift|c|rust|cpp` 建立 Swift、C、Rust（Cargo）或 C++（CMake）的模組專案，`--c` 改為 `--lang c` 的別名並在下一版移除；`flow-module build` 依 `Package.swift`、`Cargo.toml` 或 `CMakeLists.txt` 以對應的工具建置，Cargo 與 CMake 專案根目錄的 `Shaders/*.metal` 以 Flow 的 shader 標頭編成 metallib 放進 `.flowmodule`
+- Rust 模組 SDK（crate `flow-module` 0.1.0，與原始綁定 `flow-module-sys`）：以 trait 實作 media source、demuxer 與影像、音訊、字幕 decoder，`flow_module!` 匯出入口；callback 中的 panic 讓該呼叫失敗而不越過邊界。`flow-module init --lang rust` 的專案改用它
 
 ### Improvement
 

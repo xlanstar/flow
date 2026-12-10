@@ -175,14 +175,14 @@ jobs:
       - run: scripts/test.sh
 
   # SDK/conformance/scenarios against each language's example module, one job per language; each scenario reports apart
-  # (docs/architecture/modules.md#sdk). Modules/External needs no vendored library.
+  # (docs/architecture/modules.md#sdk). Modules/External needs no vendored library. The Rust job also checks SDK/rust.
   conformance:
     runs-on: xcode-27
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        language: [c, objectiveC, swift]
+        language: [c, objectiveC, swift, rust]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -192,6 +192,25 @@ jobs:
         run: |
           sudo xcode-select -s "/Applications/Xcode_$(<.xcode-version).app"
           xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Set up Rust
+        if: matrix.language == 'rust'
+        run: |
+          # Same version as local runs (.tool-versions).
+          command -v rustup >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup default "$(awk '$1 == "rust" { print $2 }' .tool-versions)"
+          rustup component add rustfmt clippy
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+
+      - name: Check SDK/rust
+        if: matrix.language == 'rust'
+        working-directory: SDK/rust
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo publish --workspace --dry-run --locked
 
       - run: swift test --package-path Modules/External --filter "ConformanceTests/${{ matrix.language }}Module"
 

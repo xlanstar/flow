@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks that each SDK's VERSION is SemVer whose major is FLOW_MODULE_ABI_MAJOR of SDK/abi/flow_module.h
-# (docs/architecture/modules.md#外部模組), that the templates in SDK/ and flow-module depend on that version, and that
-# each copy in SDK/copies.txt equals its source (docs/architecture/modules.md#sdk). Run by prek.
+# (docs/architecture/modules.md#外部模組), that the templates in SDK/, flow-module, and the Rust SDK's crates depend on or
+# carry that version, and that each copy in SDK/copies.txt equals its source (docs/architecture/modules.md#sdk). Run by prek.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,7 +10,8 @@ cd "$root"
 readonly HEADER=SDK/abi/flow_module.h
 readonly TEMPLATE=Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate.swift
 # Each SDK's VERSION, and what the template lines that depend on it contain.
-readonly SDKS=("Packages/ModuleSDK/VERSION github.com/xlanstar/flow-module-sdk")
+readonly SDKS=("Packages/ModuleSDK/VERSION github.com/xlanstar/flow-module-sdk" "SDK/rust/VERSION flow-module =")
+readonly RUST_WORKSPACE=SDK/rust/Cargo.toml
 readonly SWIFT_VERSION_FILE=Packages/ModuleSDK/VERSION
 
 abi="$(sed -nE 's/^#define FLOW_MODULE_ABI_MAJOR ([0-9]+)$/\1/p' "$HEADER")"
@@ -48,6 +49,14 @@ for sdk in "${SDKS[@]}"; do
         fi
     done <<<"$lines"
 done
+
+# The crates' version and their dependencies on each other.
+version="$(<SDK/rust/VERSION)"
+found="$(grep -oE 'version = "=?[0-9]+\.[0-9]+\.[0-9]+"' "$RUST_WORKSPACE" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -u | xargs)"
+if [[ $found != "$version" ]]; then
+    echo "check-sdk-version: $RUST_WORKSPACE has versions ${found:-(none)}, not SDK/rust/VERSION $version" >&2
+    exit 1
+fi
 
 while read -r source arrow copy; do
     [[ -z $source || $source == \#* ]] && continue

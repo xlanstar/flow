@@ -2,7 +2,7 @@
 
 > 用 Swift、C、C++ 或 Rust 為 Flow 寫第三方模組，加入新的來源、容器格式、解碼器或影像處理。
 
-模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）或 C ABI（`flow_module.h`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。以下以 Swift 為例。
+模組是一個 dylib，Flow 啟動時載入它，它再向 Flow 註冊元件，例如讀取 `smb://` 的 media source、某種編碼的解碼器，或放大畫面的 Display Graph 節點。你用 Swift SDK（`FlowModuleSDK`）、[Rust SDK](#rust)（crate `flow-module`）或 C ABI（`flow_module.h`）實作，用 `flow-module` 建立專案、測試與打包成 `.flowmodule`。以下以 Swift 為例。
 
 **注意**：ABI 0 為預覽，任何版本都可能變更（見[版本](#版本)）。
 
@@ -28,7 +28,8 @@ flow-module run      # 建置、打包，開一個新的 Flow 載入它
 | `Tests/HelloTests/HelloTests.swift` | 測試 |
 
 - `--id` 為反向 DNS，不可用 `dev.lanstar.flow.` 開頭；`--name` 為顯示名稱，預設為資料夾名稱。
-- `--lang c`、`rust`、`cpp` 改產生直接用 `flow_module.h` 的專案（Rust 需 1.85 以上，C++ 需 CMake 3.24 以上），規則寫在 header 的註解：C 為 SwiftPM package，Rust 為 Cargo 的 `cdylib`（只宣告用到的結構），C++ 為 CMake 專案（以 FetchContent 取得 SDK 的 header）。Rust 以 `cargo test`、C++ 在 `flow-module build` 之後以 `ctest --test-dir .build/cmake` 跑範本的測試。
+- `--lang rust` 改產生依賴 Rust SDK 的 Cargo `cdylib`（Rust 1.85 以上，見 [Rust](#rust)），以 `cargo test` 跑範本的測試。
+- `--lang c`、`cpp` 改產生直接用 `flow_module.h` 的專案（C++ 需 CMake 3.24 以上），規則寫在 header 的註解：C 為 SwiftPM package，C++ 為 CMake 專案（以 FetchContent 取得 SDK 的 header），在 `flow-module build` 之後以 `ctest --test-dir .build/cmake` 跑範本的測試。
 - 不覆寫已有的檔案。
 
 ## 寫一個模組
@@ -192,6 +193,80 @@ final class InvertNode: Metal4ShaderNode {
 - **幀資訊**：`pass.storeFrameInfo(at:)` 寫入 `FlowFrameInfo`（來源尺寸、幀數、亂數等，見 SDK 的 `Shaders/Include/Flow/ShaderABI.h`），shader 以 `#include "Flow/ShaderABI.h"` 讀取。
 - **釋放**：停用後到 Flow 放開節點之前仍可能被呼叫；Flow 在主執行緒、GPU 用完之後放開它。
 
+### Rust
+
+crate `flow-module` 的 trait 對應上述的 Swift 協定，命名依 Rust 慣例（`MediaSourceFactory`、`register_media_source`、`PcmFormat`），細節見其文件註解。前面的 `hello://` 模組：
+
+```rust
+use flow_module::*;
+
+// 匯出 Flow 找的入口 flow_module_v0。
+flow_module!(HelloModule);
+
+struct HelloModule;
+
+impl FlowModule for HelloModule {
+    const USES: &'static [Capability] = &[Capability::MEDIA_SOURCE];
+
+    fn new(_host: ModuleHost) -> Result<Self, ModuleError> {
+        Ok(Self)
+    }
+
+    fn activate(&mut self, components: &ComponentRegistry) -> Result<(), ModuleError> {
+        components.register_media_source(HelloSourceFactory)
+    }
+}
+
+struct HelloSourceFactory;
+
+impl MediaSourceFactory for HelloSourceFactory {
+    type Product = HelloSource;
+
+    fn id(&self) -> &str {
+        "com.example.hello.source"
+    }
+
+    fn schemes(&self) -> Vec<String> {
+        vec!["hello".into()]
+    }
+
+    fn open(&self, url: &str) -> Result<HelloSource, ModuleError> {
+        Ok(HelloSource(url.to_owned()))
+    }
+}
+
+struct HelloSource(String);
+
+impl MediaSource for HelloSource {
+    fn url(&self) -> &str {
+        &self.0
+    }
+
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn length(&self) -> Option<i64> {
+        Some(5)
+    }
+
+    fn read(&self, buffer: &mut [u8], offset: i64) -> Result<usize, ModuleError> {
+        let rest = usize::try_from(offset).ok().and_then(|offset| b"hello".get(offset..)).unwrap_or_default();
+        let count = rest.len().min(buffer.len());
+        buffer[..count].copy_from_slice(&rest[..count]);
+        Ok(count)
+    }
+}
+```
+
+- 可註冊 5 種媒體元件；Display Graph 節點以 Swift SDK 或 C ABI 實作。
+- **錯誤**：回傳 `ModuleError`（如 `ErrorCode::RESET_REQUIRED`）；其他 `std::error::Error` 以 `?` 轉為 `ErrorCode::FAILED`。callback 中的 panic 不會越過邊界，該呼叫以 `ErrorCode::FAILED` 失敗；`panic = "abort"` 則直接結束 Flow。
+- **執行緒**：factory 與 media source 須為 `Send + Sync`，它們建立的物件須為 `Send`，其方法同一時間只有一個呼叫；demuxer 要從其他執行緒中止阻塞的讀取時實作 `canceller`。
+- **Flow 的物件**：`HostMediaSource`、`MediaOpener` 只保存在 demuxer，`FrameSink`、`PcmSink` 只保存在 decoder；它們在 demuxer 或 decoder 被釋放後即失效，型別不阻止留存，之後使用為 undefined behavior。`host.make_reference` 只在 Flow 的呼叫期間使用。
+- **Packet**：demuxer 以 `host.share_bytes(data)` 與 `Packet::new` 交出 packet，Flow 用完即釋放 `data`；decoder 要在 `decode` 之後使用 bytes 時呼叫 `packet.retain_bytes()`。
+- **畫面**：`PixelBuffer` 依 CF 規則持有 `CVPixelBuffer`（`from_create_rule`、`from_get_rule`）。
+- **測試**：沒有 `TestHost`；範本的測試以只有 log 的假 `FlowHost` 呼叫入口與 `activate`。
+
 ## 測試
 
 `FlowModuleSDKTesting` 的 `TestHost` 是假的 Flow：它像 Flow 一樣載入、啟用模組並呼叫元件，所以不用開 Flow 就能測：
@@ -313,11 +388,11 @@ Contents/
 
 - **ABI**：`flow_module_v<major>` 的 major，只在破壞性變更時遞增，與 Flow 的版本無關。
 - **Capability**：新功能以新的 capability 加入，舊模組不受影響；`x-` 開頭的不保證穩定。
-- **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability 或 product（如 plugin）；以 `from:` 引用即可取得同一 ABI 的更新。
+- **SDK**：`flow-module-sdk` 的 major 等於 ABI major，minor 隨新增的 capability 或 product（如 plugin）；以 `from:` 引用即可取得同一 ABI 的更新。Rust SDK（crates.io 的 `flow-module`、`flow-module-sys`）的版本規則相同，但 Cargo 把 0.x 的 minor 視為不相容，ABI 0 期間須手動改版本取得新 capability。
 - **Shader 標頭**：SDK 的 `Shaders/Include/Flow/` 與 Flow 的相同，`FLOW_SHADER_ABI_MAJOR` 只表示原始碼的相容；`FlowFrameInfo` 只追加欄位，舊的 Flow 未提供的欄位讀為 0。
 - **`flow-module`**：與 Flow 同版本發行，請使用與目標 Flow 相同的版本；`verify` 回報缺少 capability 時列出它支援的，可能只是工具太舊。
 
 ## 常見問題
 
 - **Console 出現「Class … is implemented in both」**：多個模組都靜態連結 SDK 時會出現，不影響運作。
-- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。CMake 專案把 `FetchContent_Declare` 的 `GIT_REPOSITORY … GIT_SHALLOW TRUE` 換成 `SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk`。
+- **以本機的 SDK 開發**：建立名為 `flow-module-sdk` 的 symlink 指到 Flow 的 `Packages/ModuleSDK`，以 `.package(path: "../flow-module-sdk")` 取代 URL 的依賴；本機依賴以資料夾名稱為 package 名稱，`.product(name:package:)` 不必改。CMake 專案把 `FetchContent_Declare` 的 `GIT_REPOSITORY … GIT_SHALLOW TRUE` 換成 `SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk`。Rust 專案在 `Cargo.toml` 加 `[patch.crates-io]` 的 `flow-module = { path = "<Flow>/SDK/rust/flow-module" }`。

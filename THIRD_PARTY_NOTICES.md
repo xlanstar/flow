@@ -56,6 +56,13 @@ Used by `Benchmarks/` only; never linked into or distributed with the app. Versi
 
 jemalloc (BSD-2-Clause) is not required: package-benchmark on Swift 6.3+ counts allocations with malloc-interposer.
 
+The Rust SDK's tests (`SDK/rust`, dev-dependencies only, never in the published crates' builds or the app) also use the following; versions are pinned by `SDK/rust/Cargo.lock`.
+
+| Component  | Module            | License                                                                 | Use                                      | Upstream                                   |
+| ---------- | ----------------- | ----------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
+| bindgen    | `flow-module-sys` | BSD-3-Clause (dependencies: MIT, Apache-2.0, ISC, Unlicense OR MIT, Unicode-3.0) | Regenerating the bindings to compare     | https://github.com/rust-lang/rust-bindgen  |
+| serde_json | `flow-module-sys` | MIT OR Apache-2.0                                                       | Reading the layout snapshot              | https://github.com/serde-rs/json           |
+
 ## Website
 
 Used by `website/` only, deployed to https://flow.lanstar.dev; never linked into or distributed with the app. Versions are pinned by `website/bun.lock`. Code served to browsers is MIT, ISC, Apache-2.0, BSD, or OFL-1.1 only.

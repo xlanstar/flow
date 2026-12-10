@@ -1,6 +1,6 @@
 ---
 name: release
-description: Flow's release policy and workflow, covering SemVer, main and release/X.Y branches, backports, CHANGELOG.md, scripts/release.sh, the release CI, Developer ID signing and notarization, the Homebrew Cask and the flow-module formula, the module SDK mirror, and the website deploy. Use when cutting a major, minor, or patch release, backporting a fix, editing release scripts, packaging/homebrew/, .github/workflows/release.yml, module-sdk.yml or website.yml, or debugging a failed release build.
+description: Flow's release policy and workflow, covering SemVer, main and release/X.Y branches, backports, CHANGELOG.md, scripts/release.sh, the release CI, Developer ID signing and notarization, the Homebrew Cask and the flow-module formula, the module SDK mirror, the Rust SDK's crates.io publishing, and the website deploy. Use when cutting a major, minor, or patch release, backporting a fix, editing release scripts, packaging/homebrew/, .github/workflows/release.yml, module-sdk.yml, rust-sdk.yml or website.yml, or debugging a failed release build.
 ---
 
 # Release
@@ -8,7 +8,7 @@ description: Flow's release policy and workflow, covering SemVer, main and relea
 需求見 `docs/requirements.md` PLAT-05；決策見 `docs/architecture.md#架構決策` ADR 14；授權履行見 `THIRD_PARTY_NOTICES.md`。
 
 - GitHub Release 附 `Flow-<version>.dmg` 與模組作者的工具 `flow-module-<version>.zip`（同版本）；Homebrew Cask `flow` 與 formula `flow-module` 在 [`xlanstar/homebrew-tap`](https://github.com/xlanstar/homebrew-tap)（`brew install --cask xlanstar/tap/flow`、`brew install xlanstar/tap/flow-module`）。不上架 Mac App Store、不啟用 App Sandbox。
-- 模組 SDK（`Packages/ModuleSDK`）不隨 Flow 發行：`main` 上變更時由 CI 同步到 [`xlanstar/flow-module-sdk`](https://github.com/xlanstar/flow-module-sdk)，以 `VERSION` 打 tag（[`references/ci.md`](references/ci.md) §4）。
+- 模組 SDK（`Packages/ModuleSDK`）不隨 Flow 發行：`main` 上變更時由 CI 同步到 [`xlanstar/flow-module-sdk`](https://github.com/xlanstar/flow-module-sdk)，以 `VERSION` 打 tag（[`references/ci.md`](references/ci.md) §4）。Rust SDK（`SDK/rust`）亦然：`main` 上變更時由 CI 以 `SDK/rust/VERSION` 發布到 crates.io（§5）。
 - 本機只打版本 tag；建置、簽章、notarization、上傳與網站部署由 CI 執行。
 
 參考文件：

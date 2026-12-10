@@ -1,0 +1,23 @@
+[package]
+name = "flow-module"
+description = "Rust SDK of Flow's third-party modules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["flow", "video", "plugin", "media"]
+categories = ["api-bindings", "multimedia::video"]
+
+[package.metadata.docs.rs]
+# Flow runs on Apple silicon Macs only.
+targets = ["aarch64-apple-darwin"]
+
+[dependencies]
+flow-module-sys.workspace = true
+
+[[test]]
+# The tests share a fake Flow's state, so they run in order.
+name = "bridges"
+harness = false

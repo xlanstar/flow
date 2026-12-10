@@ -7,3 +7,6 @@ publish = false
 [lib]
 # `flow-module build` packs it with flowmodule.json into a .flowmodule.
 crate-type = ["cdylib"]
+
+[dependencies]
+flow-module = "0.1.0"

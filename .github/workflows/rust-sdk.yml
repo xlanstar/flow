@@ -1,0 +1,57 @@
+# Publishes SDK/rust's crates to crates.io at SDK/rust/VERSION, each only if crates.io lacks that version
+# (.agents/skills/release/references/ci.md).
+name: Rust SDK
+
+on:
+  push:
+    branches: [main]
+    paths: ["SDK/rust/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time: flow-module needs the flow-module-sys of the same version.
+concurrency:
+  group: rust-sdk
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    # The crates link Apple frameworks, which cargo publish builds.
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust
+        run: |
+          command -v rustup >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup default "$(awk '$1 == "rust" { print $2 }' .tool-versions)"
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+
+      - name: Publish to crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [[ -z $CARGO_REGISTRY_TOKEN ]]; then
+            echo "::warning::no CARGO_REGISTRY_TOKEN secret; nothing published"
+            exit 0
+          fi
+          version="$(<SDK/rust/VERSION)"
+          # In dependency order; a published version never changes, so one crates.io has stays.
+          for crate in flow-module-sys flow-module; do
+            status="$(curl -sS -o /dev/null -w '%{http_code}' -A 'xlanstar/flow (https://github.com/xlanstar/flow)' \
+              "https://crates.io/api/v1/crates/$crate/$version")"
+            if [[ $status == 200 ]]; then
+              echo "::notice::$crate $version is already on crates.io; bump SDK/rust/VERSION to publish."
+            elif [[ $status == 404 ]]; then
+              cargo publish --locked --manifest-path SDK/rust/Cargo.toml -p "$crate"
+            else
+              echo "::error::crates.io answered $status for $crate $version"
+              exit 1
+            fi
+          done

@@ -1,0 +1,20 @@
+[package]
+name = "flow-module-sys"
+description = "Raw bindings of flow_module.h, the C ABI of Flow's third-party modules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["flow", "video", "plugin", "ffi"]
+categories = ["external-ffi-bindings", "multimedia::video"]
+
+[package.metadata.docs.rs]
+# Flow runs on Apple silicon Macs only.
+targets = ["aarch64-apple-darwin"]
+
+[dev-dependencies]
+# tests/bindings.rs regenerates src/bindings.rs from flow_module.h and compares.
+bindgen = { version = "0.73", default-features = false, features = ["prettyplease", "runtime"] }
+serde_json = "1"

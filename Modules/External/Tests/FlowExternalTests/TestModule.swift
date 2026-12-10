@@ -12,6 +12,7 @@ import Synchronization
 final class TestModule {
     static let manifest: [String: any Sendable] = ["id": "com.example.synthetic", "name": "Synthetic", "version": "1.0.0", "abi": 0]
     static let sdkManifest: [String: any Sendable] = ["id": "com.example.sdk", "name": "SDK", "version": "1.0.0", "abi": 0]
+    static let rustManifest: [String: any Sendable] = ["id": "com.example.rust", "name": "Rust", "version": "1.0.0", "abi": 0]
     static let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../TestModules").standardizedFileURL
     static let moduleSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../Packages/ModuleSDK").standardizedFileURL
     static let include = moduleSDK.appending(path: "Sources/FlowModuleABI/include")
@@ -56,6 +57,12 @@ final class TestModule {
         try library.write(to: resources.appending(path: "Invert.metallib"))
     }
 
+    /// SDK/rust/example, the Rust SDK's example, built by cargo once per process; needs cargo in PATH.
+    static func rust(manifest: [String: any Sendable] = TestModule.rustManifest) async throws -> TestModule {
+        let binary = try await rustBinary.value
+        return try await TestModule(manifest: manifest, validated: true) { _, output in try binary.write(to: output) }
+    }
+
     /// SDK/swift-template's module with FlowModuleSDK linked statically, built once per process.
     static func swiftTemplate(manifest: [String: any Sendable]) async throws -> TestModule {
         let binary = try await swiftTemplateBinary.value
@@ -77,6 +84,24 @@ final class TestModule {
 
     private static let swiftTemplateBinary = Task {
         try await buildSDKModule([templates.appending(path: "swift-template/Sources/MyModule/MyModule.swift")])
+    }
+
+    /// In SDK/rust/target, which later runs reuse; signed in a temporary copy.
+    private static let rustBinary = Task {
+        let workspace = templates.appending(path: "rust", directoryHint: .isDirectory)
+        let target = workspace.appending(path: "target", directoryHint: .isDirectory)
+        try await run(URL(filePath: "/usr/bin/env"), [
+            "cargo", "build", "--release", "--locked", "--manifest-path", workspace.appending(path: "Cargo.toml").path,
+            "--target-dir", target.path, "-p", "flow-module-example",
+        ])
+        let built = target.appending(path: "release/libflow_module_example.dylib")
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-rust-module", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let output = directory.appending(path: "Module.dylib")
+        try FileManager.default.copyItem(at: built, to: output)
+        try await run("codesign", ["--force", "--sign", "-", output.path])
+        return try Data(contentsOf: output)
     }
 
     /// FlowMetal's Invert.metal, compiled as an author would.
@@ -215,14 +240,20 @@ final class TestModule {
     /// Runs `tool` through xcrun; throws its standard error if it fails. Awaits its exit rather than blocking: the
     /// suites run on the main actor, where each blocking build delayed every other test, past a time limit under load.
     static func run(_ tool: String, _ arguments: [String]) async throws {
+        try await run(URL(filePath: "/usr/bin/xcrun"), [tool] + arguments)
+    }
+
+    /// Runs `executable`, as `run(_:_:)` does a tool.
+    static func run(_ executable: URL, _ arguments: [String]) async throws {
+        let tool = arguments.first ?? executable.lastPathComponent
         let errors = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).log")
         guard FileManager.default.createFile(atPath: errors.path, contents: nil) else {
             throw TestModuleError(message: "\(tool): no log at \(errors.path)")
         }
         defer { try? FileManager.default.removeItem(at: errors) }
         let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/xcrun")
-        process.arguments = [tool] + arguments
+        process.executableURL = executable
+        process.arguments = arguments
         process.standardError = try FileHandle(forWritingTo: errors)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             process.terminationHandler = { _ in continuation.resume() }

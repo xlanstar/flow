@@ -9,6 +9,10 @@ private let scenarios = (try? Scenario.all(in: Scenario.checkout)) ?? []
 private let specNames = scenarios.filter { $0.scenario.spec == true }.map(\.name)
 private let generalNames = scenarios.filter { $0.scenario.spec != true }.map(\.name)
 
+/// Whether cargo is in PATH: machines without Rust skip its example.
+private let cargoInstalled = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
+    .contains { FileManager.default.isExecutableFile(atPath: "\($0)/cargo") }
+
 private let templateManifest: [String: any Sendable] = ["id": "com.example.mymodule", "name": "MyModule", "version": "0.1.0", "abi": 0]
 
 /// SDK/conformance/scenarios against each language's example, as `flow-module test` runs them, each scenario a test case
@@ -55,6 +59,15 @@ struct ConformanceTests {
         try await expectConformance(name, of: TestModule.sdk(), failing: [
             "nodes": "step 2 (prepare): com.example.sdk.broken: prepare failed: broken on purpose (-1)",
         ])
+    }
+
+    /// SDK/rust/example, with the Rust SDK: it has no nodes yet.
+    @Test(.enabled(if: cargoInstalled), arguments: specNames) func rustModule(_ name: String) async throws {
+        try await expectConformance(name, of: TestModule.rust(), skipping: ["node-pass"])
+    }
+
+    @Test(.enabled(if: cargoInstalled), arguments: generalNames) func rustModuleGeneral(_ name: String) async throws {
+        try await expectConformance(name, of: TestModule.rust(), skipping: ["nodes"])
     }
 
     /// `flow-module init`'s C template, as any module, passes the general scenarios; it has no nodes.
