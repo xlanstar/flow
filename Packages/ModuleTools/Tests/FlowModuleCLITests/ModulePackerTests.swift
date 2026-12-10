@@ -1,4 +1,5 @@
 @testable import FlowModuleCLI
+import CryptoKit
 import FlowModuleFormat
 import Foundation
 import Testing
@@ -119,6 +120,15 @@ struct ModulePackerTests {
         let file = try directory.write("abc", to: "a.flowmodule")
         #expect(try Checksum.sha256(of: file) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         #expect(throws: ToolError.self) { try Checksum.sha256(of: directory.url("missing")) }
+    }
+
+    /// Read in 1 MiB chunks.
+    @Test func checksumOfALargeFile() throws {
+        let directory = try TemporaryDirectory()
+        let data = Data((0..<(3 << 20) + 1).map { UInt8(truncatingIfNeeded: $0 * 7) })
+        let file = directory.url("large.flowmodule")
+        try data.write(to: file)
+        #expect(try Checksum.sha256(of: file) == SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
     }
 
     @Test func findsTheDynamicLibraryProduct() throws {
