@@ -165,6 +165,11 @@ static void invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, cons
     void *volatile allocated = malloc(16);
     free(allocated);
 #endif
+#ifdef TEST_INVERT_HANGS_UNVALIDATED
+    if (!getenv("MTL_DEBUG_LAYER")) {
+        for (;;) sleep(1);
+    }
+#endif
 #ifdef TEST_INVERT_SKIPS_OUTPUT
     return;
 #endif

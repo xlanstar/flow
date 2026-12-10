@@ -174,6 +174,48 @@ struct ConformanceTests {
         #expect(outcome == .failed(failure))
     }
 
+    /// Once the validated encode failed, the one counting allocations, still running, is ended rather than waited for.
+    @Test(.requiresMetal4, .enabled(if: conformanceRunner != nil)) func endsTheCountedEncodeOnceTheValidatedOneFailed() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_INVERT_ONLY", "TEST_INVERT_SKIPS_OUTPUT", "TEST_INVERT_HANGS_UNVALIDATED"])
+        let clock = ContinuousClock()
+        let start = clock.now
+        let outcome = try await isolation(timeout: .seconds(30)).run("encode", scenario("encode"), on: fixture.bundle.url, scenarios: nil)
+        #expect(clock.now - start < .seconds(30))
+        guard case .failed(let reason) = outcome else {
+            Issue.record("\(outcome)")
+            return
+        }
+        #expect(reason.hasPrefix("step 2 (encode): com.example.synthetic.invert: encode did not write all of pass.output"))
+    }
+
+    /// A scenario's process ends with the runner's rather than holding its output as an orphan.
+    @Test(.enabled(if: conformanceRunner != nil)) func scenarioProcessEndsWithTheRunner() async throws {
+        let fixture = try await TestModule(defines: ["TEST_ACTIVATE_HANGS"])
+        let outcomeFile = FileManager.default.temporaryDirectory.appending(path: "conformance-outcome-\(UUID().uuidString).json")
+        let shell = Process()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        // The shell, the scenario process's parent, exits at once.
+        shell.arguments = try [
+            "-c", #""$0" --scenario activate --child "$1" "$2" > /dev/null 2>&1 & echo $!"#,
+            #require(conformanceRunner).path, outcomeFile.path, fixture.bundle.url.path,
+        ]
+        let output = Pipe()
+        shell.standardOutput = output
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            shell.terminationHandler = { _ in continuation.resume() }
+            do { try shell.run() } catch { continuation.resume(throwing: error) }
+        }
+        let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let child = try #require(pid_t(printed.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let deadline = ContinuousClock.now + .seconds(10)
+        while kill(child, 0) == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let ended = kill(child, 0) != 0
+        #expect(ended)
+        if !ended { kill(child, SIGKILL) }
+    }
+
     /// With the scenarios built in, a copy outside the checkout runs them.
     @Test(.enabled(if: conformanceRunner != nil)) func runsOutsideTheCheckout() async throws {
         let fixture = try await TestModule()

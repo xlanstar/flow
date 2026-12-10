@@ -144,9 +144,23 @@ extension Isolation {
     /// `outcomeFile`.
     @MainActor
     static func runChild(_ scenario: Scenario, on bundle: URL, outcomeFile: URL) async -> Int32 {
+        let parentExit = exitWithParent()
+        defer { parentExit?.cancel() }
         CrashExit.install()
         let outcome = await ScenarioRunner(bundle: bundle, linksDylibs: true).run(scenario)
         return (try? JSONEncoder().encode(outcome).write(to: outcomeFile)) == nil ? 1 : 0
+    }
+
+    /// Ends this process once the parent's ended: an orphan would hold the parent's stdout, which whoever ran the parent
+    /// reads to its end.
+    private static func exitWithParent() -> (any DispatchSourceProcess)? {
+        let parent = getppid()
+        let source = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .global())
+        source.setEventHandler { _exit(1) }
+        source.activate()
+        // Orphans become launchd's.
+        guard parent != 1, getppid() == parent else { _exit(1) }
+        return source
     }
 
     /// Runs `scenario` in a process of its own. One that encodes runs twice at once: with Metal's validation, and without
@@ -158,6 +172,7 @@ extension Isolation {
         }
         async let counted = run(name, on: bundle, scenarios: scenarios, validated: false)
         let validated = await run(name, on: bundle, scenarios: scenarios, validated: true)
+        // Returning cancels `counted`, which kills its process.
         guard validated == .passed else { return validated }
         return await counted
     }
@@ -194,10 +209,11 @@ extension Isolation {
             defer { group.cancelAll() }
             return await group.next() ?? false
         }
-        if timedOut {
+        // Cancelling this task ends both waits at once, the process still running.
+        if process.isRunning {
             kill(process.processIdentifier, SIGKILL)
             process.waitUntilExit()
-            return .failed("timed out after \(timeout.components.seconds) s")
+            return .failed(timedOut && !Task.isCancelled ? "timed out after \(timeout.components.seconds) s" : "cancelled")
         }
         let shown = validated == true ? " with Metal's validation" : ""
         if let data = try? Data(contentsOf: outcomeFile), let outcome = try? JSONDecoder().decode(Outcome.self, from: data) { return outcome }
