@@ -160,13 +160,14 @@ extension Isolation {
     static let validation = ["MTL_DEBUG_LAYER", "MTL_SHADER_VALIDATION", "MTL_SHADER_VALIDATION_REPORT_TO_STDERR", "MTL_SHADER_VALIDATION_ABORT_ON_FAULT"]
 
     /// In the process `run` starts: runs `scenario` on the bundle the parent checked, and writes its outcome to
-    /// `outcomeFile`.
+    /// `outcomeFile`. Its files go next to it, in a directory the parent removes, also once this process was killed.
     @MainActor
     static func runChild(_ scenario: Scenario, on bundle: URL, outcomeFile: URL) async -> Int32 {
         let parentExit = exitWithParent()
         defer { parentExit?.cancel() }
         CrashExit.install()
-        let outcome = await ScenarioRunner(bundle: bundle, linksDylibs: true).run(scenario)
+        let runner = ScenarioRunner(bundle: bundle, linksDylibs: true, directory: outcomeFile.deletingLastPathComponent())
+        let outcome = await runner.run(scenario)
         return (try? JSONEncoder().encode(outcome).write(to: outcomeFile)) == nil ? 1 : 0
     }
 
@@ -197,8 +198,9 @@ extension Isolation {
     /// `validated`: with Metal's validation, without it, or as this process runs if `nil`.
     @MainActor
     private func run(_ name: String, on bundle: URL, scenarios: URL?, validated: Bool?) async -> Outcome {
-        let outcomeFile = FileManager.default.temporaryDirectory.appending(path: "conformance-outcome-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: outcomeFile) }
+        let work = FileManager.default.temporaryDirectory.appending(path: "conformance-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let outcomeFile = work.appending(path: "outcome.json")
         let process = Process()
         process.executableURL = executable
         process.arguments = (scenarios.map { ["--scenarios", $0.path] } ?? []) + ["--scenario", name, "--child", outcomeFile.path, bundle.path]
@@ -215,6 +217,7 @@ extension Isolation {
             exited.finish()
         }
         do {
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             try process.run()
         } catch {
             return .failed("cannot run \(executable.path): \(error.localizedDescription)")
@@ -261,7 +264,7 @@ private struct ConformanceOptions {
     var names: [String] = []
     var module: URL
     /// `--child <file>`: runs the one scenario named in this process on a bundle the parent checked, and writes its
-    /// outcome there as JSON instead of printing it (`Isolation`).
+    /// outcome there as JSON instead of printing it, its other files in that file's directory (`Isolation`).
     var outcomeFile: URL?
 
     /// `nil` for `--help`.

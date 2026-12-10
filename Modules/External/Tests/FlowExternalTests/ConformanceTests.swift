@@ -227,7 +227,10 @@ struct ConformanceTests {
     /// A scenario's process ends with the runner's rather than holding its output as an orphan.
     @Test(.enabled(if: conformanceRunner != nil)) func scenarioProcessEndsWithTheRunner() async throws {
         let fixture = try await TestModule(defines: ["TEST_ACTIVATE_HANGS"])
-        let outcomeFile = FileManager.default.temporaryDirectory.appending(path: "conformance-outcome-\(UUID().uuidString).json")
+        let work = FileManager.default.temporaryDirectory.appending(path: "conformance-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        let outcomeFile = work.appending(path: "outcome.json")
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
         // The shell, the scenario process's parent, exits at once.
@@ -245,27 +248,35 @@ struct ConformanceTests {
         if !ended { kill(child, SIGKILL) }
     }
 
-    /// Cancelled, a scenario's run kills its process, still running, and waits for it to end.
+    /// Cancelled, a scenario's run kills its process, still running, waits for it to end, and removes the files it left:
+    /// its module copy and storage, made before the activation hung.
     @Test(.enabled(if: conformanceRunner != nil)) func cancellingEndsTheScenarioProcess() async throws {
         let fixture = try await TestModule(defines: ["TEST_ACTIVATE_HANGS"])
         let (isolation, activate) = try (isolation(), scenario("activate"))
         let run = Task { await isolation.run("activate", activate, on: fixture.bundle.url, scenarios: nil) }
-        // The scenario's process is the one with the fixture's path among its arguments.
-        var child: pid_t?
+        // The scenario's process is the one with the fixture's path among its arguments, after `--child <file>`.
+        var child: (pid: pid_t, work: URL)?
+        var left: [String] = []
         let deadline = ContinuousClock.now + .seconds(10)
-        while child == nil, ContinuousClock.now < deadline {
+        while !left.contains(where: { $0.hasPrefix("FlowModuleStorage-") }), ContinuousClock.now < deadline {
             let pgrep = Process()
             pgrep.executableURL = URL(filePath: "/usr/bin/pgrep")
-            pgrep.arguments = ["-f", fixture.bundle.url.path]
-            child = try await pid_t(printed(by: pgrep).split(separator: "\n").first ?? "")
-            if child == nil { try await Task.sleep(for: .milliseconds(20)) }
+            pgrep.arguments = ["-lf", fixture.bundle.url.path]
+            let line = try await printed(by: pgrep).split(separator: "\n").first ?? ""
+            if let pid = pid_t(line.prefix { $0 != " " }), let file = line.firstMatch(of: /--child (\S+)/)?.1 {
+                child = (pid, URL(filePath: String(file)).deletingLastPathComponent())
+            }
+            left = child.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.work.path) } ?? []
+            try await Task.sleep(for: .milliseconds(20))
         }
         run.cancel()
         #expect(await run.value == .failed("cancelled"))
-        let pid = try #require(child)
+        let (pid, work) = try #require(child)
         let ended = kill(pid, 0) != 0
         #expect(ended)
         if !ended { kill(pid, SIGKILL) }
+        #expect(left.contains { $0.hasPrefix("conformance-") && $0.hasSuffix(".flowmodule") }, "\(left)")
+        #expect(!FileManager.default.fileExists(atPath: work.path))
     }
 
     /// With the scenarios built in, a copy outside the checkout runs them.

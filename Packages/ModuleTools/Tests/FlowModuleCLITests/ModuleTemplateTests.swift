@@ -148,14 +148,29 @@ struct ModuleTemplateTests {
     }
 
     /// The Rust template, with shaders at the root that `build` compiles with the Shader ABI headers; its tests pass.
+    /// Offline, with SDK/rust's crates.
     @Test(.enabled(if: installed("cargo"))) func buildsACargoModuleThatVerifies() throws {
         let directory = try TemporaryDirectory()
         let template = try writeTemplate(.rust, to: directory.url("hello-av1"))
         try Self.writeShaders(to: directory.url("hello-av1/Shaders"))
+        try Self.lockToSDKCrates(template.directory)
         let built = try TemplateBuild(template)
         expectBuild(built, binary: "libhello_av1.dylib")
         #expect(built.entries.contains("Contents/Resources/hello_av1.metallib"))
-        try run("/usr/bin/env", ["cargo", "test", "--manifest-path", directory.url("hello-av1/Cargo.toml").path])
+        try run("/usr/bin/env", ["cargo", "test", "--offline", "--manifest-path", directory.url("hello-av1/Cargo.toml").path])
+    }
+
+    /// Locks the Rust project at `project` to SDK/rust's Cargo.lock, all of it in Cargo's cache: `build`, which has no
+    /// `--offline`, then needs no crates.io index, whose lookups took up to 30 s.
+    private static func lockToSDKCrates(_ project: URL) throws {
+        try FileManager.default.copyItem(at: checkout.appending(path: "SDK/rust/Cargo.lock"), to: project.appending(path: "Cargo.lock"))
+        do {
+            try run("/usr/bin/env", ["cargo", "fetch", "--offline", "--manifest-path", project.appending(path: "Cargo.toml").path])
+        } catch {
+            throw FixtureError(
+                message: "SDK/rust's crates are not in Cargo's cache; build SDK/rust first, or cargo fetch --manifest-path SDK/rust/Cargo.toml: \(error)"
+            )
+        }
     }
 
     /// The C++ template, built by CMake with the SDK's header; its tests pass under ctest.

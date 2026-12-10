@@ -12,7 +12,7 @@ import Testing
 /// (docs/architecture/modules.md#usershaders).
 @MainActor
 @Suite("User shaders module")
-struct UserShadersModuleTests {
+final class UserShadersModuleTests {
     let registrar: RecordingComponentRegistrar
     let player: StubPlayer
     let module = UserShadersModule(cacheDirectory: nil)
@@ -25,6 +25,10 @@ struct UserShadersModuleTests {
         self.player = player
         try module.activate(registrar.context)
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: files)
     }
 
     /// Writes `text` to a file named `name` outside the module, as a user's file before import.

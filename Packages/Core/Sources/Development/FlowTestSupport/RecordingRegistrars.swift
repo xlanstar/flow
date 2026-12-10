@@ -25,12 +25,15 @@ public final class RecordingComponentRegistrar: ComponentRegistry {
     /// `context.vocabulary`.
     public let vocabulary = RecordingVocabularyRegistrar()
     /// `context.storage`.
-    public let storage = TemporaryModuleStorage()
+    public let storage: TemporaryModuleStorage
     private let player: (any PlayerAPI)?
 
-    /// - Parameter player: `context.player`; traps when `nil` and a module uses it.
-    public init(player: (any PlayerAPI)? = nil) {
+    /// - Parameters:
+    ///   - player: `context.player`; traps when `nil` and a module uses it.
+    ///   - storage: `context.storage`.
+    public init(player: (any PlayerAPI)? = nil, storage: TemporaryModuleStorage = TemporaryModuleStorage()) {
         self.player = player
+        self.storage = storage
     }
 
     /// What a module activates with.

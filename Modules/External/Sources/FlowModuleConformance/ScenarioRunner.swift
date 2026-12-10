@@ -29,9 +29,11 @@ struct ScenarioRunner {
     /// signature at its first load, 25 ms to hundreds, which every copied dylib would pay. Flow keys the image by the
     /// resolved path, so not for copies loaded in one process.
     var linksDylibs = false
+    /// Where the copies and their `ModuleContext.storage` go.
+    var directory = FileManager.default.temporaryDirectory
 
     func run(_ scenario: Scenario) async -> Outcome {
-        let copy = FileManager.default.temporaryDirectory.appending(path: "conformance-\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
+        let copy = directory.appending(path: "conformance-\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: copy) }
         let session: ScenarioSession
         do {
@@ -40,7 +42,10 @@ struct ScenarioRunner {
             let id = try ModuleBundle(at: bundle).manifest.id
             if let change = scenario.manifest { try Self.apply(change, to: copy, id: id) }
             session = try ScenarioSession(
-                bundle: ModuleBundle(at: copy), id: id, capabilities: NativeHost.capabilities.subtracting(scenario.without ?? [])
+                bundle: ModuleBundle(at: copy),
+                id: id,
+                capabilities: NativeHost.capabilities.subtracting(scenario.without ?? []),
+                storage: directory
             )
         } catch {
             return .failed("copying the module: \(error)")
@@ -113,6 +118,8 @@ private final class ScenarioSession {
     /// The original manifest id, for `{id}`.
     let id: String
     let capabilities: Set<String>
+    /// Where each activation's `ModuleContext.storage` goes.
+    let storage: URL
     private var module: NativeModule?
     private var registrar: RecordingComponentRegistrar?
     /// An `activate` step that expected no error threw.
@@ -120,10 +127,11 @@ private final class ScenarioSession {
     /// The ids the activation before the last registered, by capability.
     private var previousRegistrations: [String: [String]]?
 
-    init(bundle: ModuleBundle, id: String, capabilities: Set<String>) {
+    init(bundle: ModuleBundle, id: String, capabilities: Set<String>, storage: URL) {
         self.bundle = bundle
         self.id = id
         self.capabilities = capabilities
+        self.storage = storage
     }
 
     /// `FlowModule.uses`, once the entry point succeeded.
@@ -169,7 +177,7 @@ private final class ScenarioSession {
             break
         case .activate:
             if self.registrar != nil { previousRegistrations = registrations }
-            let registrar = RecordingComponentRegistrar()
+            let registrar = RecordingComponentRegistrar(storage: TemporaryModuleStorage(in: storage))
             // Also when activate fails, so `registered` sees what this activation registered.
             self.registrar = registrar
             let module = NativeModule(bundle: bundle, capabilities: capabilities)

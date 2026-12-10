@@ -73,10 +73,19 @@ final class TemplateProjects: Sendable {
         )
     }
 
-    /// Awaits the work on every project, then removes them.
+    /// Awaits the work on every project, then removes them, and the lock files SwiftPM left for them in the temporary
+    /// directory, named after their path, e.g. `_private_var_…_T_FlowModuleCLITests-…_swift_hello-av1_.build.lock`.
     func remove() async {
         for work in projects.withLock({ $0.values.map(\.last) }) {
             await work.value
+        }
+        let temporary = FileManager.default.temporaryDirectory
+        if let path = realpath(root.path, nil) {
+            let prefix = String(cString: path).replacingOccurrences(of: "/", with: "_")
+            free(path)
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? [] where name.hasPrefix(prefix) {
+                try? FileManager.default.removeItem(at: temporary.appending(path: name))
+            }
         }
         try? FileManager.default.removeItem(at: root)
     }

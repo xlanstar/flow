@@ -21,7 +21,6 @@ final class VapourSynthScriptsTests {
 
     deinit {
         try? FileManager.default.removeItem(at: source)
-        try? FileManager.default.removeItem(at: storage.url)
     }
 
     func file(_ name: String, _ contents: String = "video_in.set_output()") throws -> URL {
