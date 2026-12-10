@@ -177,29 +177,43 @@ final class TestModule {
         return try Data(contentsOf: output)
     }
 
-    /// Compiles FlowModuleSDK into a static library, as SwiftPM builds a dependency, then the module of `moduleSources`
-    /// against it with AllocationCounter.c; the signed binary, its build directory removed.
-    private static func buildSDKModule(_ moduleSources: [URL]) async throws -> Data {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
+    private static let swiftFlags = [
+        "-target", "arm64-apple-macos26.0", "-swift-version", "6", "-parse-as-library", "-I", include.path,
+        "-enable-upcoming-feature", "MemberImportVisibility", "-enable-upcoming-feature", "ExistentialAny",
+        "-enable-upcoming-feature", "InternalImportsByDefault",
+    ]
+
+    /// FlowModuleSDK compiled into a static library and its module, as SwiftPM builds a dependency in debug: a frontend
+    /// per core rather than one for the whole module. Once per process for every SDK module.
+    private static let sdkLibrary = Task {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-library", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let sdkSources = try FileManager.default.contentsOfDirectory(at: moduleSDK.appending(path: "Sources/FlowModuleSDK"), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
             .map(\.path)
-        let common = [
-            "-target", "arm64-apple-macos26.0", "-swift-version", "6", "-parse-as-library", "-I", include.path,
-            "-enable-upcoming-feature", "MemberImportVisibility", "-enable-upcoming-feature", "ExistentialAny",
-            "-enable-upcoming-feature", "InternalImportsByDefault",
-        ]
-        try await run("swiftc", common + [
-            "-module-name", "FlowModuleSDK", "-package-name", "ModuleSDK", "-wmo", "-emit-module",
-            "-emit-module-path", directory.appending(path: "FlowModuleSDK.swiftmodule").path,
-            "-emit-library", "-static", "-o", directory.appending(path: "libFlowModuleSDK.a").path,
+        let module = directory.appending(path: "FlowModuleSDK.swiftmodule")
+        let library = directory.appending(path: "libFlowModuleSDK.a")
+        try await run("swiftc", swiftFlags + [
+            "-module-name", "FlowModuleSDK", "-package-name", "ModuleSDK", "-j", "\(ProcessInfo.processInfo.activeProcessorCount)",
+            "-emit-module", "-emit-module-path", module.path, "-emit-library", "-static", "-o", library.path,
         ] + sdkSources)
+        return try (module: Data(contentsOf: module), library: Data(contentsOf: library))
+    }
+
+    /// The module of `moduleSources` with `sdkLibrary` and AllocationCounter.c; the signed binary, its build directory
+    /// removed.
+    private static func buildSDKModule(_ moduleSources: [URL]) async throws -> Data {
+        let sdk = try await sdkLibrary.value
+        let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-sdk-module", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try sdk.module.write(to: directory.appending(path: "FlowModuleSDK.swiftmodule"))
+        try sdk.library.write(to: directory.appending(path: "libFlowModuleSDK.a"))
         let counter = directory.appending(path: "AllocationCounter.o")
         try await run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, allocationCounter.path])
         let output = directory.appending(path: "Module.dylib")
-        try await run("swiftc", common + [
+        try await run("swiftc", swiftFlags + [
             "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",
             "-Xlinker", "-install_name", "-Xlinker", "@rpath/Module.dylib", "-o", output.path,
         ] + moduleSources.map(\.path) + [counter.path])
