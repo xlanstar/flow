@@ -5,7 +5,8 @@ import FlowModuleABI
 /// activates and deactivates it on the main thread; when the module is retired, Flow releases it on any thread, after
 /// every factory, object, and reference made from it is gone, so its `deinit` frees what it holds.
 public protocol FlowModule: AnyObject {
-    /// The capabilities the module uses; only those Flow also lists can be registered.
+    /// The capabilities the module uses; only those Flow also lists can be registered. By default every capability of
+    /// this SDK (`Capability.all`); list an `x-` capability yourself.
     static var uses: Set<Capability> { get }
     /// From the entry point, on the main thread, once per process. Throw `ModuleError` with `.incompatible` if `host`
     /// lacks a capability the module needs.
@@ -14,6 +15,10 @@ public protocol FlowModule: AnyObject {
     @MainActor func activate(_ components: ComponentRegistry) throws
     /// Releases module-level state; Flow revokes the registrations.
     @MainActor func deactivate()
+}
+
+extension FlowModule {
+    public static var uses: Set<Capability> { Capability.all }
 }
 
 @MainActor

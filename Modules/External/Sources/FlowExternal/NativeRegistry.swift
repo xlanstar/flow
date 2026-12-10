@@ -11,6 +11,8 @@ final class NativeRegistry {
     var registry: (any ComponentRegistry)?
     /// Flow's and the module's in common.
     let capabilities: Set<String>
+    /// Flow's.
+    private let flowCapabilities: Set<String>
     /// What every component id starts with: the module's id and a dot.
     let idPrefix: String
     /// The struct the module may keep a pointer to; never freed, like the image.
@@ -22,8 +24,12 @@ final class NativeRegistry {
     /// Each registration refused once its arguments were read, as `<id>: <reason>`; for the conformance runner.
     private(set) var refusals: [String] = []
 
-    init(moduleID: String, capabilities: Set<String>, lifetime: Unmanaged<ModuleLifetime>, releases: MainThreadRelease) {
-        self.capabilities = capabilities
+    /// - Parameters:
+    ///   - capabilities: Flow's.
+    ///   - uses: The module's.
+    init(moduleID: String, capabilities: Set<String>, uses: Set<String>, lifetime: Unmanaged<ModuleLifetime>, releases: MainThreadRelease) {
+        self.capabilities = capabilities.intersection(uses)
+        flowCapabilities = capabilities
         idPrefix = moduleID + "."
         self.lifetime = lifetime
         self.releases = releases
@@ -50,13 +56,15 @@ final class NativeRegistry {
             })
         }
         registry.register_subtitle_decoder = { ctx, info, factory, error in
-            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_SUBTITLES_DECODER, info, factory) { _, registry, info, factory in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_SUBTITLE_DECODER, info, factory) { _, registry, info, factory in
                 try registry.register(NativeSubtitleDecoderFactory(info: info, factory: factory))
             })
         }
         registry.register_display_node = { ctx, info, node, error in
             NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_DISPLAY_NODE, info, node) { this, registry, info, node in
-                try registry.register(NativeDisplayNode.make(info: info, node: node, capabilities: this.capabilities, releases: this.releases))
+                try registry.register(NativeDisplayNode.make(
+                    info: info, node: node, metal4Refusal: this.refusal(of: FLOW_CAP_DISPLAY_NODE_METAL4), releases: this.releases
+                ))
             })
         }
         vtable.initialize(to: registry)
@@ -74,6 +82,11 @@ final class NativeRegistry {
     ) -> (code: Int32, message: String?) {
         guard pthread_main_np() != 0 else { return (FLOW_ERROR_FAILED, "registry called off the main thread") }
         guard let ctx, let info, let factory else { return (FLOW_ERROR_FAILED, "NULL argument") }
+        // Covering only `size` and `ctx`: the module left `size` unset.
+        let size = UnsafeRawPointer(factory).load(as: UInt32.self)
+        guard size > 2 * MemoryLayout<UnsafeRawPointer>.size else {
+            return (FLOW_ERROR_FAILED, "\(VTable.self).size is \(size); set it to sizeof(\(VTable.self))")
+        }
         // Read on the main thread, checked above.
         nonisolated(unsafe) let vtable = VTable(reading: factory)
         let componentInfo: ComponentInfo
@@ -113,12 +126,10 @@ extension NativeRegistry {
         _ register: @MainActor (NativeRegistry, any ComponentRegistry, ComponentInfo, ModuleObject<VTable>) throws -> Void
     ) -> (code: Int32, message: String?) {
         guard let registry else { return (FLOW_ERROR_REVOKED, "the module is deactivated") }
-        guard capabilities.contains(capability) else {
-            return (FLOW_ERROR_INCOMPATIBLE, "\(capability) is not used by both Flow and the module")
-        }
+        if let refusal = refusal(of: capability) { return (FLOW_ERROR_INCOMPATIBLE, refusal) }
         // One namespace across Flow and every module: e.g. `render.scale` names a node by its id.
         guard info.id.hasPrefix(idPrefix), info.id.count > idPrefix.count else {
-            return (FLOW_ERROR_FAILED, "\(info.id) does not start with \(idPrefix)")
+            return (FLOW_ERROR_FAILED, #"component id "\#(info.id)" must start with "\#(idPrefix)" (the manifest's id and a dot)"#)
         }
         let object = ModuleObject(vtable, lifetime: lifetime.takeUnretainedValue())
         do {
@@ -134,6 +145,16 @@ extension NativeRegistry {
             case nil: (FLOW_ERROR_FAILED, String(describing: error))
             }
         }
+    }
+}
+
+extension NativeRegistry {
+    /// Why `capability` cannot be registered, naming the side that lacks it and, for the module, the fix in each SDK;
+    /// `nil` if both use it.
+    func refusal(of capability: String) -> String? {
+        if capabilities.contains(capability) { return nil }
+        guard flowCapabilities.contains(capability) else { return "Flow lacks \(capability)" }
+        return "\(capability) is not in the module's uses; add it (C: FlowModule.uses, Swift: uses, Rust: USES)"
     }
 }
 

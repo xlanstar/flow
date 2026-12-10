@@ -244,13 +244,13 @@ struct NativeDisplayNodeTests {
         let (fixture, registrar) = try await Self.activate()
         let device = try #require(MTLCreateSystemDefaultDevice())
         let broken = try #require(registrar.node("com.example.synthetic.broken") as? any Metal4ShaderNode)
-        let failure = NativeModuleError.prepareFailed("broken on purpose (\(FLOW_ERROR_FAILED))")
+        let failure = NativeModuleError.prepareFailed("broken on purpose (failed)")
         #expect(throws: failure) { try broken.prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
         #expect(throws: failure) { try broken.configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
         #expect(throws: failure) { try broken.prepare(device: device) }
         #expect(fixture.counter("broken_prepare") == 1)
-        #expect(failure.description == "prepare failed: broken on purpose (-1)")
+        #expect(failure.description == "prepare failed: broken on purpose (failed)")
     }
 
     /// The C module's `invert` and the built-in `InvertNode` run the same kernel: the same pass draws the same pixels.

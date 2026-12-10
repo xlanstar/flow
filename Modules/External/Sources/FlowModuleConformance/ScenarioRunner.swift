@@ -288,7 +288,7 @@ private final class ScenarioSession {
         case FLOW_CAP_MEDIA_DEMUXER: registrar?.demuxers.map(\.id) ?? []
         case FLOW_CAP_VIDEO_DECODER: registrar?.videoDecoders.map(\.id) ?? []
         case FLOW_CAP_AUDIO_DECODER: registrar?.audioDecoders.map(\.id) ?? []
-        case FLOW_CAP_SUBTITLES_DECODER: registrar?.subtitleDecoders.map(\.id) ?? []
+        case FLOW_CAP_SUBTITLE_DECODER: registrar?.subtitleDecoders.map(\.id) ?? []
         case FLOW_CAP_DISPLAY_NODE: registrar?.renderNodes.map(\.descriptor.id) ?? []
         default: nil
         }
@@ -297,7 +297,7 @@ private final class ScenarioSession {
     /// The ids the last activation registered, by capability.
     private var registrations: [String: [String]] {
         let capabilities = [
-            FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER, FLOW_CAP_SUBTITLES_DECODER,
+            FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER, FLOW_CAP_SUBTITLE_DECODER,
             FLOW_CAP_DISPLAY_NODE,
         ]
         return Dictionary(uniqueKeysWithValues: capabilities.map { ($0, registeredIDs($0) ?? []) })
@@ -308,7 +308,9 @@ private final class ScenarioSession {
         var problems: [String] = []
         let refusals = LoadedImage.loaded(bundle)?.refusals ?? []
         if let refused = step.refused?.map(expand), refused != refusals {
-            problems.append("Flow refused \(refusals), expected \(refused)")
+            // Joined, not an array's description, which escapes the messages' quotes.
+            let list = { (items: [String]) in items.isEmpty ? "none" : items.joined(separator: "; ") }
+            problems.append("Flow refused \(list(refusals)), expected \(list(refused))")
         }
         if step.registersAsBefore == true, registrations != previousRegistrations {
             problems.append("registered \(registrations), but \(previousRegistrations.map { "\($0)" } ?? "nothing") before")

@@ -25,9 +25,9 @@ enum NativeDisplayNode {
     /// Scratch textures configure has room for.
     static let scratchCapacity = 32
 
-    /// Wraps `node` for its runtime, given the capabilities Flow and the module share.
+    /// Wraps `node` for its runtime; `metal4Refusal` is why `display.node.metal4` cannot be registered, if it cannot.
     static func make(
-        info: ComponentInfo, node: ModuleObject<FlowDisplayNode>, capabilities: Set<String>, releases: MainThreadRelease
+        info: ComponentInfo, node: ModuleObject<FlowDisplayNode>, metal4Refusal: String?, releases: MainThreadRelease
     ) throws(NativeModuleError) -> any RenderNode {
         let vtable = node.vtable
         guard vtable.configure != nil else { throw .missingFunction("FlowDisplayNode.configure") }
@@ -35,9 +35,7 @@ enum NativeDisplayNode {
         if descriptor.qualityLevels > 1, vtable.set_quality == nil { throw .missingFunction("FlowDisplayNode.set_quality") }
         let runtime = vtable.runtime.string
         guard runtime == FLOW_RUNTIME_METAL4 else { throw .incompatible("runtime \(runtime) is unknown") }
-        guard capabilities.contains(FLOW_CAP_DISPLAY_NODE_METAL4) else {
-            throw .incompatible("\(FLOW_CAP_DISPLAY_NODE_METAL4) is not used by both Flow and the module")
-        }
+        if let metal4Refusal { throw .incompatible(metal4Refusal) }
         guard let interface = vtable.runtime_interface else { throw .missingFunction("FlowDisplayNode.runtime_interface") }
         let metal4 = FlowMetal4Node(reading: interface.assumingMemoryBound(to: FlowMetal4Node.self))
         guard metal4.prepare != nil else { throw .missingFunction("FlowMetal4Node.prepare") }

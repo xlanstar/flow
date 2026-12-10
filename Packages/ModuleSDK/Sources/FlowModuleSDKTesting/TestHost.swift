@@ -4,18 +4,19 @@ public import FlowModuleSDK
 public import Foundation
 import Synchronization
 
-/// A module's entry point, `flow_module_v0`, as a Swift function:
-///
-/// ```swift
-/// let host = try TestHost(moduleID: "com.example.hello", entry: { host, module, error in
-///     FlowModuleSDK.entry(MyModule.self, host: host, module: module, error: error)
-/// })
-/// ```
+/// A module's entry point, `flow_module_v0`, as a C function: what `TestHost(moduleID:entry:)` calls for a module not
+/// written with FlowModuleSDK.
 public typealias ModuleEntryPoint = @convention(c) (UnsafeRawPointer?, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Int32
 
 /// A fake Flow for one module: calls its entry point, activates it, and drives the components it registers through
 /// flow_module.h as Flow does, so a module can be tested without Flow. Registration follows Flow's rules: main thread,
 /// only while active, only capabilities both sides list, only ids that start with the module's id and a dot.
+///
+/// ```swift
+/// let host = try TestHost(HelloModule.self)
+/// try host.activate()
+/// let source = try host.open(#require(URL(string: "hello://world")))
+/// ```
 @MainActor
 public final class TestHost {
     /// What `FlowHost.log` received.
@@ -43,18 +44,64 @@ public final class TestHost {
     public private(set) var displayNodes: [TestDisplayNode] = []
 
     let state: HostState
+    /// What `FlowHost.capabilities` lists.
+    private let capabilities: Set<Capability>
     private let module: FlowModuleABI.FlowModule
     private let registry: RegistryState
 
-    /// Calls `entry` with a host of the module `moduleID` listing `capabilities`; `storage` is what
-    /// `FlowHost.storage_directory` makes and returns from the first activation on, `resources` what
-    /// `FlowHost.resources_directory` returns, as the bundle's `Contents/Resources/` (none if `nil`).
-    public init(
-        moduleID: String,
-        entry: ModuleEntryPoint,
+    /// Loads `type`, a FlowModuleSDK module, through its entry point. `moduleID` is by default the `id` of the first
+    /// `flowmodule.json` in the directories above `filePath`, the calling test's file, so the tests check the manifest
+    /// against the module's component ids. `capabilities` are Flow's; `storage` is what `FlowHost.storage_directory`
+    /// makes and returns from the first activation on, `resources` what `FlowHost.resources_directory` returns, as the
+    /// bundle's `Contents/Resources/` (none if `nil`): `FlowMetalLibrary`'s metallib is in the module target's
+    /// `Bundle.module.resourceURL`.
+    public convenience init<Module: FlowModuleSDK.FlowModule>(
+        _ type: Module.Type,
+        moduleID: String? = nil,
         capabilities: Set<Capability> = Capability.all,
         storage: URL? = nil,
-        resources: URL? = nil
+        resources: URL? = nil,
+        filePath: StaticString = #filePath
+    ) throws(ModuleError) {
+        let id = if let moduleID { moduleID } else { try Self.manifestModuleID(above: URL(filePath: "\(filePath)")) }
+        try self.init(
+            moduleID: id,
+            capabilities: capabilities,
+            storage: storage,
+            resources: resources
+        ) { FlowModuleSDK.entry(Module.self, host: $0, module: $1, error: $2) }
+    }
+
+    /// Loads a module through `entry`; by default the `flow_module_v0` the test process exports, as a C or C++ target's
+    /// tests do. `moduleID` and the rest as in `init(_:moduleID:capabilities:storage:resources:filePath:)`.
+    public convenience init(
+        moduleID: String? = nil,
+        entry: ModuleEntryPoint? = nil,
+        capabilities: Set<Capability> = Capability.all,
+        storage: URL? = nil,
+        resources: URL? = nil,
+        filePath: StaticString = #filePath
+    ) throws(ModuleError) {
+        // RTLD_DEFAULT, which Swift does not import.
+        let exported = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "flow_module_v0")
+        guard let entry = entry ?? exported.map({ unsafeBitCast($0, to: ModuleEntryPoint.self) }) else {
+            throw ModuleError(.failed, "the test process exports no flow_module_v0; pass entry")
+        }
+        let id = if let moduleID { moduleID } else { try Self.manifestModuleID(above: URL(filePath: "\(filePath)")) }
+        try self.init(
+            moduleID: id,
+            capabilities: capabilities,
+            storage: storage,
+            resources: resources
+        ) { entry($0, $1, $2) }
+    }
+
+    private init(
+        moduleID: String,
+        capabilities: Set<Capability>,
+        storage: URL?,
+        resources: URL?,
+        entry: (UnsafeRawPointer?, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Int32
     ) throws(ModuleError) {
         let state = HostState(moduleID: moduleID, capabilities: capabilities, storage: storage, resources: resources)
         var module = FlowModuleABI.FlowModule.empty()
@@ -73,11 +120,56 @@ public final class TestHost {
         }
         self.moduleID = moduleID
         self.uses = uses
+        self.capabilities = capabilities
         self.module = module
         self.state = state
         state.lifetime.takeUnretainedValue().module = module
         registry = RegistryState(capabilities: Set(capabilities.intersection(uses).map(\.rawValue)))
         registry.host = self
+    }
+
+    /// The `id` of the first `flowmodule.json` in the directories above `file`.
+    package static func manifestModuleID(above file: URL) throws(ModuleError) -> String {
+        var directory = file.deletingLastPathComponent().standardizedFileURL
+        while true {
+            let manifest = directory.appending(path: "flowmodule.json")
+            if let data = try? Data(contentsOf: manifest) {
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let id = json["id"] as? String else {
+                    throw ModuleError(.failed, "\(manifest.path(percentEncoded: false)) has no id")
+                }
+                return id
+            }
+            guard directory.pathComponents.count > 1 else {
+                throw ModuleError(.failed, "no flowmodule.json above \(file.path(percentEncoded: false)); pass moduleID")
+            }
+            directory.deleteLastPathComponent()
+        }
+    }
+
+    // MARK: Components by name
+
+    /// The registered component of id `componentID(name)`, e.g. `mediaSource("source")` for `com.example.hello.source`.
+    public func mediaSource(_ name: String) -> TestMediaSourceFactory? { mediaSources.first { $0.id == componentID(name) } }
+    public func demuxer(_ name: String) -> TestDemuxerFactory? { demuxers.first { $0.id == componentID(name) } }
+    public func videoDecoder(_ name: String) -> TestVideoDecoderFactory? { videoDecoders.first { $0.id == componentID(name) } }
+    public func audioDecoder(_ name: String) -> TestAudioDecoderFactory? { audioDecoders.first { $0.id == componentID(name) } }
+    public func subtitleDecoder(_ name: String) -> TestSubtitleDecoderFactory? { subtitleDecoders.first { $0.id == componentID(name) } }
+    public func displayNode(_ name: String) -> TestDisplayNode? { displayNodes.first { $0.id == componentID(name) } }
+
+    private func componentID(_ name: String) -> String { "\(moduleID).\(name)" }
+
+    /// Opens `url` as Flow does: with each media source of its scheme in turn, until one opens it.
+    public func open(_ url: URL) throws(ModuleError) -> TestMediaSource {
+        let scheme = url.scheme?.lowercased() ?? ""
+        var failure = ModuleError(.failed, "no media source for \(scheme):")
+        for factory in mediaSources where factory.schemes.contains(scheme) {
+            do {
+                return try factory.open(url)
+            } catch {
+                failure = error
+            }
+        }
+        throw failure
     }
 
     /// What the module logged, oldest first.
@@ -132,13 +224,21 @@ public final class TestHost {
     /// Registers a component the module passed, as Flow's registry does.
     fileprivate func register(_ capability: Capability, _ id: String, _ add: (ModuleLifetime) throws(ModuleError) -> Void) throws(ModuleError) {
         guard isActive else { throw ModuleError(.revoked, "the module is deactivated") }
-        guard registry.capabilities.contains(capability.rawValue) else {
-            throw ModuleError(.incompatible, "\(capability.rawValue) is not used by both Flow and the module")
-        }
+        if let refusal = refusal(of: capability) { throw refusal }
         guard !id.isEmpty else { throw ModuleError(.failed, "a component without an id") }
         let prefix = moduleID + "."
-        guard id.hasPrefix(prefix), id.count > prefix.count else { throw ModuleError(.failed, "\(id) does not start with \(prefix)") }
+        guard id.hasPrefix(prefix), id.count > prefix.count else {
+            throw ModuleError(.failed, "component id \"\(id)\" must start with \"\(prefix)\" (the manifest's id and a dot)")
+        }
         try add(state.lifetime.takeUnretainedValue())
+    }
+
+    /// Why `capability` cannot be registered, as Flow words it; `nil` if Flow and the module both list it.
+    func refusal(of capability: Capability) -> ModuleError? {
+        guard !registry.capabilities.contains(capability.rawValue) else { return nil }
+        return ModuleError(.incompatible, capabilities.contains(capability)
+            ? "\(capability.rawValue) is not in the module's uses; add it (C: FlowModule.uses, Swift: uses, Rust: USES)"
+            : "Flow lacks \(capability.rawValue)")
     }
 
     fileprivate func add(_ factory: TestMediaSourceFactory) { mediaSources.append(factory) }
@@ -147,9 +247,6 @@ public final class TestHost {
     fileprivate func add(_ factory: TestAudioDecoderFactory) { audioDecoders.append(factory) }
     fileprivate func add(_ factory: TestSubtitleDecoderFactory) { subtitleDecoders.append(factory) }
     fileprivate func add(_ node: TestDisplayNode) { displayNodes.append(node) }
-
-    /// The capabilities Flow and the module both list.
-    fileprivate var registryCapabilities: Set<String> { registry.capabilities }
 }
 
 /// What `FlowHost.ctx` points to. Never freed, like Flow's: the module may call its host at any time.
@@ -351,13 +448,13 @@ final class RegistryState {
             }
         }
         flow.register_subtitle_decoder = { ctx, info, factory, error in
-            RegistryState.register(ctx, .subtitlesDecoder, info, factory, error) { host, id, _, factory, lifetime throws(ModuleError) in
+            RegistryState.register(ctx, .subtitleDecoder, info, factory, error) { host, id, _, factory, lifetime throws(ModuleError) in
                 try host.add(TestSubtitleDecoderFactory(id: id, vtable: factory, lifetime: lifetime))
             }
         }
         flow.register_display_node = { ctx, info, node, error in
             RegistryState.register(ctx, .displayNode, info, node, error) { host, id, _, node, lifetime throws(ModuleError) in
-                try host.add(TestDisplayNode(id: id, vtable: node, capabilities: host.registryCapabilities, lifetime: lifetime))
+                try host.add(TestDisplayNode(id: id, vtable: node, metal4Refusal: host.refusal(of: .displayNodeMetal4), lifetime: lifetime))
             }
         }
         vtable.initialize(to: flow)
@@ -381,6 +478,12 @@ final class RegistryState {
         }
         guard let ctx, let info, let factory else {
             HostState.set(failure, "no info or factory")
+            return FLOW_ERROR_FAILED
+        }
+        // Covering only `size` and `ctx`: the module left `size` unset.
+        let size = UnsafeRawPointer(factory).load(as: UInt32.self)
+        guard size > 2 * MemoryLayout<UnsafeRawPointer>.size else {
+            HostState.set(failure, "\(VTable.self).size is \(size); set it to sizeof(\(VTable.self))")
             return FLOW_ERROR_FAILED
         }
         let componentInfo = FlowComponentInfo(reading: info)

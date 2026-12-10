@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct EncodeAllocationTests {
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func countsTheAllocationsOfEncode() throws {
-        let host = try TestHost(moduleID: "com.example.uniforms", entry: { FlowModuleSDK.entry(UniformsModule.self, host: $0, module: $1, error: $2) })
+        let host = try TestHost(UniformsModule.self, moduleID: "com.example.uniforms")
         try host.activate()
         let device = try #require(MTLCreateSystemDefaultDevice())
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 2, height: 2, mipmapped: false)
@@ -18,7 +18,7 @@ struct EncodeAllocationTests {
         let counts = try host.displayNodes.map { try $0.encodeAllocations(input: input, textures: textures, uniforms: uniforms) }
         #expect(counts.first == 0)
         #expect(counts.last.map { $0 > 0 } == true)
-        #expect(uniforms.contents().load(as: UInt32.self) == 1)
+        #expect(uniforms.contents().load(fromByteOffset: Metal4NodePass.frameInfoLength, as: UInt32.self) == 1)
     }
 }
 
@@ -34,7 +34,7 @@ final class UniformsModule: FlowModule {
     }
 }
 
-/// Writes its uniforms; with `allocates`, keeps each frame's in a new array too.
+/// Writes its uniforms through the SDK; with `allocates`, keeps each frame's in a new array too.
 final class UniformsNode: Metal4ShaderNode {
     let descriptor: NodeDescriptor
     let allocates: Bool
@@ -52,7 +52,8 @@ final class UniformsNode: Metal4ShaderNode {
     func prepare(device: any MTLDevice) throws {}
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        pass.uniforms.storeBytes(of: 1, as: UInt32.self)
+        pass.storeFrameInfo(at: 0)
+        pass.storeUniform(UInt32(1), at: Metal4NodePass.frameInfoLength)
         if allocates { frames.withLock { $0.append([1]) } }
     }
 }

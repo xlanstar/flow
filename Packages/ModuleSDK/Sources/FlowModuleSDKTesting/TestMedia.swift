@@ -95,6 +95,13 @@ public final class TestMediaSource: MediaSource, @unchecked Sendable {
     public func cancel() {
         vtable.cancel?(vtable.ctx)
     }
+
+    /// Up to `count` bytes at `offset`; fewer at the end.
+    public func read(count: Int, at offset: Int64) throws(ModuleError) -> [UInt8] {
+        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: count, alignment: 1)
+        defer { buffer.deallocate() }
+        return try Array(buffer.prefix(read(into: buffer, at: offset)))
+    }
 }
 
 // MARK: Demuxers

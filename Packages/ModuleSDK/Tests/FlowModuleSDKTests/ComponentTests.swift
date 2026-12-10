@@ -10,12 +10,12 @@ struct ActivatedSample {
     let host: TestHost
 
     init() throws {
-        host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
+        host = try TestHost(SampleModule.self)
         try host.activate()
     }
 
     func open(_ url: String) throws -> TestMediaSource {
-        try host.mediaSources[0].open(#require(URL(string: url)))
+        try host.open(#require(URL(string: url)))
     }
 
     func demuxer(_ url: String = "test://media", tracks: Set<Int> = [0, 1, 2]) throws -> TestDemuxer {
@@ -48,6 +48,25 @@ struct BytesSource: MediaSource {
     }
 }
 
+/// Registers a `test` source that fails every URL before the sample's.
+final class TwoSourcesModule: FlowModule {
+    init(host: ModuleHost) {}
+
+    func activate(_ components: ComponentRegistry) throws {
+        try components.register(RefusingSourceFactory())
+        try components.register(SampleSourceFactory())
+    }
+}
+
+struct RefusingSourceFactory: MediaSourceFactory {
+    let id = "\(sampleModuleID).refusing"
+    let schemes: Set<String> = ["test"]
+
+    func open(_ url: URL) throws -> SampleSource {
+        throw ModuleError(.failed, "refused \(url.absoluteString)")
+    }
+}
+
 @MainActor
 struct MediaSourceTests {
     let sample: ActivatedSample
@@ -61,11 +80,23 @@ struct MediaSourceTests {
         #expect(source.url.absoluteString == "test://media")
         #expect(source.isSeekable)
         #expect(source.length == 9)
-        var bytes = [UInt8](repeating: 0, count: 16)
-        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 4) } == 5)
-        #expect(Array(bytes[0..<5]) == Array("TEST".utf8) + [4])
-        #expect(try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: 9) } == 0)
-        #expect(throws: ModuleError(.failed, "negative offset")) { try bytes.withUnsafeMutableBytes { try source.read(into: $0, at: -1) } }
+        #expect(try source.read(count: 16, at: 4) == Array("TEST".utf8) + [4])
+        #expect(try source.read(count: 16, at: 9) == [])
+        #expect(throws: ModuleError(.failed, "negative offset")) { try source.read(count: 1, at: -1) }
+    }
+
+    /// As Flow: by scheme, in any case.
+    @Test func opensByScheme() throws {
+        #expect(try sample.open("TEST2://media").url.absoluteString == "TEST2://media")
+        #expect(throws: ModuleError(.failed, "no media source for smb:")) { try sample.open("smb://media") }
+    }
+
+    /// As Flow: the next source of the scheme after one fails; the last one's error if all do.
+    @Test func opensWithTheNextSourceAfterAFailure() throws {
+        let host = try TestHost(TwoSourcesModule.self)
+        try host.activate()
+        #expect(try host.open(#require(URL(string: "test://media"))).length == 9)
+        #expect(throws: ModuleError(.failed, "cannot open test://fail")) { try host.open(#require(URL(string: "test://fail"))) }
     }
 
     @Test func cancelFailsLaterReads() throws {
@@ -165,7 +196,7 @@ struct DemuxerTests {
     }
 
     @Test func opensFurtherURLsThroughFlow() throws {
-        let sources = sample.host.mediaSources[0]
+        let sources = try #require(sample.host.mediaSource("source"))
         _ = try sample.host.demuxers[0].make(sample.open("test://opener")) { try sources.open($0) }
         #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "opened")))
         #expect(sample.host.logs.contains(TestHost.LogEntry(.info, "open_failed")))

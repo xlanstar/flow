@@ -15,7 +15,7 @@
       "do": "render",
       "node": "broken",
       "input": [0, 0, 0, 1],
-      "error": "prepare failed: broken on purpose (-1)",
+      "error": "prepare failed: broken on purpose (failed)",
       "counters": { "broken_prepare": 1 }
     }
   ]

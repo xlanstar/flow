@@ -52,7 +52,7 @@ struct NativeModuleTests {
         for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
             #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
         }
-        #expect(fixture.text("register_failure") == "com.example.synthetic.broken does not start with \(id).")
+        #expect(fixture.text("register_failure") == #"component id "com.example.synthetic.broken" must start with "\#(id)." (the manifest's id and a dot)"#)
         #expect(registrar.mediaSources.isEmpty && registrar.subtitleDecoders.isEmpty && registrar.renderNodes.isEmpty)
     }
 
@@ -87,6 +87,7 @@ struct NativeModuleTests {
         try NativeModule(bundle: fixture.bundle, capabilities: capabilities).activate(registrar.context)
         #expect(fixture.counter("host_capabilities") == Int64(capabilities.count))
         #expect(fixture.counter("register_audio") == Int64(FLOW_ERROR_INCOMPATIBLE))
+        #expect(fixture.text("register_failure") == "Flow lacks audio.decoder")
         #expect(registrar.audioDecoders.isEmpty)
         #expect(registrar.videoDecoders.count == 1)
     }
@@ -96,6 +97,8 @@ struct NativeModuleTests {
         let registrar = RecordingComponentRegistrar()
         try NativeModule(bundle: fixture.bundle).activate(registrar.context)
         #expect(fixture.counter("register_subtitle") == Int64(FLOW_ERROR_INCOMPATIBLE))
+        #expect(fixture.text("register_failure")
+            == "subtitle.decoder is not in the module's uses; add it (C: FlowModule.uses, Swift: uses, Rust: USES)")
         #expect(registrar.subtitleDecoders.isEmpty)
         #expect(registrar.audioDecoders.count == 1)
     }
@@ -134,6 +137,25 @@ struct NativeModuleTests {
         // The image stays loaded, and the failure with it.
         #expect(fixture.isLoaded)
         #expect(throws: NativeModuleError.noEntryPoint(["flow_module_v0"])) { try module.activate(RecordingComponentRegistrar().context) }
+    }
+
+    /// A struct registered with `size` 0 is refused with how to fix it.
+    @Test func registeringAStructWithoutSizeFails() {
+        let registry = NativeRegistry(
+            moduleID: "com.example.synthetic", capabilities: NativeHost.capabilities, uses: NativeHost.capabilities,
+            lifetime: .passRetained(ModuleLifetime()), releases: MainThreadRelease()
+        )
+        var info = FlowComponentInfo.empty()
+        var factory = FlowMediaSourceFactory()
+        let (code, message) = withModuleError { registry.vtable.pointee.register_media_source(registry.vtable.pointee.ctx, &info, &factory, $0) }
+        #expect(code == FLOW_ERROR_FAILED)
+        #expect(message == "FlowMediaSourceFactory.size is 0; set it to sizeof(FlowMediaSourceFactory)")
+    }
+
+    @Test func errorsNameTheirCode() {
+        #expect(NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks x").description == "Flow lacks x (incompatible)")
+        #expect(NativeModuleError.failed(code: FLOW_ERROR_RESET_REQUIRED, message: "").description == "error reset_required")
+        #expect(NativeModuleError.failed(code: -9, message: "odd").description == "odd (-9)")
     }
 
     @Test func entryFailureIsKept() async throws {

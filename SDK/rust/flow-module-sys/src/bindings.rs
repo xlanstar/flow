@@ -7,7 +7,7 @@ pub const FLOW_CAP_MEDIA_SOURCE: &::core::ffi::CStr = c"media.source";
 pub const FLOW_CAP_MEDIA_DEMUXER: &::core::ffi::CStr = c"media.demuxer";
 pub const FLOW_CAP_VIDEO_DECODER: &::core::ffi::CStr = c"video.decoder";
 pub const FLOW_CAP_AUDIO_DECODER: &::core::ffi::CStr = c"audio.decoder";
-pub const FLOW_CAP_SUBTITLES_DECODER: &::core::ffi::CStr = c"subtitles.decoder";
+pub const FLOW_CAP_SUBTITLE_DECODER: &::core::ffi::CStr = c"subtitle.decoder";
 /// FlowComponentRegistry.register_display_node, FlowDisplayNode, FlowNodeSpec, FlowNodeTextures, FlowScratchTexture.
 pub const FLOW_CAP_DISPLAY_NODE: &::core::ffi::CStr = c"display.node";
 /// FlowMetal4Node, FlowMetal4NodePass, FlowMetal4NodeTexture: nodes whose runtime is FLOW_RUNTIME_METAL4.

@@ -29,12 +29,12 @@ struct DisplayNodeTests {
 
     init() throws {
         resources = try SampleResources()
-        host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, resources: resources.directory)
+        host = try TestHost(SampleModule.self, resources: resources.directory)
         try host.activate()
     }
 
     func node(_ name: String) throws -> TestDisplayNode {
-        try #require(host.displayNodes.first { $0.id == "com.example.sample.\(name)" })
+        try #require(host.displayNode(name))
     }
 
     /// A shared `rgba16Float` texture of `pixels`, row by row, which a node may also write.
@@ -71,11 +71,11 @@ struct DisplayNodeTests {
 
     @Test(arguments: [Capability.displayNode, .displayNodeMetal4])
     func nodesNeedBothCapabilities(_ capability: Capability) throws {
-        let host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, capabilities: Capability.all.subtracting([capability]))
+        let host = try TestHost(SampleModule.self, capabilities: Capability.all.subtracting([capability]))
         try host.activate()
         #expect(host.displayNodes.isEmpty)
         #expect(host.logs.contains(TestHost.LogEntry(.info, "register_invert -5")))
-        #expect(host.logs.contains(TestHost.LogEntry(.info, "register_failure \(capability.rawValue) is not used by both Flow and the module")))
+        #expect(host.logs.contains(TestHost.LogEntry(.info, "register_failure Flow lacks \(capability.rawValue)")))
         #expect(host.logs.filter { $0.message == "node_destroy" }.count == 3, "The SDK releases nodes Flow refused")
         host.retire()
         #expect(host.isDestroyed)
@@ -117,7 +117,7 @@ struct DisplayNodeTests {
         let context = NodeContext(hook: .main, scaledSize: input.size)
         #expect(try node("invert").configure(input: input, context: context) == NodeTextures(output: input))
 
-        let without = try TestHost(moduleID: sampleModuleID, entry: sampleEntry)
+        let without = try TestHost(SampleModule.self)
         try without.activate()
         let invert = try #require(without.displayNodes.first)
         #expect(throws: ModuleError(.failed, "no Invert.metallib")) { try invert.configure(input: input, context: context) }
@@ -181,14 +181,47 @@ struct DisplayNodeTests {
 
     // MARK: GPU
 
-    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func invertRunsOnTheGPU() throws {
-        let input = try texture(width: 2, height: 1, [SIMD4(0.25, 0.5, 1, 1), SIMD4(0, 0, 0, 0)])
-        let output = try node("invert").run(
-            input: Metal4NodeTexture(texture: input),
-            textures: NodeTextures(output: NodeSpec(size: PixelSize(width: 2, height: 1), pixelFormat: .rgba16Float))
-        )
-        #expect(pixels(of: output) == [SIMD4(0.75, 0.5, 0, 1), SIMD4(1, 1, 1, 0)])
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func invertRendersOnTheGPU() throws {
+        let output = try node("invert").render(TestImage(width: 2, height: 1, pixels: [SIMD4(0.25, 0.5, 1, 1), SIMD4(0, 0, 0, 0)]))
+        #expect(output == TestImage(width: 2, height: 1, pixels: [SIMD4(0.75, 0.5, 0, 1), SIMD4(1, 1, 1, 0)]))
         #expect(try node("invert").residencySet == nil)
+    }
+
+    /// Each of `descriptor.bindings` takes an image by name.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func renderingNeedsAnImageForEachBinding() throws {
+        let image = TestImage(width: 4, height: 4)
+        #expect(throws: ModuleError(.failed, "no image for binding NATIVE")) { try node("probe").encodeAllocations(image, bindings: ["MAIN": image]) }
+        _ = try node("probe").encodeAllocations(image, bindings: ["MAIN": image, "NATIVE": image])
+        #expect(host.logs.contains(TestHost.LogEntry(.info, "probe_bindings 2")))
+    }
+
+    /// A node that leaves its output unwritten fails `render`, as Flow requires it written.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func renderCatchesAnUnwrittenOutput() throws {
+        let host = try TestHost(UniformsModule.self, moduleID: "com.example.uniforms")
+        try host.activate()
+        #expect(throws: ModuleError(.failed, "encode did not write all of pass.output")) {
+            try host.displayNode("quiet")?.render(TestImage(width: 2, height: 2))
+        }
+    }
+
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func kernelRefusesAnotherDevice() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
+        #expect(throws: ModuleError(.failed, "no function nothing in the library")) {
+            try Metal4ComputeKernel(function: "nothing").prepare(device: device, library: device.makeLibrary(URL: resources.library))
+        }
+        try kernel.prepare(device: device, library: device.makeLibrary(URL: resources.library))
+        try kernel.prepare(device: device, library: { throw ModuleError(.failed, "made again") }())
+        let other = OtherDevice()
+        #expect(throws: ModuleError(.failed, "flow_invert was made for another device")) {
+            try kernel.prepare(device: unsafeBitCast(other, to: (any MTLDevice).self), library: device.makeLibrary(URL: resources.library))
+        }
+    }
+
+    /// Metal's debug layer, which scripts/test.sh turns on, allocates in every call: run with `swift test`.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4 && ProcessInfo.processInfo.environment["MTL_DEBUG_LAYER"] == nil))
+    func kernelDispatchAllocatesNothing() throws {
+        #expect(try node("invert").encodeAllocations(TestImage(width: 4, height: 4)) == 0)
     }
 
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func runUsesTheGivenOutput() throws {
@@ -229,23 +262,23 @@ struct DisplayNodeTests {
 
     /// A Flow older than the SDK passes a shorter FlowFrameInfo; the rest reads as zero.
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func shorterFrameInfoIsZeroFilled() throws {
-        let texture = try texture(width: 1, height: 1, [.zero])
         var uniforms = [UInt8](repeating: 0xFF, count: 256)
         let frameInfo = [UInt8](1...24)
-        frameInfo.withUnsafeBytes { frameInfo in
-            uniforms.withUnsafeMutableBytes { uniforms in
-                var flow = FlowMetal4NodePass.empty()
-                flow.input = .passUnretained(texture)
-                flow.output = .passUnretained(texture)
-                flow.uniforms = uniforms.baseAddress
-                flow.frame_info = frameInfo.baseAddress
-                flow.frame_info_length = UInt32(frameInfo.count)
-                Metal4NodePass(flow).storeFrameInfo(at: uniforms.baseAddress.unsafelyUnwrapped)
-            }
-        }
+        try withPass(uniforms: &uniforms, frameInfo: frameInfo) { $0.storeFrameInfo() }
         #expect(Array(uniforms[0..<24]) == frameInfo)
         #expect(uniforms[24..<48].allSatisfy { $0 == 0 })
         #expect(uniforms[48...].allSatisfy { $0 == 0xFF })
+    }
+
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func storesUniformsAtTheirOffsets() throws {
+        var uniforms = [UInt8](repeating: 0, count: 256)
+        try withPass(uniforms: &uniforms, frameInfo: [UInt8](repeating: 1, count: 48)) { pass in
+            pass.storeFrameInfo(at: 64)
+            pass.storeUniform(Float(0.5), at: 112)
+        }
+        #expect(uniforms[0..<64].allSatisfy { $0 == 0 })
+        #expect(uniforms[64..<112].allSatisfy { $0 == 1 })
+        #expect(uniforms.withUnsafeBytes { $0.load(fromByteOffset: 112, as: Float.self) } == 0.5)
     }
 
     // MARK: Release
@@ -263,6 +296,32 @@ struct DisplayNodeTests {
         #expect(host.logs.contains(TestHost.LogEntry(.info, "node_destroy")))
         #expect(!host.logs.contains(TestHost.LogEntry(.info, "node_destroy_off_main")))
     }
+}
+
+/// Calls `body` with a pass of a 1 × 1 texture whose uniforms are `uniforms` and whose frame info is `frameInfo`.
+func withPass(uniforms: inout [UInt8], frameInfo: [UInt8], _ body: (Metal4NodePass) -> Void) throws {
+    let device = try #require(MTLCreateSystemDefaultDevice())
+    let texture = try #require(device.makeTexture(descriptor: MTLTextureDescriptor.texture2DDescriptor(
+        pixelFormat: .rgba16Float, width: 1, height: 1, mipmapped: false
+    )))
+    frameInfo.withUnsafeBytes { frameInfo in
+        uniforms.withUnsafeMutableBytes { uniforms in
+            var flow = FlowMetal4NodePass.empty()
+            flow.input = .passUnretained(texture)
+            flow.output = .passUnretained(texture)
+            flow.uniforms = uniforms.baseAddress
+            flow.uniform_length = UInt32(uniforms.count)
+            flow.frame_info = frameInfo.baseAddress
+            flow.frame_info_length = UInt32(frameInfo.count)
+            body(Metal4NodePass(flow))
+        }
+    }
+}
+
+/// Another device, as far as `registryID` tells: all `Metal4ComputeKernel.prepare` asks of a device it has a pipeline
+/// for.
+final class OtherDevice: NSObject {
+    @objc var registryID: UInt64 { .max }
 }
 
 /// A registry that only records whether a node came with `set_quality`, then destroys it, as Flow would release it.

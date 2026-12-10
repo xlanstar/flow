@@ -52,7 +52,7 @@ extern "C" {
 #define FLOW_CAP_MEDIA_DEMUXER "media.demuxer"
 #define FLOW_CAP_VIDEO_DECODER "video.decoder"
 #define FLOW_CAP_AUDIO_DECODER "audio.decoder"
-#define FLOW_CAP_SUBTITLES_DECODER "subtitles.decoder"
+#define FLOW_CAP_SUBTITLE_DECODER "subtitle.decoder"
 /// FlowComponentRegistry.register_display_node, FlowDisplayNode, FlowNodeSpec, FlowNodeTextures, FlowScratchTexture.
 #define FLOW_CAP_DISPLAY_NODE "display.node"
 /// FlowMetal4Node, FlowMetal4NodePass, FlowMetal4NodeTexture: nodes whose runtime is FLOW_RUNTIME_METAL4.

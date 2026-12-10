@@ -3,7 +3,7 @@ package import FlowModuleABI
 /// A `FLOW_ERROR_*` with its message: what a call to Flow failed with, and what a module throws to fail with a specific
 /// code. Any other error a module throws reaches Flow as `.failed` with its description.
 public struct ModuleError: Error, Sendable, Hashable, CustomStringConvertible {
-    public struct Code: RawRepresentable, Sendable, Hashable {
+    public struct Code: RawRepresentable, Sendable, Hashable, CustomStringConvertible {
         public var rawValue: Int32
 
         public init(rawValue: Int32) {
@@ -20,6 +20,18 @@ public struct ModuleError: Error, Sendable, Hashable, CustomStringConvertible {
         public static let revoked = Code(rawValue: FLOW_ERROR_REVOKED)
         /// A capability is missing from Flow or from `FlowModule.uses`.
         public static let incompatible = Code(rawValue: FLOW_ERROR_INCOMPATIBLE)
+
+        /// The name of its `FLOW_ERROR_*` in lowercase, as Flow prints it, e.g. `reset_required`; else the number.
+        public var description: String {
+            switch self {
+            case .failed: "failed"
+            case .resetRequired: "reset_required"
+            case .duplicate: "duplicate"
+            case .revoked: "revoked"
+            case .incompatible: "incompatible"
+            default: "\(rawValue)"
+            }
+        }
     }
 
     public var code: Code
@@ -31,7 +43,8 @@ public struct ModuleError: Error, Sendable, Hashable, CustomStringConvertible {
         self.message = message
     }
 
-    public var description: String { "\(message) (\(code.rawValue))" }
+    /// `message (code)`, e.g. `Flow lacks media.demuxer (incompatible)`.
+    public var description: String { "\(message) (\(code))" }
 }
 
 extension ModuleHost {

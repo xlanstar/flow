@@ -1,5 +1,6 @@
 package import FlowModuleABI
 public import Foundation
+public import Metal
 
 /// A feature of the ABI (`FLOW_CAP_*`, `<domain>.<component>[.<feature>]`). Flow and the module each list theirs; only
 /// those both list work. Capabilities starting with `x-` carry no stability promise.
@@ -18,14 +19,14 @@ public struct Capability: RawRepresentable, Sendable, Hashable, ExpressibleByStr
     public static let mediaDemuxer = Capability(rawValue: FLOW_CAP_MEDIA_DEMUXER)
     public static let videoDecoder = Capability(rawValue: FLOW_CAP_VIDEO_DECODER)
     public static let audioDecoder = Capability(rawValue: FLOW_CAP_AUDIO_DECODER)
-    public static let subtitlesDecoder = Capability(rawValue: FLOW_CAP_SUBTITLES_DECODER)
+    public static let subtitleDecoder = Capability(rawValue: FLOW_CAP_SUBTITLE_DECODER)
     /// Display Graph nodes; each runtime's nodes need its capability too, such as `.displayNodeMetal4`.
     public static let displayNode = Capability(rawValue: FLOW_CAP_DISPLAY_NODE)
     public static let displayNodeMetal4 = Capability(rawValue: FLOW_CAP_DISPLAY_NODE_METAL4)
 
     /// Every capability of this SDK's ABI.
     public static let all: Set<Capability> = [
-        .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitlesDecoder, .displayNode, .displayNodeMetal4,
+        .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitleDecoder, .displayNode, .displayNodeMetal4,
     ]
 }
 
@@ -80,6 +81,11 @@ public struct ModuleHost: @unchecked Sendable {
     /// `com.example.av1`; registering any other fails.
     public var moduleID: String { vtable.pointee.module_id.string }
 
+    /// The id of the module's component `name`: `moduleID`, a dot, and `name`.
+    public func componentID(_ name: String) -> String {
+        "\(moduleID).\(name)"
+    }
+
     /// The capabilities Flow implements.
     public var capabilities: Set<Capability> {
         guard let list = vtable.pointee.capabilities else { return [] }
@@ -121,6 +127,31 @@ public struct ModuleHost: @unchecked Sendable {
         var path = FlowStr()
         try check { directory(vtable.pointee.ctx, &path, $0) }
         return URL(filePath: path.string, directoryHint: .isDirectory)
+    }
+
+    /// The Metal library `<name>.metallib` in `resourcesDirectory()`, for `device`; without `name`, the only `.metallib`
+    /// there, such as the one `FlowMetalLibrary` compiles.
+    public func makeShaderLibrary(device: any MTLDevice, named name: String? = nil) throws(ModuleError) -> any MTLLibrary {
+        let directory = try resourcesDirectory()
+        let path = directory.path(percentEncoded: false)
+        let libraries = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []).filter { $0.hasSuffix(".metallib") }.sorted()
+        let has = libraries.joined(separator: ", ")
+        let file: String
+        if let name {
+            file = "\(name).metallib"
+            guard libraries.contains(file) else { throw ModuleError(.failed, "no \(file) in \(path)" + (has.isEmpty ? "" : " (has \(has))")) }
+        } else {
+            guard libraries.count == 1 else {
+                throw ModuleError(.failed, libraries.isEmpty ? "no .metallib in \(path)" : "\(path) has \(has); pass a name")
+            }
+            file = libraries[0]
+        }
+        let url = directory.appending(path: file)
+        do {
+            return try device.makeLibrary(URL: url)
+        } catch {
+            throw ModuleError(.failed, "\(url.path(percentEncoded: false)): \(error.localizedDescription)")
+        }
     }
 
     // MARK: Errors

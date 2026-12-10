@@ -30,12 +30,14 @@
 - `flow-module --version` 列出它依循的模組 SDK、ABI 與 capability；`verify` 回報缺少的 capability 時一併列出此版支援的
 - `flow-module test`：以 Flow 的載入器檢查任何模組（載入與啟用、Flow 不因 capability、id 前綴或重複而拒絕註冊、停用後再啟用註冊相同的元件、`retire` 後 `FlowModule.destroy` 執行且無殘留的 `FlowRef`、節點的 `configure` 與 `prepare` 不失敗、`requires`）；`--spec` 改對實作 `SDK/conformance/SPEC.md` 的模組跑各元件的註冊與呼叫、`REVOKED`、`INCOMPATIBLE`、id 前綴與節點的 GPU pass，供各語言 SDK 的作者檢查 SDK。它呼叫的 `flow-module-conformance` 不隨 `flow-module` 發行，須從 Flow 的原始碼建置（見 `docs/module-sdk.md`）
 - `flow-module init --lang swift|c|rust|cpp` 建立 Swift、C、Rust（Cargo）或 C++（CMake）的模組專案，`--c` 改為 `--lang c` 的別名並在下一版移除；`flow-module build` 依 `Package.swift`、`Cargo.toml` 或 `CMakeLists.txt` 以對應的工具建置，Cargo 與 CMake 專案根目錄的 `Shaders/*.metal` 以 Flow 的 shader 標頭編成 metallib 放進 `.flowmodule`
+- Swift 模組 SDK：`uses` 預設為全部 capability，`host.componentID(_:)` 組元件 id，`host.makeShaderLibrary(device:)` 載入 bundle 的 metallib，`Metal4ComputeKernel` 取代節點自寫的 pipeline 快取，`pass.storeUniform(_:at:)` 檢查範圍；`FlowModuleSDKTesting` 的 `TestHost(MyModule.self)` 從 `flowmodule.json` 取模組 id，可依名稱取元件、依 scheme `open` 網址，節點以 `render(TestImage)` 一步跑完並檢查輸出已寫滿。範本預接 `FlowMetalLibrary`
 - Rust 模組 SDK（crate `flow-module` 0.1.0，與原始綁定 `flow-module-sys`）：以 trait 實作 media source、demuxer、影像、音訊、字幕 decoder 與 Display Graph 節點（Metal 物件為 `objc2-metal` 的型別），`flow_module!` 匯出入口；callback 中的 panic 讓該呼叫失敗而不越過邊界。`flow-module init --lang rust` 的專案改用它
 
 ### Improvement
 
+- 模組的字幕 capability 改名為 `subtitle.decoder`（`FLOW_CAP_SUBTITLE_DECODER`、Swift `.subtitleDecoder`、Rust `Capability::SUBTITLE_DECODER`）；Flow 拒絕註冊時說明修法（缺的是 Flow 還是模組的 `uses`、id 須以哪個前綴開頭、vtable 的 `size` 未設），錯誤代碼以名稱顯示，如 `(incompatible)`
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）
-- 第三方模組的元件與節點 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗，避免與其他模組撞名；模組以 `FlowHost.module_id`（SDK 的 `ModuleHost.moduleID`）取得自己的 id，`FlowModuleSDKTesting` 的 `TestHost` 須指定 `moduleID` 並同樣檢查
+- 第三方模組的元件與節點 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗，避免與其他模組撞名；模組以 `FlowHost.module_id`（SDK 的 `ModuleHost.moduleID`）取得自己的 id，`FlowModuleSDKTesting` 的 `TestHost` 同樣檢查
 - ProRes 改用 VideoToolbox 原生的 16-bit 輸出，解碼少一次轉換；ProRes 4444 保留 12-bit，不再降為 10-bit
 - 有 AV1 硬體解碼器的晶片（M3 起）改以硬體解碼 AV1（Main），1080p 的 CPU 用量約為軟體解碼的三分之一；硬體解碼失敗時改以軟體解碼繼續播放。這些晶片也可播放 10-bit 單色 AV1
 - MCP `command` tool 的說明列出各 Command 的用法與說明；設定視窗編輯快捷鍵時，參數不符會列出該 Command 的用法

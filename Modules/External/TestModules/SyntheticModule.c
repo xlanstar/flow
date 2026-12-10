@@ -8,7 +8,7 @@
 // for a packet starting with 'N', and for one starting with 'P' the one pixel buffer it reuses, so decoding it allocates
 // nothing; the binary also exports flow_module_v1, which aborts.
 //
-// Defines: TEST_NO_SUBTITLE_USE leaves subtitles.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
+// Defines: TEST_NO_SUBTITLE_USE leaves subtitle.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
 // fail; TEST_LOADING_RECORD, a quoted path, counts in "loading_recorded" each entry and activate call during which that
 // file holds the module's id and a process id; TEST_NODE also uses display.node and display.node.metal4 and registers
 // the nodes; with TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out;
@@ -840,7 +840,7 @@ static void module_destroy(void *ctx) {
 int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *error) {
     static const FlowStr uses[] = {
         FLOW_STR(FLOW_CAP_MEDIA_SOURCE), FLOW_STR(FLOW_CAP_MEDIA_DEMUXER), FLOW_STR(FLOW_CAP_VIDEO_DECODER),
-        FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_SUBTITLES_DECODER), FLOW_STR("x-unknown-to-flow"),
+        FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_SUBTITLE_DECODER), FLOW_STR("x-unknown-to-flow"),
 #ifdef TEST_NODE
         FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4),
 #endif
@@ -859,7 +859,7 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
     if (!found) return fail(error, FLOW_ERROR_INCOMPATIBLE, "Flow lacks " FLOW_CAP_MEDIA_DEMUXER);
     module->uses = uses;
 #ifdef TEST_NO_SUBTITLE_USE
-    // The capability list without subtitles.decoder: it sits before the last entry, which is kept.
+    // The capability list without subtitle.decoder: it sits before the last entry, which is kept.
     static const FlowStr without_subtitles[] = {
         FLOW_STR(FLOW_CAP_MEDIA_SOURCE), FLOW_STR(FLOW_CAP_MEDIA_DEMUXER), FLOW_STR(FLOW_CAP_VIDEO_DECODER),
         FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR("x-unknown-to-flow"),

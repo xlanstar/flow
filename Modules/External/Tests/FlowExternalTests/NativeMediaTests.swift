@@ -227,7 +227,7 @@ struct NativeDemuxerTests {
         _ = try module.demuxers.make(module.open("test://opener"), opener: FactoryOpener(factory: module.sources))
         #expect(module.fixture.counter("opened") == 1)
         #expect(module.fixture.counter("open_failed") == 1)
-        #expect(module.fixture.text("open_failure") == "cannot open test://fail (-1)")
+        #expect(module.fixture.text("open_failure") == "cannot open test://fail (failed)")
         // test://media through the opener, then test://opener with the demuxer.
         #expect(module.fixture.counter("source_destroy") == 2)
     }

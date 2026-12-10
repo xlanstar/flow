@@ -17,13 +17,12 @@ public final class TestDisplayNode: @unchecked Sendable {
     private let metal4: FlowMetal4Node
 
     /// Reads `vtable`'s strings and runtime interface, valid only during registration.
-    init(id: String, vtable: FlowDisplayNode, capabilities: Set<String>, lifetime: ModuleLifetime) throws(ModuleError) {
+    /// - Parameter metal4Refusal: Why `display.node.metal4` cannot be registered, if it cannot.
+    init(id: String, vtable: FlowDisplayNode, metal4Refusal: ModuleError?, lifetime: ModuleLifetime) throws(ModuleError) {
         let descriptor = try NodeDescriptor(id: id, json: vtable.descriptor.string)
         let runtime = vtable.runtime.string
         guard runtime == FLOW_RUNTIME_METAL4 else { throw ModuleError(.incompatible, "runtime \(runtime) is unknown") }
-        guard capabilities.contains(FLOW_CAP_DISPLAY_NODE_METAL4) else {
-            throw ModuleError(.incompatible, "\(FLOW_CAP_DISPLAY_NODE_METAL4) is not used by both Flow and the module")
-        }
+        if let metal4Refusal { throw metal4Refusal }
         guard let interface = vtable.runtime_interface else { throw ModuleError(.failed, "FlowDisplayNode.runtime_interface is missing") }
         let metal4 = FlowMetal4Node(reading: interface.assumingMemoryBound(to: FlowMetal4Node.self))
         try require([
@@ -132,6 +131,77 @@ public final class TestDisplayNode: @unchecked Sendable {
         return Int(allocations)
     }
 
+    /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as an
+    /// `rgba16Float` input, `scaledSize` (by default the image's size), `properties`, and an image for each of
+    /// `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of an `rgba16Float` output unwritten,
+    /// and `.incompatible` without Metal 4.
+    ///
+    /// ```swift
+    /// let output = try host.displayNode("invert")?.render(TestImage(width: 2, height: 1, fill: SIMD4(1, 0, 0, 1)))
+    /// ```
+    public func render(
+        _ image: TestImage,
+        properties: [String: PropertyValue] = [:],
+        scaledSize: PixelSize? = nil,
+        bindings: [String: TestImage] = [:]
+    ) throws(ModuleError) -> TestImage {
+        let frame = try frame(image, properties: properties, scaledSize: scaledSize, bindings: bindings)
+        let spec = frame.textures.output
+        let output = try makeTexture(spec, on: frame.input.texture.device)
+        if spec.pixelFormat == .rgba16Float {
+            let unwritten = [SIMD4<Float16>](repeating: SIMD4(repeating: .nan), count: spec.size.width * spec.size.height)
+            output.replace(
+                region: MTLRegionMake2D(0, 0, spec.size.width, spec.size.height),
+                mipmapLevel: 0,
+                withBytes: unwritten,
+                bytesPerRow: spec.size.width * 8
+            )
+        }
+        _ = try run(input: frame.input, textures: frame.textures, bindings: frame.bindings, output: output)
+        let result = TestImage(output, format: spec.pixelFormat)
+        if spec.pixelFormat == .rgba16Float, result.pixels.contains(where: { any($0 .!= $0) }) {
+            throw ModuleError(.failed, "encode did not write all of pass.output")
+        }
+        return result
+    }
+
+    /// `encodeAllocations(input:textures:bindings:output:uniforms:)` for the frame `render` runs.
+    public func encodeAllocations(
+        _ image: TestImage,
+        properties: [String: PropertyValue] = [:],
+        scaledSize: PixelSize? = nil,
+        bindings: [String: TestImage] = [:]
+    ) throws(ModuleError) -> Int {
+        let frame = try frame(image, properties: properties, scaledSize: scaledSize, bindings: bindings)
+        return try encodeAllocations(input: frame.input, textures: frame.textures, bindings: frame.bindings)
+    }
+
+    /// One frame's textures on the default device, and what `configure` returned for them.
+    private struct Frame {
+        var input: Metal4NodeTexture
+        var textures: NodeTextures
+        var bindings: [Metal4NodeTexture]
+    }
+
+    private func frame(
+        _ image: TestImage,
+        properties: [String: PropertyValue],
+        scaledSize: PixelSize?,
+        bindings: [String: TestImage]
+    ) throws(ModuleError) -> Frame {
+        guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw ModuleError(.incompatible, "no Metal 4 GPU") }
+        var specs: [String: NodeSpec] = [:]
+        var textures: [Metal4NodeTexture] = []
+        for name in descriptor.bindings {
+            guard let binding = bindings[name] else { throw ModuleError(.failed, "no image for binding \(name)") }
+            specs[name] = binding.spec
+            try textures.append(Metal4NodeTexture(texture: binding.texture(on: device)))
+        }
+        let context = NodeContext(hook: descriptor.hook, scaledSize: scaledSize ?? image.size, properties: properties, bindings: specs)
+        let configured = try configure(input: image.spec, context: context)
+        return try Frame(input: Metal4NodeTexture(texture: image.texture(on: device)), textures: configured, bindings: textures)
+    }
+
     /// `prepare`, then calls `body` in a compute encoder with a function that encodes the node's pass once; returns the
     /// output texture.
     @discardableResult
@@ -221,7 +291,7 @@ private struct GPUPass {
     }
 
     func texture(_ spec: NodeSpec) throws(ModuleError) -> any MTLTexture {
-        try texture(spec.pixelFormat.metal, spec.size, storage: .shared)
+        try makeTexture(spec, on: device)
     }
 
     /// Private, as Flow's.

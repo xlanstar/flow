@@ -160,7 +160,7 @@ impl FlowModule for RustModule {
         Capability::MEDIA_DEMUXER,
         Capability::VIDEO_DECODER,
         Capability::AUDIO_DECODER,
-        Capability::SUBTITLES_DECODER,
+        Capability::SUBTITLE_DECODER,
         Capability::DISPLAY_NODE,
         Capability::DISPLAY_NODE_METAL4,
         Capability("x-unknown-to-flow"),

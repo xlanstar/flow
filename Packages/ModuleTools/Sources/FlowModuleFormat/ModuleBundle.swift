@@ -26,7 +26,7 @@ public struct HostSupport: Sendable {
         HostSupport(
             abiMajors: 0...0,
             capabilities: [
-                "media.source", "media.demuxer", "video.decoder", "audio.decoder", "subtitles.decoder", "display.node",
+                "media.source", "media.demuxer", "video.decoder", "audio.decoder", "subtitle.decoder", "display.node",
                 "display.node.metal4",
             ]
         )

@@ -9,8 +9,13 @@ import Synchronization
 // The SDK's example of SDK/conformance/SPEC.md (in the Flow repository), for the SDK's tests: it runs in TestHost, one
 // image for every test, so it logs what SPEC.md records through `TestHost.logs` instead of exporting it.
 
-let sampleEntry: ModuleEntryPoint = { FlowModuleSDK.entry(SampleModule.self, host: $0, module: $1, error: $2) }
-/// The id its components' ids start with.
+/// The entry point, exported as a C target's is, for `TestHost()`.
+@_cdecl("flow_module_v0")
+public func sampleModuleV0(host: UnsafeRawPointer?, module: UnsafeMutableRawPointer?, error: UnsafeMutableRawPointer?) -> Int32 {
+    FlowModuleSDK.entry(SampleModule.self, host: host, module: module, error: error)
+}
+
+/// The id its components' ids start with: flowmodule.json's.
 let sampleModuleID = "com.example.sample"
 
 extension ModuleHost {
@@ -461,16 +466,9 @@ final class Prepared<Value: Sendable>: Sendable {
     }
 }
 
-/// `flow_invert` of Shaders/Sample.metal with its argument table.
-struct InvertKernel: @unchecked Sendable {
-    // @unchecked Sendable: immutable, and thread-safe but the table, which only the Render thread uses.
-    let state: any MTLComputePipelineState
-    let table: any MTL4ArgumentTable
-}
-
 final class SampleInvertNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
     let descriptor = NodeDescriptor(id: "\(sampleModuleID).invert", hook: .main, isPointwise: true)
-    private let kernel = Prepared<InvertKernel>()
+    private let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
 
     /// Invert.metallib in the bundle's resources; `nil` without them.
     static func library(_ host: ModuleHost) -> URL? {
@@ -486,27 +484,14 @@ final class SampleInvertNode: SampleNode, Metal4ShaderNode, @unchecked Sendable 
 
     func prepare(device: any MTLDevice) throws {
         host.count("invert_prepare")
-        try kernel.make(for: device) {
-            guard let library = Self.library(host), let function = try device.makeLibrary(URL: library).makeFunction(name: "flow_invert") else {
-                throw ModuleError(.failed, "no flow_invert")
-            }
-            let descriptor = MTL4ArgumentTableDescriptor()
-            descriptor.maxTextureBindCount = 2
-            return try InvertKernel(state: device.makeComputePipelineState(function: function), table: device.makeArgumentTable(descriptor: descriptor))
-        }
+        try kernel.prepare(device: device, library: host.makeShaderLibrary(device: device))
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        guard let kernel = kernel.value else { return }
-        kernel.table.setTexture(pass.input.texture.gpuResourceID, index: 0)
-        kernel.table.setTexture(pass.output.gpuResourceID, index: 1)
-        encoder.setComputePipelineState(kernel.state)
-        encoder.setArgumentTable(kernel.table)
-        let width = kernel.state.threadExecutionWidth
-        encoder.dispatchThreads(
-            threadsPerGrid: MTLSize(width: pass.output.width, height: pass.output.height, depth: 1),
-            threadsPerThreadgroup: MTLSize(width: width, height: max(kernel.state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
-        )
+        kernel.dispatch(encoder, size: pass.output) { table in
+            table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+            table.setTexture(pass.output.gpuResourceID, index: 1)
+        }
     }
 }
 
@@ -541,10 +526,11 @@ final class SampleProbeNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
         host.count("probe_encode")
         host.record("probe_textures", 1)
         host.record("probe_bindings", pass.bindings.count)
-        host.record("probe_scratch", pass.scratch.count * 1000 + (pass.scratch.isEmpty ? 0 : pass.scratch[pass.scratch.count - 1].width))
+        let last = pass.scratch.count - 1
+        host.record("probe_scratch", pass.scratch.count * 1000 + (last < 0 ? 0 : pass.scratch[last].width))
         host.record("probe_uniforms", pass.uniformLength)
         host.record("probe_headroom", Int((pass.headroom * 1000).rounded()))
-        pass.storeFrameInfo(at: pass.uniforms)
+        pass.storeFrameInfo()
         // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
         host.record("probe_frame", pass.uniforms.load(fromByteOffset: 24, as: UInt32.self))
     }

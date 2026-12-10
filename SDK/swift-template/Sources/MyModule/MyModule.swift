@@ -7,9 +7,6 @@ public func flowModuleV0(host: UnsafeRawPointer?, module: UnsafeMutableRawPointe
 }
 
 final class MyModuleModule: FlowModule {
-    /// The capabilities of the components it registers, e.g. `.videoDecoder`.
-    static let uses: Set<Capability> = []
-
     let host: ModuleHost
 
     init(host: ModuleHost) {
@@ -17,8 +14,7 @@ final class MyModuleModule: FlowModule {
     }
 
     func activate(_ components: ComponentRegistry) throws {
-        // Register components here, e.g. `try components.register(MyVideoDecoderFactory())`; their ids start
-        // with the module's id and a dot.
+        // Register components here, e.g. `try components.register(MyVideoDecoderFactory(id: host.componentID("decoder")))`.
         host.log(.info, "activated")
     }
 }

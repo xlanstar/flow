@@ -1,3 +1,5 @@
+import FlowModuleABI
+
 /// Why loading a module or calling it failed.
 enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
     /// Made with `init()`, which has no bundle to load.
@@ -31,10 +33,22 @@ enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
         case .unloadable(let message): message
         case .noEntryPoint(let symbols): "exports none of \(symbols.joined(separator: ", "))"
         case .missingFunction(let name): "\(name) is NULL"
-        case .failed(let code, let message): message.isEmpty ? "error \(code)" : "\(message) (\(code))"
+        case .failed(let code, let message): message.isEmpty ? "error \(Self.name(of: code))" : "\(message) (\(Self.name(of: code)))"
         case .invalid(let reason), .incompatible(let reason): reason
         case .prepareFailed(let reason): "prepare failed: \(reason)"
         case .retired: "retired until Flow restarts"
+        }
+    }
+
+    /// FLOW_ERROR_*'s name in lowercase, as the SDKs print it, e.g. `incompatible`; else the number.
+    static func name(of code: Int32) -> String {
+        switch code {
+        case FLOW_ERROR_FAILED: "failed"
+        case FLOW_ERROR_RESET_REQUIRED: "reset_required"
+        case FLOW_ERROR_DUPLICATE: "duplicate"
+        case FLOW_ERROR_REVOKED: "revoked"
+        case FLOW_ERROR_INCOMPATIBLE: "incompatible"
+        default: "\(code)"
         }
     }
 }

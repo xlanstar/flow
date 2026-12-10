@@ -43,10 +43,10 @@ struct ConformanceTests {
     @Test(arguments: generalNames) func objectiveCModuleGeneral(_ name: String) async throws {
         try await expectConformance(name, of: TestModule(defines: ["TEST_NODE"]), failing: [
             "activate": #"""
-            step 1 (activate): Flow refused ["com.example.synthetic.unknown-runtime: runtime x-example is unknown", \#
-            "com.example.synthetic.bad-descriptor: descriptor: unknown hook nowhere"], expected []
+            step 1 (activate): Flow refused com.example.synthetic.unknown-runtime: runtime x-example is unknown; \#
+            com.example.synthetic.bad-descriptor: descriptor: unknown hook nowhere, expected none
             """#,
-            "nodes": "step 2 (prepare): com.example.synthetic.broken: prepare failed: broken on purpose (-1)",
+            "nodes": "step 2 (prepare): com.example.synthetic.broken: prepare failed: broken on purpose (failed)",
         ])
     }
 
@@ -57,7 +57,7 @@ struct ConformanceTests {
 
     @Test(arguments: generalNames) func swiftModuleGeneral(_ name: String) async throws {
         try await expectConformance(name, of: TestModule.sdk(), failing: [
-            "nodes": "step 2 (prepare): com.example.sdk.broken: prepare failed: broken on purpose (-1)",
+            "nodes": "step 2 (prepare): com.example.sdk.broken: prepare failed: broken on purpose (failed)",
         ])
     }
 
@@ -68,7 +68,7 @@ struct ConformanceTests {
 
     @Test(.enabled(if: cargoInstalled), arguments: generalNames) func rustModuleGeneral(_ name: String) async throws {
         try await expectConformance(name, of: TestModule.rust(), failing: [
-            "nodes": "step 2 (prepare): com.example.rust.broken: prepare failed: broken on purpose (-1)",
+            "nodes": "step 2 (prepare): com.example.rust.broken: prepare failed: broken on purpose (failed)",
         ])
     }
 
@@ -78,9 +78,9 @@ struct ConformanceTests {
         try await expectConformance(name, of: TestModule(source: source, manifest: templateManifest), skipping: ["nodes"])
     }
 
-    /// `flow-module init`'s Swift template.
+    /// `flow-module init`'s Swift template, which uses every capability.
     @Test(arguments: generalNames) func swiftTemplate(_ name: String) async throws {
-        try await expectConformance(name, of: TestModule.swiftTemplate(manifest: templateManifest), skipping: ["nodes"])
+        try await expectConformance(name, of: TestModule.swiftTemplate(manifest: templateManifest))
     }
 
     /// Components with ids under another module's id are refused.
@@ -92,7 +92,9 @@ struct ConformanceTests {
             return
         }
         let source = "com.example.synthetic.source"
-        #expect(reason.hasPrefix(#"step 1 (activate): Flow refused ["\#(source): \#(source) does not start with com.example.other.""#))
+        #expect(reason.hasPrefix(
+            #"step 1 (activate): Flow refused \#(source): component id "\#(source)" must start with "com.example.other." (the manifest's id and a dot); "#
+        ))
     }
 
     /// A module that keeps a FlowRef of its own is never destroyed.

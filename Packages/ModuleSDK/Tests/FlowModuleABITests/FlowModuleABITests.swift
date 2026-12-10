@@ -126,7 +126,7 @@ struct FlowModuleABITests {
     @Test func capabilitiesAreDomainAndComponent() {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
-            FLOW_CAP_SUBTITLES_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
+            FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
         ]
         for capability in capabilities {
             #expect(capability.wholeMatch(of: /[a-z]+(\.[a-z0-9-]+){1,2}/) != nil, "\(capability)")

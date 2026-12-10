@@ -109,7 +109,8 @@ struct SDKModuleTests {
         for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
             #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
         }
-        #expect(fixture.text("register_failure") == "com.example.sdk.broken does not start with com.example.other.")
+        #expect(fixture
+            .text("register_failure") == #"component id "com.example.sdk.broken" must start with "com.example.other." (the manifest's id and a dot)"#)
         #expect(registrar.mediaSources.isEmpty && registrar.subtitleDecoders.isEmpty && registrar.renderNodes.isEmpty)
     }
 
@@ -306,7 +307,7 @@ struct SDKMediaTests {
         _ = try module.demuxers.make(module.open("test://opener"), opener: FactoryOpener(factory: module.sources))
         #expect(module.fixture.counter("opened") == 1)
         #expect(module.fixture.counter("open_failed") == 1)
-        #expect(module.fixture.text("open_failure") == "cannot open test://fail (-1)")
+        #expect(module.fixture.text("open_failure") == "cannot open test://fail (failed)")
         #expect(module.fixture.counter("demuxer_destroy") == 1)
         // test://media through the opener, then test://opener with the demuxer.
         #expect(module.fixture.counter("source_destroy") == 2)
@@ -518,7 +519,7 @@ struct SDKDisplayNodeTests {
     @Test(.requiresMetal4, arguments: SDKExample.available) func prepareFailureLeavesTheNodeOut(_ example: SDKExample) async throws {
         let module = try await ActivatedSDKModule(example)
         let device = try #require(MTLCreateSystemDefaultDevice())
-        let failure = NativeModuleError.prepareFailed("broken on purpose (\(FLOW_ERROR_FAILED))")
+        let failure = NativeModuleError.prepareFailed("broken on purpose (failed)")
         #expect(throws: failure) { try module.node("broken").prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
         #expect(throws: failure) { try module.node("broken").configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }

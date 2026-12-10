@@ -150,7 +150,7 @@ struct ExternalModuleTests {
         #expect(await player.harness.wait { running.allSatisfy { id in player.nodes.contains { $0.id == id && $0.pass != nil } } })
         let broken = player.nodes.first { $0.id == "com.example.synthetic.broken" }
         #expect(broken?.pass == nil)
-        #expect(broken?.skippedReason == "configure failed: prepare failed: broken on purpose (-1)")
+        #expect(broken?.skippedReason == "configure failed: prepare failed: broken on purpose (failed)")
         await player.session.shutdown()
     }
 }

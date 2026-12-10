@@ -275,22 +275,21 @@ public struct Metal4NodeTexture {
     }
 }
 
-/// The textures of `NodeDescriptor.bindings` in one frame, in its order; reading them by index allocates nothing, but
-/// generic members such as `first` and `for … in` may in debug builds.
-public struct Metal4NodeBindings: RandomAccessCollection {
+/// The textures of `NodeDescriptor.bindings` in one frame, in its order, read by index; not a `Collection`, whose
+/// generic members such as `first` and `for … in` may allocate in debug builds.
+public struct Metal4NodeBindings {
     private let list: UnsafePointer<UnsafePointer<FlowMetal4NodeTexture>?>?
-    public let endIndex: Int
+    public let count: Int
 
     package init(_ list: UnsafePointer<UnsafePointer<FlowMetal4NodeTexture>?>?, count: Int) {
         self.list = list
-        endIndex = list == nil ? 0 : count
+        self.count = list == nil ? 0 : count
     }
 
-    public var startIndex: Int { 0 }
-
-    public subscript(position: Int) -> Metal4NodeTexture {
+    public subscript(index: Int) -> Metal4NodeTexture {
+        precondition(index >= 0 && index < count, "binding index out of range")
         // swiftlint:disable:next force_unwrapping - Flow passes `count` textures.
-        let texture = FlowMetal4NodeTexture(reading: list.unsafelyUnwrapped[position]!)
+        let texture = FlowMetal4NodeTexture(reading: list.unsafelyUnwrapped[index]!)
         return Metal4NodeTexture(
             texture: texture.texture.takeUnretainedValue(),
             offset: SIMD2(texture.offset_x, texture.offset_y),
@@ -299,22 +298,21 @@ public struct Metal4NodeBindings: RandomAccessCollection {
     }
 }
 
-/// `NodeTextures.scratch` in one frame, in its order; reading them by index allocates nothing, but generic members such
-/// as `first` and `for … in` may in debug builds.
-public struct Metal4ScratchTextures: RandomAccessCollection {
+/// `NodeTextures.scratch` in one frame, in its order, read by index; not a `Collection`, as `Metal4NodeBindings`. An
+/// older plan may still encode after `configure` asked for other textures: check `count`.
+public struct Metal4ScratchTextures {
     private let list: UnsafePointer<(any MTLTexture)?>?
-    public let endIndex: Int
+    public let count: Int
 
     package init(_ list: UnsafePointer<(any MTLTexture)?>?, count: Int) {
         self.list = list
-        endIndex = list == nil ? 0 : count
+        self.count = list == nil ? 0 : count
     }
 
-    public var startIndex: Int { 0 }
-
-    public subscript(position: Int) -> any MTLTexture {
+    public subscript(index: Int) -> any MTLTexture {
+        precondition(index >= 0 && index < count, "scratch index out of range")
         // swiftlint:disable:next force_unwrapping - Flow passes `count` textures.
-        list.unsafelyUnwrapped[position]!
+        return list.unsafelyUnwrapped[index]!
     }
 }
 
@@ -322,6 +320,8 @@ public struct Metal4ScratchTextures: RandomAccessCollection {
 public struct Metal4NodePass {
     /// Bytes of `FlowFrameInfo` in this SDK's `Shaders/Include/Flow/ShaderABI.h`: what `storeFrameInfo(at:)` writes.
     public static let frameInfoLength = 48
+    /// `FlowFrameInfo`'s alignment: that of its `float4`.
+    private static let frameInfoAlignment = 16
 
     /// The picture at its hook. Without `NodeDescriptor.readsInput`, its memory may hold another texture: do not bind it.
     public let input: Metal4NodeTexture
@@ -359,12 +359,26 @@ public struct Metal4NodePass {
         givenFrameInfoLength = pass.frame_info == nil ? 0 : Int(pass.frame_info_length)
     }
 
-    /// Writes this frame's `FlowFrameInfo` (`Shaders/Include/Flow/ShaderABI.h`), `frameInfoLength` bytes, at `pointer`:
-    /// what Flow gave, zero past it when Flow is older than the SDK.
-    public func storeFrameInfo(at pointer: UnsafeMutableRawPointer) {
+    /// Writes this frame's `FlowFrameInfo` (`flow::FlowFrameInfo` in `Shaders/Include/Flow/ShaderABI.h`),
+    /// `frameInfoLength` bytes, into `uniforms` at `offset`, a multiple of 16: what Flow gave, zero past it when Flow is
+    /// older than the SDK.
+    public func storeFrameInfo(at offset: Int = 0) {
+        checkUniform(at: offset, length: Self.frameInfoLength, alignment: Self.frameInfoAlignment)
+        let pointer = uniforms + offset
         let count = min(givenFrameInfoLength, Self.frameInfoLength)
         if let frameInfo, count > 0 { pointer.copyMemory(from: frameInfo, byteCount: count) }
         (pointer + count).initializeMemory(as: UInt8.self, repeating: 0, count: Self.frameInfoLength - count)
+    }
+
+    /// Writes `value` into `uniforms` at `offset`, a multiple of its alignment, as the shader's struct lays it out.
+    public func storeUniform<T: BitwiseCopyable>(_ value: T, at offset: Int) {
+        checkUniform(at: offset, length: MemoryLayout<T>.size, alignment: MemoryLayout<T>.alignment)
+        uniforms.storeBytes(of: value, toByteOffset: offset, as: T.self)
+    }
+
+    private func checkUniform(at offset: Int, length: Int, alignment: Int) {
+        precondition(offset >= 0 && offset <= uniformLength - length, "uniform past uniformLength")
+        precondition(offset % alignment == 0, "uniform offset not aligned")
     }
 }
 

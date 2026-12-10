@@ -10,7 +10,7 @@
         "media.demuxer": [],
         "video.decoder": [],
         "audio.decoder": [],
-        "subtitles.decoder": [],
+        "subtitle.decoder": [],
         "display.node": []
       },
       "counters": {
@@ -30,7 +30,7 @@
         "register_probe": "FLOW_ERROR_FAILED",
         "register_broken": "FLOW_ERROR_FAILED"
       },
-      "texts": { "register_failure": "{id}.broken does not start with {id}x." }
+      "texts": { "register_failure": "component id \"{id}.broken\" must start with \"{id}x.\" (the manifest's id and a dot)" }
     }
   ]
 }

@@ -35,7 +35,7 @@ static CAPABILITIES: Capabilities = Capabilities([
     str_of(c"media.demuxer"),
     str_of(c"video.decoder"),
     str_of(c"audio.decoder"),
-    str_of(c"subtitles.decoder"),
+    str_of(c"subtitle.decoder"),
 ]);
 
 const fn str_of(text: &'static std::ffi::CStr) -> FlowStr {

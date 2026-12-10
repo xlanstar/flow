@@ -24,6 +24,15 @@ struct FlowMetalLibrary: BuildToolPlugin {
         let work = context.pluginWorkDirectoryURL
         let output = work.appending(path: "\(target.name).metallib")
         let arguments = [
+            "-c",
+            // Without Xcode's Metal Toolchain, xcrun's own error names no fix.
+            """
+            xcrun -f metal >/dev/null 2>&1 || {
+                echo "error: Display Graph shaders need Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain" >&2
+                exit 1
+            }
+            exec xcrun metal "$@"
+            """,
             "metal",
             "-std=metal4.0",
             // The default module cache lives outside the plugin sandbox.
@@ -33,7 +42,7 @@ struct FlowMetalLibrary: BuildToolPlugin {
         return [
             .buildCommand(
                 displayName: "Compiling \(target.name).metallib",
-                executable: URL(filePath: "/usr/bin/xcrun"),
+                executable: URL(filePath: "/bin/sh"),
                 arguments: arguments,
                 inputFiles: sources + headers,
                 outputFiles: [output]

@@ -151,7 +151,8 @@ package final class LoadedImage {
         host.lifetime.takeUnretainedValue().module = module
         let registry = NativeRegistry(
             moduleID: host.moduleID,
-            capabilities: host.capabilities.intersection(uses),
+            capabilities: host.capabilities,
+            uses: uses,
             lifetime: host.lifetime,
             releases: host.releases
         )

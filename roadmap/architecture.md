@@ -433,6 +433,7 @@ flowchart LR
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、副本、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
 - **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
+- **節點的每 plan 狀態**（ABI 1 凍結前）：`configure` 回傳每個 plan 的狀態，Flow 隨 plan 保存並傳給 `encode`，多模式節點不必以 atomic 共用、舊 plan 也不會讀到新值。需改 `FlowModuleAPI` 的 `RenderNode.configure`、`NodeScheduler` 與 ABI（`FlowNodeTextures` 追加 `plan` 與 `plan_release`，`FlowMetal4NodePass` 追加 `plan`；Flow 在主執行緒、GPU 用完該 plan 後 `plan_release`），各語言 SDK 的 `configure`／`encode` 一併改。
 - **多語言 SDK**：契約只有兩份 ABI（`flow_module.h` 與 Shader ABI，正本與副本見 [SDK](../docs/architecture/modules.md#sdk)），各語言的 SDK（含 Swift）都只是它們的實作。
     - **目錄**：`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK（與已有的範本 `SDK/<lang>/template`）；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。
     - **分層**：每個 SDK 分原始綁定（由 header 產生）、bridge（vtable、所有權、錯誤與 panic／exception 的轉換）與慣用 API（命名對齊 Swift SDK）三層。

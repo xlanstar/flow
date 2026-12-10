@@ -69,9 +69,9 @@ struct ModuleBundleTests {
 
     @Test func rejectsMissingCapabilities() throws {
         var manifest = ModuleFixture.manifest
-        manifest["requires"] = ["video.decoder", "subtitles.decoder", "x-presenter"]
+        manifest["requires"] = ["video.decoder", "subtitle.decoder", "x-presenter"]
         let fixture = try ModuleFixture(manifest: manifest)
-        #expect(throws: ModuleFormatError.missingCapabilities(["subtitles.decoder", "x-presenter"])) { try validate(fixture) }
+        #expect(throws: ModuleFormatError.missingCapabilities(["subtitle.decoder", "x-presenter"])) { try validate(fixture) }
     }
 
     @Test func requiresTheEntryPointOfItsABI() throws {

@@ -2,8 +2,8 @@ import FlowModuleFormat
 import Foundation
 
 /// `flow-module init`: a module project that `flow-module build` packs, from a template in `SDK/` embedded as
-/// `SDKFiles`. The templates name the module `MyModule` (`my_module` in Rust) with the id `com.example.mymodule`;
-/// `init` replaces those in paths and contents, and writes the manifest.
+/// `SDKFiles`. The templates name the module `MyModule` (`my_module` in Rust); `init` replaces those in paths and
+/// contents, and writes the manifest.
 struct ModuleTemplate: Equatable {
     enum Language: String, CaseIterable {
         /// A SwiftPM package with FlowModuleSDK (SDK/swift-template).
@@ -66,11 +66,8 @@ struct ModuleTemplate: Equatable {
             throw ToolError(error.description)
         }
         guard !name.isEmpty else { throw ToolError("the name is empty") }
-        // The id last: the template's contains neither name, and the author's may.
         let replace = { (text: String) in
-            text.replacingOccurrences(of: "MyModule", with: targetName)
-                .replacingOccurrences(of: "my_module", with: crateName)
-                .replacingOccurrences(of: "com.example.mymodule", with: id)
+            text.replacingOccurrences(of: "MyModule", with: targetName).replacingOccurrences(of: "my_module", with: crateName)
         }
         return [(PackageBuilder.manifestName, Self.manifest(id: id, name: name))] + language.files.map { (replace($0.path), replace($0.contents)) }
     }

@@ -52,47 +52,30 @@ final class Prepared<Value>: @unchecked Sendable {
 final class SDKInvertNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
     let descriptor = NodeDescriptor(id: "\(moduleID).invert", hook: .main, isPointwise: true)
     let host: ModuleHost
-    private let kernel = Prepared<(state: any MTLComputePipelineState, table: any MTL4ArgumentTable)>()
+    private let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
 
     init(host: ModuleHost) {
         self.host = host
     }
 
-    private var library: URL? {
-        try? host.resourcesDirectory().appending(path: "Invert.metallib")
-    }
-
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        guard let library, FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else {
-            throw ModuleError(.failed, "no Invert.metallib")
-        }
+        guard let library = try? host.resourcesDirectory().appending(path: "Invert.metallib"),
+              FileManager.default.fileExists(atPath: library.path(percentEncoded: false))
+        else { throw ModuleError(.failed, "no Invert.metallib") }
         return NodeTextures(output: input)
     }
 
     func prepare(device: any MTLDevice) throws {
         count("invert_prepare")
-        try kernel.make(for: device) {
-            guard let library, let function = try device.makeLibrary(URL: library).makeFunction(name: "flow_invert") else {
-                throw ModuleError(.failed, "no flow_invert")
-            }
-            let descriptor = MTL4ArgumentTableDescriptor()
-            descriptor.maxTextureBindCount = 2
-            return try (device.makeComputePipelineState(function: function), device.makeArgumentTable(descriptor: descriptor))
-        }
+        try kernel.prepare(device: device, library: host.makeShaderLibrary(device: device))
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
         count("invert_encode")
-        guard let (state, table) = kernel.value else { return }
-        table.setTexture(pass.input.texture.gpuResourceID, index: 0)
-        table.setTexture(pass.output.gpuResourceID, index: 1)
-        encoder.setComputePipelineState(state)
-        encoder.setArgumentTable(table)
-        let width = state.threadExecutionWidth
-        encoder.dispatchThreads(
-            threadsPerGrid: MTLSize(width: pass.output.width, height: pass.output.height, depth: 1),
-            threadsPerThreadgroup: MTLSize(width: width, height: max(state.maxTotalThreadsPerThreadgroup / width / 2, 1), depth: 1)
-        )
+        kernel.dispatch(encoder, size: pass.output) { table in
+            table.setTexture(pass.input.texture.gpuResourceID, index: 0)
+            table.setTexture(pass.output.gpuResourceID, index: 1)
+        }
     }
 }
 
@@ -160,8 +143,8 @@ final class SDKProbeNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
         // Swift's textures are never nil: the SDK read them all.
         record(.textures, 1)
         record(.bindings, Int64(pass.bindings.count))
-        // Indexed: `last`, generic, allocates in debug builds.
-        record(.scratch, Int64(pass.scratch.count) * 1000 + Int64(pass.scratch.isEmpty ? 0 : pass.scratch[pass.scratch.count - 1].width))
+        let last = pass.scratch.count - 1
+        record(.scratch, Int64(pass.scratch.count) * 1000 + Int64(last < 0 ? 0 : pass.scratch[last].width))
         if pass.bindings.count > 1 {
             record(.bindingOffsetY, Int64((pass.bindings[1].offset.y * 1000).rounded()))
             record(.bindingMultiplier, Int64((pass.bindings[1].multiplier * 1000).rounded()))
@@ -171,7 +154,9 @@ final class SDKProbeNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
         record(.uniforms, Int64(pass.uniformLength))
         record(.headroom, Int64((pass.headroom * 1000).rounded()))
         record(.frameInfoLength, Int64(Metal4NodePass.frameInfoLength))
-        pass.storeFrameInfo(at: pass.uniforms)
+        pass.storeFrameInfo()
+        // Unread: puts `storeUniform` under DataPlaneAllocationTests.
+        pass.storeUniform(UInt32(1), at: Metal4NodePass.frameInfoLength)
         // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
         record(.frame, Int64(pass.uniforms.load(fromByteOffset: 24, as: UInt32.self)))
     }

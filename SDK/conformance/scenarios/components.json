@@ -9,7 +9,7 @@
         "media.demuxer": ["demuxer"],
         "video.decoder": ["video"],
         "audio.decoder": ["audio"],
-        "subtitles.decoder": ["subtitle"],
+        "subtitle.decoder": ["subtitle"],
         "display.node": ["invert", "probe", "broken"]
       },
       "counters": {
@@ -29,6 +29,6 @@
       "counters": { "register_invert": "FLOW_OK", "register_probe": "FLOW_OK", "register_broken": "FLOW_OK" }
     },
     { "do": "play", "url": "test://media", "packets": [4, 4, 4], "frames": 4, "pcmFrames": 15, "events": 4 },
-    { "do": "play", "url": "test://broken", "error": "broken stream (-1)" }
+    { "do": "play", "url": "test://broken", "error": "broken stream (failed)" }
   ]
 }

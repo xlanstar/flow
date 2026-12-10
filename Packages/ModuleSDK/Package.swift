@@ -28,7 +28,8 @@ let package = Package(
         .testTarget(
             name: "FlowModuleSDKTests",
             dependencies: ["FlowModuleSDK", "FlowModuleSDKTesting"],
-            exclude: ["Shaders"],
+            // flowmodule.json: the sample module's manifest, which TestHost reads its id from.
+            exclude: ["Shaders", "flowmodule.json"],
             plugins: ["FlowMetalLibrary"]
         ),
     ],

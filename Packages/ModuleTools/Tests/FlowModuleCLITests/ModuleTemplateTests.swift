@@ -21,7 +21,9 @@ struct ModuleTemplateTests {
 
     /// Each template in SDK/, embedded, with the names of `init` in place of the template's.
     @Test(arguments: [
-        (ModuleTemplate.Language.swift, ["Package.swift", "Sources/HelloAv1/HelloAv1.swift", "Tests/HelloAv1Tests/HelloAv1Tests.swift"]),
+        (ModuleTemplate.Language.swift, [
+            "Package.swift", "Sources/HelloAv1/HelloAv1.swift", "Sources/HelloAv1/Shaders/.gitkeep", "Tests/HelloAv1Tests/HelloAv1Tests.swift",
+        ]),
         (.c, ["Package.swift", "Sources/HelloAv1/HelloAv1.c"]),
         (.rust, ["Cargo.toml", "src/lib.rs"]),
         (.cpp, ["CMakeLists.txt", "Sources/HelloAv1.cpp", "Tests/HelloAv1Tests.cpp"]),
@@ -31,7 +33,7 @@ struct ModuleTemplateTests {
         let files = try template.files()
         #expect(files.map(\.path).sorted() == ([".gitignore", "flowmodule.json"] + sources).sorted())
         for file in files {
-            for name in ["MyModule", "my_module", "com.example.mymodule"] {
+            for name in ["MyModule", "my_module"] {
                 #expect(!file.path.contains(name) && !file.contents.contains(name), "\(file.path) has \(name)")
             }
         }
@@ -44,13 +46,6 @@ struct ModuleTemplateTests {
         let directory = URL(filePath: "/tmp/hello-av1", directoryHint: .isDirectory)
         #expect(ModuleTemplate(directory: directory, language: .rust, id: "a.b").projectName == "hello_av1")
         #expect(ModuleTemplate(directory: directory, language: .cpp, id: "a.b").projectName == "HelloAv1")
-    }
-
-    /// An id may hold the template's names, which `init` replaces first.
-    @Test func keepsAnIDWithTheTemplatesName() throws {
-        let template = ModuleTemplate(directory: URL(filePath: "/tmp/hello-av1", directoryHint: .isDirectory), language: .swift, id: "com.example.MyModule")
-        let tests = try #require(template.files().first { $0.path == "Tests/HelloAv1Tests/HelloAv1Tests.swift" })
-        #expect(tests.contents.contains(#"TestHost(moduleID: "com.example.MyModule""#))
     }
 
     @Test func writesAManifestFlowReads() throws {
@@ -108,17 +103,11 @@ struct ModuleTemplateTests {
         try run("/usr/bin/env", ["ctest", "--test-dir", directory.url("hello-av1/.build/cmake").path, "--output-on-failure"])
     }
 
-    /// `FlowMetalLibrary` compiles the target's `Shaders/` once for both: `build` packs the metallib, and the tests find
-    /// it in the target's resource bundle, as docs/module-sdk.md#display-graph-節點 tells authors.
+    /// The template's `FlowMetalLibrary` compiles the target's `Shaders/` once for both: `build` packs the metallib, and
+    /// the tests find it in the target's resource bundle, as docs/module-sdk.md#display-graph-節點 tells authors.
     @Test func buildsShadersIntoTheModule() throws {
         let directory = try TemporaryDirectory()
         let template = try writeTemplate(.swift, in: directory)
-        let packageFile = directory.url("hello-av1/Package.swift")
-        let sdk = #"dependencies: [.product(name: "FlowModuleSDK", package: "flow-module-sdk")]"#
-        let package = try String(contentsOf: packageFile, encoding: .utf8)
-        #expect(package.contains(sdk))
-        let plugin = #", exclude: ["Shaders"], plugins: [.plugin(name: "FlowMetalLibrary", package: "flow-module-sdk")]"#
-        try package.replacingOccurrences(of: sdk, with: sdk + plugin).write(to: packageFile, atomically: true, encoding: .utf8)
         try writeShaders(to: "hello-av1/Sources/HelloAv1/Shaders", in: directory)
         try directory.write("""
         import Foundation
