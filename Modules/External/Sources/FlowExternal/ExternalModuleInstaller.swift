@@ -317,6 +317,7 @@ public final class ExternalModuleInstaller {
             guard getxattr(path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) < 0 else { continue }
             let descriptor = open(path, O_RDONLY | O_CLOEXEC)
             guard descriptor >= 0 else { continue }
+            // At 0 also for a universal file, whose arm64 slice dyld names: the system assesses the file either way.
             var check = fchecklv_t(lv_file_start: 0, lv_error_message_size: 0, lv_error_message: nil)
             _ = fcntl(descriptor, F_CHECK_LV, &check)
             close(descriptor)
