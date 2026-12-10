@@ -103,14 +103,13 @@ public enum ModuleArchive {
         process.standardOutput = FileHandle.nullDevice
         let errors = Pipe()
         process.standardError = errors
+        var message = ""
         do {
-            try process.run()
+            // Read to the end before waiting: ditto blocks on a full pipe.
+            try process.runToExit { message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }
         } catch {
             throw .invalidArchive("cannot run ditto: \(error.localizedDescription)")
         }
-        // Read to the end before waiting: ditto blocks on a full pipe.
-        let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             throw .invalidArchive("ditto failed (\(process.terminationStatus)): \(message.trimmingCharacters(in: .whitespacesAndNewlines))")
         }

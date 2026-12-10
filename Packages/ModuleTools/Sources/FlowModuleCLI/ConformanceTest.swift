@@ -1,3 +1,4 @@
+import FlowModuleFormat
 import Foundation
 
 /// `flow-module test`: runs the conformance scenarios against a module with `flow-module-conformance`, which loads it
@@ -34,11 +35,10 @@ struct ConformanceTest: Equatable {
         process.executableURL = runner
         process.arguments = runnerArguments(module)
         do {
-            try process.run()
+            try process.runToExit()
         } catch {
             throw ToolError("cannot run \(runner.path): \(error.localizedDescription)")
         }
-        process.waitUntilExit()
         guard process.terminationReason == .exit else { throw ToolError("\(Self.runnerName) crashed (signal \(process.terminationStatus))") }
         // 1: a scenario failed, which the runner printed.
         let status = process.terminationStatus

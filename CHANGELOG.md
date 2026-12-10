@@ -37,6 +37,7 @@
 
 ### Improvement
 
+- `flow-module` 每次呼叫 `ditto`、`codesign`、`swift`、`cargo` 等工具後不再多等約 65 ms：`verify` 約快 4 倍、`pack` 約快 3 倍，Cargo 專案未變更時的 `build` 約快 2.5 倍
 - `flow_module.h` 的 `FLOW_STR` 改為可直接作引數的運算式（C 不再需要 `(FlowStr)` 轉型，原寫法無法編譯）；說明改以 C 的語意撰寫，開頭附註冊的範例
 - 模組的字幕 capability 改名為 `subtitle.decoder`（`FLOW_CAP_SUBTITLE_DECODER`、Swift `.subtitleDecoder`、Rust `Capability::SUBTITLE_DECODER`）；Flow 拒絕註冊時說明修法（缺的是 Flow 還是模組的 `uses`、id 須以哪個前綴開頭、vtable 的 `size` 未設），錯誤代碼以名稱顯示，如 `(incompatible)`
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）

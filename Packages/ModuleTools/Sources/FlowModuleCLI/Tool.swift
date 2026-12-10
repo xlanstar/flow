@@ -1,3 +1,4 @@
+import FlowModuleFormat
 import Foundation
 
 /// A failure to report and exit 1 with.
@@ -25,6 +26,7 @@ enum Tool {
         // A file, not a pipe: a tool blocked writing to a full pipe that is not being read would never exit.
         let errorFile = FileManager.default.temporaryDirectory.appending(path: "flow-module-\(UUID().uuidString).log")
         defer { try? FileManager.default.removeItem(at: errorFile) }
+        var result = Data()
         do {
             if showsOutput {
                 process.standardOutput = FileHandle.standardError
@@ -33,12 +35,10 @@ enum Tool {
                 process.standardOutput = output
                 process.standardError = try FileHandle(forWritingTo: errorFile)
             }
-            try process.run()
+            try process.runToExit { if !showsOutput { result = output.fileHandleForReading.readDataToEndOfFile() } }
         } catch {
             throw ToolError("cannot run \(name): \(error.localizedDescription)")
         }
-        let result = showsOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             if let failure { throw ToolError("\(failure); see the errors above") }
             let message = (try? String(contentsOf: errorFile, encoding: .utf8)) ?? ""
