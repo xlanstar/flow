@@ -214,15 +214,19 @@ struct ConformanceTests {
     @Test func runsAFlowmoduleFile() async throws {
         let valid = try await TestModule()
         let invalid = try await TestModule(manifest: TestModule.manifest.merging(["requires": ["x-missing"]]) { $1 }, validated: false)
-        let leftovers = {
-            try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix("conformance-module-") }
-        }
-        let before = try leftovers()
+        let before = try await extractedModules()
         let archives = try await [archive(of: valid), archive(of: invalid)]
         defer { archives.forEach { try? FileManager.default.removeItem(at: $0) } }
         #expect(await runConformance(["--scenario", "requires", archives[0].path]) == 0)
         #expect(await runConformance(["--scenario", "requires", archives[1].path]) == 1)
-        #expect(try leftovers() == before)
+        #expect(try await extractedModules() == before)
+    }
+
+    /// The runner's extracted modules in the temporary directory, listed off the main actor: the directory may hold many
+    /// thousands of files.
+    @concurrent
+    private nonisolated func extractedModules() async throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path).filter { $0.hasPrefix("conformance-module-") }
     }
 
     // MARK: Helpers
