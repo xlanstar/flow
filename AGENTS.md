@@ -6,7 +6,7 @@
 
 ## Commands
 
-- `prek`：執行 SwiftFormat、SwiftLint、`scripts/check-settings.sh`、`scripts/check-deps.sh`、`scripts/check-zero-copy.sh`、`scripts/check-sdk-version.sh`，以及 `website/prek.toml` 的 oxfmt、oxlint、typecheck、bun test；pre-push 另跑 `scripts/test.sh`
+- `prek`：執行 SwiftFormat、SwiftLint、`scripts/check-settings.sh`、`scripts/check-deps.sh`、`scripts/check-zero-copy.sh`、`scripts/check-sdk-version.sh`、`scripts/check-abi-layout.sh`，以及 `website/prek.toml` 的 oxfmt、oxlint、typecheck、bun test；pre-push 另跑 `scripts/test.sh`
 - `scripts/test.sh [<dir>...]`：測試指定 package（預設全部），自動含 `Metrics` trait，並開啟 Metal API 與 shader validation（見 `docs/architecture.md#測試策略`）；各 package 測試超過 `FLOW_TEST_TIMEOUT` 秒（預設 600）即抽樣到 `tmp/test-timeout/`、終止並判失敗；需要 `--filter` 時才直接用 `swift test --package-path <dir>`
 - `scripts/generate-project.sh [--lsp]`：產生 Flow.xcodeproj；修改 `project.yml` 或增刪 `Apps/FlowMac` 檔案後必跑。`--lsp` 另產生 `buildServer.json` 供 sourcekit-lsp 使用。修改 FlowMac 後以 `xcodebuild -scheme FlowMac -skipPackagePluginValidation build` 驗證
 - `scripts/generate-brand.py [--png DIR]`：由幾何重新產生 `brand/`、`Apps/FlowMac/AppIcon.icon` 與網站的 favicon、og.png；品牌素材只改腳本，見 `docs/brand.md`

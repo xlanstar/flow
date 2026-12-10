@@ -4,3 +4,4 @@ SDK/abi/flow_module.h -> Packages/ModuleSDK/Sources/FlowModuleABI/include/flow_m
 LICENSE -> Packages/ModuleSDK/LICENSE
 NOTICE -> Packages/ModuleSDK/NOTICE
 Modules/Metal/Shaders/Include/Flow -> Packages/ModuleSDK/Shaders/Include/Flow
+SDK/abi/layout.json -> Packages/ModuleSDK/Tests/FlowModuleABITests/layout.json

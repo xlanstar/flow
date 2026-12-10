@@ -434,9 +434,9 @@ flowchart LR
 
 - **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
 - **多語言 SDK**：契約只有兩份 ABI（`flow_module.h` 與 Shader ABI，正本與副本見 [SDK](../docs/architecture/modules.md#sdk)），各語言的 SDK（含 Swift）都只是它們的實作。
-    - **目錄**：`SDK/abi` 另放 layout 快照，`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK 與範本；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。
+    - **目錄**：`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK 與範本；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。
     - **分層**：每個 SDK 分原始綁定（由 header 產生）、bridge（vtable、所有權、錯誤與 panic／exception 的轉換）與慣用 API（命名對齊 Swift SDK）三層。
-    - **檢查**：`SDK/abi/layout.json` 為各結構的 size、alignment 與欄位 offset，prek 檢查與 header 一致、同一 ABI major 內只在結尾追加，各 SDK 的綁定以測試比對；`SDK/conformance/SPEC.md` 定義標準範例模組（6 種元件，節點為 invert、probe、broken），各語言的範例以 `flow-module test` 跑同一組情境；capability × 語言的矩陣由 conformance 的結果產生。
+    - **檢查**：各 SDK 的綁定以測試比對 layout 快照（見 [SDK](../docs/architecture/modules.md#sdk)）；`SDK/conformance/SPEC.md` 定義標準範例模組（6 種元件，節點為 invert、probe、broken），各語言的範例以 `flow-module test` 跑同一組情境；capability × 語言的矩陣由 conformance 的結果產生。
     - **語言**：適合不需 GC、可匯出 C 符號者：C、C++、Rust、Zig、Swift。Go 與帶 GC 的語言不直接支援（自帶的 runtime 難以在一個行程載入多份，且跨邊界的呼叫有成本）；腳本語言改由嵌入其 runtime 的模組執行。
 
 ### Module API

@@ -75,6 +75,54 @@ struct FlowModuleABITests {
         }
     }
 
+    /// SDK/abi/layout.json without field offsets: Swift cannot look a field up by name.
+    struct LayoutSnapshot: Decodable {
+        let abiMajor: Int32
+        let structs: [String: StructLayout]
+    }
+
+    struct StructLayout: Decodable, Equatable {
+        let size: Int
+        let alignment: Int
+        let fields: [Field]
+    }
+
+    struct Field: Decodable, Equatable {
+        let name: String
+    }
+
+    /// Every struct of flow_module.h as Swift imports it.
+    static let swiftLayouts = Dictionary(uniqueKeysWithValues: ([
+        FlowStr(), FlowTime(), FlowError(), FlowHost(), FlowHDRMetadata(), FlowVideoFormat(), FlowAudioFormat(),
+        FlowSubtitleFormat(), FlowTrack(), FlowAttachment(), FlowPacket(), FlowVideoFrame(), FlowMediaSource(),
+        FlowMediaSourceFactory(), FlowMediaOpener(), FlowDemuxer(), FlowDemuxerFactory(), FlowFrameSink(), FlowVideoDecoder(),
+        FlowVideoDecoderConfiguration(), FlowVideoDecoderFactory(), FlowPCMFormat(), FlowPCMSink(), FlowAudioDecoder(),
+        FlowAudioDecoderConfiguration(), FlowAudioDecoderFactory(), FlowASSEvent(), FlowBitmapRect(), FlowBitmapEvent(),
+        FlowSubtitleEventSink(), FlowSubtitleDecoder(), FlowSubtitleDecoderFactory(), FlowNodeSpec(), FlowScratchTexture(),
+        FlowNodeTextures(), FlowDisplayNode(), FlowMetal4NodeTexture(), FlowMetal4NodePass(), FlowMetal4Node(),
+        FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
+    ] as [Any]).map { swiftLayout($0) })
+
+    static func swiftLayout<T>(_ value: T) -> (String, StructLayout) {
+        let fields = Mirror(reflecting: value).children.map { Field(name: $0.label ?? "") }
+        return ("\(T.self)", StructLayout(size: MemoryLayout<T>.size, alignment: MemoryLayout<T>.alignment, fields: fields))
+    }
+
+    /// Swift imports each struct as layout.json (SDK/abi/tools/dump-layout) records it.
+    @Test func swiftMatchesTheLayoutSnapshot() throws {
+        let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "layout.json")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let snapshot = try decoder.decode(LayoutSnapshot.self, from: Data(contentsOf: url))
+        #expect(snapshot.abiMajor == FLOW_MODULE_ABI_MAJOR)
+        // The Shader ABI's FlowFrameInfo is not part of FlowModuleABI.
+        let expected = snapshot.structs.filter { $0.key != "FlowFrameInfo" }
+        #expect(Self.swiftLayouts.keys.sorted() == expected.keys.sorted())
+        for (name, layout) in expected {
+            #expect(Self.swiftLayouts[name] == layout, "\(name)")
+        }
+    }
+
     @Test func capabilitiesAreDomainAndComponent() {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,

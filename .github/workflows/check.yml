@@ -22,6 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The parent: check-abi-layout.sh compares the ABI layout snapshot with it.
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Set up tools
@@ -41,6 +43,9 @@ jobs:
           echo "$bin" >>"$GITHUB_PATH"
 
       - name: prek
+        # HEAD already holds the change; on a pull request, its parent is the base branch.
+        env:
+          ABI_LAYOUT_BASE: HEAD^1
         run: prek run --all-files --show-diff-on-failure --color always --skip website/
 
   # Same Xcode and FFmpeg cache as release.yml.

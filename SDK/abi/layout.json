@@ -1,0 +1,558 @@
+{
+  "abi_major": 0,
+  "structs": {
+    "FlowStr": {
+      "size": 16,
+      "alignment": 8,
+      "fields": [
+        {"name": "data", "offset": 0},
+        {"name": "length", "offset": 8}
+      ]
+    },
+    "FlowTime": {
+      "size": 16,
+      "alignment": 8,
+      "fields": [
+        {"name": "value", "offset": 0},
+        {"name": "timescale", "offset": 8}
+      ]
+    },
+    "FlowError": {
+      "size": 24,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "message", "offset": 8}
+      ]
+    },
+    "FlowHost": {
+      "size": 112,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "capabilities", "offset": 16},
+        {"name": "capability_count", "offset": 24},
+        {"name": "log", "offset": 32},
+        {"name": "error_set", "offset": 40},
+        {"name": "ref_make", "offset": 48},
+        {"name": "ref_retain", "offset": 56},
+        {"name": "ref_release", "offset": 64},
+        {"name": "error_clear", "offset": 72},
+        {"name": "storage_directory", "offset": 80},
+        {"name": "resources_directory", "offset": 88},
+        {"name": "module_id", "offset": 96}
+      ]
+    },
+    "FlowHDRMetadata": {
+      "size": 96,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "max_cll", "offset": 4},
+        {"name": "max_fall", "offset": 8},
+        {"name": "display_primaries", "offset": 16},
+        {"name": "display_luminance_min", "offset": 80},
+        {"name": "display_luminance_max", "offset": 88}
+      ]
+    },
+    "FlowVideoFormat": {
+      "size": 112,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "codec_tag", "offset": 4},
+        {"name": "codec", "offset": 8},
+        {"name": "profile", "offset": 24},
+        {"name": "level", "offset": 28},
+        {"name": "bit_depth", "offset": 32},
+        {"name": "chroma_bit_depth", "offset": 36},
+        {"name": "width", "offset": 40},
+        {"name": "height", "offset": 44},
+        {"name": "rotation", "offset": 48},
+        {"name": "pixel_aspect_numerator", "offset": 52},
+        {"name": "pixel_aspect_denominator", "offset": 56},
+        {"name": "frame_rate_numerator", "offset": 60},
+        {"name": "frame_rate_denominator", "offset": 64},
+        {"name": "reorder_depth", "offset": 68},
+        {"name": "chroma_format", "offset": 72},
+        {"name": "chroma_log2_horizontal", "offset": 73},
+        {"name": "chroma_log2_vertical", "offset": 74},
+        {"name": "color_primaries", "offset": 75},
+        {"name": "color_transfer", "offset": 76},
+        {"name": "color_matrix", "offset": 77},
+        {"name": "color_range", "offset": 78},
+        {"name": "chroma_location", "offset": 79},
+        {"name": "mirrored", "offset": 80},
+        {"name": "hdr", "offset": 88},
+        {"name": "extradata", "offset": 96},
+        {"name": "extradata_size", "offset": 104}
+      ]
+    },
+    "FlowAudioFormat": {
+      "size": 64,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "codec_tag", "offset": 4},
+        {"name": "codec", "offset": 8},
+        {"name": "sample_rate", "offset": 24},
+        {"name": "channel_count", "offset": 28},
+        {"name": "channel_mask", "offset": 32},
+        {"name": "block_align", "offset": 40},
+        {"name": "extradata", "offset": 48},
+        {"name": "extradata_size", "offset": 56}
+      ]
+    },
+    "FlowSubtitleFormat": {
+      "size": 48,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "codec_tag", "offset": 4},
+        {"name": "codec", "offset": 8},
+        {"name": "width", "offset": 24},
+        {"name": "height", "offset": 28},
+        {"name": "extradata", "offset": 32},
+        {"name": "extradata_size", "offset": 40}
+      ]
+    },
+    "FlowTrack": {
+      "size": 88,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "index", "offset": 4},
+        {"name": "kind", "offset": 8},
+        {"name": "is_default", "offset": 12},
+        {"name": "video", "offset": 16},
+        {"name": "audio", "offset": 24},
+        {"name": "subtitle", "offset": 32},
+        {"name": "duration", "offset": 40},
+        {"name": "language", "offset": 56},
+        {"name": "title", "offset": 72}
+      ]
+    },
+    "FlowAttachment": {
+      "size": 56,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "name", "offset": 8},
+        {"name": "mime_type", "offset": 24},
+        {"name": "data", "offset": 40},
+        {"name": "data_size", "offset": 48}
+      ]
+    },
+    "FlowPacket": {
+      "size": 104,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "track_index", "offset": 4},
+        {"name": "pts", "offset": 8},
+        {"name": "dts", "offset": 24},
+        {"name": "duration", "offset": 40},
+        {"name": "bytes", "offset": 56},
+        {"name": "byte_count", "offset": 64},
+        {"name": "owner", "offset": 72},
+        {"name": "trim_start", "offset": 80},
+        {"name": "trim_end", "offset": 84},
+        {"name": "padding", "offset": 88},
+        {"name": "generation", "offset": 92},
+        {"name": "is_keyframe", "offset": 96},
+        {"name": "is_discardable", "offset": 97}
+      ]
+    },
+    "FlowVideoFrame": {
+      "size": 72,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "generation", "offset": 4},
+        {"name": "pixel_buffer", "offset": 8},
+        {"name": "pts", "offset": 16},
+        {"name": "duration", "offset": 32},
+        {"name": "rotation", "offset": 48},
+        {"name": "pixel_aspect_numerator", "offset": 52},
+        {"name": "pixel_aspect_denominator", "offset": 56},
+        {"name": "color_primaries", "offset": 60},
+        {"name": "color_transfer", "offset": 61},
+        {"name": "color_matrix", "offset": 62},
+        {"name": "color_range", "offset": 63},
+        {"name": "chroma_location", "offset": 64},
+        {"name": "mirrored", "offset": 65}
+      ]
+    },
+    "FlowMediaSource": {
+      "size": 64,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "url", "offset": 16},
+        {"name": "is_seekable", "offset": 24},
+        {"name": "length", "offset": 32},
+        {"name": "read", "offset": 40},
+        {"name": "cancel", "offset": 48},
+        {"name": "destroy", "offset": 56}
+      ]
+    },
+    "FlowMediaSourceFactory": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "open", "offset": 16},
+        {"name": "destroy", "offset": 24}
+      ]
+    },
+    "FlowMediaOpener": {
+      "size": 24,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "open", "offset": 16}
+      ]
+    },
+    "FlowDemuxer": {
+      "size": 88,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "track_count", "offset": 16},
+        {"name": "track", "offset": 24},
+        {"name": "attachment_count", "offset": 32},
+        {"name": "attachment", "offset": 40},
+        {"name": "set_enabled_tracks", "offset": 48},
+        {"name": "read_packet", "offset": 56},
+        {"name": "seek", "offset": 64},
+        {"name": "cancel", "offset": 72},
+        {"name": "destroy", "offset": 80}
+      ]
+    },
+    "FlowDemuxerFactory": {
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "probe", "offset": 16},
+        {"name": "make", "offset": 24},
+        {"name": "destroy", "offset": 32}
+      ]
+    },
+    "FlowFrameSink": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "push", "offset": 16},
+        {"name": "frames_in_flight_did_decrease", "offset": 24}
+      ]
+    },
+    "FlowVideoDecoder": {
+      "size": 80,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "output_format", "offset": 16},
+        {"name": "output_is_native", "offset": 24},
+        {"name": "frames_in_flight", "offset": 32},
+        {"name": "output_delay", "offset": 40},
+        {"name": "decode", "offset": 48},
+        {"name": "drain", "offset": 56},
+        {"name": "flush", "offset": 64},
+        {"name": "destroy", "offset": 72}
+      ]
+    },
+    "FlowVideoDecoderConfiguration": {
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "format", "offset": 8},
+        {"name": "accepting", "offset": 16},
+        {"name": "accepting_count", "offset": 24},
+        {"name": "held_frames", "offset": 28},
+        {"name": "background", "offset": 32}
+      ]
+    },
+    "FlowVideoDecoderFactory": {
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "support", "offset": 16},
+        {"name": "make", "offset": 24},
+        {"name": "destroy", "offset": 32}
+      ]
+    },
+    "FlowPCMFormat": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "sample_rate", "offset": 4},
+        {"name": "channel_count", "offset": 8},
+        {"name": "passthrough", "offset": 16}
+      ]
+    },
+    "FlowPCMSink": {
+      "size": 24,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "write", "offset": 16}
+      ]
+    },
+    "FlowAudioDecoder": {
+      "size": 48,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "decode", "offset": 16},
+        {"name": "drain", "offset": 24},
+        {"name": "flush", "offset": 32},
+        {"name": "destroy", "offset": 40}
+      ]
+    },
+    "FlowAudioDecoderConfiguration": {
+      "size": 24,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "format", "offset": 8},
+        {"name": "output", "offset": 16}
+      ]
+    },
+    "FlowAudioDecoderFactory": {
+      "size": 48,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "support", "offset": 16},
+        {"name": "make", "offset": 24},
+        {"name": "passthrough_format", "offset": 32},
+        {"name": "destroy", "offset": 40}
+      ]
+    },
+    "FlowASSEvent": {
+      "size": 56,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "pts", "offset": 8},
+        {"name": "duration", "offset": 24},
+        {"name": "line", "offset": 40}
+      ]
+    },
+    "FlowBitmapRect": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "x", "offset": 4},
+        {"name": "y", "offset": 8},
+        {"name": "width", "offset": 12},
+        {"name": "height", "offset": 16},
+        {"name": "stride", "offset": 20},
+        {"name": "pixels", "offset": 24}
+      ]
+    },
+    "FlowBitmapEvent": {
+      "size": 64,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "pts", "offset": 8},
+        {"name": "duration", "offset": 24},
+        {"name": "canvas_width", "offset": 40},
+        {"name": "canvas_height", "offset": 44},
+        {"name": "rects", "offset": 48},
+        {"name": "rect_count", "offset": 56}
+      ]
+    },
+    "FlowSubtitleEventSink": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "add_ass", "offset": 16},
+        {"name": "add_bitmap", "offset": 24}
+      ]
+    },
+    "FlowSubtitleDecoder": {
+      "size": 56,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "kind", "offset": 16},
+        {"name": "ass_header", "offset": 24},
+        {"name": "decode", "offset": 32},
+        {"name": "flush", "offset": 40},
+        {"name": "destroy", "offset": 48}
+      ]
+    },
+    "FlowSubtitleDecoderFactory": {
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "support", "offset": 16},
+        {"name": "make", "offset": 24},
+        {"name": "destroy", "offset": 32}
+      ]
+    },
+    "FlowNodeSpec": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "width", "offset": 4},
+        {"name": "height", "offset": 8},
+        {"name": "pixel_format", "offset": 12},
+        {"name": "offset_x", "offset": 16},
+        {"name": "offset_y", "offset": 24}
+      ]
+    },
+    "FlowScratchTexture": {
+      "size": 16,
+      "alignment": 4,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "width", "offset": 4},
+        {"name": "height", "offset": 8},
+        {"name": "format", "offset": 12}
+      ]
+    },
+    "FlowNodeTextures": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "output", "offset": 8},
+        {"name": "scratch", "offset": 16},
+        {"name": "scratch_capacity", "offset": 24},
+        {"name": "scratch_count", "offset": 28}
+      ]
+    },
+    "FlowDisplayNode": {
+      "size": 80,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "runtime", "offset": 16},
+        {"name": "descriptor", "offset": 32},
+        {"name": "configure", "offset": 48},
+        {"name": "set_quality", "offset": 56},
+        {"name": "runtime_interface", "offset": 64},
+        {"name": "destroy", "offset": 72}
+      ]
+    },
+    "FlowMetal4NodeTexture": {
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "texture", "offset": 8},
+        {"name": "offset_x", "offset": 16},
+        {"name": "offset_y", "offset": 24},
+        {"name": "multiplier", "offset": 32}
+      ]
+    },
+    "FlowMetal4NodePass": {
+      "size": 128,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "input", "offset": 8},
+        {"name": "input_offset_x", "offset": 16},
+        {"name": "input_offset_y", "offset": 24},
+        {"name": "input_multiplier", "offset": 32},
+        {"name": "bindings", "offset": 40},
+        {"name": "binding_count", "offset": 48},
+        {"name": "output", "offset": 56},
+        {"name": "uniforms", "offset": 64},
+        {"name": "uniform_address", "offset": 72},
+        {"name": "uniform_length", "offset": 80},
+        {"name": "headroom", "offset": 88},
+        {"name": "frame_info", "offset": 96},
+        {"name": "frame_info_length", "offset": 104},
+        {"name": "scratch", "offset": 112},
+        {"name": "scratch_count", "offset": 120}
+      ]
+    },
+    "FlowMetal4Node": {
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "prepare", "offset": 8},
+        {"name": "encode", "offset": 16},
+        {"name": "residency_set", "offset": 24}
+      ]
+    },
+    "FlowComponentInfo": {
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "id", "offset": 8},
+        {"name": "schemes", "offset": 24},
+        {"name": "scheme_count", "offset": 32}
+      ]
+    },
+    "FlowComponentRegistry": {
+      "size": 64,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "register_media_source", "offset": 16},
+        {"name": "register_demuxer", "offset": 24},
+        {"name": "register_video_decoder", "offset": 32},
+        {"name": "register_audio_decoder", "offset": 40},
+        {"name": "register_subtitle_decoder", "offset": 48},
+        {"name": "register_display_node", "offset": 56}
+      ]
+    },
+    "FlowModule": {
+      "size": 56,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "uses", "offset": 16},
+        {"name": "use_count", "offset": 24},
+        {"name": "activate", "offset": 32},
+        {"name": "deactivate", "offset": 40},
+        {"name": "destroy", "offset": 48}
+      ]
+    },
+    "FlowFrameInfo": {
+      "size": 48,
+      "alignment": 16,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "textureOffset", "offset": 16},
+        {"name": "frame", "offset": 24},
+        {"name": "random", "offset": 28},
+        {"name": "transfer", "offset": 32}
+      ]
+    }
+  }
+}

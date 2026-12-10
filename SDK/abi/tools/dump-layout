@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Prints the layout of the module ABI's structs as SDK/abi/layout.json (docs/architecture/modules.md#sdk).
+
+Covers every complete Flow* struct of SDK/abi/flow_module.h and FlowFrameInfo of the Shader ABI, as clang lays them out
+for arm64 in C and in Objective-C, which must agree. scripts/check-abi-layout.sh compares the snapshot with the headers.
+
+  SDK/abi/tools/dump-layout > SDK/abi/layout.json
+"""
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ABI = Path(__file__).resolve().parent.parent
+ROOT = ABI.parent.parent
+HEADER = ABI / "flow_module.h"
+SHADER_ABI = ROOT / "Modules/Metal/Shaders/Include/Flow/ShaderABI.h"
+MODES = (["-x", "c", "-std=c11"], ["-x", "objective-c", "-fobjc-arc"])
+
+RECORD = re.compile(r"^\s+0 \| struct (Flow\w+)$")
+# Direct fields only: nested ones are indented further. The name is the last word after the type.
+FIELD = re.compile(r"^\s+(\d+) \|   (?! )\S.* (\w+)$")
+END = re.compile(r"^\s+\| \[sizeof=(\d+), align=(\d+)")
+
+
+def layouts(mode):
+    source = f'#include "{HEADER}"\n#include "{SHADER_ABI}"\n'
+    dump = subprocess.run(
+        ["xcrun", "clang", "-arch", "arm64", *mode, "-fsyntax-only", "-Xclang", "-fdump-record-layouts-complete", "-"],
+        input=source, capture_output=True, text=True, check=True,
+    ).stdout
+    structs, name = {}, None
+    for line in dump.splitlines():
+        if line.startswith("*** Dumping AST Record Layout"):
+            name = None
+        elif match := RECORD.match(line):
+            name = match[1]
+            structs[name] = {"fields": []}
+        elif name is None:
+            continue
+        elif match := FIELD.match(line):
+            structs[name]["fields"].append((match[2], int(match[1])))
+        elif match := END.match(line):
+            structs[name] = {"size": int(match[1]), "alignment": int(match[2]), **structs[name]}
+            name = None
+        elif re.match(r"^\s+\S+ \|   (?! )", line):
+            sys.exit(f"dump-layout: cannot read a field of {name}: {line.strip()}")
+    return structs
+
+
+def main():
+    c, objc = (layouts(mode) for mode in MODES)
+    if c != objc:
+        differ = sorted(name for name in c.keys() | objc.keys() if c.get(name) != objc.get(name))
+        sys.exit(f"dump-layout: C and Objective-C lay out {', '.join(differ)} differently")
+    major = re.search(r"^#define FLOW_MODULE_ABI_MAJOR (\d+)$", HEADER.read_text(), re.M)
+    lines = ["{", f'  "abi_major": {major[1]},', '  "structs": {']
+    for index, (name, layout) in enumerate(c.items()):
+        lines.append(f'    "{name}": {{')
+        lines.append(f'      "size": {layout["size"]},')
+        lines.append(f'      "alignment": {layout["alignment"]},')
+        lines.append('      "fields": [')
+        fields = layout["fields"]
+        for position, (field, offset) in enumerate(fields):
+            comma = "," if position < len(fields) - 1 else ""
+            lines.append(f'        {{"name": "{field}", "offset": {offset}}}{comma}')
+        lines.append("      ]")
+        lines.append("    }" + ("," if index < len(c) - 1 else ""))
+    lines += ["  }", "}"]
+    print("\n".join(lines))
+
+
+main()

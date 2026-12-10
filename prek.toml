@@ -47,7 +47,15 @@ id = "check-sdk-version"
 name = "module SDK version"
 language = "system"
 entry = "scripts/check-sdk-version.sh"
-files = '^(LICENSE|NOTICE)$|^SDK/(abi/flow_module\.h|copies\.txt)$|^Packages/ModuleSDK/(VERSION|LICENSE|NOTICE|Sources/FlowModuleABI/include/flow_module\.h)$|^(Modules/Metal|Packages/ModuleSDK)/Shaders/Include/Flow/|^Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate\.swift$|^scripts/check-sdk-version\.sh$'
+files = '^(LICENSE|NOTICE)$|^SDK/(abi/(flow_module\.h|layout\.json)|copies\.txt)$|^Packages/ModuleSDK/(VERSION|LICENSE|NOTICE|Sources/FlowModuleABI/include/flow_module\.h|Tests/FlowModuleABITests/layout\.json)$|^(Modules/Metal|Packages/ModuleSDK)/Shaders/Include/Flow/|^Packages/ModuleTools/Sources/FlowModuleCLI/ModuleTemplate\.swift$|^scripts/check-sdk-version\.sh$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "check-abi-layout"
+name = "module ABI layout"
+language = "system"
+entry = "scripts/check-abi-layout.sh"
+files = '^SDK/abi/(flow_module\.h|layout\.json|tools/dump-layout)$|^Modules/Metal/Shaders/Include/Flow/ShaderABI\.h$|^scripts/check-abi-layout\.sh$'
 pass_filenames = false
 
 [[repos.hooks]]

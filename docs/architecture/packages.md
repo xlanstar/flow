@@ -52,7 +52,7 @@ Flow/
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
-├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h；copies.txt：正本與副本的清單（modules.md#sdk）
+├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；copies.txt：正本與副本的清單（modules.md#sdk）
 ├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
 └── docs/
 ```

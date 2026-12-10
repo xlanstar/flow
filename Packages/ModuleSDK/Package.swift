@@ -23,7 +23,8 @@ let package = Package(
         // Counts a thread's heap allocations for FlowModuleSDKTesting; not a product.
         .target(name: "FlowModuleSDKAllocationCounter"),
         .plugin(name: "FlowMetalLibrary", capability: .buildTool()),
-        .testTarget(name: "FlowModuleABITests", dependencies: ["FlowModuleABI"]),
+        // layout.json: a copy of SDK/abi/layout.json.
+        .testTarget(name: "FlowModuleABITests", dependencies: ["FlowModuleABI"], exclude: ["layout.json"]),
         .testTarget(
             name: "FlowModuleSDKTests",
             dependencies: ["FlowModuleSDK", "FlowModuleSDKTesting"],
