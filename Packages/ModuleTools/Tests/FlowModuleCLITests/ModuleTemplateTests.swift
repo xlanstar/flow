@@ -8,6 +8,7 @@ private func installed(_ tool: String) -> Bool {
     (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(tool)") }
 }
 
+@Suite(.templateProjects)
 struct ModuleTemplateTests {
     @Test(arguments: [
         ("my-av1", "MyAv1", "my_av1", "My Av1"), ("av1", "Av1", "av1", "Av1"), ("Already Named", "AlreadyNamed", "already_named", "Already Named"),
@@ -141,28 +142,27 @@ struct ModuleTemplateTests {
     /// `init`, `build`, and `verify` end to end, against this checkout's SDK; the template's own tests pass, the C one's
     /// through `TestHost()`.
     @Test(arguments: [ModuleTemplate.Language.swift, .c])
-    func buildsASwiftPMModuleThatVerifies(language: ModuleTemplate.Language) throws {
-        let directory = try TemporaryDirectory()
-        let template = try writeTemplate(language, in: directory)
-        try expectBuild(template, binary: "libHelloAv1.dylib", in: directory)
-        try run("/usr/bin/env", ["swift", "test", "--package-path", template.directory.path])
+    func buildsASwiftPMModuleThatVerifies(language: ModuleTemplate.Language) async throws {
+        let built = try await #require(TemplateProjects.current).plain(language)
+        expectBuild(built, binary: "libHelloAv1.dylib")
     }
 
     /// The Rust template, with shaders at the root that `build` compiles with the Shader ABI headers; its tests pass.
     @Test(.enabled(if: installed("cargo"))) func buildsACargoModuleThatVerifies() throws {
         let directory = try TemporaryDirectory()
-        let template = try writeTemplate(.rust, in: directory)
-        try writeShaders(to: "hello-av1/Shaders", in: directory)
-        let archive = try expectBuild(template, binary: "libhello_av1.dylib", in: directory)
-        #expect(try ModuleArchive.entries(of: archive).map(\.name).contains("Contents/Resources/hello_av1.metallib"))
+        let template = try writeTemplate(.rust, to: directory.url("hello-av1"))
+        try Self.writeShaders(to: directory.url("hello-av1/Shaders"))
+        let built = try TemplateBuild(template)
+        expectBuild(built, binary: "libhello_av1.dylib")
+        #expect(built.entries.contains("Contents/Resources/hello_av1.metallib"))
         try run("/usr/bin/env", ["cargo", "test", "--manifest-path", directory.url("hello-av1/Cargo.toml").path])
     }
 
     /// The C++ template, built by CMake with the SDK's header; its tests pass under ctest.
     @Test(.enabled(if: installed("cmake"))) func buildsACMakeModuleThatVerifies() throws {
         let directory = try TemporaryDirectory()
-        let template = try writeTemplate(.cpp, in: directory)
-        try expectBuild(template, binary: "libHelloAv1.dylib", in: directory)
+        let template = try writeTemplate(.cpp, to: directory.url("hello-av1"))
+        try expectBuild(TemplateBuild(template), binary: "libHelloAv1.dylib")
         try run("/usr/bin/env", ["ctest", "--test-dir", directory.url("hello-av1/.build/cmake").path, "--output-on-failure"])
     }
 
@@ -170,52 +170,56 @@ struct ModuleTemplateTests {
     /// the tests find it in the target's resource bundle, as docs/module-sdk.md#測試 tells authors: through
     /// `Bundle.module` in Swift, next to the test bundle for a C target, which has no `Bundle.module`.
     @Test(arguments: [ModuleTemplate.Language.swift, .c])
-    func buildsShadersIntoTheModule(language: ModuleTemplate.Language) throws {
-        let directory = try TemporaryDirectory()
-        let template = try writeTemplate(language, in: directory)
-        try writeShaders(to: "hello-av1/Sources/HelloAv1/Shaders", in: directory)
-        let resources = language == .swift ? """
-        let resources = try #require(Bundle.module.resourceURL)
-        """ : """
-        let products = Bundle(for: TestBundle.self).bundleURL.deletingLastPathComponent()
-        let resources = try #require(Bundle(url: products.appending(path: "HelloAv1_HelloAv1.bundle"))?.resourceURL)
-        """
-        try directory.write("""
-        import Foundation
-        \(language == .swift ? "@testable import HelloAv1" : "")
-        import Testing
+    func buildsShadersIntoTheModule(language: ModuleTemplate.Language) async throws {
+        let projects = try #require(TemplateProjects.current)
+        let built = try await projects.withTemplate(language) { template in
+            try Self.writeShaders(to: template.directory.appending(path: "Sources/HelloAv1/Shaders"))
+            let resources = language == .swift ? """
+            let resources = try #require(Bundle.module.resourceURL)
+            """ : """
+            let products = Bundle(for: TestBundle.self).bundleURL.deletingLastPathComponent()
+            let resources = try #require(Bundle(url: products.appending(path: "HelloAv1_HelloAv1.bundle"))?.resourceURL)
+            """
+            try """
+            import Foundation
+            \(language == .swift ? "@testable import HelloAv1" : "")
+            import Testing
 
-        private final class TestBundle {}
+            private final class TestBundle {}
 
-        // No GPU: CI's virtual machines have no Metal 4.
-        @Test func findsTheLibrary() throws {
-            \(resources)
-            let library = try Data(contentsOf: resources.appending(path: "HelloAv1.metallib"))
-            #expect(library.prefix(4) == Data("MTLB".utf8))
+            // No GPU: CI's virtual machines have no Metal 4.
+            @Test func findsTheLibrary() throws {
+                \(resources)
+                let library = try Data(contentsOf: resources.appending(path: "HelloAv1.metallib"))
+                #expect(library.prefix(4) == Data("MTLB".utf8))
+            }
+
+            """.write(to: template.directory.appending(path: "Tests/HelloAv1Tests/ShaderTests.swift"), atomically: true, encoding: .utf8)
+            async let built = TemplateBuild(template)
+            async let tested: Void = projects.test(template, filter: "findsTheLibrary")
+            return try await (built, tested).0
         }
-
-        """, to: "hello-av1/Tests/HelloAv1Tests/ShaderTests.swift")
-
-        let (_, archive) = try PackageBuilder(packagePath: template.directory).build(output: nil)
-        let names = try ModuleArchive.entries(of: archive).map(\.name)
-        #expect(names.contains("Contents/Resources/HelloAv1.metallib"))
-        _ = try ModuleVerifier.verify(archive)
-        try run("/usr/bin/env", ["swift", "test", "--package-path", template.directory.path, "--filter", "findsTheLibrary"])
+        #expect(built.entries.contains("Contents/Resources/HelloAv1.metallib"))
     }
 
     /// A new version replaces the archives of others, which `verify` and `test` would not tell apart.
     /// A build written elsewhere (`--output`) leaves them.
-    @Test func replacesTheArchivesOfOtherVersions() throws {
-        let directory = try TemporaryDirectory()
-        let template = try writeTemplate(.c, in: directory)
-        let old = try directory.write("", to: "hello-av1/.build/flow-module/com.example.template-0.0.1.flowmodule")
-        let other = try directory.write("", to: "hello-av1/.build/flow-module/com.example.template-other-1.0.0.flowmodule")
-        _ = try PackageBuilder(packagePath: template.directory).build(output: directory.url("elsewhere.flowmodule"))
-        #expect(FileManager.default.fileExists(atPath: old.path))
-        let (_, archive) = try PackageBuilder(packagePath: template.directory).build(output: nil)
-        #expect(!FileManager.default.fileExists(atPath: old.path))
-        #expect(FileManager.default.fileExists(atPath: other.path))
-        #expect(try ModuleLocation.project(template.directory).url() == archive)
+    @Test func replacesTheArchivesOfOtherVersions() async throws {
+        try await #require(TemplateProjects.current).withTemplate(.c) { template in
+            let flowModule = template.directory.appending(path: ".build/flow-module")
+            try FileManager.default.createDirectory(at: flowModule, withIntermediateDirectories: true)
+            let old = flowModule.appending(path: "com.example.template-0.0.1.flowmodule")
+            let other = flowModule.appending(path: "com.example.template-other-1.0.0.flowmodule")
+            try Data().write(to: old)
+            try Data().write(to: other)
+            let elsewhere = template.directory.deletingLastPathComponent().appending(path: "elsewhere.flowmodule")
+            _ = try PackageBuilder(packagePath: template.directory).build(output: elsewhere)
+            #expect(FileManager.default.fileExists(atPath: old.path))
+            let (_, archive) = try PackageBuilder(packagePath: template.directory).build(output: nil)
+            #expect(!FileManager.default.fileExists(atPath: old.path))
+            #expect(FileManager.default.fileExists(atPath: other.path))
+            #expect(try ModuleLocation.project(template.directory).url() == archive)
+        }
     }
 
     /// Before building: the manifest's version must be Cargo's, and Flow must have what it requires.
@@ -252,21 +256,19 @@ struct ModuleTemplateTests {
         }
     }
 
-    /// Builds, packs, and verifies `template`, whose binary is `binary`; returns the archive.
-    @discardableResult
-    private func expectBuild(_ template: ModuleTemplate, binary: String, in directory: TemporaryDirectory) throws -> URL {
-        let (bundle, archive) = try PackageBuilder(packagePath: template.directory).build(output: nil)
-        #expect(archive == directory.url("hello-av1/.build/flow-module/com.example.template-0.1.0.flowmodule"))
-        #expect(bundle.url == directory.url("hello-av1/.build/flow-module/com.example.template").standardizedFileURL)
-        #expect(bundle.binary.lastPathComponent == binary)
-        #expect(try ModuleVerifier.verify(archive).name == "Hello Av1")
-        return archive
+    /// Expects `built` where `build` puts it, with `binary`, and verified.
+    private func expectBuild(_ built: TemplateBuild, binary: String) {
+        #expect(built.archive == built.project.appending(path: ".build/flow-module/com.example.template-0.1.0.flowmodule"))
+        #expect(built.bundle == built.project.appending(path: ".build/flow-module/com.example.template").standardizedFileURL)
+        #expect(built.binary == binary)
+        #expect(built.verifiedName == "Hello Av1")
     }
 
     /// A shader that includes the Shader ABI and a header of its own `Shaders/Include/`.
-    private func writeShaders(to path: String, in directory: TemporaryDirectory) throws {
-        try directory.write("#define INVERT(color) (1 - (color))\n", to: "\(path)/Include/Invert.h")
-        try directory.write("""
+    private static func writeShaders(to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory.appending(path: "Include"), withIntermediateDirectories: true)
+        try "#define INVERT(color) (1 - (color))\n".write(to: directory.appending(path: "Include/Invert.h"), atomically: true, encoding: .utf8)
+        try """
         #include "Flow/ShaderABI.h"
         #include "Invert.h"
 
@@ -274,15 +276,6 @@ struct ModuleTemplateTests {
             picture.write(INVERT(picture.read(position)), position);
         }
 
-        """, to: "\(path)/Invert.metal")
-    }
-
-    /// The template in `directory/hello-av1`, with this checkout's SDK (`init --sdk`): its release is not reachable from
-    /// tests.
-    private func writeTemplate(_ language: ModuleTemplate.Language, in directory: TemporaryDirectory) throws -> ModuleTemplate {
-        let checkout = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
-        let template = ModuleTemplate(directory: directory.url("hello-av1"), language: language, id: "com.example.template", sdk: checkout)
-        try template.write()
-        return template
+        """.write(to: directory.appending(path: "Invert.metal"), atomically: true, encoding: .utf8)
     }
 }
