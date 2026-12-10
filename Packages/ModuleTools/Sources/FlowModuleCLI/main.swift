@@ -13,25 +13,27 @@ let invocation: Invocation
 do {
     invocation = try Invocation(arguments: Array(CommandLine.arguments.dropFirst()), currentDirectory: currentDirectory)
 } catch {
-    fail("\(error)\n\n\(Invocation.usage)", status: EX_USAGE)
+    // Only the command's usage: the error stays in view.
+    let hint = error.command.map { "Usage: \($0.synopsis)\nSee flow-module help \($0.rawValue)." } ?? "See flow-module --help."
+    fail("\(error)\n\(hint)", status: EX_USAGE)
 }
 
 do throws(ToolError) {
     switch invocation {
-    case .help:
-        print(Invocation.usage)
+    case .help(let command):
+        print(command?.help ?? Command.usage)
     case .version:
         print(Invocation.versionText)
     case .initialize(let template, let warning):
         if let warning { FileHandle.standardError.write(Data("flow-module: warning: \(warning)\n".utf8)) }
         try template.write()
-        print("Created \(template.projectName) in \(template.directory.path); build it with flow-module build")
+        print(template.summary)
     case .build(let builder, let output):
         try print(builder.build(output: output).archive.path)
     case .pack(let packer, let output):
         try print(packer.pack(to: output, defaultDirectory: currentDirectory).archive.path)
-    case .verify(let url):
-        let manifest = try ModuleVerifier.verify(url)
+    case .verify(let module):
+        let manifest = try ModuleVerifier.verify(module.url())
         print("\(manifest.id) \(manifest.version): ok")
     case .run(let launcher):
         try launcher.run()

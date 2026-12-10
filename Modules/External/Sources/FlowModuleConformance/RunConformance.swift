@@ -1,19 +1,27 @@
+import Darwin
 import FlowModuleFormat
 import Foundation
 
 let usage = """
 Usage: flow-module-conformance [--spec] [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
 
-Runs the conformance scenarios (default: this checkout's SDK/conformance/scenarios) against a module through Flow's
-loader, each on a fresh copy of the module: those any module passes, or with --spec those of a module that implements
-SDK/conformance/SPEC.md; --scenario runs the ones named, of either.
+Runs the conformance scenarios built in (SDK/conformance/scenarios) against a module through Flow's loader, each in a
+process of its own on a fresh copy of the module: those any module passes, or with --spec those of a module that
+implements SDK/conformance/SPEC.md; --scenarios runs those in a directory instead, --scenario the ones named, of either.
 """
 
+/// How flow-module-conformance runs each scenario in a process of its own: this executable, with `--child`.
+struct Isolation {
+    var executable: URL
+    /// Past it, the scenario's process is killed and the scenario fails.
+    var timeout: Duration = .seconds(60)
+}
+
 /// flow-module-conformance with `arguments`: runs SDK/conformance/scenarios, general or SPEC.md's, against a module
-/// through Flow's loader, and prints each outcome. Returns 0 when no scenario failed,
-/// `EX_USAGE` for an invalid invocation, 1 otherwise.
+/// through Flow's loader, each in a process of its own with `isolation`, else in this one, and prints each outcome.
+/// Returns 0 when no scenario failed, `EX_USAGE` for an invalid invocation, 1 otherwise.
 @MainActor
-func runConformance(_ arguments: [String]) async -> Int32 {
+func runConformance(_ arguments: [String], isolation: Isolation? = nil) async -> Int32 {
     let options: ConformanceOptions
     do {
         guard let parsed = try ConformanceOptions(arguments) else {
@@ -28,7 +36,7 @@ func runConformance(_ arguments: [String]) async -> Int32 {
     do {
         scenarios = try Scenario.all(in: options.directory)
     } catch {
-        return failure("scenarios in \(options.directory.path): \(error)", status: 1)
+        return failure("scenarios: \(error)", status: 1)
     }
     if let unknown = options.names.first(where: { name in !scenarios.contains { $0.name == name } }) {
         return failure("no scenario \(unknown)", status: EX_USAGE)
@@ -38,54 +46,143 @@ func runConformance(_ arguments: [String]) async -> Int32 {
     } else {
         scenarios.removeAll { !options.names.contains($0.name) }
     }
+    if let outcomeFile = options.outcomeFile, let child = scenarios.first {
+        return await Isolation.runChild(child.scenario, on: options.module, outcomeFile: outcomeFile)
+    }
 
     let module = options.module
     var isDirectory: ObjCBool = false
     guard FileManager.default.fileExists(atPath: module.path, isDirectory: &isDirectory) else {
         return failure("no such file: \(module.path)", status: 1)
     }
-    var bundle = module
-    if !isDirectory.boolValue {
-        bundle = FileManager.default.temporaryDirectory.appending(path: "conformance-module-\(UUID().uuidString)", directoryHint: .isDirectory)
-    }
+    let bundle = isDirectory.boolValue ? module : FileManager.default.temporaryDirectory
+        .appending(path: "conformance-module-\(UUID().uuidString)", directoryHint: .isDirectory)
     // Also when the module is invalid.
-    defer { if !isDirectory.boolValue { try? FileManager.default.removeItem(at: bundle) } }
+    defer { if bundle != module { try? FileManager.default.removeItem(at: bundle) } }
     do {
-        if !isDirectory.boolValue { try ModuleArchive.extract(module, to: bundle) }
+        if bundle != module { try ModuleArchive.extract(module, to: bundle) }
         try ModuleBundle(at: bundle).validate(for: .flow)
     } catch {
         return failure("\(module.lastPathComponent): \(error)", status: 1)
     }
-    return await run(scenarios, on: bundle)
+    return await run(scenarios, on: bundle, options: options, isolation: isolation)
 }
 
 /// Runs and prints each scenario; 0 when none failed, else 1.
 @MainActor
-private func run(_ scenarios: [(name: String, scenario: Scenario)], on bundle: URL) async -> Int32 {
-    let runner = ScenarioRunner(bundle: bundle)
-    var failures = 0
-    for (name, scenario) in scenarios {
-        switch await runner.run(scenario) {
+private func run(_ scenarios: [(name: String, scenario: Scenario)], on bundle: URL, options: ConformanceOptions, isolation: Isolation?) async -> Int32 {
+    let outcomes = await outcomes(of: scenarios, on: bundle, directory: options.directory, isolation: isolation) { name, scenario, outcome in
+        switch outcome {
         case .passed:
             print("ok    \(name)")
         case .skipped(let reason):
             print("skip  \(name): \(reason)")
-        case .failed(let reason):
-            failures += 1
+        case .failed(let reason), .activationFailed(let reason):
             print("FAIL  \(name): \(scenario.summary)\n      \(reason)")
         }
     }
+    let failures = outcomes.count { if case .skipped = $0 { false } else { $0 != .passed } }
     let count = scenarios.count == 1 ? "1 scenario" : "\(scenarios.count) scenarios"
     print(failures == 0 ? "\(count), none failed" : "\(count), \(failures) failed")
     return failures == 0 ? 0 : 1
 }
 
+/// Each scenario's outcome, also given to `report` as it comes: in a process of its own with `isolation`, else in this
+/// one, from `directory`'s scenarios or the built-in ones. Once activating failed, those that activate are skipped.
+@MainActor
+func outcomes(
+    of scenarios: [(name: String, scenario: Scenario)],
+    on bundle: URL,
+    directory: URL? = nil,
+    isolation: Isolation?,
+    report: (String, Scenario, Outcome) -> Void = { _, _, _ in }
+) async -> [Outcome] {
+    var outcomes: [Outcome] = []
+    for (name, scenario) in scenarios {
+        let outcome: Outcome = if outcomes.contains(where: { if case .activationFailed = $0 { true } else { false } }), scenario.activates {
+            .skipped("activate failed")
+        } else if let isolation {
+            await isolation.run(name, scenario, on: bundle, scenarios: directory)
+        } else {
+            await ScenarioRunner(bundle: bundle).run(scenario)
+        }
+        report(name, scenario, outcome)
+        outcomes.append(outcome)
+    }
+    return outcomes
+}
+
+extension Isolation {
+    /// Metal's API and shader validation, which allocate in every call.
+    static let validation = ["MTL_DEBUG_LAYER", "MTL_SHADER_VALIDATION", "MTL_SHADER_VALIDATION_REPORT_TO_STDERR", "MTL_SHADER_VALIDATION_ABORT_ON_FAULT"]
+
+    /// In the process `run` starts: runs `scenario` on the bundle the parent checked, and writes its outcome to
+    /// `outcomeFile`.
+    @MainActor
+    static func runChild(_ scenario: Scenario, on bundle: URL, outcomeFile: URL) async -> Int32 {
+        CrashExit.install()
+        let outcome = await ScenarioRunner(bundle: bundle).run(scenario)
+        return (try? JSONEncoder().encode(outcome).write(to: outcomeFile)) == nil ? 1 : 0
+    }
+
+    /// Runs `scenario` in a process of its own. One that encodes runs twice: with Metal's validation, then without it to
+    /// count allocations.
+    @MainActor
+    func run(_ name: String, _ scenario: Scenario, on bundle: URL, scenarios: URL?) async -> Outcome {
+        guard scenario.steps.contains(where: { $0.do == .encode }) else {
+            return await run(name, on: bundle, scenarios: scenarios, validated: nil)
+        }
+        let validated = await run(name, on: bundle, scenarios: scenarios, validated: true)
+        guard validated == .passed else { return validated }
+        return await run(name, on: bundle, scenarios: scenarios, validated: false)
+    }
+
+    /// `validated`: with Metal's validation, without it, or as this process runs if `nil`.
+    @MainActor
+    private func run(_ name: String, on bundle: URL, scenarios: URL?, validated: Bool?) async -> Outcome {
+        let outcomeFile = FileManager.default.temporaryDirectory.appending(path: "conformance-outcome-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: outcomeFile) }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = (scenarios.map { ["--scenarios", $0.path] } ?? []) + ["--scenario", name, "--child", outcomeFile.path, bundle.path]
+        var environment = ProcessInfo.processInfo.environment
+        for key in Self.validation {
+            environment[key] = validated == true ? "1" : validated == false ? nil : environment[key]
+        }
+        process.environment = environment
+        do {
+            try process.run()
+        } catch {
+            return .failed("cannot run \(executable.path): \(error.localizedDescription)")
+        }
+        let deadline = ContinuousClock.now + timeout
+        while process.isRunning, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+            process.waitUntilExit()
+            return .failed("timed out after \(timeout.components.seconds) s")
+        }
+        let shown = validated == true ? " with Metal's validation" : ""
+        if let data = try? Data(contentsOf: outcomeFile), let outcome = try? JSONDecoder().decode(Outcome.self, from: data) { return outcome }
+        let status = process.terminationStatus
+        // `CrashExit` exits with 128 and the signal.
+        if process.terminationReason == .uncaughtSignal || status > 128 { return .failed("crashed\(shown): signal \(status > 128 ? status - 128 : status)") }
+        return .failed("exited\(shown) with \(status) before it ended")
+    }
+}
+
 /// The command line of flow-module-conformance.
 private struct ConformanceOptions {
-    var directory = Scenario.checkout
+    /// The scenarios built in if `nil`.
+    var directory: URL?
     var spec = false
     var names: [String] = []
     var module: URL
+    /// `--child <file>`: runs the one scenario named in this process on a bundle the parent checked, and writes its
+    /// outcome there as JSON instead of printing it (`Isolation`).
+    var outcomeFile: URL?
 
     /// `nil` for `--help`.
     init?(_ arguments: [String]) throws(ConformanceUsageError) {
@@ -97,12 +194,12 @@ private struct ConformanceOptions {
                 return nil
             case "--spec":
                 spec = true
-            case "--scenarios", "--scenario":
+            case "--scenarios", "--scenario", "--child":
                 guard let value = arguments.popFirst() else { throw ConformanceUsageError("\(argument) needs a value") }
-                if argument == "--scenarios" {
-                    directory = URL(filePath: value, directoryHint: .isDirectory)
-                } else {
-                    names.append(value)
+                switch argument {
+                case "--scenarios": directory = URL(filePath: value, directoryHint: .isDirectory)
+                case "--scenario": names.append(value)
+                default: outcomeFile = URL(filePath: value)
                 }
             default:
                 guard module == nil, !argument.hasPrefix("-") else { throw ConformanceUsageError("unexpected argument: \(argument)") }
@@ -110,6 +207,7 @@ private struct ConformanceOptions {
             }
         }
         guard let module else { throw ConformanceUsageError("give a module") }
+        guard outcomeFile == nil || names.count == 1 else { throw ConformanceUsageError("--child takes one --scenario") }
         self.module = module
     }
 }

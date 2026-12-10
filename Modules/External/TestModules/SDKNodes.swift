@@ -3,13 +3,14 @@ import FlowModuleSDK
 import Foundation
 import Metal
 
-/// What probe's `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
+/// What the nodes' `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
 enum Recorded: Int {
     case encode, textures, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame, scratch
+    case invertEncode
 
     static let names = [
         "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y", "probe_binding_multiplier", "probe_input_offset_x",
-        "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame", "probe_scratch",
+        "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame", "probe_scratch", "invert_encode",
     ]
 }
 
@@ -71,7 +72,7 @@ final class SDKInvertNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        count("invert_encode")
+        record(.invertEncode, recorded[Recorded.invertEncode.rawValue] + 1)
         kernel.dispatch(encoder, size: pass.output) { table in
             table.setTexture(pass.input.texture.gpuResourceID, index: 0)
             table.setTexture(pass.output.gpuResourceID, index: 1)

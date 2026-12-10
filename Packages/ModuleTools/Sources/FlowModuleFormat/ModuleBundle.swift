@@ -20,6 +20,13 @@ public struct HostSupport: Sendable {
         self.systemVersion = systemVersion
     }
 
+    /// Throws unless the host loads modules of `manifest`'s ABI and has every capability it requires.
+    public func check(_ manifest: ModuleManifest) throws(ModuleFormatError) {
+        guard abiMajors.contains(manifest.abi) else { throw .unsupportedABI(manifest.abi) }
+        let missing = manifest.requires.filter { !capabilities.contains($0) }
+        guard missing.isEmpty else { throw .missingCapabilities(missing) }
+    }
+
     /// What Flow of the same version loads, for checking a module without Flow (`flow-module verify`); FlowExternalTests
     /// keep it equal to the loader's.
     public static var flow: HostSupport {
@@ -67,9 +74,7 @@ public struct ModuleBundle: Sendable {
     /// intact signature on each, ad hoc included (no identity is checked); and `.metallib` resources that read as Metal
     /// libraries.
     public func validate(for host: HostSupport) throws(ModuleFormatError) {
-        guard host.abiMajors.contains(manifest.abi) else { throw .unsupportedABI(manifest.abi) }
-        let missing = manifest.requires.filter { !host.capabilities.contains($0) }
-        guard missing.isEmpty else { throw .missingCapabilities(missing) }
+        try host.check(manifest)
         try StagingPath.checkTree(at: url)
         try checkMetalLibraries()
 

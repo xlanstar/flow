@@ -16,6 +16,16 @@ struct ModuleTemplate: Equatable {
         /// A CMake project fetching flow_module.h from the SDK (SDK/cpp/template).
         case cpp
 
+        /// The name `init` shows.
+        var title: String {
+            switch self {
+            case .swift: "Swift"
+            case .c: "C"
+            case .rust: "Rust"
+            case .cpp: "C++"
+            }
+        }
+
         var files: [(path: String, contents: String)] {
             switch self {
             case .swift: SDKFiles.swiftTemplate
@@ -26,14 +36,20 @@ struct ModuleTemplate: Equatable {
         }
     }
 
-    /// The SDK the templates depend on; scripts/check-sdk-version.sh keeps it equal to Packages/ModuleSDK/VERSION.
-    static let sdkVersion = "0.3.0"
+    /// The SDKs the templates depend on; scripts/check-sdk-version.sh keeps them equal to Packages/ModuleSDK/VERSION
+    /// and SDK/rust/VERSION.
+    static let swiftSDKVersion = "0.3.0"
+    static let rustSDKVersion = "0.1.0"
 
     var directory: URL
     var language: Language
     var id: String
-    /// The manifest's `name`; the directory's name if `nil`.
+    /// The manifest's `name`; `displayName` if `nil`.
     var name: String?
+    /// A Flow checkout whose SDK the project uses instead of the released one.
+    var sdk: URL?
+    /// `directory` as the author gave it, for the next steps; `nil` for the current directory.
+    var givenPath: String?
 
     /// The directory's name in ASCII words, e.g. `my-av1` → `my`, `av1`.
     private var words: [Substring] {
@@ -52,24 +68,97 @@ struct ModuleTemplate: Equatable {
         return name.first?.isLetter == true ? name : "module_\(name)"
     }
 
+    /// The Swift and Rust templates' module type: `targetName` and `Module`, unless it ends with it already.
+    var typeName: String {
+        targetName.hasSuffix("Module") ? targetName : "\(targetName)Module"
+    }
+
     /// What the project names the module: `crateName` in Rust, else `targetName`.
     var projectName: String {
         language == .rust ? crateName : targetName
     }
 
+    /// The default `name`: the directory's words capitalized, e.g. `hello-c` → `Hello C`.
+    var displayName: String {
+        let words = directory.lastPathComponent.split { !($0.isLetter || $0.isNumber) }
+        return words.isEmpty ? directory.lastPathComponent : words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+
     /// Paths relative to `directory`, and their contents.
     func files() throws(ToolError) -> [(path: String, contents: String)] {
-        let name = name ?? directory.lastPathComponent
+        let name = name ?? displayName
         do {
             try ModuleManifest.checkID(id)
         } catch {
             throw ToolError(error.description)
         }
         guard !name.isEmpty else { throw ToolError("the name is empty") }
+        let local = try sdk.map { sdk throws(ToolError) in try localSDK(sdk) }
         let replace = { (text: String) in
-            text.replacingOccurrences(of: "MyModule", with: targetName).replacingOccurrences(of: "my_module", with: crateName)
+            text.replacingOccurrences(of: "MyModuleModule", with: typeName).replacingOccurrences(of: "MyModule", with: targetName)
+                .replacingOccurrences(of: "my_module", with: crateName).replacingOccurrences(of: "com.example.mymodule", with: id)
         }
-        return [(PackageBuilder.manifestName, Self.manifest(id: id, name: name))] + language.files.map { (replace($0.path), replace($0.contents)) }
+        let files = language.files.map { file in
+            let contents = replace(file.contents)
+            return if let local, local.path == file.path { (replace(file.path), local.edit(contents)) } else { (replace(file.path), contents) }
+        }
+        return [(PackageBuilder.manifestName, Self.manifest(id: id, name: name))] + files
+    }
+
+    /// The template's file that names the SDK, and its edit to use the SDK of the Flow checkout at `checkout` instead.
+    private func localSDK(_ checkout: URL) throws(ToolError) -> (path: String, edit: (String) -> String) {
+        let release = "https://github.com/xlanstar/flow-module-sdk"
+        let swift = checkout.appending(path: "Packages/ModuleSDK")
+        let rust = checkout.appending(path: "SDK/rust/flow-module-sdk")
+        let (sdk, manifest) = language == .rust ? (rust, "Cargo.toml") : (swift, "Package.swift")
+        guard FileManager.default.fileExists(atPath: sdk.appending(path: manifest).path) else {
+            throw ToolError("\(checkout.path) is not a Flow checkout: it has no \(sdk.path.dropFirst(checkout.path.count + 1))")
+        }
+        let path = Self.json(sdk.path)
+        switch language {
+        case .swift, .c:
+            return ("Package.swift", { text in
+                // A local package is named after its directory.
+                text.replacingOccurrences(of: #".package(url: "\#(release)", from: "\#(Self.swiftSDKVersion)")"#, with: ".package(path: \(path))")
+                    .replacingOccurrences(of: #"package: "flow-module-sdk""#, with: #"package: "ModuleSDK""#)
+            })
+        case .rust:
+            return ("Cargo.toml", { text in
+                text + "\n# The SDK of a Flow checkout (flow-module init --sdk).\n[patch.crates-io]\nflow-module-sdk = { path = \(path) }\n"
+            })
+        case .cpp:
+            return ("CMakeLists.txt", { text in
+                text.replacingOccurrences(
+                    of: "FetchContent_MakeAvailable(flow_module_sdk)",
+                    with: "# The SDK of a Flow checkout (flow-module init --sdk).\nset(FETCHCONTENT_SOURCE_DIR_FLOW_MODULE_SDK \(path))\n"
+                        + "FetchContent_MakeAvailable(flow_module_sdk)"
+                )
+            })
+        }
+    }
+
+    /// What `init` prints once it wrote the files: what it made, and the commands to build and test it.
+    var summary: String {
+        let unitTests = "unit tests, with a fake Flow"
+        var steps = givenPath.map { [("cd \(Self.shellQuoted($0))", "")] } ?? []
+        switch language {
+        case .swift, .c: steps.append(("swift test", unitTests))
+        case .rust: steps.append(("cargo test", unitTests))
+        case .cpp: break
+        }
+        steps.append(("flow-module build", "\(PackageBuilder.outputDirectory)/\(id)-\(Self.initialVersion).flowmodule"))
+        if language == .cpp { steps.append(("ctest --test-dir .build/cmake", unitTests)) }
+        steps += [("flow-module test", "checks it through Flow's loader"), ("flow-module run", "opens it in a new Flow")]
+        let width = steps.map(\.0.count).max() ?? 0
+        let lines = steps.map { command, comment in
+            comment.isEmpty ? "  \(command)" : "  \(command.padding(toLength: width, withPad: " ", startingAt: 0))  # \(comment)"
+        }
+        let made = "Created \(projectName): a \(language.title) module, id \(id), name \(Self.json(name ?? displayName)) (see flowmodule.json)."
+        return ([made, "Next:"] + lines).joined(separator: "\n")
+    }
+
+    private static func shellQuoted(_ text: String) -> String {
+        text.wholeMatch(of: /[A-Za-z0-9._\/~+-]+/) != nil ? text : "'\(text.replacingOccurrences(of: "'", with: #"'\''"#))'"
     }
 
     /// Writes the files, refusing to replace any.
@@ -89,12 +178,14 @@ struct ModuleTemplate: Equatable {
         }
     }
 
+    private static let initialVersion = "0.1.0"
+
     private static func manifest(id: String, name: String) -> String {
         """
         {
           "id": \(json(id)),
           "name": \(json(name)),
-          "version": "0.1.0",
+          "version": "\(initialVersion)",
           "abi": 0
         }
 

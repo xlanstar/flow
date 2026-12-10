@@ -3,82 +3,66 @@ import Foundation
 
 /// What `flow-module` was asked to do (docs/architecture/modules.md#sdk).
 enum Invocation: Equatable {
-    case help
+    /// The usage, or a command's help.
+    case help(Command?)
     case version
     /// `warning`: printed to standard error, e.g. for a deprecated option.
     case initialize(ModuleTemplate, warning: String? = nil)
     case build(PackageBuilder, output: URL?)
     case pack(ModulePacker, output: URL?)
-    /// A `.flowmodule` file or a bundle directory.
-    case verify(URL)
+    case verify(ModuleLocation)
     case run(FlowLauncher)
     case install(FlowInstallHandoff)
     case test(ConformanceTest)
     case checksum([URL])
 
-    static let usage = """
-    Usage: flow-module <command> [<options>]
-           flow-module --version
-
-    Creates, builds, packs, and checks third-party Flow modules (.flowmodule).
-
-    Commands:
-      init [--lang swift|c|rust|cpp] --id <id> [--name <name>] [<dir>]
-          Create a module project in <dir> (default: .): Swift with FlowModuleSDK (default), Rust with the
-          flow-module-sdk crate, or C or C++ with flow_module.h
-      build [--package-path <dir>] [--product <name>] [<bundle options>] [--output <file>]
-          Build the project's dynamic library (SwiftPM, Cargo, or CMake) for arm64 in release, compile Shaders/*.metal
-          of Cargo and CMake projects, and pack them with its flowmodule.json
-          (default output: .build/flow-module/<id>-<version>.flowmodule)
-      pack --binary <dylib> --manifest <file> [<bundle options>] [--output <file>]
-          Pack a module built otherwise (default output: ./<id>-<version>.flowmodule)
-      verify <file.flowmodule|bundle>
-          Check a module against what Flow of this version loads
-      run [--app <Flow.app>] [<file.flowmodule|bundle> | --package-path <dir> [--product <name>] [<bundle options>]]
-          Build the project unless a module is given, then launch Flow with it (--module) until Flow quits
-      install [--app <Flow.app>] <file.flowmodule>
-          Open the module in Flow, which asks you to confirm installing it
-      test [--spec] [--runner <path>] [--scenarios <dir>] [--scenario <name>]... <file.flowmodule|bundle>
-          Run the conformance scenarios against a module through Flow's loader: those any module passes, or with --spec
-          those of SDK/conformance/SPEC.md's example module; with flow-module-conformance (default: next to
-          flow-module, else in PATH), built from a Flow checkout
-      checksum <file>...
-          Print SHA-256 checksums
-
-    Bundle options:
-      --resources <dir>      Copy into Contents/Resources
-      --framework <dylib>    Copy into Contents/Frameworks, repeatable; load it from @loader_path/../Frameworks/
-
-    Packing signs the dylibs ad hoc (codesign -s -) and checks the result as verify does.
-    """
-
     /// Relative paths resolve against `currentDirectory`.
     init(arguments: [String], currentDirectory: URL) throws(UsageError) {
-        if let invocation = Self.helpOrVersion(arguments) {
-            self = invocation
+        guard let first = arguments.first, !["-h", "--help"].contains(first) else {
+            self = .help(nil)
             return
         }
-        let command = arguments[0]
+        if first == "--version" {
+            self = .version
+            return
+        }
+        if first == "help" {
+            let named = try arguments.dropFirst().map { name throws(UsageError) in
+                guard let command = Command(rawValue: name) else { throw UsageError("unknown command: \(name)") }
+                return command
+            }
+            guard named.count <= 1 else { throw UsageError("help takes one command") }
+            self = .help(named.first)
+            return
+        }
+        guard let command = Command(rawValue: first) else { throw UsageError("unknown command: \(first)") }
         let rest = arguments.dropFirst()
+        if rest.prefix(while: { $0 != "--" }).contains(where: { $0 == "-h" || $0 == "--help" }) {
+            self = .help(command)
+            return
+        }
+        do {
+            self = try Self.parse(command, rest, currentDirectory: currentDirectory)
+        } catch {
+            throw UsageError(error.description, command: command)
+        }
+    }
+
+    private static func parse(_ command: Command, _ rest: ArraySlice<String>, currentDirectory: URL) throws(UsageError) -> Self {
         let path = { (text: String, isDirectory: Bool) in Self.url(text, isDirectory: isDirectory, in: currentDirectory) }
         switch command {
-        case "init":
-            let options = try Options(rest, values: ["--id", "--name", "--lang"], flags: ["--c"])
-            guard let id = try options.single("--id") else { throw UsageError("init needs --id") }
-            let directory = try options.positional(atMost: 1).first.map { path($0, true) } ?? currentDirectory.standardizedFileURL
-            let language = try Self.language(options)
-            let warning = options.flags.contains("--c") ? "--c is deprecated; use --lang c" : nil
-            self = try .initialize(ModuleTemplate(directory: directory, language: language, id: id, name: options.single("--name")), warning: warning)
-        case "build":
+        case .initialize:
+            return try initialize(rest, currentDirectory: currentDirectory)
+        case .build:
             let options = try Options(rest, values: Self.buildOptions.union(["--output"]))
             _ = try options.positional(atMost: 0)
-            self = try .build(Self.builder(options, currentDirectory: currentDirectory), output: options.single("--output").map { path($0, false) })
-        case "pack":
+            return try .build(Self.builder(options, currentDirectory: currentDirectory), output: options.single("--output").map { path($0, false) })
+        case .pack:
             let options = try Options(rest, values: Self.bundleOptions.union(["--binary", "--manifest", "--output"]))
             _ = try options.positional(atMost: 0)
             guard let binary = try options.single("--binary") else { throw UsageError("pack needs --binary") }
             guard let manifest = try options.single("--manifest") else { throw UsageError("pack needs --manifest") }
-            self = try .pack(
+            return try .pack(
                 ModulePacker(
                     binary: path(binary, false),
                     manifest: path(manifest, false),
@@ -86,48 +70,70 @@ enum Invocation: Equatable {
                 ),
                 output: options.single("--output").map { path($0, false) }
             )
-        case "verify":
-            let options = try Options(rest)
-            guard let module = try options.positional(atMost: 1).first else { throw UsageError("verify needs a module") }
-            self = .verify(path(module, false))
-        case "run":
+        case .verify:
+            return try .verify(Self.module(Options(rest, values: ["--package-path"]), currentDirectory: currentDirectory))
+        case .run:
             let options = try Options(rest, values: Self.buildOptions.union(["--app"]))
             let app = try options.single("--app").map { path($0, true) }
             if let module = try options.positional(atMost: 1).first {
                 guard options.values.keys.allSatisfy({ $0 == "--app" }) else { throw UsageError("give a module or build options, not both") }
-                self = .run(FlowLauncher(app: app, source: .module(path(module, false))))
-            } else {
-                self = try .run(FlowLauncher(app: app, source: .package(Self.builder(options, currentDirectory: currentDirectory))))
+                return .run(FlowLauncher(app: app, source: .module(path(module, false))))
             }
-        case "install":
-            let options = try Options(rest, values: ["--app"])
-            guard let module = try options.positional(atMost: 1).first else { throw UsageError("install needs a .flowmodule file") }
-            self = try .install(FlowInstallHandoff(app: options.single("--app").map { path($0, true) }, module: path(module, false)))
-        case "test":
-            self = try .test(Self.conformanceTest(rest, currentDirectory: currentDirectory))
-        case "checksum":
+            return try .run(FlowLauncher(app: app, source: .package(Self.builder(options, currentDirectory: currentDirectory))))
+        case .install:
+            let options = try Options(rest, values: ["--app", "--package-path"])
+            return try .install(FlowInstallHandoff(
+                app: options.single("--app").map { path($0, true) },
+                module: Self.module(options, currentDirectory: currentDirectory)
+            ))
+        case .test:
+            let options = try Options(rest, values: ["--runner", "--scenarios", "--scenario", "--package-path"], flags: ["--spec"])
+            return try .test(ConformanceTest(
+                spec: options.flags.contains("--spec"),
+                runner: options.single("--runner").map { path($0, false) },
+                scenarios: options.single("--scenarios").map { path($0, true) },
+                names: options.values["--scenario"] ?? [],
+                module: Self.module(options, currentDirectory: currentDirectory)
+            ))
+        case .checksum:
             let options = try Options(rest)
             guard !options.positionals.isEmpty else { throw UsageError("checksum needs a file") }
-            self = .checksum(options.positionals.map { path($0, false) })
-        default:
-            throw UsageError("unknown command: \(command)")
+            return .checksum(options.positionals.map { path($0, false) })
         }
     }
 
-    /// `.help` for no command or a help option before `--`, `.version` for `--version`; `nil` for a command to parse.
-    private static func helpOrVersion(_ arguments: [String]) -> Self? {
-        guard let command = arguments.first, !["-h", "--help", "help"].contains(command) else { return .help }
-        if command == "--version" { return .version }
-        let options = arguments.dropFirst().prefix { $0 != "--" }
-        return options.contains { $0 == "-h" || $0 == "--help" } ? .help : nil
+    private static func initialize(_ rest: ArraySlice<String>, currentDirectory: URL) throws(UsageError) -> Self {
+        let options = try Options(rest, values: ["--id", "--name", "--lang", "--sdk"], flags: ["--c"])
+        guard let id = try options.single("--id") else { throw UsageError("init needs --id, e.g. --id com.example.hello") }
+        let given = try options.positional(atMost: 1).first
+        let template = try ModuleTemplate(
+            directory: given.map { url($0, isDirectory: true, in: currentDirectory) } ?? currentDirectory.standardizedFileURL,
+            language: language(options),
+            id: id,
+            name: options.single("--name"),
+            sdk: options.single("--sdk").map { url($0, isDirectory: true, in: currentDirectory) },
+            givenPath: given
+        )
+        return .initialize(template, warning: options.flags.contains("--c") ? "--c is deprecated; use --lang c" : nil)
     }
 
-    /// `--version`: the SDK whose capabilities this flow-module checks against, as `HostSupport.flow`.
+    /// The module given, or else the project's at `--package-path` or `currentDirectory`.
+    private static func module(_ options: Options, currentDirectory: URL) throws(UsageError) -> ModuleLocation {
+        let project = try options.single("--package-path")
+        guard let module = try options.positional(atMost: 1).first else {
+            return .project(project.map { url($0, isDirectory: true, in: currentDirectory) } ?? currentDirectory.standardizedFileURL)
+        }
+        guard project == nil else { throw UsageError("give a module or --package-path, not both") }
+        return .file(url(module, isDirectory: false, in: currentDirectory))
+    }
+
+    /// `--version`: the ABI, the SDKs `init` uses, and the capabilities this flow-module checks against, as
+    /// `HostSupport.flow`.
     static var versionText: String {
         let host = HostSupport.flow
+        let abi = host.abiMajors.map(String.init).joined(separator: ", ")
         return """
-        flow-module (SDK \(ModuleTemplate.sdkVersion))
-        ABI: \(host.abiMajors.map(String.init).joined(separator: ", "))
+        flow-module (ABI \(abi), Swift SDK \(ModuleTemplate.swiftSDKVersion), Rust SDK \(ModuleTemplate.rustSDKVersion))
         Capabilities: \(list(host.capabilities))
         """
     }
@@ -150,18 +156,6 @@ enum Invocation: Equatable {
             throw UsageError("unknown language \(name): use \(ModuleTemplate.Language.allCases.map(\.rawValue).joined(separator: ", "))")
         }
         return language
-    }
-
-    private static func conformanceTest(_ arguments: ArraySlice<String>, currentDirectory: URL) throws(UsageError) -> ConformanceTest {
-        let options = try Options(arguments, values: ["--runner", "--scenarios", "--scenario"], flags: ["--spec"])
-        guard let module = try options.positional(atMost: 1).first else { throw UsageError("test needs a module") }
-        return try ConformanceTest(
-            spec: options.flags.contains("--spec"),
-            runner: options.single("--runner").map { url($0, isDirectory: false, in: currentDirectory) },
-            scenarios: options.single("--scenarios").map { url($0, isDirectory: true, in: currentDirectory) },
-            names: options.values["--scenario"] ?? [],
-            module: url(module, isDirectory: false, in: currentDirectory)
-        )
     }
 
     private static func builder(_ options: Options, currentDirectory: URL) throws(UsageError) -> PackageBuilder {
@@ -229,11 +223,13 @@ private struct Options {
     }
 }
 
-/// An invalid invocation; exits 64 (`EX_USAGE`) with the message.
+/// An invalid invocation; exits 64 (`EX_USAGE`) with the message and the command's usage.
 struct UsageError: Error, Equatable, CustomStringConvertible {
     let description: String
+    var command: Command?
 
-    init(_ description: String) {
+    init(_ description: String, command: Command? = nil) {
         self.description = description
+        self.command = command
     }
 }

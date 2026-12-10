@@ -1,5 +1,6 @@
 // Counts heap allocations on one thread, so FlowExternalTests can check that the adapters' data plane allocates nothing
-// beyond the ABI (docs/benchmark.md#抽象化稅). Linked into the test modules; tests only.
+// beyond the ABI (docs/benchmark.md#抽象化稅), and flow-module-conformance that a node's encode allocates nothing. Linked
+// into the test modules and flow-module-conformance.
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>

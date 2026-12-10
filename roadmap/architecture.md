@@ -438,7 +438,6 @@ flowchart LR
     - **目錄**：`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK（與已有的範本 `SDK/<lang>/template`）；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。
     - **分層**：每個 SDK 分原始綁定（由 header 產生）、bridge（vtable、所有權、錯誤與 panic／exception 的轉換）與慣用 API（命名對齊 Swift SDK）三層。
     - **檢查**：各 SDK 的綁定以測試比對 layout 快照，並實作標準範例模組，以 `flow-module test --spec` 跑同一組情境（見 [SDK](../docs/architecture/modules.md#sdk)）；capability × 語言的矩陣由 conformance 的結果產生。
-    - **發行 runner**：`flow-module-conformance` 隨 `flow-module` 發行（`scripts/build.sh`、`scripts/sign.sh` 與 formula 一併安裝），情境改為內嵌於 runner（同 `flow-module` 內嵌範本的 build plugin），不再讀 checkout 的 `SDK/conformance/scenarios/`，讓 monorepo 外的作者（如 `flow-module-anime4k`）也能 `flow-module test`。
     - **語言**：適合不需 GC、可匯出 C 符號者：C、C++、Rust、Zig、Swift。Go 與帶 GC 的語言不直接支援（自帶的 runtime 難以在一個行程載入多份，且跨邊界的呼叫有成本）；腳本語言改由嵌入其 runtime 的模組執行。
 
 ### Module API

@@ -16,11 +16,12 @@ pub const FLOW_OK: i32 = 0;
 /// Not an error: FlowDemuxer.read_packet at the end of the stream.
 pub const FLOW_END_OF_STREAM: i32 = 1;
 pub const FLOW_ERROR_FAILED: i32 = -1;
-/// VideoDecoderError.resetRequired: the decoder recovered but lost its reference frames.
+/** FlowVideoDecoder.decode or drain: the decoder recovered (e.g. rebuilt its session) but lost its reference frames;
+ Flow keeps it, flushes it, and decodes again from a keyframe.*/
 pub const FLOW_ERROR_RESET_REQUIRED: i32 = -2;
-/// RegistrationError.duplicate.
+/// Registering an id that is already registered.
 pub const FLOW_ERROR_DUPLICATE: i32 = -3;
-/// RegistrationError.revoked: the module was deactivated.
+/// The module was deactivated, e.g. a FlowComponentRegistry kept past `deactivate`.
 pub const FLOW_ERROR_REVOKED: i32 = -4;
 /// A capability is missing from Flow or from FlowModule.uses.
 pub const FLOW_ERROR_INCOMPATIBLE: i32 = -5;
@@ -46,11 +47,11 @@ pub const FLOW_PROBE_FILE_EXTENSION: i32 = 50;
 pub const FLOW_PROBE_CERTAIN: i32 = 100;
 pub const FLOW_SEEK_KEYFRAME: i32 = 0;
 pub const FLOW_SEEK_EXACT: i32 = 1;
-/// DecoderSupport; FLOW_SUPPORT_HARDWARE is preferred over FLOW_SUPPORT_SOFTWARE.
+/// What a decoder factory's `support` returns; FLOW_SUPPORT_HARDWARE is preferred over FLOW_SUPPORT_SOFTWARE.
 pub const FLOW_SUPPORT_NONE: i32 = 0;
 pub const FLOW_SUPPORT_SOFTWARE: i32 = 1;
 pub const FLOW_SUPPORT_HARDWARE: i32 = 2;
-/** VideoPixelFormat: decoded Y'CbCr layouts in IOSurface-backed CVPixelBuffers, named by the CoreVideo pixel format
+/** Decoded Y'CbCr layouts in IOSurface-backed CVPixelBuffers, named by the CoreVideo pixel format
  type of the video range. A full-range frame's buffer has CoreVideo's full-range type where one exists (`420f`,
  `xf20`, `f420`); its range is FlowVideoFrame.color_range. Samples wider than 8 bits are 16-bit little-endian.
  8-bit 4:2:0, Y' plane and interleaved CbCr plane (`420v`).*/
@@ -81,19 +82,19 @@ pub const FLOW_PIXEL_FORMAT_YUV420P10: u32 = 1182282288;
 pub const FLOW_PIXEL_FORMAT_YUV422P10: u32 = 1182282290;
 /// 10-bit 4:4:4, three planes, in the low bits, FFmpeg's yuv444p10le (Flow's `Fx44`, both ranges).
 pub const FLOW_PIXEL_FORMAT_YUV444P10: u32 = 1182282804;
-/// VideoDecoderLimits.maxOutputDelay.
+/// The most FlowVideoDecoder.output_delay may be.
 pub const FLOW_VIDEO_DECODER_MAX_OUTPUT_DELAY: i32 = 24;
-/// SubtitleKind.
+/// What FlowSubtitleDecoder.kind returns: text events in ASS, or bitmaps.
 pub const FLOW_SUBTITLE_ASS: i32 = 0;
 pub const FLOW_SUBTITLE_BITMAP: i32 = 1;
-/// RuntimeID of Flow's Metal 4 Display Graph runtime.
+/// FlowDisplayNode.runtime of Flow's Metal 4 Display Graph runtime.
 pub const FLOW_RUNTIME_METAL4: &::core::ffi::CStr = c"metal4";
-/// DisplayPixelFormat.
+/// Pixel formats of the Display Graph's textures.
 pub const FLOW_DISPLAY_FORMAT_BGRA8: i32 = 0;
 pub const FLOW_DISPLAY_FORMAT_RGB10A2: i32 = 1;
 pub const FLOW_DISPLAY_FORMAT_BGR10A2: i32 = 2;
 pub const FLOW_DISPLAY_FORMAT_RGBA16F: i32 = 3;
-/// ScratchTexture.Format.
+/// FlowScratchTexture.format.
 pub const FLOW_SCRATCH_FORMAT_R16F: i32 = 0;
 pub const FLOW_SCRATCH_FORMAT_RG16F: i32 = 1;
 pub const FLOW_SCRATCH_FORMAT_RGBA16F: i32 = 2;
@@ -133,7 +134,7 @@ impl Default for FlowStr {
         }
     }
 }
-/// MediaTime: `value / timescale` seconds. `timescale` 0 means none.
+/// `value / timescale` seconds (MediaTime). `timescale` 0 means none.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowTime {
@@ -161,7 +162,7 @@ pub type FlowMTLResidencySet = *mut ::core::ffi::c_void;
 #[derive(Debug, Copy, Clone)]
 pub struct FlowError {
     pub size: u32,
-    /// A short English phrase for logs and PlayerError.detail.
+    /// A short English phrase for logs and the error the user sees.
     pub message: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -232,8 +233,8 @@ pub struct FlowHost {
     pub error_clear: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, error: *mut FlowError),
     >,
-    /** ModuleContext.storage, from the first FlowModule.activate on: the module's own directory, made on the first call,
- as a path valid for the life of the process. Fails where Flow keeps no files for modules.*/
+    /** From the first FlowModule.activate on: the module's own directory for files, made on the first call, as a path
+ valid for the life of the process. Fails where Flow keeps no files for modules.*/
     pub storage_directory: ::core::option::Option<
         unsafe extern "C" fn(
             ctx: *mut ::core::ffi::c_void,
@@ -251,8 +252,7 @@ pub struct FlowHost {
         ) -> i32,
     >,
     /** The manifest's id, valid for the life of the process. Every FlowComponentInfo.id starts with it and a dot, e.g.
- `com.example.av1.decoder`; registering any other fails. Added in ABI 0 without a capability: check `size` first,
- as Flow before it ends FlowHost before this field.*/
+ `com.example.av1.decoder`; registering any other fails.*/
     pub module_id: FlowStr,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
@@ -304,7 +304,7 @@ impl Default for FlowHost {
         }
     }
 }
-/// HDRMetadata: SMPTE ST 2086 mastering display and CTA-861.3 content light level.
+/// Static HDR metadata: SMPTE ST 2086 mastering display and CTA-861.3 content light level.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowHDRMetadata {
@@ -343,7 +343,7 @@ const _: () = {
         "Offset of field: FlowHDRMetadata::display_luminance_max",
     ][::core::mem::offset_of!(FlowHDRMetadata, display_luminance_max) - 88usize];
 };
-/// VideoFormat: compressed video stream parameters.
+/// A compressed video stream's parameters.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoFormat {
@@ -489,7 +489,7 @@ impl Default for FlowVideoFormat {
         }
     }
 }
-/// AudioFormat: compressed audio stream parameters.
+/// A compressed audio stream's parameters.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioFormat {
@@ -550,7 +550,7 @@ impl Default for FlowAudioFormat {
         }
     }
 }
-/// SubtitleFormat.
+/// A subtitle stream's parameters.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleFormat {
@@ -603,7 +603,7 @@ impl Default for FlowSubtitleFormat {
         }
     }
 }
-/// Track: one stream of a container.
+/// One stream of a container.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowTrack {
@@ -665,7 +665,7 @@ impl Default for FlowTrack {
         }
     }
 }
-/// Attachment: a file embedded in the container, e.g. a font for subtitles.
+/// A file embedded in the container, e.g. a font for subtitles.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAttachment {
@@ -704,7 +704,7 @@ impl Default for FlowAttachment {
         }
     }
 }
-/// Packet: a compressed access unit.
+/// A compressed access unit.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowPacket {
@@ -784,7 +784,7 @@ impl Default for FlowPacket {
         }
     }
 }
-/// VideoFrame: a decoded picture.
+/// A decoded picture.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoFrame {
@@ -861,7 +861,7 @@ impl Default for FlowVideoFrame {
         }
     }
 }
-/// MediaSource: random-access bytes.
+/// Random-access bytes of a URL, e.g. a file on a server, that a demuxer reads.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMediaSource {
@@ -939,7 +939,8 @@ impl Default for FlowMediaSource {
         }
     }
 }
-/// MediaSourceFactory.
+/** Opens URLs of the schemes in its FlowComponentInfo into FlowMediaSources; registered with
+ FlowComponentRegistry.register_media_source (FLOW_CAP_MEDIA_SOURCE).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMediaSourceFactory {
@@ -988,7 +989,7 @@ impl Default for FlowMediaSourceFactory {
         }
     }
 }
-/// MediaOpener, from Flow: for demuxers that open further URLs (playlists, segments).
+/// From Flow: opens further URLs for a demuxer (playlists, segments).
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMediaOpener {
@@ -1030,7 +1031,8 @@ impl Default for FlowMediaOpener {
         }
     }
 }
-/// Demuxer: every function but `cancel` and `destroy` runs on the Demux thread.
+/** Reads packets of a container's tracks from a FlowMediaSource. Every function but `cancel` and `destroy` runs on
+ the Demux thread.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDemuxer {
@@ -1143,7 +1145,8 @@ impl Default for FlowDemuxer {
         }
     }
 }
-/// DemuxerFactory.
+/** Makes FlowDemuxers for the containers it recognizes; registered with FlowComponentRegistry.register_demuxer
+ (FLOW_CAP_MEDIA_DEMUXER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDemuxerFactory {
@@ -1203,7 +1206,7 @@ impl Default for FlowDemuxerFactory {
         }
     }
 }
-/// FrameSink, from Flow; never blocks. Valid until the decoder is destroyed.
+/// From Flow: where a video decoder pushes its frames; never blocks. Valid until the decoder is destroyed.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowFrameSink {
@@ -1245,9 +1248,9 @@ impl Default for FlowFrameSink {
         }
     }
 }
-/** VideoDecoder: every function but `destroy` runs on the Video decode thread. Frames are IOSurface-backed in
- `output_format`, with their color filled in and not converted, in increasing PTS order, with the packet's
- generation; a discardable packet yields no frame.*/
+/** Decodes packets into frames. Every function but `destroy` runs on the Video decode thread. Frames are
+ IOSurface-backed in `output_format`, with their color filled in and not converted, in increasing PTS order, with the
+ packet's generation; a discardable packet yields no frame.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoDecoder {
@@ -1337,7 +1340,7 @@ impl Default for FlowVideoDecoder {
         }
     }
 }
-/// What VideoDecoderFactory.make takes.
+/// What FlowVideoDecoderFactory.make takes.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoDecoderConfiguration {
@@ -1387,7 +1390,8 @@ impl Default for FlowVideoDecoderConfiguration {
         }
     }
 }
-/// VideoDecoderFactory.
+/** Makes FlowVideoDecoders for the formats it supports; registered with FlowComponentRegistry.register_video_decoder
+ (FLOW_CAP_VIDEO_DECODER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowVideoDecoderFactory {
@@ -1451,7 +1455,7 @@ impl Default for FlowVideoDecoderFactory {
         }
     }
 }
-/// PCMFormat: interleaved native-endian Float32 samples.
+/// Interleaved native-endian Float32 samples.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowPCMFormat {
@@ -1487,7 +1491,7 @@ impl Default for FlowPCMFormat {
         }
     }
 }
-/// PCMSink, from Flow: the PCM ring. Valid until the decoder is destroyed.
+/// From Flow: where an audio decoder writes its PCM. Valid until the decoder is destroyed.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowPCMSink {
@@ -1528,8 +1532,8 @@ impl Default for FlowPCMSink {
         }
     }
 }
-/** AudioDecoder: every function but `destroy` runs on the Audio decode thread. Applies the packet's trim and
- discardable flag to the output.*/
+/** Decodes packets into PCM. Every function but `destroy` runs on the Audio decode thread. Applies the packet's trim
+ and discardable flag to the output.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioDecoder {
@@ -1589,7 +1593,7 @@ impl Default for FlowAudioDecoder {
         }
     }
 }
-/// What AudioDecoderFactory.make takes.
+/// What FlowAudioDecoderFactory.make takes.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioDecoderConfiguration {
@@ -1625,7 +1629,8 @@ impl Default for FlowAudioDecoderConfiguration {
         }
     }
 }
-/// AudioDecoderFactory.
+/** Makes FlowAudioDecoders for the formats it supports; registered with FlowComponentRegistry.register_audio_decoder
+ (FLOW_CAP_AUDIO_DECODER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowAudioDecoderFactory {
@@ -1698,7 +1703,7 @@ impl Default for FlowAudioDecoderFactory {
         }
     }
 }
-/// ASSEvent.
+/// A text subtitle event.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowASSEvent {
@@ -1735,7 +1740,7 @@ impl Default for FlowASSEvent {
         }
     }
 }
-/// BitmapRect: premultiplied BGRA rows of `stride` bytes.
+/// A bitmap of a subtitle event: premultiplied BGRA rows of `stride` bytes.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowBitmapRect {
@@ -1782,7 +1787,7 @@ impl Default for FlowBitmapRect {
         }
     }
 }
-/// BitmapEvent.
+/// A bitmap subtitle event.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowBitmapEvent {
@@ -1834,7 +1839,7 @@ impl Default for FlowBitmapEvent {
         }
     }
 }
-/// Where SubtitleDecoder.decode appends events, from Flow; Flow copies them.
+/// From Flow: where FlowSubtitleDecoder.decode adds events; Flow copies them.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleEventSink {
@@ -1880,7 +1885,7 @@ impl Default for FlowSubtitleEventSink {
         }
     }
 }
-/// SubtitleDecoder: every function but `destroy` runs on the Subtitle thread.
+/// Decodes packets into subtitle events. Every function but `destroy` runs on the Subtitle thread.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleDecoder {
@@ -1950,7 +1955,8 @@ impl Default for FlowSubtitleDecoder {
         }
     }
 }
-/// SubtitleDecoderFactory.
+/** Makes FlowSubtitleDecoders for the formats it supports; registered with
+ FlowComponentRegistry.register_subtitle_decoder (FLOW_CAP_SUBTITLE_DECODER).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowSubtitleDecoderFactory {
@@ -2010,7 +2016,7 @@ impl Default for FlowSubtitleDecoderFactory {
         }
     }
 }
-/// NodeSpec: a node's input or output.
+/// A node's input or output.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowNodeSpec {
@@ -2019,7 +2025,7 @@ pub struct FlowNodeSpec {
     pub height: i32,
     /// FLOW_DISPLAY_FORMAT_*.
     pub pixel_format: i32,
-    /// TextureTransform.offset, normalized to the picture (mpv NAME_off in texels).
+    /// Where the texture's samples sit, normalized to the picture (mpv NAME_off in texels).
     pub offset_x: f64,
     pub offset_y: f64,
 }
@@ -2046,7 +2052,7 @@ const _: () = {
         "Offset of field: FlowNodeSpec::offset_y",
     ][::core::mem::offset_of!(FlowNodeSpec, offset_y) - 24usize];
 };
-/// ScratchTexture: a texture Flow makes for the node's pass alone, e.g. between its dispatches.
+/// A texture Flow makes for the node's pass alone, e.g. between its dispatches.
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowScratchTexture {
@@ -2077,8 +2083,8 @@ const _: () = {
         "Offset of field: FlowScratchTexture::format",
     ][::core::mem::offset_of!(FlowScratchTexture, format) - 12usize];
 };
-/** NodeTextures: what the node's pass writes, which configure fills. Flow zeroes it and each struct it points to, and
- sets their `size`.*/
+/** What the node's pass writes, which `configure` fills. Flow zeroes it and each struct it points to, and sets their
+ `size`.*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowNodeTextures {
@@ -2120,29 +2126,30 @@ impl Default for FlowNodeTextures {
         }
     }
 }
-/** ShaderNode: a Display Graph node (docs/architecture/rendering.md#runtime-介面). Flow copies it, and its runtime
+/** A Display Graph node (docs/architecture/rendering.md#runtime-介面); registered with
+ FlowComponentRegistry.register_display_node (FLOW_CAP_DISPLAY_NODE). Flow copies it, and its runtime
  interface, at registration. `destroy` runs once, on the main thread, after the module was deactivated, every
  pipeline that ran the node was released, the GPU finished every frame that ran it, and every other call returned:
  the node may then free its pipeline states, textures, and residency set.
 
- `descriptor` is NodeDescriptor as JSON, `context` NodeContext; keys are the Swift names, sizes `{width, height}`:
+ `descriptor` and `context` are JSON objects (NodeDescriptor, NodeContext), sizes `{width, height}`:
    {"hook": "main", "isPointwise": true, "readsInput": true, "colorSpace": "nonlinearRGB", "qualityLevels": 1,
     "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
    {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
     "sourcePeak": null, "targetPeak": null,
     "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
- Only `hook` is required; the rest default as NodeDescriptor.init. Hooks: plane(luma), plane(chroma), plane(alpha),
- plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native, main, linear, sigmoid, pre-kernel, scale,
- post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr, nonlinearRGB, linearRGB. Property values
- are encoded as MCP shows them (docs/mcp.md#播放狀態).*/
+ Only `hook` is required; the others default to false, true, the hook's color space, 1, [], [], and none. Hooks:
+ plane(luma), plane(chroma), plane(alpha), plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native,
+ main, linear, sigmoid, pre-kernel, scale, post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr,
+ nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#播放狀態).*/
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDisplayNode {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
-    /// RuntimeID that runs it, e.g. FLOW_RUNTIME_METAL4.
+    /// The runtime that runs it, e.g. FLOW_RUNTIME_METAL4.
     pub runtime: FlowStr,
-    /// NodeDescriptor as JSON, read once at registration; its id is FlowComponentInfo.id.
+    /// Read once at registration; its id is FlowComponentInfo.id.
     pub descriptor: FlowStr,
     /** Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
  `input` and `context`, and any scratch textures, into `textures`. Fail to leave the node out of this plan; check
@@ -2156,7 +2163,8 @@ pub struct FlowDisplayNode {
             error: *mut FlowError,
         ) -> i32,
     >,
-    /// RenderNode.setQuality, between two frames; must not block or allocate. NULL with one quality level.
+    /** Picks a quality level below "qualityLevels" (0 is the best) between two frames, when Flow is short of GPU time;
+ must not block or allocate. NULL with one quality level.*/
     pub set_quality: ::core::option::Option<
         unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void, level: i32),
     >,
@@ -2206,13 +2214,13 @@ impl Default for FlowDisplayNode {
         }
     }
 }
-/// Metal4NodeTexture: a texture the node binds.
+/// A texture the node binds.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMetal4NodeTexture {
     pub size: u32,
     pub texture: FlowMTLTexture,
-    /// TextureTransform.offset.
+    /// As in FlowNodeSpec.
     pub offset_x: f64,
     pub offset_y: f64,
     /// Scales its samples to normalized code values (mpv NAME_mul).
@@ -2251,7 +2259,7 @@ impl Default for FlowMetal4NodeTexture {
         }
     }
 }
-/// Metal4NodePass: one frame of the node's pass.
+/// One frame of the node's pass.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowMetal4NodePass {
@@ -2270,7 +2278,8 @@ pub struct FlowMetal4NodePass {
     pub uniforms: *mut ::core::ffi::c_void,
     pub uniform_address: u64,
     pub uniform_length: u32,
-    /// VSyncTiming.headroom: a `tonemap` node without "targetPeak" maps to it times SDR white.
+    /** The display's current EDR headroom (peak over SDR white): a `tonemap` node without "targetPeak" maps to it times
+ SDR white.*/
     pub headroom: f64,
     /** This frame's FlowFrameInfo (Shaders/Include/Flow/ShaderABI.h), `frame_info_length` bytes. Its fields are only
  appended and FLOW_TRANSFER_* never change: copy min(length, sizeof) and zero the rest.*/
@@ -2347,8 +2356,8 @@ impl Default for FlowMetal4NodePass {
         }
     }
 }
-/** Metal4ShaderNode: what FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4, called with the
- FlowDisplayNode's ctx.*/
+/** What FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4 (FLOW_CAP_DISPLAY_NODE_METAL4), called
+ with the FlowDisplayNode's ctx.*/
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowMetal4Node {
@@ -2437,7 +2446,8 @@ impl Default for FlowComponentInfo {
         }
     }
 }
-/** ComponentRegistry, from Flow. Main thread, from `activate` until `deactivate`; afterwards FLOW_ERROR_REVOKED. Flow
+/** From Flow: registers the module's components. Main thread, from `activate` until `deactivate`; afterwards
+ FLOW_ERROR_REVOKED. Each function needs its capability in both FlowHost.capabilities and FlowModule.uses. Flow
  copies `info` and the factory, and calls the factory's `destroy` when it no longer uses it, on any thread, after
  every other call returned and every object it made was destroyed. On an error the module keeps the factory.*/
 #[repr(C)]
@@ -2539,7 +2549,7 @@ impl Default for FlowComponentRegistry {
         }
     }
 }
-/// FlowModule, filled by the entry point.
+/// The module, filled by the entry point.
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowModule {

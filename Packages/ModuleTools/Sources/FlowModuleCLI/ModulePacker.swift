@@ -23,7 +23,10 @@ struct ModulePacker: Equatable {
         do {
             return try ModuleManifest(json: Data(contentsOf: url))
         } catch let error as ModuleFormatError {
-            throw ToolError("\(url.lastPathComponent): \(error)")
+            // The description names flowmodule.json, the manifest in a bundle.
+            let text = error.description
+            let prefix = "flowmodule.json "
+            throw ToolError(text.hasPrefix(prefix) ? "\(url.lastPathComponent) \(text.dropFirst(prefix.count))" : "\(url.lastPathComponent): \(text)")
         } catch {
             throw ToolError("cannot read \(url.path): \(error.localizedDescription)")
         }
@@ -95,11 +98,46 @@ struct ModulePacker: Equatable {
             let bundle = try ModuleBundle(at: directory)
             try bundle.validate(for: host)
             return bundle
-        } catch .missingCapabilities(let missing) {
-            // An older flow-module than the module's SDK knows fewer capabilities.
-            throw ToolError("\(ModuleFormatError.missingCapabilities(missing)); this flow-module supports \(Invocation.list(host.capabilities))")
         } catch {
-            throw ToolError(error.description)
+            throw describe(error, host: host)
         }
+    }
+
+    /// Throws unless `host` loads modules of `manifest`'s ABI and capabilities, as `validate` does, before a build.
+    static func check(_ manifest: ModuleManifest, for host: HostSupport) throws(ToolError) {
+        do {
+            try host.check(manifest)
+        } catch {
+            throw describe(error, host: host)
+        }
+    }
+
+    /// A missing capability is a typo or one that a flow-module older than the module's SDK does not know: names
+    /// spelled like one `host` has get a suggestion, and every one the list `host` supports.
+    private static func describe(_ error: ModuleFormatError, host: HostSupport) -> ToolError {
+        guard case .missingCapabilities(let missing) = error else { return ToolError(error.description) }
+        let named = missing.map { name in
+            host.capabilities.sorted().first { editDistance($0, name) <= 2 }.map { "\(name) (did you mean \($0)?)" } ?? name
+        }
+        return ToolError("""
+        \(ModuleFormatError.missingCapabilities(named)); this flow-module supports \(Invocation.list(host.capabilities)) \
+        and may be older than the module's SDK
+        """)
+    }
+
+    /// Levenshtein distance.
+    static func editDistance(_ first: String, _ second: String) -> Int {
+        let second = Array(second)
+        var row = Array(0...second.count)
+        for (index, character) in first.enumerated() {
+            var previous = row[0]
+            row[0] = index + 1
+            for column in second.indices {
+                let replaced = previous + (character == second[column] ? 0 : 1)
+                previous = row[column + 1]
+                row[column + 1] = min(replaced, row[column] + 1, previous + 1)
+            }
+        }
+        return row[second.count]
     }
 }

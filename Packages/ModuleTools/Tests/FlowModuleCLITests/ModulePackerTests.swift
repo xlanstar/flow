@@ -60,10 +60,13 @@ struct ModulePackerTests {
         let noEntry = try directory.compile(moduleSource(entry: false), to: "NoEntry.dylib")
 
         let missingID = try ModulePacker(binary: binary, manifest: directory.writeManifest(removing: ["id"], to: "a.json"))
-        #expect(throws: ToolError("a.json: flowmodule.json lacks id")) { try missingID.pack(to: nil, defaultDirectory: directory.url) }
-        let requires = try ModulePacker(binary: binary, manifest: directory.writeManifest(["requires": ["x-presenter"]], to: "b.json"))
+        #expect(throws: ToolError("a.json lacks id")) { try missingID.pack(to: nil, defaultDirectory: directory.url) }
+        let requires = try ModulePacker(binary: binary, manifest: directory.writeManifest(["requires": ["x-presenter", "media.sources"]], to: "b.json"))
         let supported = HostSupport.flow.capabilities.sorted().joined(separator: ", ")
-        #expect(throws: ToolError("missing capabilities: x-presenter; this flow-module supports \(supported)")) {
+        #expect(throws: ToolError("""
+        missing capabilities: x-presenter, media.sources (did you mean media.source?); this flow-module supports \(supported) \
+        and may be older than the module's SDK
+        """)) {
             try requires.pack(to: nil, defaultDirectory: directory.url)
         }
         let entry = try ModulePacker(binary: noEntry, manifest: directory.writeManifest())
@@ -73,6 +76,24 @@ struct ModulePackerTests {
         let sameName = try ModulePacker(binary: binary, manifest: directory.writeManifest(), contents: BundleContents(frameworks: [binary, binary]))
         #expect(throws: ToolError("two frameworks named Packed.dylib")) { try sameName.pack(to: nil, defaultDirectory: directory.url) }
         #expect(!FileManager.default.fileExists(atPath: directory.url("com.example.packed-1.2.3.flowmodule").path))
+    }
+
+    /// The value's form, and the file once.
+    @Test(arguments: [
+        (["version": "1.0"] as [String: any Sendable], "flowmodule.json has an invalid version: use SemVer, e.g. 1.2.0"),
+        (["id": "Hello"], "flowmodule.json: invalid module id Hello: use reverse DNS, e.g. com.example.hello (letters, digits, and -, with dots)"),
+    ])
+    func describesABadManifest(fields: [String: any Sendable], message: String) throws {
+        let directory = try TemporaryDirectory()
+        let manifest = try directory.writeManifest(fields)
+        #expect(throws: ToolError(message)) { try ModulePacker.readManifest(manifest) }
+    }
+
+    @Test func measuresEditDistance() {
+        #expect(ModulePacker.editDistance("media.sources", "media.source") == 1)
+        #expect(ModulePacker.editDistance("vidoe.decoder", "video.decoder") == 2)
+        #expect(ModulePacker.editDistance("", "abc") == 3)
+        #expect(ModulePacker.editDistance("x-presenter", "media.source") > 2)
     }
 
     /// `--output .` names a directory, which packing must not replace.
@@ -115,10 +136,13 @@ struct ModulePackerTests {
     @Test func findsTheCdylib() throws {
         let target = { (name: String, kind: String) in #"{"name": "\#(name)", "kind": ["\#(kind)"]}"# }
         let metadata = { (targets: [String]) in
-            try CargoMetadata(json: #"{"target_directory": "/w/target", "packages": [{"targets": [\#(targets.joined(separator: ","))]}]}"#)
+            try CargoMetadata(json: #"""
+            {"target_directory": "/w/target", "packages": [{"version": "1.0.0", "targets": [\#(targets.joined(separator: ","))]}]}
+            """#)
         }
         let found = try metadata([target("tool", "bin"), target("av1", "cdylib")])
         #expect(found.targetDirectory.path == "/w/target")
+        #expect(found.versions == ["av1": "1.0.0"])
         #expect(try found.dynamicLibrary() == "av1")
         #expect(throws: ToolError("the workspace has no cdylib library")) { try metadata([target("av1", "lib")]).dynamicLibrary() }
         #expect(throws: ToolError("choose a library with --product: a, b")) {
@@ -167,9 +191,26 @@ struct ModulePackerTests {
     /// `install` hands the file to Flow as Finder would, so the running Flow confirms it.
     @Test func installOpensTheFileInFlow() {
         let module = URL(filePath: "/tmp/a.flowmodule")
-        #expect(FlowInstallHandoff(module: module).openArguments == ["-b", "dev.lanstar.flow", "/tmp/a.flowmodule"])
-        #expect(FlowInstallHandoff(app: URL(filePath: "/A/Flow.app"), module: module).openArguments == ["-a", "/A/Flow.app", "/tmp/a.flowmodule"])
-        #expect(throws: ToolError("not a .flowmodule file: /tmp")) { try FlowInstallHandoff(module: URL(filePath: "/tmp")).run() }
-        #expect(throws: ToolError("no such file: /tmp/none.flowmodule")) { try FlowInstallHandoff(module: URL(filePath: "/tmp/none.flowmodule")).run() }
+        #expect(FlowInstallHandoff(module: .file(module)).openArguments(module) == ["-b", "dev.lanstar.flow", "/tmp/a.flowmodule"])
+        #expect(FlowInstallHandoff(app: URL(filePath: "/A/Flow.app"), module: .file(module)).openArguments(module) == [
+            "-a", "/A/Flow.app", "/tmp/a.flowmodule",
+        ])
+        #expect(throws: ToolError("not a .flowmodule file: /tmp")) { try FlowInstallHandoff(module: .file(URL(filePath: "/tmp"))).run() }
+        #expect(throws: ToolError("no such file: /tmp/none.flowmodule")) {
+            try FlowInstallHandoff(module: .file(URL(filePath: "/tmp/none.flowmodule"))).run()
+        }
+    }
+
+    /// Without a file, `verify`, `test`, and `install` take what `build` wrote for the project's manifest.
+    @Test func findsTheProjectsModule() throws {
+        let directory = try TemporaryDirectory()
+        let project = ModuleLocation.project(directory.url)
+        #expect(throws: ToolError("give a module, or run this in a project: no flowmodule.json in \(directory.url.path)")) { try project.url() }
+        try directory.writeManifest()
+        #expect(throws: ToolError(
+            "no .build/flow-module/com.example.packed-1.2.3.flowmodule in \(directory.url.path): build it first with flow-module build"
+        )) { try project.url() }
+        let archive = try directory.write("", to: ".build/flow-module/com.example.packed-1.2.3.flowmodule")
+        #expect(try project.url() == archive)
     }
 }

@@ -10,6 +10,7 @@
 #include <os/lock.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -160,6 +161,13 @@ static void invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, cons
     (void)ctx;
     synthetic_check_alive();
     count(COUNTER_INVERT_ENCODE);
+#ifdef TEST_INVERT_ALLOCATES
+    void *volatile allocated = malloc(16);
+    free(allocated);
+#endif
+#ifdef TEST_INVERT_SKIPS_OUTPUT
+    return;
+#endif
     [invert_table setTexture:pass->input.gpuResourceID atIndex:0];
     [invert_table setTexture:pass->output.gpuResourceID atIndex:1];
     [encoder setComputePipelineState:invert_state];
@@ -354,6 +362,9 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
     }
     host->error_clear(host->ctx, &error);
     store(COUNTER_REGISTER_INVERT, register_node("com.example.synthetic.invert", &invert_node, 1));
+#ifdef TEST_INVERT_ONLY
+    return;
+#endif
 #ifndef TEST_NO_PROBE
     store(COUNTER_REGISTER_PROBE, register_node("com.example.synthetic.probe", &probe_node, 1));
 #endif

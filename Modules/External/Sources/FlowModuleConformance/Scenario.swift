@@ -16,22 +16,25 @@ struct Scenario: Decodable {
     var manifest: ManifestChange?
     var steps: [ScenarioStep]
 
-    /// This checkout's scenarios: the default where `--scenarios` is not given.
-    static let checkout = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../SDK/conformance/scenarios", directoryHint: .isDirectory).standardizedFileURL
-
-    /// The `<name>.json` scenarios in `directory`, by name.
-    static func all(in directory: URL) throws -> [(name: String, scenario: Scenario)] {
-        try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "json" }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .map { url in
-                do {
-                    return try (url.deletingPathExtension().lastPathComponent, JSONDecoder().decode(Scenario.self, from: Data(contentsOf: url)))
-                } catch {
-                    throw ScenarioFailure("\(url.lastPathComponent): \(error)")
-                }
+    /// The `<name>.json` scenarios in `directory`, or SDK/conformance/scenarios as built in if `nil`, by name.
+    static func all(in directory: URL? = nil) throws -> [(name: String, scenario: Scenario)] {
+        let files = try directory.map { directory in
+            try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).map { url in
+                try (name: url.lastPathComponent, data: Data(contentsOf: url))
             }
+        } ?? SDKFiles.conformanceScenarios.map { (name: $0.path, data: Data($0.contents.utf8)) }
+        return try files.filter { $0.name.hasSuffix(".json") }.sorted { $0.name < $1.name }.map { file in
+            do {
+                return try (String(file.name.dropLast(".json".count)), JSONDecoder().decode(Scenario.self, from: file.data))
+            } catch {
+                throw ScenarioFailure("\(file.name): \(error)")
+            }
+        }
+    }
+
+    /// Whether it activates the module expecting no error: not worth running once activating failed.
+    var activates: Bool {
+        steps.contains { $0.do == .activate && $0.error == nil }
     }
 
     struct ManifestChange: Decodable {
@@ -80,6 +83,9 @@ struct ScenarioStep: Decodable {
         case render
         /// Configures every Metal 4 node at its hook for a 64 × 64 input scaled to 128 × 128, and prepares it.
         case prepare
+        /// As `prepare`, then encodes a frame of each node without bindings through Flow's adapter: no GPU error, every
+        /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode.
+        case encode
         /// Deactivates and retires the module, lets go of everything Flow holds, and waits for `FlowModule.destroy`.
         case retire
     }

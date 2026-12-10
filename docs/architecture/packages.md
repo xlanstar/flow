@@ -32,7 +32,7 @@ Flow/
 │   ├── Library/                 # FlowLibrary：播放紀錄與單檔覆寫（SwiftData）
 │   ├── MCP/                     # FlowMCP：MCP server（Streamable HTTP，僅 loopback）
 │   ├── ModuleSDK/               # FlowModuleABI：外部模組的 C ABI（flow_module.h 的副本）；FlowModuleSDK、FlowModuleSDKTesting：作者端的 Swift SDK 與假 host；FlowMetalLibrary：編譯 shader 的 plugin；同步到 flow-module-sdk
-│   ├── ModuleTools/             # FlowModuleFormat：manifest 與 .flowmodule 的讀取與驗證；FlowModuleCLI：作者的命令列工具 flow-module；EmbedSDKFiles：內嵌範本的 plugin
+│   ├── ModuleTools/             # FlowModuleFormat：manifest 與 .flowmodule 的讀取與驗證；FlowModuleCLI：作者的命令列工具 flow-module；EmbedSDKFiles：內嵌範本與 conformance 情境的 plugin
 │   ├── ModuleUI/                # FlowModuleUI：模組 UI 契約（SwiftUI），模組與前端共用
 │   └── UI/                      # FlowUI：SwiftUI 元件
 ├── Modules/                     # 實作；靜態連結（LGPL 函式庫除外）
@@ -48,7 +48,7 @@ Flow/
 │   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
 │   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
 │   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
-│   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；FlowModuleConformance：conformance runner flow-module-conformance；TestModules/ 為測試用的 C 與 SDK 模組
+│   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；FlowModuleConformance：conformance runner flow-module-conformance（AllocationCounter 計配置）；TestModules/ 為測試用的 C 與 SDK 模組
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
@@ -114,13 +114,13 @@ FlowController → FlowPlayerAPI
 {FlowSampling, FlowTestSupport} → FlowModuleAPI
 Modules/* → {FlowModuleAPI, FlowDiagnostics, FlowModuleUI}
 FlowExternal → {FlowModuleABI, FlowModuleFormat, FlowMetal}
-FlowModuleConformance → {FlowExternal, FlowMetal, FlowModuleABI, FlowModuleFormat, FlowTestSupport}
+FlowModuleConformance → {AllocationCounter, FlowExternal, FlowMetal, FlowModuleABI, FlowModuleFormat, FlowTestSupport}
 ```
 
 - `FlowModuleAPI` 依賴 `FlowPlayerAPI` 只為 `ModuleContext.player` 與 `vocabulary`：模組經它們使用與登記 Command／Property。
 - `FlowEngine`、`FlowSettings` 只經協定使用 `FlowController`：`PlayerSession` 依賴 `PlayerBackend`，`SettingsFile` 依賴只能套用設定的 `SettingsSink`，都不依賴 `PlayerController`。
 - 模組另可依賴 vendored 函式庫、runtime 模組（實作 runtime 的模組，如 `FlowMetal`）與語言前端（不依賴任何 Flow target 的模組，如 `FlowGLSL`），不得依賴 Kernel 與其他模組；測試以 `RecordingComponentRegistrar` 記錄註冊。
-- `ModuleSDK`、`ModuleTools` 不依賴其他 package，第三方模組的作者不需 Flow 即可建置；Flow 的 target 中只有載入外部模組的 `FlowExternal` 依賴它們，且只依賴 `FlowModuleABI` 與 `FlowModuleFormat`。`ModuleSDK` 的 `Package.swift` 不用 `unsafeFlags`：SwiftPM 拒絕以版本引用含它的依賴。
+- `ModuleSDK`、`ModuleTools` 不依賴其他 package，第三方模組的作者不需 Flow 即可建置；Flow 的 target 中只有載入外部模組的 `FlowExternal` 依賴它們，且只依賴 `FlowModuleABI` 與 `FlowModuleFormat`；conformance runner `FlowModuleConformance` 另以 `ModuleTools` 的 plugin `EmbedSDKFiles` 內嵌情境。`ModuleSDK` 的 `Package.swift` 不用 `unsafeFlags`：SwiftPM 拒絕以版本引用含它的依賴。
 - 前端與 App 只經 `PlayerAPI` 操作播放器（App 由 `FlowPlayer` 取得），統計經 `PlayerAPI.statistics`。前端之間互不依賴。例外：`FlowUI`、`FlowMCP`、`FlowLibrary` 的測試可依賴 `FlowController`，以真實 `PlayerController` 搭配 stub handler；`FlowUI` 的測試另可依賴 `FlowSettings`，以真實 `SettingsFile` 讀寫暫存資料夾。
 
 ## 邊界規則

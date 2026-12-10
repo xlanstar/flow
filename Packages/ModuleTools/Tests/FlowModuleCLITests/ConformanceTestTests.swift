@@ -24,7 +24,7 @@ struct ConformanceTestTests {
 
     @Test func passesTheScenariosAndModule() throws {
         let test = ConformanceTest(
-            spec: true, runner: runner, scenarios: directory.url, names: ["retire", "revoked"], module: directory.url("a.flowmodule")
+            spec: true, runner: runner, scenarios: directory.url, names: ["retire", "revoked"], module: .file(directory.url("a.flowmodule"))
         )
         try test.run()
         #expect(try arguments == [
@@ -40,12 +40,21 @@ struct ConformanceTestTests {
     }
 
     @Test func findsTheRunnerNextToTheTool() throws {
-        try ConformanceTest(module: directory.url("bundle")).run(toolDirectory: directory.url)
+        try ConformanceTest(module: .file(directory.url("bundle"))).run(toolDirectory: directory.url, path: "")
         #expect(try arguments == [directory.url("bundle").path])
     }
 
+    /// Searched by the tool, not `env`, which would print an error of its own.
+    @Test func findsTheRunnerInPath() throws {
+        try ConformanceTest(module: .file(directory.url("bundle"))).run(toolDirectory: nil, path: "/nonexistent:\(directory.url.path)")
+        #expect(try arguments == [directory.url("bundle").path])
+        #expect(throws: ToolError("flow-module-conformance is neither next to flow-module nor in PATH: reinstall flow-module, or pass --runner")) {
+            try ConformanceTest(module: .file(directory.url("bundle"))).run(toolDirectory: nil, path: "/nonexistent")
+        }
+    }
+
     @Test func failsWhenAScenarioFails() {
-        let test = ConformanceTest(runner: runner, names: ["x", "fails"], module: directory.url("bundle"))
-        #expect(throws: ToolError("flow-module-conformance exited with 1")) { try test.run() }
+        let test = ConformanceTest(runner: runner, names: ["x", "fails"], module: .file(directory.url("bundle")))
+        #expect(throws: ToolError("the module failed the checks above")) { try test.run() }
     }
 }

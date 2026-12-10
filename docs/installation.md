@@ -73,7 +73,7 @@ scripts/install.sh            # 建置並以發行版的 Cask 經 Homebrew 安�
 
 ## flow-module
 
-撰寫第三方模組的命令列工具 `flow-module`（用法見 [`module-sdk.md`](module-sdk.md)）以 Homebrew 的 formula 安裝，版本與 Flow 相同：
+撰寫第三方模組的命令列工具 `flow-module`（用法見 [`module-sdk.md`](module-sdk.md)）以 Homebrew 的 formula 安裝，版本與 Flow 相同，一併安裝 `flow-module test` 執行的 `flow-module-conformance`：
 
 ```sh
 brew install xlanstar/tap/flow-module

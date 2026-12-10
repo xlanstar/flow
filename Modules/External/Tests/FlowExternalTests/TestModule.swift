@@ -14,6 +14,8 @@ final class TestModule {
     static let sdkManifest: [String: any Sendable] = ["id": "com.example.sdk", "name": "SDK", "version": "1.0.0", "abi": 0]
     static let rustManifest: [String: any Sendable] = ["id": "com.example.rust", "name": "Rust", "version": "1.0.0", "abi": 0]
     static let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../TestModules").standardizedFileURL
+    static let allocationCounter = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../Sources/AllocationCounter/AllocationCounter.c").standardizedFileURL
     static let moduleSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../Packages/ModuleSDK").standardizedFileURL
     static let include = moduleSDK.appending(path: "Sources/FlowModuleABI/include")
     static let metalShaders = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../Metal/Shaders").standardizedFileURL
@@ -155,7 +157,7 @@ final class TestModule {
         try await run("clang", [
             "-dynamiclib", "-arch", "arm64", "-mmacosx-version-min=26.0", "-std=c11", "-Wall", "-Wextra", "-Werror",
             "-install_name", "@rpath/Module.dylib", "-I", include.path, "-framework", "CoreVideo", "-framework", "CoreFoundation",
-        ] + module.defines.map { "-D\($0)" } + ["-o", output.path, input.path, sources.appending(path: "AllocationCounter.c").path] + nodes)
+        ] + module.defines.map { "-D\($0)" } + ["-o", output.path, input.path, allocationCounter.path] + nodes)
         try await run("codesign", ["--force", "--sign", "-", output.path])
         return try Data(contentsOf: output)
     }
@@ -180,7 +182,7 @@ final class TestModule {
             "-emit-library", "-static", "-o", directory.appending(path: "libFlowModuleSDK.a").path,
         ] + sdkSources)
         let counter = directory.appending(path: "AllocationCounter.o")
-        try await run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, sources.appending(path: "AllocationCounter.c").path])
+        try await run("clang", ["-c", "-arch", "arm64", "-mmacosx-version-min=26.0", "-o", counter.path, allocationCounter.path])
         let output = directory.appending(path: "Module.dylib")
         try await run("swiftc", common + [
             "-module-name", "SDKModule", "-emit-library", "-I", directory.path, "-L", directory.path, "-lFlowModuleSDK",

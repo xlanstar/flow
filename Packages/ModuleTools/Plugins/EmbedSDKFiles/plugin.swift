@@ -1,25 +1,29 @@
 import Foundation
 import PackagePlugin
 
-/// Embeds what `flow-module` writes and compiles with as `SDKFiles`, so that the tool stays one executable: the templates
-/// in this checkout's `SDK/`, and the Shader ABI headers (`Modules/Metal/Shaders/Include`) for the shaders of projects
-/// SwiftPM does not build.
+/// Embeds what a tool writes or reads as `SDKFiles`, so that it stays one executable: into `flow-module`, the templates
+/// in this checkout's `SDK/` and the Shader ABI headers (`Modules/Metal/Shaders/Include`) for the shaders of projects
+/// SwiftPM does not build; into `flow-module-conformance`, the conformance scenarios.
 @main
 struct EmbedSDKFiles: BuildToolPlugin {
-    /// `SDKFiles`' properties and their directories, relative to the checkout.
+    /// `SDKFiles`' properties and their directories, relative to the checkout, by target.
     static let directories = [
-        ("swiftTemplate", "SDK/swift-template"),
-        ("cTemplate", "SDK/c/template"),
-        ("rustTemplate", "SDK/rust/template"),
-        ("cppTemplate", "SDK/cpp/template"),
-        ("shaderInclude", "Modules/Metal/Shaders/Include"),
+        "FlowModuleCLI": [
+            ("swiftTemplate", "SDK/swift-template"),
+            ("cTemplate", "SDK/c/template"),
+            ("rustTemplate", "SDK/rust/template"),
+            ("cppTemplate", "SDK/cpp/template"),
+            ("shaderInclude", "Modules/Metal/Shaders/Include"),
+        ],
+        "FlowModuleConformance": [("conformanceScenarios", "SDK/conformance/scenarios")],
     ]
 
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {
+        // Both packages are two levels below the checkout.
         let checkout = context.package.directoryURL.appending(path: "../..").standardizedFileURL
         var arguments: [String] = []
         var inputs: [URL] = []
-        for (name, path) in Self.directories {
+        for (name, path) in Self.directories[target.name] ?? [] {
             let directory = checkout.appending(path: path, directoryHint: .isDirectory)
             let files = Self.files(in: directory)
             arguments += ["--embed", name, directory.path] + files

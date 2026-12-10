@@ -16,10 +16,12 @@ class FlowModule < Formula
   depends_on macos: :tahoe
 
   def install
-    bin.install "flow-module"
+    # flow-module test runs flow-module-conformance from next to flow-module.
+    bin.install "flow-module", "flow-module-conformance"
   end
 
   test do
     assert_match "Usage: flow-module", shell_output("#{bin}/flow-module --help")
+    assert_match "Usage: flow-module-conformance", shell_output("#{bin}/flow-module-conformance --help")
   end
 end

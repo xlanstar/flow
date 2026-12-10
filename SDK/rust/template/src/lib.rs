@@ -2,13 +2,13 @@
 
 use flow_module_sdk::*;
 
-flow_module!(MyModule);
+flow_module!(MyModuleModule);
 
-pub struct MyModule {
+pub struct MyModuleModule {
     host: ModuleHost,
 }
 
-impl FlowModule for MyModule {
+impl FlowModule for MyModuleModule {
     fn new(host: ModuleHost) -> Result<Self, ModuleError> {
         Ok(Self { host })
     }

@@ -4,8 +4,8 @@ import FlowModuleFormat
 import Foundation
 import Testing
 
-/// The names of this checkout's scenarios, SPEC.md's or general; `scenariosDecode` reports why if there are none.
-private let scenarios = (try? Scenario.all(in: Scenario.checkout)) ?? []
+/// The names of the built-in scenarios, SPEC.md's or general; `scenariosDecode` reports why if there are none.
+private let scenarios = (try? Scenario.all()) ?? []
 private let specNames = scenarios.filter { $0.scenario.spec == true }.map(\.name)
 private let generalNames = scenarios.filter { $0.scenario.spec != true }.map(\.name)
 
@@ -13,16 +13,24 @@ private let generalNames = scenarios.filter { $0.scenario.spec != true }.map(\.n
 let cargoInstalled = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":")
     .contains { FileManager.default.isExecutableFile(atPath: "\($0)/cargo") }
 
+/// The flow-module-conformance built with this test bundle.
+private let conformanceRunner = Optional(Bundle(for: TestModule.self))
+    .map { $0.bundleURL.deletingLastPathComponent().appending(path: "flow-module-conformance") }
+    .flatMap { FileManager.default.isExecutableFile(atPath: $0.path) ? $0 : nil }
+
 private let templateManifest: [String: any Sendable] = ["id": "com.example.mymodule", "name": "MyModule", "version": "0.1.0", "abi": 0]
 
 /// SDK/conformance/scenarios against each language's example, as `flow-module test` runs them, each scenario a test case
 /// of its own; CI runs each language's tests as a job of its own (.github/workflows/check.yml).
 @MainActor
 struct ConformanceTests {
+    /// Built in, as in this checkout's SDK/conformance/scenarios.
     @Test func scenariosDecode() throws {
-        let scenarios = try Scenario.all(in: Scenario.checkout)
+        let scenarios = try Scenario.all()
         #expect(scenarios.contains { $0.scenario.spec == true })
         #expect(scenarios.contains { $0.scenario.spec != true })
+        let checkout = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../SDK/conformance/scenarios")
+        #expect(try Scenario.all(in: checkout).map(\.name) == scenarios.map(\.name))
     }
 
     /// SyntheticModule.c without nodes: the scenarios of display.node.metal4 are skipped.
@@ -31,7 +39,7 @@ struct ConformanceTests {
     }
 
     @Test(arguments: generalNames) func cModuleGeneral(_ name: String) async throws {
-        try await expectConformance(name, of: TestModule(), skipping: ["nodes"])
+        try await expectConformance(name, of: TestModule(), skipping: ["nodes", "encode"])
     }
 
     /// SyntheticModule.c with SyntheticNode.m's nodes.
@@ -47,6 +55,7 @@ struct ConformanceTests {
             com.example.synthetic.bad-descriptor: descriptor: unknown hook nowhere, expected none
             """#,
             "nodes": "step 2 (prepare): com.example.synthetic.broken: prepare failed: broken on purpose (failed)",
+            "encode": "step 2 (encode): com.example.synthetic.broken: prepare failed: broken on purpose (failed)",
         ])
     }
 
@@ -58,6 +67,7 @@ struct ConformanceTests {
     @Test(arguments: generalNames) func swiftModuleGeneral(_ name: String) async throws {
         try await expectConformance(name, of: TestModule.sdk(), failing: [
             "nodes": "step 2 (prepare): com.example.sdk.broken: prepare failed: broken on purpose (failed)",
+            "encode": "step 2 (encode): com.example.sdk.broken: prepare failed: broken on purpose (failed)",
         ])
     }
 
@@ -69,13 +79,14 @@ struct ConformanceTests {
     @Test(.enabled(if: cargoInstalled), arguments: generalNames) func rustModuleGeneral(_ name: String) async throws {
         try await expectConformance(name, of: TestModule.rust(), failing: [
             "nodes": "step 2 (prepare): com.example.rust.broken: prepare failed: broken on purpose (failed)",
+            "encode": "step 2 (encode): com.example.rust.broken: prepare failed: broken on purpose (failed)",
         ])
     }
 
     /// `flow-module init`'s C template, as any module, passes the general scenarios; it has no nodes.
     @Test(arguments: generalNames) func cTemplate(_ name: String) async throws {
         let source = try String(contentsOf: TestModule.templates.appending(path: "c/template/Sources/MyModule/MyModule.c"), encoding: .utf8)
-        try await expectConformance(name, of: TestModule(source: source, manifest: templateManifest), skipping: ["nodes"])
+        try await expectConformance(name, of: TestModule(source: source, manifest: templateManifest), skipping: ["nodes", "encode"])
     }
 
     /// `flow-module init`'s Swift template, which uses every capability.
@@ -112,6 +123,61 @@ struct ConformanceTests {
         var twice = try scenario("retire")
         twice.steps = Array(twice.steps.prefix(3)) + [ScenarioStep(do: .retire)]
         #expect(await ScenarioRunner(bundle: fixture.bundle.url).run(twice) == .failed("step 4 (retire): already retired"))
+    }
+
+    /// An activation that throws fails its scenario as such, and later scenarios that activate are skipped.
+    @Test func skipsWhatActivatesOnceActivatingFailed() async throws {
+        let fixture = try await TestModule(defines: ["TEST_ACTIVATE_FAILS"])
+        let outcomes = try await outcomes(
+            of: Scenario.all().filter { ["activate", "destroy", "requires"].contains($0.name) },
+            on: fixture.bundle.url,
+            isolation: nil
+        )
+        #expect(outcomes == [
+            .activationFailed(#"step 1 (activate): failed with "activation failed on purpose (failed)", expected nothing"#),
+            .skipped("activate failed"),
+            .passed,
+        ])
+    }
+
+    /// Encodes a frame of each node through Flow's adapter, with Metal's validation, then without it to count
+    /// allocations: the run is the runner's, so the validation scripts/test.sh turns on does not hide them.
+    @Test(.requiresMetal4, .enabled(if: conformanceRunner != nil), arguments: [
+        ([String](), nil),
+        (["TEST_INVERT_SKIPS_OUTPUT"], "step 2 (encode): com.example.synthetic.invert: encode did not write all of pass.output"),
+        (["TEST_INVERT_ALLOCATES"], "step 2 (encode): com.example.synthetic.invert: encode allocated"),
+    ])
+    func encodesEachNode(defines: [String], failure: String?) async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_INVERT_ONLY"] + defines)
+        let outcome = try await isolation().run("encode", scenario("encode"), on: fixture.bundle.url, scenarios: nil)
+        if let failure {
+            guard case .failed(let reason) = outcome else {
+                Issue.record("\(outcome)")
+                return
+            }
+            #expect(reason.hasPrefix(failure))
+        } else {
+            #expect(outcome == .passed)
+        }
+    }
+
+    /// A scenario's crash or hang fails only that scenario.
+    @Test(.enabled(if: conformanceRunner != nil), arguments: [("TEST_ACTIVATE_CRASHES", "crashed: signal 5"), ("TEST_ACTIVATE_HANGS", "timed out after 2 s")])
+    func isolatesEachScenario(define: String, failure: String) async throws {
+        let fixture = try await TestModule(defines: [define])
+        let outcome = try await isolation(timeout: .seconds(2)).run("activate", scenario("activate"), on: fixture.bundle.url, scenarios: nil)
+        #expect(outcome == .failed(failure))
+    }
+
+    /// With the scenarios built in, a copy outside the checkout runs them.
+    @Test(.enabled(if: conformanceRunner != nil)) func runsOutsideTheCheckout() async throws {
+        let fixture = try await TestModule()
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let copy = directory.appending(path: "flow-module-conformance")
+        try FileManager.default.copyItem(at: #require(conformanceRunner), to: copy)
+        try await TestModule.run(copy, ["--scenario", "activate", "--scenario", "requires", fixture.bundle.url.path])
     }
 
     // MARK: flow-module-conformance
@@ -157,7 +223,11 @@ struct ConformanceTests {
     // MARK: Helpers
 
     private func scenario(_ name: String) throws -> Scenario {
-        try #require(Scenario.all(in: Scenario.checkout).first { $0.name == name }).scenario
+        try #require(Scenario.all().first { $0.name == name }).scenario
+    }
+
+    private func isolation(timeout: Duration = .seconds(60)) throws -> Isolation {
+        try Isolation(executable: #require(conformanceRunner), timeout: timeout)
     }
 
     /// `fixture` zipped as flow-module packs it, next to its bundle.

@@ -35,12 +35,19 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
     /// The `.flowmodule` file cannot be read or extracted.
     case invalidArchive(String)
 
+    /// The form of manifest values an author may get wrong.
+    private static let formats = [
+        "version": "use SemVer, e.g. 1.2.0",
+        "placement": #"use "first", "last", {"before": "<id>"}, or {"after": "<id>"}"#,
+        "repository": "use an https URL",
+    ]
+
     public var description: String {
         switch self {
         case .unreadableManifest(let detail): "unreadable Contents/flowmodule.json: \(detail)"
         case .missingField(let key): "flowmodule.json lacks \(key)"
-        case .invalidField(let key): "flowmodule.json has an invalid \(key)"
-        case .invalidID(let id): "invalid module id \(id)"
+        case .invalidField(let key): "flowmodule.json has an invalid \(key)\(Self.formats[key].map { ": \($0)" } ?? "")"
+        case .invalidID(let id): "invalid module id \(id): use reverse DNS, e.g. com.example.hello (letters, digits, and -, with dots)"
         case .reservedID(let id): "module id \(id) uses the reserved prefix dev.lanstar.flow."
         case .unsupportedABI(let abi): "ABI \(abi) is not supported"
         case .missingCapabilities(let capabilities): "missing capabilities: \(capabilities.joined(separator: ", "))"

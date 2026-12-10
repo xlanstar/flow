@@ -13,9 +13,9 @@ struct ToolError: Error, Equatable, CustomStringConvertible {
 enum Tool {
     /// Runs `executable` and returns its standard output; throws with its standard error if it fails. `showsOutput`
     /// passes both to standard error instead, for long tasks such as `swift build`, so that standard output stays the
-    /// result (the archive's path).
+    /// result (the archive's path); `failure` then says what failed, the tool's errors being above it.
     @discardableResult
-    static func run(_ executable: String, _ arguments: [String], showsOutput: Bool = false) throws(ToolError) -> String {
+    static func run(_ executable: String, _ arguments: [String], showsOutput: Bool = false, failure: String? = nil) throws(ToolError) -> String {
         let name = URL(filePath: executable).lastPathComponent
         let process = Process()
         // Through env so `swift` is the one in PATH, as when the author runs it; system tools are given by path.
@@ -40,6 +40,7 @@ enum Tool {
         let result = showsOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
+            if let failure { throw ToolError("\(failure); see the errors above") }
             let message = (try? String(contentsOf: errorFile, encoding: .utf8)) ?? ""
             let detail = message.trimmingCharacters(in: .whitespacesAndNewlines)
             throw ToolError("\(name) failed (\(process.terminationStatus))\(detail.isEmpty ? "" : ": \(detail)")")

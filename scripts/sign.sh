@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Signs the scripts/build.sh app and flow-module with Developer ID and packages a notarized DMG and zip
+# Signs the scripts/build.sh app, flow-module, and flow-module-conformance with Developer ID and packages a notarized DMG
+# and zip
 # (.agents/skills/release/).
 set -euo pipefail
 
@@ -7,9 +8,9 @@ usage() {
     cat <<'USAGE'
 Usage: scripts/sign.sh [--no-notarize]
 
-Signs copies of build/release/Flow.app and build/release/flow-module (scripts/build.sh) with Developer ID and
-Hardened Runtime into build/release/signed/, then packages build/release/Flow-<version>.dmg (signed, notarized,
-stapled) and build/release/flow-module-<version>.zip (notarized), both with Flow.app's version.
+Signs copies of build/release/Flow.app, flow-module, and flow-module-conformance (scripts/build.sh) with Developer ID
+and Hardened Runtime into build/release/signed/, then packages build/release/Flow-<version>.dmg (signed, notarized,
+stapled) and build/release/flow-module-<version>.zip (notarized, both tools), both with Flow.app's version.
 
   --no-notarize  Sign only
 
@@ -35,7 +36,10 @@ esac
 cd "$(dirname "$0")/.."
 out="build/release"
 [[ -d $out/Flow.app ]] || die "$out/Flow.app not found (scripts/build.sh)"
-[[ -f $out/flow-module ]] || die "$out/flow-module not found (scripts/build.sh)"
+readonly tools=(flow-module flow-module-conformance)
+for name in "${tools[@]}"; do
+    [[ -f $out/$name ]] || die "$out/$name not found (scripts/build.sh)"
+done
 
 # "<sha1> <team>" per valid Developer ID Application identity.
 identities="$(security find-identity -v -p codesigning \
@@ -46,11 +50,14 @@ identity="$(awk -v t="$team" '$2 == t { print $1; exit }' <<<"$identities")"
 [[ -n $identity ]] || die "no Developer ID Application identity for team $team"
 
 app="$out/signed/Flow.app"
-tool="$out/signed/flow-module"
+signed_tools=()
 rm -rf "$out/signed" "$out"/Flow-*.dmg "$out"/flow-module-*.zip
-mkdir -p "$out/signed"
+mkdir -p "$out/signed/tools"
 ditto "$out/Flow.app" "$app"
-ditto "$out/flow-module" "$tool"
+for name in "${tools[@]}"; do
+    ditto "$out/$name" "$out/signed/tools/$name"
+    signed_tools+=("$out/signed/tools/$name")
+done
 
 for dir in PlugIns XPCServices Library; do
     [[ ! -e $app/Contents/$dir ]] || die "nested code in Contents/$dir is not signed by this script"
@@ -65,12 +72,16 @@ done
 sign() { codesign --force --sign "$identity" --timestamp --options runtime "$@"; }
 for code in "${nested[@]}"; do sign "$code"; done
 sign --preserve-metadata=entitlements "$app"
-# Without an Info.plist the identifier would be the file name.
-sign --identifier dev.lanstar.flow-module "$tool"
+# Without an Info.plist the identifier would be the file name. The runner loads ad hoc signed modules, as Flow.app does.
+sign --identifier dev.lanstar.flow-module "$out/signed/tools/flow-module"
+sign --identifier dev.lanstar.flow-module-conformance --entitlements packaging/flow-module-conformance.entitlements \
+    "$out/signed/tools/flow-module-conformance"
 
 codesign --verify --deep --strict "$app"
-codesign --verify --strict "$tool"
-for code in "$app" "${nested[@]}" "$tool"; do
+for tool in "${signed_tools[@]}"; do
+    codesign --verify --strict "$tool"
+done
+for code in "$app" "${nested[@]}" "${signed_tools[@]}"; do
     info="$(codesign -dv "$code" 2>&1)"
     [[ $info == *'(runtime)'* && $info == *"TeamIdentifier=$team"* ]] \
         || die "not signed by $team with Hardened Runtime: $code"
@@ -91,9 +102,9 @@ hdiutil create -quiet -volname Flow -srcfolder "$out/dmg" -format ULMO "$dmg"
 rm -rf "$out/dmg"
 codesign --sign "$identity" --timestamp "$dmg"
 
-# The executable at the root, which the formula (packaging/homebrew/flow-module.rb) installs; no AppleDouble files.
+# The executables at the root, which the formula (packaging/homebrew/flow-module.rb) installs; no AppleDouble files.
 zip="$out/flow-module-$version.zip"
-ditto -c -k --norsrc --noextattr --noacl "$tool" "$zip"
+ditto -c -k --norsrc --noextattr --noacl "$out/signed/tools" "$zip"
 
 if $notarize; then
     profile="${NOTARY_PROFILE:-notary}"

@@ -10,11 +10,13 @@ let package = Package(
         .library(name: "FlowModuleFormat", targets: ["FlowModuleFormat"]),
         // The authors' command line tool (docs/architecture/modules.md#sdk).
         .executable(name: "flow-module", targets: ["FlowModuleCLI"]),
+        // Also embeds the conformance scenarios into flow-module-conformance (Modules/External).
+        .plugin(name: "EmbedSDKFiles", targets: ["EmbedSDKFiles"]),
     ],
     targets: [
         .target(name: "FlowModuleFormat"),
         .executableTarget(name: "FlowModuleCLI", dependencies: ["FlowModuleFormat"], plugins: ["EmbedSDKFiles"]),
-        // Embeds SDK/'s templates and the Shader ABI headers into flow-module.
+        // Embeds SDK/'s templates and the Shader ABI headers into flow-module, and the scenarios into the runner.
         .plugin(name: "EmbedSDKFiles", capability: .buildTool(), dependencies: ["EmbedFiles"]),
         .executableTarget(name: "EmbedFiles"),
         .testTarget(name: "FlowModuleFormatTests", dependencies: ["FlowModuleFormat"]),

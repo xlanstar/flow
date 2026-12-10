@@ -11,11 +11,13 @@ import Metal
 import Synchronization
 
 /// How a scenario ended.
-enum Outcome: Equatable {
+enum Outcome: Equatable, Codable {
     case passed
-    /// The module does not use a capability the scenario needs, or there is no Metal 4 GPU.
+    /// The module does not use a capability the scenario needs, there is no Metal 4 GPU, or activating failed before.
     case skipped(String)
     case failed(String)
+    /// Failed in an `activate` step that expected no error: later scenarios that activate are skipped.
+    case activationFailed(String)
 }
 
 /// Runs scenarios on copies of one module bundle: Flow keeps a loaded image, and its entry point runs once.
@@ -48,7 +50,8 @@ struct ScenarioRunner {
             } catch let skip as SkippedStep {
                 return .skipped(skip.reason)
             } catch {
-                return .failed("step \(index + 1) (\(step.do.rawValue)): \(error)")
+                let reason = "step \(index + 1) (\(step.do.rawValue)): \(error)"
+                return session.activationFailed ? .activationFailed(reason) : .failed(reason)
             }
         }
         return .passed
@@ -93,6 +96,8 @@ private final class ScenarioSession {
     let capabilities: Set<String>
     private var module: NativeModule?
     private var registrar: RecordingComponentRegistrar?
+    /// An `activate` step that expected no error threw.
+    private(set) var activationFailed = false
     /// The ids the activation before the last registered, by capability.
     private var previousRegistrations: [String: [String]]?
 
@@ -119,6 +124,7 @@ private final class ScenarioSession {
             throw problem
         } catch {
             failure = String(describing: error)
+            activationFailed = step.do == .activate && step.error == nil
         }
         if failure != step.error.map(expand) {
             problems.append("failed with \(failure.map { "\"\($0)\"" } ?? "nothing"), expected \(step.error.map { "\"\(expand($0))\"" } ?? "nothing")")
@@ -165,6 +171,8 @@ private final class ScenarioSession {
             try render(step)
         case .prepare:
             try prepareNodes()
+        case .encode:
+            try encodeNodes()
         case .retire:
             try await retire(step)
         }
@@ -252,6 +260,28 @@ private final class ScenarioSession {
             do {
                 _ = try node.configure(input: spec, context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128)))
                 try node.prepare(device: device)
+            } catch {
+                throw ScenarioFailure("\(node.descriptor.id): \(error)")
+            }
+        }
+    }
+
+    private func encodeNodes() throws {
+        let nodes = registrar?.renderNodes.compactMap { $0 as? any Metal4ShaderNode } ?? []
+        guard !nodes.isEmpty else { return }
+        let runner: NodePassRunner
+        do {
+            runner = try NodePassRunner()
+        } catch {
+            throw SkippedStep(reason: "no Metal 4 GPU")
+        }
+        // Metal's debug layer allocates in every call.
+        let countsAllocations = !["MTL_DEBUG_LAYER", "MTL_SHADER_VALIDATION"].contains { ProcessInfo.processInfo.environment[$0] == "1" }
+        // Flow binds a node's bindings, which this pass cannot make.
+        for node in nodes where node.descriptor.bindings.isEmpty {
+            guard case .display(let hook) = node.descriptor.placement else { continue }
+            do {
+                try runner.encodeFrame(node, hook: hook, countsAllocations: countsAllocations)
             } catch {
                 throw ScenarioFailure("\(node.descriptor.id): \(error)")
             }

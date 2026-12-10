@@ -16,7 +16,15 @@ let package = Package(
         .target(
             name: "MyModule",
             dependencies: [.product(name: "FlowModuleABI", package: "flow-module-sdk")],
-            publicHeadersPath: "."
+            // FlowMetalLibrary compiles Shaders/*.metal into MyModule.metallib; SwiftPM must not compile them too.
+            exclude: ["Shaders"],
+            publicHeadersPath: ".",
+            plugins: [.plugin(name: "FlowMetalLibrary", package: "flow-module-sdk")]
+        ),
+        // Swift tests of the C module, with FlowModuleSDKTesting's fake Flow.
+        .testTarget(
+            name: "MyModuleTests",
+            dependencies: ["MyModule", .product(name: "FlowModuleSDKTesting", package: "flow-module-sdk")]
         ),
     ]
 )

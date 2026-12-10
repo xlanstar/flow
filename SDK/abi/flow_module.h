@@ -1,7 +1,6 @@
 // Flow module ABI: the C interface a third-party module implements and Flow calls, loaded in process from a
 // .flowmodule bundle (docs/architecture/modules.md#外部模組). C11, C++, or Objective-C (ARC or not); Swift imports it as
-// FlowModuleABI.
-// Each struct mirrors the FlowModuleAPI type named in its comment and keeps its semantics.
+// FlowModuleABI. Names in parentheses are the Swift SDK's.
 //
 // Rules. ABI 0 is a preview: anything may change in any release.
 // - Entry: a module exports flow_module_v<major> for each major it supports; Flow calls the newest it knows.
@@ -27,8 +26,32 @@
 //   never cross the boundary.
 // - Errors: a function that can fail returns FLOW_OK or a FLOW_ERROR_*, and may describe it with FlowHost.error_set.
 //   A `FlowError *` argument is never NULL.
-// - Threads: each function keeps the thread and blocking rules of the method it mirrors. A method that is `async`
-//   there takes a completion here, called exactly once, on any thread.
+// - Threads: each struct or function notes where Flow calls it and whether it may block. A function that completes
+//   later takes a completion, called exactly once, on any thread.
+//
+// A module whose media source opens hello:// URLs (docs/module-sdk.md has it whole; `flow-module test` checks a
+// module through Flow's loader):
+//
+//   static const FlowStr uses[] = {FLOW_STR(FLOW_CAP_MEDIA_SOURCE)};
+//
+//   static int32_t open_hello(void *ctx, FlowStr url, FlowMediaSource *source, FlowError *error) {
+//       ... // fill `source`: its size, ctx, and functions
+//   }
+//
+//   static int32_t activate(void *ctx, const FlowComponentRegistry *registry, FlowError *error) {
+//       static const FlowStr schemes[] = {FLOW_STR("hello")};
+//       FlowComponentInfo info = {.size = sizeof info, .id = FLOW_STR("com.example.hello.source"), .schemes = schemes,
+//                                 .scheme_count = 1};
+//       FlowMediaSourceFactory factory = {.size = sizeof factory, .open = open_hello};
+//       return registry->register_media_source(registry->ctx, &info, &factory, error);
+//   }
+//
+//   int32_t flow_module_v0(const FlowHost *host, FlowModule *module, FlowError *error) {
+//       module->uses = uses;
+//       module->use_count = sizeof uses / sizeof uses[0];
+//       module->activate = activate;
+//       return FLOW_OK;
+//   }
 #ifndef FLOW_MODULE_H
 #define FLOW_MODULE_H
 
@@ -66,10 +89,15 @@ typedef struct FlowStr {
     uint64_t length;
 } FlowStr;
 
-/// Initializer of a FlowStr from a string literal, e.g. `static const FlowStr uses[] = {FLOW_STR(FLOW_CAP_VIDEO_DECODER)};`.
-#define FLOW_STR(literal) {(literal), sizeof(literal) - 1}
+/// A FlowStr of a string literal, as an argument or an initializer, e.g.
+/// `static const FlowStr uses[] = {FLOW_STR(FLOW_CAP_VIDEO_DECODER)};`.
+#ifdef __cplusplus
+#define FLOW_STR(literal) (FlowStr{(literal), sizeof(literal) - 1})
+#else
+#define FLOW_STR(literal) ((FlowStr){(literal), sizeof(literal) - 1})
+#endif
 
-/// MediaTime: `value / timescale` seconds. `timescale` 0 means none.
+/// `value / timescale` seconds (MediaTime). `timescale` 0 means none.
 typedef struct FlowTime {
     int64_t value;
     int32_t timescale;
@@ -94,11 +122,12 @@ typedef void *FlowMTLResidencySet;
 /// Not an error: FlowDemuxer.read_packet at the end of the stream.
 #define FLOW_END_OF_STREAM 1
 #define FLOW_ERROR_FAILED (-1)
-/// VideoDecoderError.resetRequired: the decoder recovered but lost its reference frames.
+/// FlowVideoDecoder.decode or drain: the decoder recovered (e.g. rebuilt its session) but lost its reference frames;
+/// Flow keeps it, flushes it, and decodes again from a keyframe.
 #define FLOW_ERROR_RESET_REQUIRED (-2)
-/// RegistrationError.duplicate.
+/// Registering an id that is already registered.
 #define FLOW_ERROR_DUPLICATE (-3)
-/// RegistrationError.revoked: the module was deactivated.
+/// The module was deactivated, e.g. a FlowComponentRegistry kept past `deactivate`.
 #define FLOW_ERROR_REVOKED (-4)
 /// A capability is missing from Flow or from FlowModule.uses.
 #define FLOW_ERROR_INCOMPATIBLE (-5)
@@ -107,7 +136,7 @@ typedef void *FlowMTLResidencySet;
 /// the module frees one it passed to Flow with FlowHost.error_clear.
 typedef struct FlowError {
     uint32_t size;
-    /// A short English phrase for logs and PlayerError.detail.
+    /// A short English phrase for logs and the error the user sees.
     FlowStr message;
 } FlowError;
 
@@ -140,15 +169,14 @@ typedef struct FlowHost {
     void (*ref_release)(void *ctx, FlowRef *ref);
     /// Frees the message Flow set in `error` and zeroes it: for an error the module passed to a function of Flow's.
     void (*error_clear)(void *ctx, FlowError *error);
-    /// ModuleContext.storage, from the first FlowModule.activate on: the module's own directory, made on the first call,
-    /// as a path valid for the life of the process. Fails where Flow keeps no files for modules.
+    /// From the first FlowModule.activate on: the module's own directory for files, made on the first call, as a path
+    /// valid for the life of the process. Fails where Flow keeps no files for modules.
     int32_t (*storage_directory)(void *ctx, FlowStr *path, FlowError *error);
     /// The bundle's Contents/Resources/ (e.g. a metallib) as a path valid for the life of the process. Fails if the
     /// bundle has none.
     int32_t (*resources_directory)(void *ctx, FlowStr *path, FlowError *error);
     /// The manifest's id, valid for the life of the process. Every FlowComponentInfo.id starts with it and a dot, e.g.
-    /// `com.example.av1.decoder`; registering any other fails. Added in ABI 0 without a capability: check `size` first,
-    /// as Flow before it ends FlowHost before this field.
+    /// `com.example.av1.decoder`; registering any other fails.
     FlowStr module_id;
 } FlowHost;
 
@@ -162,7 +190,7 @@ typedef struct FlowHost {
 #define FLOW_COLOR_RANGE_FULL 1
 #define FLOW_CHROMA_LOCATION_UNSPECIFIED 255
 
-/// HDRMetadata: SMPTE ST 2086 mastering display and CTA-861.3 content light level.
+/// Static HDR metadata: SMPTE ST 2086 mastering display and CTA-861.3 content light level.
 typedef struct FlowHDRMetadata {
     uint32_t size;
     /// cd/m²; 0 if unknown.
@@ -175,7 +203,7 @@ typedef struct FlowHDRMetadata {
     double display_luminance_max;
 } FlowHDRMetadata;
 
-/// VideoFormat: compressed video stream parameters.
+/// A compressed video stream's parameters.
 typedef struct FlowVideoFormat {
     uint32_t size;
     /// Container's FourCC for the codec (FFmpeg's codec_tag); 0 if none.
@@ -223,7 +251,7 @@ typedef struct FlowVideoFormat {
     uint64_t extradata_size;
 } FlowVideoFormat;
 
-/// AudioFormat: compressed audio stream parameters.
+/// A compressed audio stream's parameters.
 typedef struct FlowAudioFormat {
     uint32_t size;
     uint32_t codec_tag;
@@ -240,7 +268,7 @@ typedef struct FlowAudioFormat {
     uint64_t extradata_size;
 } FlowAudioFormat;
 
-/// SubtitleFormat.
+/// A subtitle stream's parameters.
 typedef struct FlowSubtitleFormat {
     uint32_t size;
     uint32_t codec_tag;
@@ -258,7 +286,7 @@ typedef struct FlowSubtitleFormat {
 #define FLOW_TRACK_AUDIO 2
 #define FLOW_TRACK_SUBTITLE 3
 
-/// Track: one stream of a container.
+/// One stream of a container.
 typedef struct FlowTrack {
     uint32_t size;
     /// Matches FlowPacket.track_index.
@@ -275,7 +303,7 @@ typedef struct FlowTrack {
     FlowStr title;
 } FlowTrack;
 
-/// Attachment: a file embedded in the container, e.g. a font for subtitles.
+/// A file embedded in the container, e.g. a font for subtitles.
 typedef struct FlowAttachment {
     uint32_t size;
     FlowStr name;
@@ -286,7 +314,7 @@ typedef struct FlowAttachment {
 
 // MARK: Data plane
 
-/// Packet: a compressed access unit.
+/// A compressed access unit.
 typedef struct FlowPacket {
     uint32_t size;
     int32_t track_index;
@@ -309,7 +337,7 @@ typedef struct FlowPacket {
     uint8_t is_discardable;
 } FlowPacket;
 
-/// VideoFrame: a decoded picture.
+/// A decoded picture.
 typedef struct FlowVideoFrame {
     uint32_t size;
     uint32_t generation;
@@ -331,7 +359,7 @@ typedef struct FlowVideoFrame {
 
 // MARK: Media sources
 
-/// MediaSource: random-access bytes.
+/// Random-access bytes of a URL, e.g. a file on a server, that a demuxer reads.
 typedef struct FlowMediaSource {
     uint32_t size;
     void *ctx;
@@ -350,7 +378,8 @@ typedef struct FlowMediaSource {
     void (*destroy)(void *ctx);
 } FlowMediaSource;
 
-/// MediaSourceFactory.
+/// Opens URLs of the schemes in its FlowComponentInfo into FlowMediaSources; registered with
+/// FlowComponentRegistry.register_media_source (FLOW_CAP_MEDIA_SOURCE).
 typedef struct FlowMediaSourceFactory {
     uint32_t size;
     void *ctx;
@@ -359,7 +388,7 @@ typedef struct FlowMediaSourceFactory {
     void (*destroy)(void *ctx);
 } FlowMediaSourceFactory;
 
-/// MediaOpener, from Flow: for demuxers that open further URLs (playlists, segments).
+/// From Flow: opens further URLs for a demuxer (playlists, segments).
 typedef struct FlowMediaOpener {
     uint32_t size;
     void *ctx;
@@ -379,7 +408,8 @@ typedef struct FlowMediaOpener {
 #define FLOW_SEEK_KEYFRAME 0
 #define FLOW_SEEK_EXACT 1
 
-/// Demuxer: every function but `cancel` and `destroy` runs on the Demux thread.
+/// Reads packets of a container's tracks from a FlowMediaSource. Every function but `cancel` and `destroy` runs on
+/// the Demux thread.
 typedef struct FlowDemuxer {
     uint32_t size;
     void *ctx;
@@ -405,7 +435,8 @@ typedef struct FlowDemuxer {
     void (*destroy)(void *ctx);
 } FlowDemuxer;
 
-/// DemuxerFactory.
+/// Makes FlowDemuxers for the containers it recognizes; registered with FlowComponentRegistry.register_demuxer
+/// (FLOW_CAP_MEDIA_DEMUXER).
 typedef struct FlowDemuxerFactory {
     uint32_t size;
     void *ctx;
@@ -419,12 +450,12 @@ typedef struct FlowDemuxerFactory {
 
 // MARK: Decoders
 
-/// DecoderSupport; FLOW_SUPPORT_HARDWARE is preferred over FLOW_SUPPORT_SOFTWARE.
+/// What a decoder factory's `support` returns; FLOW_SUPPORT_HARDWARE is preferred over FLOW_SUPPORT_SOFTWARE.
 #define FLOW_SUPPORT_NONE 0
 #define FLOW_SUPPORT_SOFTWARE 1
 #define FLOW_SUPPORT_HARDWARE 2
 
-/// VideoPixelFormat: decoded Y'CbCr layouts in IOSurface-backed CVPixelBuffers, named by the CoreVideo pixel format
+/// Decoded Y'CbCr layouts in IOSurface-backed CVPixelBuffers, named by the CoreVideo pixel format
 /// type of the video range. A full-range frame's buffer has CoreVideo's full-range type where one exists (`420f`,
 /// `xf20`, `f420`); its range is FlowVideoFrame.color_range. Samples wider than 8 bits are 16-bit little-endian.
 /// 8-bit 4:2:0, Y' plane and interleaved CbCr plane (`420v`).
@@ -456,10 +487,10 @@ typedef struct FlowDemuxerFactory {
 /// 10-bit 4:4:4, three planes, in the low bits, FFmpeg's yuv444p10le (Flow's `Fx44`, both ranges).
 #define FLOW_PIXEL_FORMAT_YUV444P10 0x46783434u
 
-/// VideoDecoderLimits.maxOutputDelay.
+/// The most FlowVideoDecoder.output_delay may be.
 #define FLOW_VIDEO_DECODER_MAX_OUTPUT_DELAY 24
 
-/// FrameSink, from Flow; never blocks. Valid until the decoder is destroyed.
+/// From Flow: where a video decoder pushes its frames; never blocks. Valid until the decoder is destroyed.
 typedef struct FlowFrameSink {
     uint32_t size;
     void *ctx;
@@ -470,9 +501,9 @@ typedef struct FlowFrameSink {
     void (*frames_in_flight_did_decrease)(void *ctx);
 } FlowFrameSink;
 
-/// VideoDecoder: every function but `destroy` runs on the Video decode thread. Frames are IOSurface-backed in
-/// `output_format`, with their color filled in and not converted, in increasing PTS order, with the packet's
-/// generation; a discardable packet yields no frame.
+/// Decodes packets into frames. Every function but `destroy` runs on the Video decode thread. Frames are
+/// IOSurface-backed in `output_format`, with their color filled in and not converted, in increasing PTS order, with the
+/// packet's generation; a discardable packet yields no frame.
 typedef struct FlowVideoDecoder {
     uint32_t size;
     void *ctx;
@@ -495,7 +526,7 @@ typedef struct FlowVideoDecoder {
     void (*destroy)(void *ctx);
 } FlowVideoDecoder;
 
-/// What VideoDecoderFactory.make takes.
+/// What FlowVideoDecoderFactory.make takes.
 typedef struct FlowVideoDecoderConfiguration {
     uint32_t size;
     const FlowVideoFormat *format;
@@ -508,7 +539,8 @@ typedef struct FlowVideoDecoderConfiguration {
     uint8_t background;
 } FlowVideoDecoderConfiguration;
 
-/// VideoDecoderFactory.
+/// Makes FlowVideoDecoders for the formats it supports; registered with FlowComponentRegistry.register_video_decoder
+/// (FLOW_CAP_VIDEO_DECODER).
 typedef struct FlowVideoDecoderFactory {
     uint32_t size;
     void *ctx;
@@ -522,7 +554,7 @@ typedef struct FlowVideoDecoderFactory {
     void (*destroy)(void *ctx);
 } FlowVideoDecoderFactory;
 
-/// PCMFormat: interleaved native-endian Float32 samples.
+/// Interleaved native-endian Float32 samples.
 typedef struct FlowPCMFormat {
     uint32_t size;
     int32_t sample_rate;
@@ -531,7 +563,7 @@ typedef struct FlowPCMFormat {
     FlowStr passthrough;
 } FlowPCMFormat;
 
-/// PCMSink, from Flow: the PCM ring. Valid until the decoder is destroyed.
+/// From Flow: where an audio decoder writes its PCM. Valid until the decoder is destroyed.
 typedef struct FlowPCMSink {
     uint32_t size;
     void *ctx;
@@ -541,8 +573,8 @@ typedef struct FlowPCMSink {
     void (*write)(void *ctx, const float *samples, uint64_t sample_count, FlowTime pts);
 } FlowPCMSink;
 
-/// AudioDecoder: every function but `destroy` runs on the Audio decode thread. Applies the packet's trim and
-/// discardable flag to the output.
+/// Decodes packets into PCM. Every function but `destroy` runs on the Audio decode thread. Applies the packet's trim
+/// and discardable flag to the output.
 typedef struct FlowAudioDecoder {
     uint32_t size;
     void *ctx;
@@ -555,7 +587,7 @@ typedef struct FlowAudioDecoder {
     void (*destroy)(void *ctx);
 } FlowAudioDecoder;
 
-/// What AudioDecoderFactory.make takes.
+/// What FlowAudioDecoderFactory.make takes.
 typedef struct FlowAudioDecoderConfiguration {
     uint32_t size;
     const FlowAudioFormat *format;
@@ -563,7 +595,8 @@ typedef struct FlowAudioDecoderConfiguration {
     const FlowPCMFormat *output;
 } FlowAudioDecoderConfiguration;
 
-/// AudioDecoderFactory.
+/// Makes FlowAudioDecoders for the formats it supports; registered with FlowComponentRegistry.register_audio_decoder
+/// (FLOW_CAP_AUDIO_DECODER).
 typedef struct FlowAudioDecoderFactory {
     uint32_t size;
     void *ctx;
@@ -578,11 +611,11 @@ typedef struct FlowAudioDecoderFactory {
     void (*destroy)(void *ctx);
 } FlowAudioDecoderFactory;
 
-/// SubtitleKind.
+/// What FlowSubtitleDecoder.kind returns: text events in ASS, or bitmaps.
 #define FLOW_SUBTITLE_ASS 0
 #define FLOW_SUBTITLE_BITMAP 1
 
-/// ASSEvent.
+/// A text subtitle event.
 typedef struct FlowASSEvent {
     uint32_t size;
     FlowTime pts;
@@ -592,7 +625,7 @@ typedef struct FlowASSEvent {
     FlowStr line;
 } FlowASSEvent;
 
-/// BitmapRect: premultiplied BGRA rows of `stride` bytes.
+/// A bitmap of a subtitle event: premultiplied BGRA rows of `stride` bytes.
 typedef struct FlowBitmapRect {
     uint32_t size;
     int32_t x;
@@ -603,7 +636,7 @@ typedef struct FlowBitmapRect {
     const uint8_t *pixels;
 } FlowBitmapRect;
 
-/// BitmapEvent.
+/// A bitmap subtitle event.
 typedef struct FlowBitmapEvent {
     uint32_t size;
     FlowTime pts;
@@ -617,7 +650,7 @@ typedef struct FlowBitmapEvent {
     uint32_t rect_count;
 } FlowBitmapEvent;
 
-/// Where SubtitleDecoder.decode appends events, from Flow; Flow copies them.
+/// From Flow: where FlowSubtitleDecoder.decode adds events; Flow copies them.
 typedef struct FlowSubtitleEventSink {
     uint32_t size;
     void *ctx;
@@ -625,7 +658,7 @@ typedef struct FlowSubtitleEventSink {
     void (*add_bitmap)(void *ctx, const FlowBitmapEvent *event);
 } FlowSubtitleEventSink;
 
-/// SubtitleDecoder: every function but `destroy` runs on the Subtitle thread.
+/// Decodes packets into subtitle events. Every function but `destroy` runs on the Subtitle thread.
 typedef struct FlowSubtitleDecoder {
     uint32_t size;
     void *ctx;
@@ -640,7 +673,8 @@ typedef struct FlowSubtitleDecoder {
     void (*destroy)(void *ctx);
 } FlowSubtitleDecoder;
 
-/// SubtitleDecoderFactory.
+/// Makes FlowSubtitleDecoders for the formats it supports; registered with
+/// FlowComponentRegistry.register_subtitle_decoder (FLOW_CAP_SUBTITLE_DECODER).
 typedef struct FlowSubtitleDecoderFactory {
     uint32_t size;
     void *ctx;
@@ -653,28 +687,28 @@ typedef struct FlowSubtitleDecoderFactory {
 
 // MARK: Display Graph nodes
 
-/// RuntimeID of Flow's Metal 4 Display Graph runtime.
+/// FlowDisplayNode.runtime of Flow's Metal 4 Display Graph runtime.
 #define FLOW_RUNTIME_METAL4 "metal4"
 
-/// DisplayPixelFormat.
+/// Pixel formats of the Display Graph's textures.
 #define FLOW_DISPLAY_FORMAT_BGRA8 0
 #define FLOW_DISPLAY_FORMAT_RGB10A2 1
 #define FLOW_DISPLAY_FORMAT_BGR10A2 2
 #define FLOW_DISPLAY_FORMAT_RGBA16F 3
 
-/// NodeSpec: a node's input or output.
+/// A node's input or output.
 typedef struct FlowNodeSpec {
     uint32_t size;
     int32_t width;
     int32_t height;
     /// FLOW_DISPLAY_FORMAT_*.
     int32_t pixel_format;
-    /// TextureTransform.offset, normalized to the picture (mpv NAME_off in texels).
+    /// Where the texture's samples sit, normalized to the picture (mpv NAME_off in texels).
     double offset_x;
     double offset_y;
 } FlowNodeSpec;
 
-/// ScratchTexture.Format.
+/// FlowScratchTexture.format.
 #define FLOW_SCRATCH_FORMAT_R16F 0
 #define FLOW_SCRATCH_FORMAT_RG16F 1
 #define FLOW_SCRATCH_FORMAT_RGBA16F 2
@@ -682,7 +716,7 @@ typedef struct FlowNodeSpec {
 #define FLOW_SCRATCH_FORMAT_RG32F 4
 #define FLOW_SCRATCH_FORMAT_RGBA32F 5
 
-/// ScratchTexture: a texture Flow makes for the node's pass alone, e.g. between its dispatches.
+/// A texture Flow makes for the node's pass alone, e.g. between its dispatches.
 typedef struct FlowScratchTexture {
     uint32_t size;
     int32_t width;
@@ -691,8 +725,8 @@ typedef struct FlowScratchTexture {
     int32_t format;
 } FlowScratchTexture;
 
-/// NodeTextures: what the node's pass writes, which configure fills. Flow zeroes it and each struct it points to, and
-/// sets their `size`.
+/// What the node's pass writes, which `configure` fills. Flow zeroes it and each struct it points to, and sets their
+/// `size`.
 typedef struct FlowNodeTextures {
     uint32_t size;
     FlowNodeSpec *output;
@@ -702,51 +736,53 @@ typedef struct FlowNodeTextures {
     uint32_t scratch_count;
 } FlowNodeTextures;
 
-/// ShaderNode: a Display Graph node (docs/architecture/rendering.md#runtime-介面). Flow copies it, and its runtime
+/// A Display Graph node (docs/architecture/rendering.md#runtime-介面); registered with
+/// FlowComponentRegistry.register_display_node (FLOW_CAP_DISPLAY_NODE). Flow copies it, and its runtime
 /// interface, at registration. `destroy` runs once, on the main thread, after the module was deactivated, every
 /// pipeline that ran the node was released, the GPU finished every frame that ran it, and every other call returned:
 /// the node may then free its pipeline states, textures, and residency set.
 ///
-/// `descriptor` is NodeDescriptor as JSON, `context` NodeContext; keys are the Swift names, sizes `{width, height}`:
+/// `descriptor` and `context` are JSON objects (NodeDescriptor, NodeContext), sizes `{width, height}`:
 ///   {"hook": "main", "isPointwise": true, "readsInput": true, "colorSpace": "nonlinearRGB", "qualityLevels": 1,
 ///    "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
 ///   {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
 ///    "sourcePeak": null, "targetPeak": null,
 ///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
-/// Only `hook` is required; the rest default as NodeDescriptor.init. Hooks: plane(luma), plane(chroma), plane(alpha),
-/// plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native, main, linear, sigmoid, pre-kernel, scale,
-/// post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr, nonlinearRGB, linearRGB. Property values
-/// are encoded as MCP shows them (docs/mcp.md#播放狀態).
+/// Only `hook` is required; the others default to false, true, the hook's color space, 1, [], [], and none. Hooks:
+/// plane(luma), plane(chroma), plane(alpha), plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native,
+/// main, linear, sigmoid, pre-kernel, scale, post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr,
+/// nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#播放狀態).
 typedef struct FlowDisplayNode {
     uint32_t size;
     void *ctx;
-    /// RuntimeID that runs it, e.g. FLOW_RUNTIME_METAL4.
+    /// The runtime that runs it, e.g. FLOW_RUNTIME_METAL4.
     FlowStr runtime;
-    /// NodeDescriptor as JSON, read once at registration; its id is FlowComponentInfo.id.
+    /// Read once at registration; its id is FlowComponentInfo.id.
     FlowStr descriptor;
     /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
     /// `input` and `context`, and any scratch textures, into `textures`. Fail to leave the node out of this plan; check
     /// here what needs no device, e.g. that the shader library exists.
     int32_t (*configure)(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures, FlowError *error);
-    /// RenderNode.setQuality, between two frames; must not block or allocate. NULL with one quality level.
+    /// Picks a quality level below "qualityLevels" (0 is the best) between two frames, when Flow is short of GPU time;
+    /// must not block or allocate. NULL with one quality level.
     void (*set_quality)(void *ctx, int32_t level);
     /// The runtime's interface, called with `ctx`: for FLOW_RUNTIME_METAL4 a FlowMetal4Node. Read during the call.
     const void *runtime_interface;
     void (*destroy)(void *ctx);
 } FlowDisplayNode;
 
-/// Metal4NodeTexture: a texture the node binds.
+/// A texture the node binds.
 typedef struct FlowMetal4NodeTexture {
     uint32_t size;
     FlowMTLTexture texture;
-    /// TextureTransform.offset.
+    /// As in FlowNodeSpec.
     double offset_x;
     double offset_y;
     /// Scales its samples to normalized code values (mpv NAME_mul).
     float multiplier;
 } FlowMetal4NodeTexture;
 
-/// Metal4NodePass: one frame of the node's pass.
+/// One frame of the node's pass.
 typedef struct FlowMetal4NodePass {
     uint32_t size;
     /// The picture at its hook. Without "readsInput", its memory may hold another texture: do not bind it.
@@ -763,7 +799,8 @@ typedef struct FlowMetal4NodePass {
     void *uniforms;
     uint64_t uniform_address;
     uint32_t uniform_length;
-    /// VSyncTiming.headroom: a `tonemap` node without "targetPeak" maps to it times SDR white.
+    /// The display's current EDR headroom (peak over SDR white): a `tonemap` node without "targetPeak" maps to it times
+    /// SDR white.
     double headroom;
     /// This frame's FlowFrameInfo (Shaders/Include/Flow/ShaderABI.h), `frame_info_length` bytes. Its fields are only
     /// appended and FLOW_TRANSFER_* never change: copy min(length, sizeof) and zero the rest.
@@ -775,8 +812,8 @@ typedef struct FlowMetal4NodePass {
     uint32_t scratch_count;
 } FlowMetal4NodePass;
 
-/// Metal4ShaderNode: what FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4, called with the
-/// FlowDisplayNode's ctx.
+/// What FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4 (FLOW_CAP_DISPLAY_NODE_METAL4), called
+/// with the FlowDisplayNode's ctx.
 typedef struct FlowMetal4Node {
     uint32_t size;
     /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: compile
@@ -806,7 +843,8 @@ typedef struct FlowComponentInfo {
     uint32_t scheme_count;
 } FlowComponentInfo;
 
-/// ComponentRegistry, from Flow. Main thread, from `activate` until `deactivate`; afterwards FLOW_ERROR_REVOKED. Flow
+/// From Flow: registers the module's components. Main thread, from `activate` until `deactivate`; afterwards
+/// FLOW_ERROR_REVOKED. Each function needs its capability in both FlowHost.capabilities and FlowModule.uses. Flow
 /// copies `info` and the factory, and calls the factory's `destroy` when it no longer uses it, on any thread, after
 /// every other call returned and every object it made was destroyed. On an error the module keeps the factory.
 typedef struct FlowComponentRegistry {
@@ -828,7 +866,7 @@ typedef struct FlowComponentRegistry {
                                      FlowError *error);
 } FlowComponentRegistry;
 
-/// FlowModule, filled by the entry point.
+/// The module, filled by the entry point.
 typedef struct FlowModule {
     uint32_t size;
     void *ctx;

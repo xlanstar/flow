@@ -33,13 +33,16 @@ fn with_counters<R>(body: impl FnOnce(&mut HashMap<String, i64>) -> R) -> R {
     body(COUNTERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get_or_insert_default())
 }
 
-/// Also counts in "used_after_destroy" an event after FlowModule.destroy.
+/// Also counts in "used_after_destroy" an event after FlowModule.destroy. Allocates only for a new name, so counting in
+/// a node's encode passes `flow-module test`'s allocation check.
 fn count(name: &str) {
     let late = DESTROYED.load(Ordering::Relaxed);
     with_counters(|counters| {
-        *counters.entry(name.to_owned()).or_default() += 1;
-        if late {
-            *counters.entry("used_after_destroy".to_owned()).or_default() += 1;
+        for name in [name].into_iter().chain(late.then_some("used_after_destroy")) {
+            match counters.get_mut(name) {
+                Some(count) => *count += 1,
+                None => _ = counters.insert(name.to_owned(), 1),
+            }
         }
     });
 }

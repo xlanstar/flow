@@ -7,7 +7,7 @@
 1. 確認 tag 與 `MARKETING_VERSION` 一致，並從 `CHANGELOG.md` 取出 `[<version>]` 段落；任一不符則中止
 2. 建置 FFmpeg、libass、dav1d、glslang 與 SPIRV-Cross（以 `scripts/build-ffmpeg.sh`、`scripts/build-libass.sh`、`scripts/build-dav1d.sh`、`scripts/build-glslang.sh` 與共用的 `scripts/lib/vendor.sh` 的雜湊快取；libass、dav1d 需要 meson、ninja，glslang 需要 cmake、ninja）
 3. 匯入簽章憑證與 notarytool 憑證到暫時鑰匙圈
-4. `scripts/generate-project.sh`、`scripts/build.sh`、`scripts/sign.sh`：Flow.app 與 `flow-module`
+4. `scripts/generate-project.sh`、`scripts/build.sh`、`scripts/sign.sh`：Flow.app、`flow-module` 與 `flow-module-conformance`
 5. 建立 GitHub Release：DMG、`flow-module-<version>.zip`，以及 FFmpeg、FriBidi（LGPL）的原始碼 tarball 與 `BUILD_CONFIG.txt`。只有最高版本標為 Latest，backport 不會蓋過最新版
 6. 最高版本才更新 tap（§3）；獨立的 `tap` job，失敗時可單獨重跑
 7. 最高版本才部署網站：`website` job 以 tag 呼叫 `.github/workflows/website.yml`；backport 不會以舊版文件覆蓋網站
@@ -60,7 +60,7 @@ gh secret set CLOUDFLARE_ACCOUNT_ID --body <account-id>
 - 範本為 `packaging/homebrew/flow.rb`（Cask）與 `packaging/homebrew/flow-module.rb`（formula），`@VERSION@`、`@SHA256@` 由 CI 代入後寫到 tap 的 `Casks/flow.rb` 與 `Formula/flow-module.rb`，同一個 commit `flow <version>`。只改範本，不直接改 tap。
 - `scripts/install.sh` 以同一 Cask 範本經 local tap `local/flow` 安裝本機建置，可在發行前驗證範本。
 - SHA-256 取自已發布的 DMG 與 zip，即使用者下載的檔案；寫入前以 `brew style` 檢查。
-- Formula 安裝 zip 中預先建置、已 notarize 的 `flow-module`，不從原始碼建置。
+- Formula 安裝 zip 中預先建置、已 notarize 的 `flow-module` 與 `flow-module-conformance`，不從原始碼建置。
 - 只有最新系列更新；backport 會讓 Cask 與 formula 降版，因此不更新。
 - Token `flow` 與 homebrew/core 的 formula 同名：`brew` 指令須加 `--cask`，`brew install flow` 會裝到該 formula。命令列工具 `flow` 以 `binary` 連結到 `PATH`，與該 formula 的指令同名，兩者不能同時連結。
 

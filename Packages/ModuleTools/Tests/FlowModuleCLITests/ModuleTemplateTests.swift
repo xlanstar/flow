@@ -10,13 +10,26 @@ private func installed(_ tool: String) -> Bool {
 
 struct ModuleTemplateTests {
     @Test(arguments: [
-        ("my-av1", "MyAv1", "my_av1"), ("av1", "Av1", "av1"), ("Already Named", "AlreadyNamed", "already_named"), ("2d", "Module2d", "module_2d"),
-        ("déjà", "DJ", "d_j"),
+        ("my-av1", "MyAv1", "my_av1", "My Av1"), ("av1", "Av1", "av1", "Av1"), ("Already Named", "AlreadyNamed", "already_named", "Already Named"),
+        ("2d", "Module2d", "module_2d", "2d"), ("déjà", "DJ", "d_j", "Déjà"), ("hello-c", "HelloC", "hello_c", "Hello C"),
     ])
-    func namesTheTargetAfterTheDirectory(directory: String, target: String, crate: String) {
+    func namesTheTargetAfterTheDirectory(directory: String, target: String, crate: String, name: String) {
         let template = ModuleTemplate(directory: URL(filePath: "/tmp/\(directory)", directoryHint: .isDirectory), language: .swift, id: "a.b")
         #expect(template.targetName == target)
         #expect(template.crateName == crate)
+        #expect(template.displayName == name)
+    }
+
+    /// The Swift and Rust templates' type, the same in both: no `ModuleModule`.
+    @Test(arguments: [("hello", "HelloModule"), ("hello-module", "HelloModule"), ("module", "Module")])
+    func namesTheModuleType(directory: String, type: String) throws {
+        let url = URL(filePath: "/tmp/\(directory)", directoryHint: .isDirectory)
+        let swift = ModuleTemplate(directory: url, language: .swift, id: "a.b")
+        #expect(swift.typeName == type)
+        let source = try #require(swift.files().first { $0.path.hasPrefix("Sources/") && $0.path.hasSuffix(".swift") })
+        #expect(source.contents.contains("final class \(type): FlowModule"))
+        let rust = try #require(ModuleTemplate(directory: url, language: .rust, id: "a.b").files().first { $0.path == "src/lib.rs" })
+        #expect(rust.contents.contains("pub struct \(type) {"))
     }
 
     /// Each template in SDK/, embedded, with the names of `init` in place of the template's.
@@ -24,7 +37,7 @@ struct ModuleTemplateTests {
         (ModuleTemplate.Language.swift, [
             "Package.swift", "Sources/HelloAv1/HelloAv1.swift", "Sources/HelloAv1/Shaders/.gitkeep", "Tests/HelloAv1Tests/HelloAv1Tests.swift",
         ]),
-        (.c, ["Package.swift", "Sources/HelloAv1/HelloAv1.c"]),
+        (.c, ["Package.swift", "Sources/HelloAv1/HelloAv1.c", "Sources/HelloAv1/Shaders/.gitkeep", "Tests/HelloAv1Tests/HelloAv1Tests.swift"]),
         (.rust, ["Cargo.toml", "src/lib.rs", "tests/hello_av1.rs"]),
         (.cpp, ["CMakeLists.txt", "Sources/HelloAv1.cpp", "Tests/HelloAv1Tests.cpp"]),
     ])
@@ -33,7 +46,7 @@ struct ModuleTemplateTests {
         let files = try template.files()
         #expect(files.map(\.path).sorted() == ([".gitignore", "flowmodule.json"] + sources).sorted())
         for file in files {
-            for name in ["MyModule", "my_module"] {
+            for name in ["MyModule", "my_module", "com.example.mymodule"] {
                 #expect(!file.path.contains(name) && !file.contents.contains(name), "\(file.path) has \(name)")
             }
         }
@@ -59,10 +72,61 @@ struct ModuleTemplateTests {
         #expect(manifest.abi == 0)
     }
 
-    @Test(arguments: [("av1", "invalid module id av1"), ("dev.lanstar.flow.av1", "module id dev.lanstar.flow.av1 uses the reserved prefix dev.lanstar.flow.")])
+    @Test(arguments: [
+        ("av1", "invalid module id av1: use reverse DNS, e.g. com.example.hello (letters, digits, and -, with dots)"),
+        ("dev.lanstar.flow.av1", "module id dev.lanstar.flow.av1 uses the reserved prefix dev.lanstar.flow."),
+    ])
     func rejectsAnID(id: String, message: String) {
         let template = ModuleTemplate(directory: URL(filePath: "/tmp/av1", directoryHint: .isDirectory), language: .swift, id: id)
         #expect(throws: ToolError(message)) { try template.files() }
+    }
+
+    /// The next steps, from the directory as given, with the language's unit tests.
+    @Test func summarizesTheNextSteps() {
+        let directory = URL(filePath: "/tmp/hello world", directoryHint: .isDirectory)
+        let swift = ModuleTemplate(directory: directory, language: .swift, id: "com.example.hello", givenPath: "hello world")
+        #expect(swift.summary == """
+        Created HelloWorld: a Swift module, id com.example.hello, name "Hello World" (see flowmodule.json).
+        Next:
+          cd 'hello world'
+          swift test         # unit tests, with a fake Flow
+          flow-module build  # .build/flow-module/com.example.hello-0.1.0.flowmodule
+          flow-module test   # checks it through Flow's loader
+          flow-module run    # opens it in a new Flow
+        """)
+        let cpp = ModuleTemplate(directory: directory, language: .cpp, id: "com.example.hello", name: "Hi")
+        #expect(cpp.summary == """
+        Created HelloWorld: a C++ module, id com.example.hello, name "Hi" (see flowmodule.json).
+        Next:
+          flow-module build              # .build/flow-module/com.example.hello-0.1.0.flowmodule
+          ctest --test-dir .build/cmake  # unit tests, with a fake Flow
+          flow-module test               # checks it through Flow's loader
+          flow-module run                # opens it in a new Flow
+        """)
+    }
+
+    /// `--sdk`: the checkout's SDK instead of the released one, in each build system's way.
+    @Test(arguments: [
+        (ModuleTemplate.Language.swift, "Package.swift", #".package(path: "<checkout>/Packages/ModuleSDK")"#),
+        (.c, "Package.swift", #"package: "ModuleSDK")"#),
+        (.rust, "Cargo.toml", #"[patch.crates-io]\#nflow-module-sdk = { path = "<checkout>/SDK/rust/flow-module-sdk" }"#),
+        (.cpp, "CMakeLists.txt", #"set(FETCHCONTENT_SOURCE_DIR_FLOW_MODULE_SDK "<checkout>/Packages/ModuleSDK")\#nFetchContent_MakeAvailable"#),
+    ])
+    func usesTheSDKOfACheckout(language: ModuleTemplate.Language, file: String, expected: String) throws {
+        let checkout = try TemporaryDirectory()
+        try checkout.write("", to: "Packages/ModuleSDK/Package.swift")
+        try checkout.write("", to: "SDK/rust/flow-module-sdk/Cargo.toml")
+        let template = ModuleTemplate(directory: URL(filePath: "/tmp/av1", directoryHint: .isDirectory), language: language, id: "a.b", sdk: checkout.url)
+        let contents = try #require(template.files().first { $0.path == file }).contents
+        #expect(contents.contains(expected.replacingOccurrences(of: "<checkout>", with: checkout.url.path)))
+        #expect(!contents.contains(#"package: "flow-module-sdk""#))
+        let notCheckout = ModuleTemplate(
+            directory: URL(filePath: "/tmp/av1", directoryHint: .isDirectory),
+            language: language,
+            id: "a.b",
+            sdk: URL(filePath: "/tmp")
+        )
+        #expect(throws: ToolError.self) { try notCheckout.files() }
     }
 
     @Test func replacesNoFile() throws {
@@ -74,15 +138,14 @@ struct ModuleTemplateTests {
         #expect(try String(contentsOf: directory.url("av1/Package.swift"), encoding: .utf8) == "// mine")
     }
 
-    /// `init`, `build`, and `verify` end to end, against this checkout's SDK; the Swift template's own tests pass.
+    /// `init`, `build`, and `verify` end to end, against this checkout's SDK; the template's own tests pass, the C one's
+    /// through `TestHost()`.
     @Test(arguments: [ModuleTemplate.Language.swift, .c])
     func buildsASwiftPMModuleThatVerifies(language: ModuleTemplate.Language) throws {
         let directory = try TemporaryDirectory()
         let template = try writeTemplate(language, in: directory)
         try expectBuild(template, binary: "libHelloAv1.dylib", in: directory)
-        if language == .swift {
-            try run("/usr/bin/env", ["swift", "test", "--package-path", template.directory.path])
-        }
+        try run("/usr/bin/env", ["swift", "test", "--package-path", template.directory.path])
     }
 
     /// The Rust template, with shaders at the root that `build` compiles with the Shader ABI headers; its tests pass.
@@ -104,19 +167,29 @@ struct ModuleTemplateTests {
     }
 
     /// The template's `FlowMetalLibrary` compiles the target's `Shaders/` once for both: `build` packs the metallib, and
-    /// the tests find it in the target's resource bundle, as docs/module-sdk.md#display-graph-節點 tells authors.
-    @Test func buildsShadersIntoTheModule() throws {
+    /// the tests find it in the target's resource bundle, as docs/module-sdk.md#測試 tells authors: through
+    /// `Bundle.module` in Swift, next to the test bundle for a C target, which has no `Bundle.module`.
+    @Test(arguments: [ModuleTemplate.Language.swift, .c])
+    func buildsShadersIntoTheModule(language: ModuleTemplate.Language) throws {
         let directory = try TemporaryDirectory()
-        let template = try writeTemplate(.swift, in: directory)
+        let template = try writeTemplate(language, in: directory)
         try writeShaders(to: "hello-av1/Sources/HelloAv1/Shaders", in: directory)
+        let resources = language == .swift ? """
+        let resources = try #require(Bundle.module.resourceURL)
+        """ : """
+        let products = Bundle(for: TestBundle.self).bundleURL.deletingLastPathComponent()
+        let resources = try #require(Bundle(url: products.appending(path: "HelloAv1_HelloAv1.bundle"))?.resourceURL)
+        """
         try directory.write("""
         import Foundation
-        @testable import HelloAv1
+        \(language == .swift ? "@testable import HelloAv1" : "")
         import Testing
+
+        private final class TestBundle {}
 
         // No GPU: CI's virtual machines have no Metal 4.
         @Test func findsTheLibrary() throws {
-            let resources = try #require(Bundle.module.resourceURL)
+            \(resources)
             let library = try Data(contentsOf: resources.appending(path: "HelloAv1.metallib"))
             #expect(library.prefix(4) == Data("MTLB".utf8))
         }
@@ -128,6 +201,47 @@ struct ModuleTemplateTests {
         #expect(names.contains("Contents/Resources/HelloAv1.metallib"))
         _ = try ModuleVerifier.verify(archive)
         try run("/usr/bin/env", ["swift", "test", "--package-path", template.directory.path, "--filter", "findsTheLibrary"])
+    }
+
+    /// A new version replaces the archives of others, which `verify` and `test` would not tell apart.
+    /// A build written elsewhere (`--output`) leaves them.
+    @Test func replacesTheArchivesOfOtherVersions() throws {
+        let directory = try TemporaryDirectory()
+        let template = try writeTemplate(.c, in: directory)
+        let old = try directory.write("", to: "hello-av1/.build/flow-module/com.example.template-0.0.1.flowmodule")
+        let other = try directory.write("", to: "hello-av1/.build/flow-module/com.example.template-other-1.0.0.flowmodule")
+        _ = try PackageBuilder(packagePath: template.directory).build(output: directory.url("elsewhere.flowmodule"))
+        #expect(FileManager.default.fileExists(atPath: old.path))
+        let (_, archive) = try PackageBuilder(packagePath: template.directory).build(output: nil)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+        #expect(FileManager.default.fileExists(atPath: other.path))
+        #expect(try ModuleLocation.project(template.directory).url() == archive)
+    }
+
+    /// Before building: the manifest's version must be Cargo's, and Flow must have what it requires.
+    @Test func checksTheManifestBeforeBuilding() throws {
+        let directory = try TemporaryDirectory()
+        try directory.write("[package]\nname = \"av1\"\nversion = \"0.2.0\"\n[lib]\ncrate-type = [\"cdylib\"]\n", to: "Cargo.toml")
+        try directory.write("", to: "src/lib.rs")
+        try directory.writeManifest(["version": "0.1.0", "requires": ["video.decoders"]])
+        let supported = HostSupport.flow.capabilities.sorted().joined(separator: ", ")
+        #expect(throws: ToolError(
+            "missing capabilities: video.decoders (did you mean video.decoder?); this flow-module supports \(supported) and may be older than the module's SDK"
+        )) {
+            try PackageBuilder(packagePath: directory.url).build(output: nil)
+        }
+        try directory.writeManifest(["version": "0.1.0"])
+        if installed("cargo") {
+            #expect(throws: ToolError("Cargo.toml has version 0.2.0, flowmodule.json 0.1.0: make them the same")) {
+                try PackageBuilder(packagePath: directory.url).build(output: nil)
+            }
+        }
+    }
+
+    @Test func namesTheMissingMetalToolchain() {
+        #expect(throws: ToolError("Display Graph shaders need Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain")) {
+            try PackageBuilder.checkMetalToolchain(xcrun: "/usr/bin/false")
+        }
     }
 
     @Test func refusesADirectoryWithoutAProject() throws {
@@ -145,7 +259,7 @@ struct ModuleTemplateTests {
         #expect(archive == directory.url("hello-av1/.build/flow-module/com.example.template-0.1.0.flowmodule"))
         #expect(bundle.url == directory.url("hello-av1/.build/flow-module/com.example.template").standardizedFileURL)
         #expect(bundle.binary.lastPathComponent == binary)
-        #expect(try ModuleVerifier.verify(archive).name == "hello-av1")
+        #expect(try ModuleVerifier.verify(archive).name == "Hello Av1")
         return archive
     }
 
@@ -163,54 +277,12 @@ struct ModuleTemplateTests {
         """, to: "\(path)/Invert.metal")
     }
 
-    /// The template in `directory/hello-av1`, depending on this checkout's SDK: its release is not reachable from tests.
+    /// The template in `directory/hello-av1`, with this checkout's SDK (`init --sdk`): its release is not reachable from
+    /// tests.
     private func writeTemplate(_ language: ModuleTemplate.Language, in directory: TemporaryDirectory) throws -> ModuleTemplate {
-        try copySDK(to: directory.url("flow-module-sdk"))
-        let template = ModuleTemplate(directory: directory.url("hello-av1"), language: language, id: "com.example.template")
+        let checkout = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../..").standardizedFileURL
+        let template = ModuleTemplate(directory: directory.url("hello-av1"), language: language, id: "com.example.template", sdk: checkout)
         try template.write()
-        let version = ModuleTemplate.sdkVersion
-        let (file, dependencies): (String, [(release: String, local: String)]) = switch language {
-        case .swift, .c:
-            (
-                "Package.swift",
-                [(#".package(url: "https://github.com/xlanstar/flow-module-sdk", from: "\#(version)")"#, #".package(path: "../flow-module-sdk")"#)]
-            )
-        case .cpp:
-            ("CMakeLists.txt", [
-                (
-                    "GIT_REPOSITORY https://github.com/xlanstar/flow-module-sdk GIT_TAG \(version) GIT_SHALLOW TRUE",
-                    "SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/../flow-module-sdk"
-                ),
-            ])
-        case .rust:
-            // The dependency, and the dev-dependency that adds `testing`.
-            ("Cargo.toml", [
-                (#"flow-module-sdk = "\#(Self.rustSDKVersion)""#, #"flow-module-sdk = { path = "\#(Self.rustSDK.path)" }"#),
-                (#"flow-module-sdk = { version = "\#(Self.rustSDKVersion)","#, #"flow-module-sdk = { path = "\#(Self.rustSDK.path)","#),
-            ])
-        }
-        let url = directory.url("hello-av1/\(file)")
-        var contents = try String(contentsOf: url, encoding: .utf8)
-        for dependency in dependencies {
-            #expect(contents.contains(dependency.release))
-            contents = contents.replacingOccurrences(of: dependency.release, with: dependency.local)
-        }
-        try contents.write(to: url, atomically: true, encoding: .utf8)
         return template
-    }
-
-    /// SDK/rust/flow-module-sdk, the crate the Rust template depends on, and its version.
-    private static let rustSDK = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../SDK/rust/flow-module-sdk")
-        .standardizedFileURL
-    private static let rustSDKVersion = (try? String(contentsOf: rustSDK.appending(path: "../VERSION"), encoding: .utf8))?
-        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-    /// The parts of Packages/ModuleSDK SwiftPM reads, as the `flow-module-sdk` package the templates name.
-    private func copySDK(to destination: URL) throws {
-        let sdk = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../ModuleSDK").standardizedFileURL
-        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-        for item in ["Package.swift", "Sources", "Plugins", "Shaders"] {
-            try FileManager.default.copyItem(at: sdk.appending(path: item), to: destination.appending(path: item))
-        }
     }
 }

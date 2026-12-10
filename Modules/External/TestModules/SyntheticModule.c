@@ -9,10 +9,12 @@
 // nothing; the binary also exports flow_module_v1, which aborts.
 //
 // Defines: TEST_NO_SUBTITLE_USE leaves subtitle.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
-// fail; TEST_LOADING_RECORD, a quoted path, counts in "loading_recorded" each entry and activate call during which that
-// file holds the module's id and a process id; TEST_NODE also uses display.node and display.node.metal4 and registers
-// the nodes; with TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out;
-// TEST_LEAK_REF makes a FlowRef in activate and never releases it, so FlowModule.destroy never runs.
+// fail, TEST_ACTIVATE_CRASHES crash, and TEST_ACTIVATE_HANGS never return; TEST_LOADING_RECORD, a quoted path, counts
+// in "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
+// TEST_NODE also uses display.node and display.node.metal4 and registers the nodes; with TEST_NO_PROBE, all but probe,
+// whose NATIVE binding adds a pass to the plan even where it is left out; with TEST_INVERT_ONLY, only invert, whose
+// encode allocates with TEST_INVERT_ALLOCATES and writes nothing with TEST_INVERT_SKIPS_OUTPUT; TEST_LEAK_REF makes a
+// FlowRef in activate and never releases it, so FlowModule.destroy never runs.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"
@@ -24,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 // MARK: Counters
 
@@ -267,8 +270,8 @@ static void demuxer_track(void *ctx, uint32_t index, FlowTrack *track) {
         track->kind = FLOW_TRACK_VIDEO;
         track->video = &video;
         track->is_default = 1;
-        track->language = (FlowStr)FLOW_STR("en");
-        track->title = (FlowStr)FLOW_STR("Synthetic");
+        track->language = FLOW_STR("en");
+        track->title = FLOW_STR("Synthetic");
         break;
     case 1:
         track->kind = FLOW_TRACK_AUDIO;
@@ -289,8 +292,8 @@ static uint32_t demuxer_attachment_count(void *ctx) {
 static void demuxer_attachment(void *ctx, uint32_t index, FlowAttachment *attachment) {
     (void)ctx;
     (void)index;
-    attachment->name = (FlowStr)FLOW_STR("font.ttf");
-    attachment->mime_type = (FlowStr)FLOW_STR("font/ttf");
+    attachment->name = FLOW_STR("font.ttf");
+    attachment->mime_type = FLOW_STR("font/ttf");
     attachment->data = font;
     attachment->data_size = sizeof(font);
 }
@@ -391,12 +394,12 @@ static int32_t demuxer_probe(void *ctx, const FlowMediaSource *source) {
 static void use_opener(const FlowMediaOpener *opener) {
     FlowMediaSource opened = {.size = sizeof(FlowMediaSource)};
     FlowError error = {sizeof(FlowError), {NULL, 0}};
-    if (opener->open(opener->ctx, (FlowStr)FLOW_STR("test://media"), &opened, &error) == FLOW_OK) {
+    if (opener->open(opener->ctx, FLOW_STR("test://media"), &opened, &error) == FLOW_OK) {
         uint8_t header[9];
         if (read_header(&opened, header)) count(COUNTER_OPENED);
         opened.destroy(opened.ctx);
     }
-    if (opener->open(opener->ctx, (FlowStr)FLOW_STR("test://fail"), &opened, &error) != FLOW_OK) {
+    if (opener->open(opener->ctx, FLOW_STR("test://fail"), &opened, &error) != FLOW_OK) {
         count(COUNTER_OPEN_FAILED);
         copy_text(open_failure, sizeof(open_failure), error.message);
     }
@@ -407,7 +410,7 @@ static void use_opener(const FlowMediaOpener *opener) {
 static void use_small_source(const FlowMediaOpener *opener) {
     FlowError error = {sizeof(FlowError), {NULL, 0}};
     FlowMediaSource small = {.size = offsetof(FlowMediaSource, cancel)};
-    if (opener->open(opener->ctx, (FlowStr)FLOW_STR("test://media"), &small, &error) != FLOW_OK && small.ctx == NULL) {
+    if (opener->open(opener->ctx, FLOW_STR("test://media"), &small, &error) != FLOW_OK && small.ctx == NULL) {
         count(COUNTER_OPEN_TOO_SMALL_REFUSED);
     }
     host->error_clear(host->ctx, &error);
@@ -669,7 +672,7 @@ static uint8_t audio_passthrough_format(void *ctx, const FlowAudioFormat *format
     if (!same(format->codec, "eac3")) return 0;
     output->sample_rate = 192000;
     output->channel_count = 2;
-    output->passthrough = (FlowStr)FLOW_STR("eac3");
+    output->passthrough = FLOW_STR("eac3");
     return 1;
 }
 
@@ -779,7 +782,7 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
     count(COUNTER_ACTIVATE);
     check_loading_record();
     saved_registry = registry;
-    host->log(host->ctx, FLOW_LOG_DEFAULT, (FlowStr)FLOW_STR("synthetic module activated"));
+    host->log(host->ctx, FLOW_LOG_DEFAULT, FLOW_STR("synthetic module activated"));
     FlowStr path = {NULL, 0};
     FlowError storage_error = {sizeof(FlowError), {NULL, 0}};
     if (host->storage_directory(host->ctx, &path, &storage_error) == FLOW_OK && path.length < sizeof(storage_path)) {
@@ -789,6 +792,12 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
     host->error_clear(host->ctx, &storage_error);
 #ifdef TEST_ACTIVATE_FAILS
     return fail(error, FLOW_ERROR_FAILED, "activation failed on purpose");
+#endif
+#ifdef TEST_ACTIVATE_CRASHES
+    __builtin_trap();
+#endif
+#ifdef TEST_ACTIVATE_HANGS
+    for (;;) sleep(1);
 #endif
 #ifdef TEST_LEAK_REF
     (void)host->ref_make(host->ctx, NULL, NULL);
@@ -809,13 +818,13 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
     info = (FlowComponentInfo){sizeof(FlowComponentInfo), FLOW_STR("com.example.synthetic.demuxer"), NULL, 0};
     registered(COUNTER_REGISTER_DEMUXER, registry->register_demuxer(registry->ctx, &info, &demuxer, error),
                factory_destroy, error);
-    info.id = (FlowStr)FLOW_STR("com.example.synthetic.video");
+    info.id = FLOW_STR("com.example.synthetic.video");
     registered(COUNTER_REGISTER_VIDEO, registry->register_video_decoder(registry->ctx, &info, &video, error),
                factory_destroy, error);
-    info.id = (FlowStr)FLOW_STR("com.example.synthetic.audio");
+    info.id = FLOW_STR("com.example.synthetic.audio");
     registered(COUNTER_REGISTER_AUDIO, registry->register_audio_decoder(registry->ctx, &info, &audio, error),
                factory_destroy, error);
-    info.id = (FlowStr)FLOW_STR("com.example.synthetic.subtitle");
+    info.id = FLOW_STR("com.example.synthetic.subtitle");
     registered(COUNTER_REGISTER_SUBTITLE, registry->register_subtitle_decoder(registry->ctx, &info, &subtitle, error),
                factory_destroy, error);
 #ifdef TEST_NODE

@@ -1,6 +1,10 @@
+import AllocationCounter
+import FlowMedia
 import FlowMetal
 import FlowModuleAPI
+import Foundation
 import Metal
+import Synchronization
 
 /// Encodes node passes as `Metal4DisplayRuntime` does, on a queue of its own, and waits for the GPU; shared with
 /// FlowExternalTests.
@@ -78,14 +82,15 @@ final class NodePassRunner {
         try end(encoder, commits: true)
     }
 
-    /// A compute encoder of a new command buffer, with `textures` resident.
-    func begin(textures: [any MTLTexture]) throws -> any MTL4ComputeCommandEncoder {
+    /// A compute encoder of a new command buffer, with `textures` and `residencySet` resident.
+    func begin(textures: [any MTLTexture], residencySet: (any MTLResidencySet)? = nil) throws -> any MTL4ComputeCommandEncoder {
         let residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
         residency.addAllocations(textures + [uniforms])
         residency.commit()
         allocator.reset()
         commandBuffer.beginCommandBuffer(allocator: allocator)
         commandBuffer.useResidencySet(residency)
+        if let residencySet { commandBuffer.useResidencySet(residencySet) }
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw RunnerError.encoder }
         return encoder
     }
@@ -101,10 +106,114 @@ final class NodePassRunner {
         guard event.wait(untilSignaledValue: submitted, timeoutMS: 5000) else { throw RunnerError.timedOut }
     }
 
+    /// Configures `node` at `hook` for a 64 × 64 `rgba16Float` input scaled to 128 × 128, prepares it, and encodes a frame
+    /// as Flow does, with the scratch textures it asks for; throws if the GPU reports an error, an `rgba16Float` output
+    /// is left partly unwritten, or, if `countsAllocations`, a second encode allocates on this thread.
+    func encodeFrame(_ node: any Metal4ShaderNode, hook: Hook, countsAllocations: Bool) throws {
+        let size = PixelSize(width: 64, height: 64)
+        let textures = try node.configure(
+            input: NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float)),
+            context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128))
+        )
+        try node.prepare(device: device)
+        let input = try texture(width: 64, height: 64, pixelFormat: .rgba16Float, fill: Float16(0.5).bitPattern)
+        let spec = textures.output.texture
+        let isFloat = spec.pixelFormat == .rgba16Float
+        // NaN, which a shader that writes the pixel replaces.
+        let output = try texture(width: spec.size.width, height: spec.size.height, pixelFormat: Self.pixelFormat(spec.pixelFormat), fill: 0x7E00)
+        let scratch = try textures.scratch.map { scratch in
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Self.pixelFormat(scratch.format), width: scratch.size.width, height: scratch.size.height, mipmapped: false
+            )
+            descriptor.usage = [.shaderRead, .shaderWrite]
+            descriptor.storageMode = .private
+            guard let texture = device.makeTexture(descriptor: descriptor) else { throw RunnerError.texture }
+            return texture
+        }
+        let pass = pass(input: input, output: output, scratch: scratch)
+
+        var encoder = try begin(textures: [input, output] + scratch, residencySet: node.residencySet)
+        node.encode(encoder, pass: pass)
+        let error = Mutex<String?>(nil)
+        let done = DispatchSemaphore(value: 0)
+        let options = MTL4CommitOptions()
+        options.addFeedbackHandler { feedback in
+            error.withLock { $0 = feedback.error.map { String(describing: $0) } }
+            done.signal()
+        }
+        encoder.endEncoding()
+        commandBuffer.endCommandBuffer()
+        queue.commit([commandBuffer], options: options)
+        guard done.wait(timeout: .now() + 5) == .success else { throw RunnerError.timedOut }
+        if let error = error.withLock({ $0 }) { throw NodeFrameError("the GPU failed: \(error)") }
+        if isFloat, pixels16(of: output).contains(where: \.isNaN) { throw NodeFrameError("encode did not write all of pass.output") }
+
+        guard countsAllocations else { return }
+        encoder = try begin(textures: [input, output] + scratch, residencySet: node.residencySet)
+        guard flow_test_allocations_start() == 0 else {
+            try end(encoder, commits: false)
+            throw NodeFrameError("cannot count encode's allocations: another malloc logger is installed, e.g. by MallocStackLogging")
+        }
+        node.encode(encoder, pass: pass)
+        let allocations = flow_test_allocations_stop()
+        try end(encoder, commits: false)
+        if allocations > 0 { throw NodeFrameError("encode allocated \(allocations) times on the Render thread, which must not allocate") }
+    }
+
+    private func texture(width: Int, height: Int, pixelFormat: MTLPixelFormat, fill: UInt16) throws -> any MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixelFormat, width: width, height: height, mipmapped: false)
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        descriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor) else { throw RunnerError.texture }
+        if pixelFormat == .rgba16Float {
+            let values = [UInt16](repeating: fill, count: width * height * 4)
+            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: values, bytesPerRow: width * 8)
+        }
+        return texture
+    }
+
+    private func pixels16(of texture: any MTLTexture) -> [Float16] {
+        var values = [Float16](repeating: 0, count: texture.width * texture.height * 4)
+        values.withUnsafeMutableBytes { bytes in
+            guard let address = bytes.baseAddress else { return }
+            texture.getBytes(address, bytesPerRow: texture.width * 8, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        }
+        return values
+    }
+
+    private static func pixelFormat(_ format: DisplayPixelFormat) -> MTLPixelFormat {
+        switch format {
+        case .bgra8Unorm: .bgra8Unorm
+        case .rgb10a2Unorm: .rgb10a2Unorm
+        case .bgr10a2Unorm: .bgr10a2Unorm
+        case .rgba16Float: .rgba16Float
+        }
+    }
+
+    private static func pixelFormat(_ format: ScratchTexture.Format) -> MTLPixelFormat {
+        switch format {
+        case .r16Float: .r16Float
+        case .rg16Float: .rg16Float
+        case .rgba16Float: .rgba16Float
+        case .r32Float: .r32Float
+        case .rg32Float: .rg32Float
+        case .rgba32Float: .rgba32Float
+        }
+    }
+
     enum RunnerError: Error {
         case noMetal4
         case texture
         case encoder
         case timedOut
+    }
+}
+
+/// Why a node's frame failed.
+struct NodeFrameError: Error, CustomStringConvertible {
+    let description: String
+
+    init(_ description: String) {
+        self.description = description
     }
 }

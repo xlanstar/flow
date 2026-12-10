@@ -34,14 +34,15 @@ struct PackageBuilder: Equatable {
         packagePath.appending(path: Self.outputDirectory, directoryHint: .isDirectory)
     }
 
-    /// Builds and packs into `output`, or `.build/flow-module/<id>-<version>.flowmodule`; returns the bundle, left in
-    /// `.build/flow-module/<id>/`, and the archive. The `.metallib` files go into `Contents/Resources/`: those of the
-    /// SwiftPM product's targets' resource bundles, such as `FlowMetalLibrary`'s, or else the project's `Shaders/*.metal`
-    /// compiled into `<library>.metallib`.
+    /// Builds and packs into `output`, or else `.build/flow-module/<id>-<version>.flowmodule`, removing those of other
+    /// versions there; returns the bundle, left in `.build/flow-module/<id>/`, and the archive. The `.metallib` files go
+    /// into `Contents/Resources/`: those of the SwiftPM product's targets' resource bundles, such as `FlowMetalLibrary`'s,
+    /// or else the project's `Shaders/*.metal` compiled into `<library>.metallib`.
     func build(output: URL?, host: HostSupport = .flow) throws(ToolError) -> (bundle: ModuleBundle, archive: URL) {
         let manifestURL = packagePath.appending(path: Self.manifestName)
         // Before the build, which takes longer than a bad manifest needs to fail.
         let manifest = try ModulePacker.readManifest(manifestURL)
+        try ModulePacker.check(manifest, for: host)
         var contents = contents
         let binary: URL
         switch try BuildSystem(of: packagePath) {
@@ -50,7 +51,7 @@ struct PackageBuilder: Equatable {
             binary = built.binary
             contents.metalLibraries += built.metalLibraries
         case .cargo:
-            binary = try buildCargo()
+            binary = try buildCargo(version: manifest.version.description)
             contents.metalLibraries += try compileShaders(binary)
         case .cmake:
             binary = try buildCMake()
@@ -59,15 +60,30 @@ struct PackageBuilder: Equatable {
 
         let packer = ModulePacker(binary: binary, manifest: manifestURL, contents: contents)
         let bundle = try packer.makeBundle(at: self.output.appending(path: manifest.id, directoryHint: .isDirectory), host: host)
-        let archive = output ?? ModulePacker.archiveURL(for: bundle.manifest, in: self.output)
+        let archive = output ?? Self.archiveURL(for: bundle.manifest, in: packagePath)
+        if output == nil { removeArchives(of: manifest.id) }
         try ModuleArchive.create(from: bundle.url, at: archive)
         return (bundle, archive)
+    }
+
+    /// Where `build` writes the archive of `manifest` for the project at `directory`.
+    static func archiveURL(for manifest: ModuleManifest, in directory: URL) -> URL {
+        ModulePacker.archiveURL(for: manifest, in: directory.appending(path: outputDirectory, directoryHint: .isDirectory))
+    }
+
+    /// `<id>-<version>.flowmodule` files in `.build/flow-module/`, which `verify` and `test` would otherwise not tell apart.
+    private func removeArchives(of id: String) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: output.path)) ?? []
+        for name in names where name.hasPrefix("\(id)-") && name.hasSuffix(".flowmodule") {
+            guard SemanticVersion(String(name.dropFirst(id.count + 1).dropLast(".flowmodule".count))) != nil else { continue }
+            try? FileManager.default.removeItem(at: output.appending(path: name))
+        }
     }
 
     private func buildSwiftPM() throws(ToolError) -> (binary: URL, metalLibraries: [URL]) {
         let package = try DumpedPackage(json: Tool.run("swift", ["package", "dump-package", "--package-path", packagePath.path]))
         let product: String = if let chosen = self.product { chosen } else { try package.dynamicLibrary() }
-        try Tool.run("swift", ["build"] + swiftArguments + ["--product", product], showsOutput: true)
+        try Tool.run("swift", ["build"] + swiftArguments + ["--product", product], showsOutput: true, failure: "swift build failed")
         let binPath = try Tool.run("swift", ["build"] + swiftArguments + ["--show-bin-path"]).trimmingCharacters(in: .whitespacesAndNewlines)
         let products = URL(filePath: binPath, directoryHint: .isDirectory)
         let binary = products.appending(path: "lib\(product).dylib")
@@ -77,12 +93,19 @@ struct PackageBuilder: Equatable {
         return (binary, package.metalLibraries(of: product, in: products))
     }
 
-    /// `cargo build --lib` of the workspace's default members.
-    private func buildCargo() throws(ToolError) -> URL {
+    /// `cargo build --lib` of the workspace's default members; fails unless the library's package has the manifest's
+    /// `version`.
+    private func buildCargo(version: String) throws(ToolError) -> URL {
         let manifest = packagePath.appending(path: "Cargo.toml").path
         let metadata = try CargoMetadata(json: Tool.run("cargo", ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest]))
         let library: String = if let chosen = product { chosen } else { try metadata.dynamicLibrary() }
-        try Tool.run("cargo", ["build", "--lib", "--release", "--target", "aarch64-apple-darwin", "--manifest-path", manifest], showsOutput: true)
+        if let cargoVersion = metadata.versions[library], cargoVersion != version {
+            throw ToolError("Cargo.toml has version \(cargoVersion), \(Self.manifestName) \(version): make them the same")
+        }
+        try Tool.run(
+            "cargo", ["build", "--lib", "--release", "--target", "aarch64-apple-darwin", "--manifest-path", manifest],
+            showsOutput: true, failure: "cargo build failed"
+        )
         let binary = metadata.targetDirectory.appending(path: "aarch64-apple-darwin/release/lib\(library).dylib")
         guard FileManager.default.fileExists(atPath: binary.path) else {
             throw ToolError("no \(binary.lastPathComponent) in \(binary.deletingLastPathComponent().path): is \(library) a cdylib?")
@@ -97,8 +120,11 @@ struct PackageBuilder: Equatable {
         try Tool.run("cmake", [
             "-S", packagePath.path, "-B", build.path, "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_OSX_ARCHITECTURES=arm64",
             "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_RELEASE=\(libraries.path)",
-        ], showsOutput: true)
-        try Tool.run("cmake", ["--build", build.path, "--config", "Release"] + (product.map { ["--target", $0] } ?? []), showsOutput: true)
+        ], showsOutput: true, failure: "cmake could not configure the project")
+        try Tool.run(
+            "cmake", ["--build", build.path, "--config", "Release"] + (product.map { ["--target", $0] } ?? []),
+            showsOutput: true, failure: "cmake --build failed"
+        )
         let names = (try? FileManager.default.contentsOfDirectory(atPath: libraries.path)) ?? []
         let dylibs = names.filter { name in
             let url = libraries.appending(path: name)
@@ -137,9 +163,22 @@ struct PackageBuilder: Equatable {
         } catch {
             throw ToolError("cannot write the Shader ABI headers: \(error.localizedDescription)")
         }
+        try Self.checkMetalToolchain()
         let includes = ["-I", shaders.appending(path: "Include").path, "-I", include.path]
-        try Tool.run("/usr/bin/xcrun", ["metal", "-std=metal4.0"] + includes + ["-o", library.path] + sources, showsOutput: true)
+        try Tool.run(
+            "/usr/bin/xcrun", ["metal", "-std=metal4.0"] + includes + ["-o", library.path] + sources,
+            showsOutput: true, failure: "compiling Shaders/*.metal failed"
+        )
         return [library]
+    }
+
+    /// Without Xcode's Metal Toolchain, xcrun's own error names no fix; as `FlowMetalLibrary` says.
+    static func checkMetalToolchain(xcrun: String = "/usr/bin/xcrun") throws(ToolError) {
+        do {
+            try Tool.run(xcrun, ["-f", "metal"])
+        } catch {
+            throw ToolError("Display Graph shaders need Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain")
+        }
     }
 }
 
@@ -147,7 +186,9 @@ struct PackageBuilder: Equatable {
 struct CargoMetadata: Equatable {
     var targetDirectory: URL
     /// The `cdylib` libraries of the workspace's members.
-    var dynamicLibraries: [String]
+    var dynamicLibraries: [String] = []
+    /// The version of each library's package.
+    var versions: [String: String] = [:]
 
     init(json: String) throws(ToolError) {
         let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
@@ -155,8 +196,12 @@ struct CargoMetadata: Equatable {
             throw ToolError("cannot read the Cargo metadata")
         }
         targetDirectory = URL(filePath: directory, directoryHint: .isDirectory)
-        dynamicLibraries = packages.flatMap { $0["targets"] as? [[String: Any]] ?? [] }.compactMap { target in
-            (target["kind"] as? [String])?.contains("cdylib") == true ? target["name"] as? String : nil
+        for package in packages {
+            for target in package["targets"] as? [[String: Any]] ?? [] {
+                guard (target["kind"] as? [String])?.contains("cdylib") == true, let name = target["name"] as? String else { continue }
+                dynamicLibraries.append(name)
+                versions[name] = package["version"] as? String
+            }
         }
     }
 

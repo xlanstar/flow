@@ -35,13 +35,18 @@ let package = Package(
         .executableTarget(
             name: "FlowModuleConformance",
             dependencies: [
+                "AllocationCounter",
                 "FlowExternal",
                 .product(name: "FlowMetal", package: "Metal"),
                 .product(name: "FlowModuleABI", package: "ModuleSDK"),
                 .product(name: "FlowModuleFormat", package: "ModuleTools"),
                 .product(name: "FlowTestSupport", package: "Core"),
-            ]
+            ],
+            // SDK/conformance/scenarios as SDKFiles.conformanceScenarios, so the runner needs no checkout.
+            plugins: [.plugin(name: "EmbedSDKFiles", package: "ModuleTools")]
         ),
+        // Counts a thread's heap allocations: for the runner's encode checks, and compiled into TestModules.
+        .target(name: "AllocationCounter"),
         .testTarget(
             name: "FlowExternalTests",
             dependencies: [

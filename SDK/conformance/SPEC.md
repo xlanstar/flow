@@ -52,7 +52,7 @@
 
 | 節點 | descriptor | 行為 |
 | --- | --- | --- |
-| `invert` | `{"hook": "main", "isPointwise": true}` | configure：resources 沒有 `Invert.metallib` 時失敗「no Invert.metallib」，否則輸出同輸入；prepare：以其 `flow_invert`（同 `Modules/Metal/Shaders/Invert.metal`）建 pipeline，之後換 device 失敗「made for another device」；encode：一次 dispatch |
+| `invert` | `{"hook": "main", "isPointwise": true}` | configure：resources 沒有 `Invert.metallib` 時失敗「no Invert.metallib」，否則輸出同輸入；prepare：以其 `flow_invert`（同 `Modules/Metal/Shaders/Invert.metal`）建 pipeline，之後換 device 失敗「made for another device」；encode：一次 dispatch，dylib 範例不配置 |
 | `probe` | `{"hook": "scaled", "readsInput": false, "colorSpace": "linearRGB", "qualityLevels": 2, "properties": ["com.example.strength"], "bindings": ["MAIN", "NATIVE"], "savedTexture": "PROBE"}` | configure：輸出 2W×H、`rgba16Float`、offset (0.25, −0.5)，scratch 為 W/4×H/4 `r16Float` 與 W×H `rgba32Float`；prepare：建 residency set；encode：把 `FlowFrameInfo` 寫進 uniforms，記錄 pass，不呼叫 Metal，dylib 範例不配置 |
 | `broken` | `{"hook": "main"}` | configure：輸出同輸入；prepare 失敗「broken on purpose」 |
 

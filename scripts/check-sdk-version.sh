@@ -73,9 +73,12 @@ while read -r source arrow copy; do
     exit 1
 done <SDK/copies.txt
 
-version="$(<"$SWIFT_VERSION_FILE")"
-template="$(sed -nE 's/^ *static let sdkVersion = "([^"]*)"$/\1/p' "$TEMPLATE")"
-if [[ $template != "$version" ]]; then
-    echo "check-sdk-version: sdkVersion ${template:-(none)} of $TEMPLATE differs from $SWIFT_VERSION_FILE $version" >&2
-    exit 1
-fi
+for pair in "swiftSDKVersion $SWIFT_VERSION_FILE" "rustSDKVersion SDK/rust/VERSION"; do
+    read -r name file <<<"$pair"
+    version="$(<"$file")"
+    template="$(sed -nE "s/^ *static let $name = \"([^\"]*)\"\$/\\1/p" "$TEMPLATE")"
+    if [[ $template != "$version" ]]; then
+        echo "check-sdk-version: $name ${template:-(none)} of $TEMPLATE differs from $file $version" >&2
+        exit 1
+    fi
+done
