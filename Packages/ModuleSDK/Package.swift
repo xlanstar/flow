@@ -13,8 +13,8 @@ let package = Package(
         .library(name: "FlowModuleSDK", targets: ["FlowModuleSDK"]),
         // A fake Flow that drives a module through the ABI, for authors' tests.
         .library(name: "FlowModuleSDKTesting", targets: ["FlowModuleSDKTesting"]),
-        // Compiles the package's Shaders/*.metal into <target>.metallib.
-        .plugin(name: "FlowModuleShaders", targets: ["FlowModuleShaders"]),
+        // Compiles a target's Shaders/*.metal into <target>.metallib.
+        .plugin(name: "FlowMetalLibrary", targets: ["FlowMetalLibrary"]),
     ],
     targets: [
         .target(name: "FlowModuleABI"),
@@ -22,10 +22,14 @@ let package = Package(
         .target(name: "FlowModuleSDKTesting", dependencies: ["FlowModuleABI", "FlowModuleSDK", "FlowModuleSDKAllocationCounter"]),
         // Counts a thread's heap allocations for FlowModuleSDKTesting; not a product.
         .target(name: "FlowModuleSDKAllocationCounter"),
-        .plugin(name: "FlowModuleShaders", capability: .buildTool()),
+        .plugin(name: "FlowMetalLibrary", capability: .buildTool()),
         .testTarget(name: "FlowModuleABITests", dependencies: ["FlowModuleABI"]),
-        // Sample.metal: compiled by the tests; FlowModuleShaders compiles only a package's Shaders/ (FlowModuleCLITests).
-        .testTarget(name: "FlowModuleSDKTests", dependencies: ["FlowModuleSDK", "FlowModuleSDKTesting"], exclude: ["Sample.metal"]),
+        .testTarget(
+            name: "FlowModuleSDKTests",
+            dependencies: ["FlowModuleSDK", "FlowModuleSDKTesting"],
+            exclude: ["Shaders"],
+            plugins: ["FlowMetalLibrary"]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -5,34 +5,17 @@ import Foundation
 import Metal
 import Testing
 
-/// Sample.metal compiled as docs/module-sdk.md tells authors, in a directory of its own that goes with the fixture.
+/// `Shaders/Sample.metal` as `FlowMetalLibrary` compiles it for this target, copied to a directory of the fixture's own:
+/// a test deletes it.
 final class SampleResources {
-    static let sources = URL(filePath: #filePath).deletingLastPathComponent()
-    static let include = sources.appending(path: "../../Shaders/Include").standardizedFileURL
-
-    private static let library = Task {
-        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let output = directory.appending(path: "Sample.metallib")
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/xcrun")
-        process.arguments = [
-            "metal", "-std=metal4.0", "-I", include.path, "-o", output.path, sources.appending(path: "Sample.metal").path,
-        ]
-        await withCheckedContinuation { continuation in
-            process.terminationHandler = { _ in continuation.resume() }
-            do { try process.run() } catch { continuation.resume() }
-        }
-        return try Data(contentsOf: output)
-    }
+    static let library = "FlowModuleSDKTests.metallib"
 
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
-    init() async throws {
-        let library = try await Self.library.value
+    init() throws {
+        let library = try #require(Bundle.module.resourceURL).appending(path: Self.library)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try library.write(to: directory.appending(path: "Sample.metallib"))
+        try FileManager.default.copyItem(at: library, to: directory.appending(path: Self.library))
     }
 
     deinit {
@@ -45,8 +28,8 @@ struct DisplayNodeTests {
     let resources: SampleResources
     let host: TestHost
 
-    init() async throws {
-        resources = try await SampleResources()
+    init() throws {
+        resources = try SampleResources()
         host = try TestHost(moduleID: sampleModuleID, entry: sampleEntry, resources: resources.directory)
         try host.activate()
     }
@@ -220,7 +203,7 @@ struct DisplayNodeTests {
     }
 
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func prepareFailureCarriesTheModulesError() throws {
-        try FileManager.default.removeItem(at: resources.directory.appending(path: "Sample.metallib"))
+        try FileManager.default.removeItem(at: resources.directory.appending(path: SampleResources.library))
         let device = try #require(MTLCreateSystemDefaultDevice())
         #expect(throws: ModuleError.self) { try node("invert").prepare(device: device) }
     }

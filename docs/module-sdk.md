@@ -118,17 +118,18 @@ struct HelloSource: MediaSource {
 
 ### Display Graph 節點
 
-節點在 Flow 的 Metal 4 runtime 上處理每一幀畫面，如放大、銳化。實作 `Metal4ShaderNode` 並以 `components.register(_:)` 註冊；shader 放在 package 根目錄的 `Shaders/`，由 SDK 的 plugin `FlowModuleShaders` 編成 `<target>.metallib`：
+節點在 Flow 的 Metal 4 runtime 上處理每一幀畫面，如放大、銳化。實作 `Metal4ShaderNode` 並以 `components.register(_:)` 註冊；shader 放在 target 的 `Shaders/`（如 `Sources/Hello/Shaders/`），由 SDK 的 plugin `FlowMetalLibrary` 編成 `<target>.metallib`：
 
 ```swift
 .target(
     name: "Hello",
     dependencies: [.product(name: "FlowModuleSDK", package: "flow-module-sdk")],
-    plugins: [.plugin(name: "FlowModuleShaders", package: "flow-module-sdk")]
+    exclude: ["Shaders"],  // 否則 SwiftPM 也會自行編譯 .metal
+    plugins: [.plugin(name: "FlowMetalLibrary", package: "flow-module-sdk")]
 ),
 ```
 
-- 以 SDK 附的標頭編譯，`#include "Flow/ShaderABI.h"` 等即可使用 Flow 的 Shader ABI。
+- include path 含 SDK 附的標頭，`#include "Flow/ShaderABI.h"` 等即可使用 Flow 的 Shader ABI；自己的標頭放在 target 的 `Shaders/Include/`。
 - `flow-module build` 把它放進 `.flowmodule` 的 `Contents/Resources/`，模組以 `host.resourcesDirectory()` 讀取；測試見[測試](#測試)。
 
 ```swift
@@ -218,7 +219,7 @@ struct HelloTests {
 - `mediaSources`、`demuxers`、`videoDecoders`、`audioDecoders`、`subtitleDecoders` 是註冊的元件，會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
 - `displayNodes` 是註冊的節點：`configure` 同 Flow 傳入 JSON，`run(input:textures:)` 以 `configure` 的結果在 GPU 上跑一次 pass（含 scratch 紋理）並回傳輸出的紋理（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）。
 - `encodeAllocations(input:textures:)` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
-- `TestHost(moduleID:entry:capabilities:storage:resources:)`：`moduleID` 為 manifest 的 `id`，同 Flow 檢查元件的 id；`capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowModuleShaders` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
+- `TestHost(moduleID:entry:capabilities:storage:resources:)`：`moduleID` 為 manifest 的 `id`，同 Flow 檢查元件的 id；`capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowMetalLibrary` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 
 ## 建置與打包
@@ -233,7 +234,7 @@ struct HelloTests {
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
 | `flow-module --version` | 印出它依循的 SDK、ABI 與 capability |
 
-- package 有多個 dynamic library 時，`build` 以 `--product` 指定；該 product 各 target 的 metallib（`FlowModuleShaders` 編的）放進 `Contents/Resources/`。
+- package 有多個 dynamic library 時，`build` 以 `--product` 指定；該 product 各 target 的 metallib（`FlowMetalLibrary` 編的）放進 `Contents/Resources/`。
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
 - `run` 也接受已打包的 `.flowmodule`；`run` 與 `install` 以 `--app` 指定 Flow.app。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。

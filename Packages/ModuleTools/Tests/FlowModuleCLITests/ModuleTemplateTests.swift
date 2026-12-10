@@ -52,8 +52,8 @@ struct ModuleTemplateTests {
         }
     }
 
-    /// `FlowModuleShaders` compiles `Shaders/` once for both: `build` packs the metallib, and the tests find it in the
-    /// target's resource bundle, as docs/module-sdk.md#display-graph-節點 tells authors.
+    /// `FlowMetalLibrary` compiles the target's `Shaders/` once for both: `build` packs the metallib, and the tests find
+    /// it in the target's resource bundle, as docs/module-sdk.md#display-graph-節點 tells authors.
     @Test func buildsShadersIntoTheModule() throws {
         let directory = try TemporaryDirectory()
         let template = try writeTemplate(.swift, in: directory)
@@ -61,16 +61,19 @@ struct ModuleTemplateTests {
         let sdk = #"dependencies: [.product(name: "FlowModuleSDK", package: "flow-module-sdk")]"#
         let package = try String(contentsOf: packageFile, encoding: .utf8)
         #expect(package.contains(sdk))
-        try package.replacingOccurrences(of: sdk, with: sdk + #", plugins: [.plugin(name: "FlowModuleShaders", package: "flow-module-sdk")]"#)
-            .write(to: packageFile, atomically: true, encoding: .utf8)
+        let plugin = #", exclude: ["Shaders"], plugins: [.plugin(name: "FlowMetalLibrary", package: "flow-module-sdk")]"#
+        try package.replacingOccurrences(of: sdk, with: sdk + plugin).write(to: packageFile, atomically: true, encoding: .utf8)
+        // The target's own Shaders/Include is on the include path, as is the SDK's.
+        try directory.write("#define INVERT(color) (1 - (color))\n", to: "my-module/Sources/MyModule/Shaders/Include/Invert.h")
         try directory.write("""
         #include "Flow/ShaderABI.h"
+        #include "Invert.h"
 
         kernel void invert(metal::texture2d<float, metal::access::read_write> picture [[texture(0)]], uint2 position [[thread_position_in_grid]]) {
-            picture.write(1 - picture.read(position), position);
+            picture.write(INVERT(picture.read(position)), position);
         }
 
-        """, to: "my-module/Shaders/Invert.metal")
+        """, to: "my-module/Sources/MyModule/Shaders/Invert.metal")
         try directory.write("""
         import Foundation
         @testable import MyModule

@@ -19,7 +19,7 @@ struct PackageBuilder: Equatable {
 
     /// Builds and packs into `output`, or `.build/flow-module/<id>-<version>.flowmodule`; returns the bundle, left in
     /// `.build/flow-module/<id>/`, and the archive. The `.metallib` files of the product's targets' resource bundles,
-    /// such as `FlowModuleShaders`', go into `Contents/Resources/`.
+    /// such as `FlowMetalLibrary`'s, go into `Contents/Resources/`.
     func build(output: URL?, host: HostSupport = .flow) throws(ToolError) -> (bundle: ModuleBundle, archive: URL) {
         let manifestURL = packagePath.appending(path: Self.manifestName)
         // Before the build, which takes longer than a bad manifest needs to fail.

@@ -379,8 +379,8 @@ final class SampleSubtitleDecoder: SubtitleDecoder {
 
 // MARK: Display nodes
 
-/// A kernel of Sample.metallib with its argument table and a residency set for resources of its own (none here), made
-/// once, for one device.
+/// A kernel of Shaders/Sample.metal with its argument table and a residency set for resources of its own (none here),
+/// made once, for one device.
 struct SampleKernel: @unchecked Sendable {
     // @unchecked Sendable: immutable, and thread-safe but the table, which only the Render thread uses.
     let device: any MTLDevice
@@ -389,7 +389,7 @@ struct SampleKernel: @unchecked Sendable {
     let residency: any MTLResidencySet
 
     init(_ function: String, host: ModuleHost, device: any MTLDevice) throws {
-        let library = try device.makeLibrary(URL: host.resourcesDirectory().appending(path: "Sample.metallib"))
+        let library = try device.makeLibrary(URL: host.resourcesDirectory().appending(path: SampleResources.library))
         guard let function = library.makeFunction(name: function) else { throw ModuleError(.failed, "no \(function)") }
         let descriptor = MTL4ArgumentTableDescriptor()
         descriptor.maxTextureBindCount = 2
@@ -452,8 +452,8 @@ final class SampleInvertNode: Metal4ShaderNode {
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        let library = try host.resourcesDirectory().appending(path: "Sample.metallib")
-        guard FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else { throw ModuleError(.failed, "no Sample.metallib") }
+        let library = try host.resourcesDirectory().appending(path: SampleResources.library)
+        guard FileManager.default.fileExists(atPath: library.path(percentEncoded: false)) else { throw ModuleError(.failed, "no \(SampleResources.library)") }
         return NodeTextures(output: input)
     }
 

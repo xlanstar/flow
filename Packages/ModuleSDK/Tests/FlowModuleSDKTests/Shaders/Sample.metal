@@ -1,5 +1,4 @@
-// SampleModule's kernels, compiled by the tests as authors do (docs/module-sdk.md#display-graph-節點), with this SDK's
-// Shaders/Include.
+// SampleModule's kernels, compiled by FlowMetalLibrary as authors do (docs/module-sdk.md#display-graph-節點).
 #include <metal_stdlib>
 
 #include "Flow/ShaderABI.h"

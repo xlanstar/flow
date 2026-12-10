@@ -31,7 +31,7 @@ Flow/
 │   ├── IntegrationTests/        # 真實模組 + mock 或 offscreen 輸出的端到端播放測試
 │   ├── Library/                 # FlowLibrary：播放紀錄與單檔覆寫（SwiftData）
 │   ├── MCP/                     # FlowMCP：MCP server（Streamable HTTP，僅 loopback）
-│   ├── ModuleSDK/               # FlowModuleABI：外部模組的 C ABI（flow_module.h）；FlowModuleSDK、FlowModuleSDKTesting：作者端的 Swift SDK 與假 host；FlowModuleShaders：編譯 shader 的 plugin；同步到 flow-module-sdk
+│   ├── ModuleSDK/               # FlowModuleABI：外部模組的 C ABI（flow_module.h）；FlowModuleSDK、FlowModuleSDKTesting：作者端的 Swift SDK 與假 host；FlowMetalLibrary：編譯 shader 的 plugin；同步到 flow-module-sdk
 │   ├── ModuleTools/             # FlowModuleFormat：manifest 與 .flowmodule 的讀取與驗證；FlowModuleCLI：作者的命令列工具 flow-module
 │   ├── ModuleUI/                # FlowModuleUI：模組 UI 契約（SwiftUI），模組與前端共用
 │   └── UI/                      # FlowUI：SwiftUI 元件
@@ -58,7 +58,7 @@ Flow/
 
 ## 命名
 
-資料夾與 package 以角色命名（`Core`、`UI`、`FFmpeg`），product 與 module 加 `Flow` 前綴（`FlowUI`、`FlowFFmpeg`），以免與 Apple framework 撞名。`Core`、`IntegrationTests`、`Vendor`（FFmpeg 的各 framework）、`ModuleSDK` 與 `ModuleTools` 以外皆為單一 library product `Flow<資料夾>`（`Metal` 另有供模組共用的 plugin product）；`ModuleSDK`、`ModuleTools` 的 product 以角色命名（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowModuleFormat`，plugin `FlowModuleShaders`，執行檔 `flow-module`）。
+資料夾與 package 以角色命名（`Core`、`UI`、`FFmpeg`），product 與 module 加 `Flow` 前綴（`FlowUI`、`FlowFFmpeg`），以免與 Apple framework 撞名。`Core`、`IntegrationTests`、`Vendor`（FFmpeg 的各 framework）、`ModuleSDK` 與 `ModuleTools` 以外皆為單一 library product `Flow<資料夾>`（`Metal` 另有供模組共用的 plugin product）；`ModuleSDK`、`ModuleTools` 的 product 以角色命名（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowModuleFormat`，plugin `FlowMetalLibrary`，執行檔 `flow-module`）。
 
 ## 分層
 
@@ -72,7 +72,7 @@ Core 的層即 `Sources/` 下的目錄，`check-deps.sh` 據此判定 target 所
 | 模組 | `Modules/*` | 契約（`FlowSettingsAPI` 除外）、`FlowModuleUI`、runtime 模組、語言前端；`External` 另可用 `FlowModuleABI`、`FlowModuleFormat` |
 | 組裝 | `Composition` | 契約、Kernel、模組、`FlowModuleUI`；測試另可用開發用 |
 | 前端 | `UI`、`MCP`、`Library` | `FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI`；`UI` 另可用 `FlowModuleUI` |
-| 模組 SDK 與工具 | `ModuleSDK`（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowModuleShaders`）、`ModuleTools`（`FlowModuleFormat`、`FlowModuleCLI`） | 不依賴其他 package；`ModuleTools` 只用 Foundation、Security、MachO，`FlowModuleCLI` 另用 CryptoKit 與 `FlowModuleFormat` |
+| 模組 SDK 與工具 | `ModuleSDK`（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowMetalLibrary`）、`ModuleTools`（`FlowModuleFormat`、`FlowModuleCLI`） | 不依賴其他 package；`ModuleTools` 只用 Foundation、Security、MachO，`FlowModuleCLI` 另用 CryptoKit 與 `FlowModuleFormat` |
 | 命令列 | `CLI`（`FlowCLI`、`FlowCLITool`） | 只用 Foundation，`flow` 因此不連結播放器；`FlowCLITool` 另可依賴 `FlowCLI` |
 | App | `Apps/FlowMac` | 前端、`FlowCLI`、`FlowComposition`、`FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI` |
 | 開發用 | `FlowSampling`、`FlowTestSupport` | 契約（`FlowSettingsAPI` 除外）；App 不連結 |

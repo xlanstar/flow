@@ -1,23 +1,25 @@
 import Foundation
 import PackagePlugin
 
-/// Compiles the package's `Shaders/*.metal` into `<target>.metallib`, a resource of the target, with the SDK's
-/// `Shaders/Include` (the Shader ABI) on the include path. `flow-module build` copies it into the `.flowmodule`'s
-/// `Contents/Resources/`; tests find it in the target's resource bundle.
+/// Compiles the target's `Shaders/*.metal` into `<target>.metallib`, a resource of the target, with the `Shaders/Include`
+/// of the target, its package, and the packages it depends on (the SDK's: the Shader ABI) on the include path.
+/// `flow-module build` copies it into the `.flowmodule`'s `Contents/Resources/`; tests find it in the target's resource
+/// bundle.
 ///
 /// Why `xcrun metal` and not SwiftPM's own `.metal` support: that one warns under `swift build` and builds no metallib of
 /// a known name. No `-Werror`, unlike Flow's own: a newer compiler's warnings must not break published modules.
 @main
-struct FlowModuleShaders: BuildToolPlugin {
+struct FlowMetalLibrary: BuildToolPlugin {
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {
-        let shaders = context.package.directoryURL.appending(path: "Shaders")
+        let shaders = target.directoryURL.appending(path: "Shaders")
         let files = try Self.files(in: shaders)
         let sources = files.filter { $0.pathExtension == "metal" }
         guard !sources.isEmpty else { return [] }
-        let includes = Self.packages(under: context.package)
+        let packages = ([context.package] + Self.packages(under: context.package))
             .map { $0.directoryURL.appending(path: "Shaders/Include") }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
-        let headers = try (files + includes.flatMap(Self.files)).filter { $0.pathExtension == "h" }
+        let includes = [shaders.appending(path: "Include")] + packages
+        let headers = try (files + packages.flatMap(Self.files)).filter { $0.pathExtension == "h" }
 
         let work = context.pluginWorkDirectoryURL
         let output = work.appending(path: "\(target.name).metallib")
