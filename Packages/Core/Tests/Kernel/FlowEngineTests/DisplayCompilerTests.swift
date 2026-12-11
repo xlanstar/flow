@@ -115,12 +115,15 @@ struct DisplayCompilerTests {
     }
 
     /// The plan without nodes is a candidate of its own: once the runtime took it, the same inputs make no pipeline.
+    /// The rejected candidate's states go at once (docs/architecture/rendering.md#hook-points).
     @Test func rejectedNodesFallBackToThePlanWithout() throws {
         let runtime = MockDisplayRuntime(rejectsNodes: true)
-        let compiler = try Self.compiler(runtime, nodes: [MockShaderNode("sharpen")])
+        let node = MockShaderNode("sharpen")
+        let compiler = try Self.compiler(runtime, nodes: [node])
         let made = try #require(Self.built(compiler.compile(for: Self.target, overlays: false)))
         #expect(made.plan.passes.count == 1)
         #expect(runtime.nodes.withLock { $0 } == [[]])
+        #expect(node.configured.withLock { $0.count } == 1 && node.liveStates.load(ordering: .relaxed) == 0)
         #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
         #expect(Self.pipelinesMade(runtime) == 1)
     }

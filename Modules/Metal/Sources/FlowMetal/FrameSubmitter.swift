@@ -1,5 +1,6 @@
 import CoreVideo
 import FlowDiagnostics
+import FlowModuleAPI
 import Metal
 
 /// Reusable per-frame resources; one per in-flight frame.
@@ -28,6 +29,8 @@ final class FrameSlot {
     var overlayTexture: OverlayTexture?
     /// The multi-pass plan's textures and uniforms this slot's frame uses.
     var resources: DisplayResources?
+    /// `DisplayEncoder.states` of the pipeline this slot's frame uses.
+    @exclusivity(unchecked) var states: [(any NodeState)?] = []
 
     init(index: Int, device: any MTLDevice, bindings: DisplayEncoder.Bindings) throws(MetalError) {
         guard let allocator = device.makeCommandAllocator(), let commandBuffer = device.makeCommandBuffer() else {
@@ -288,6 +291,8 @@ final class FrameSubmitter: @unchecked Sendable {
         slot.overlay = nil
         slot.overlayTexture = nil
         slot.resources = nil
+        // Checked first: storing even an empty array retains it, for every finished slot on every acquire.
+        if !slot.states.isEmpty { slot.states = [] }
         residency.release(slot: slot.index)
     }
 }

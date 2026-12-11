@@ -501,19 +501,34 @@ extension Metal4Tests {
 
         @Test("Frames hold the plan's resources and its nodes' states until the GPU finishes them")
         func framesHoldResources() throws {
-            let buffer = try makePixelBuffer(.nv12, range: .limited, size: Self.size) { _, _ in Self.color }
             let plan = MultiPassPlans.main(makePlan(source: Self.size, format: .nv12, color: .bt709, output: Self.size), nodes: 1)
+            try Self.expectFramesHold(plan, nodes: Self.nodes(1), resources: true)
+        }
+
+        @Test("Frames of a plan of one pass hold its sampler's state until the GPU finishes them")
+        func framesHoldSamplerStates() throws {
+            // The sampler fetches a decoded plane: the plan's one pass, without `DisplayResources`.
+            var plan = makePlan(source: Self.size, format: .nv12, color: .bt709, output: Self.size)
+            var pass = plan.fused()
+            pass.fetch = .sampler(node: .init(index: 0, id: "sampler", isSampler: true), input: .plane(0))
+            plan.passes = [.fused(pass)]
+            try Self.expectFramesHold(plan, nodes: [SourceSampler("one-pass", body: SourceSampler.bilinear)], resources: false)
+        }
+
+        /// A frame of `plan`'s pipeline holds the state given to its node, and `DisplayResources` if `hasResources`.
+        static func expectFramesHold(_ plan: DisplayPlan, nodes: [any ShaderNode], resources hasResources: Bool) throws {
+            let buffer = try makePixelBuffer(.nv12, range: .limited, size: Self.size) { _, _ in Self.color }
             let runtime = try Metal4DisplayRuntime(context: requireContext())
             let presenter = OffscreenPresenter(size: plan.output.size, pixelFormat: plan.output.pixelFormat)
             let connection = try connect(runtime, presenter)
-            var pipeline: (any DisplayPipeline)? = try connection.makePipeline(plan, nodes: Self.nodes(1), states: [TestNodeState()])
-            weak let resources = (pipeline as? Metal4DisplayPipeline)?.encoder.resources
-            weak let state = resources?.states.first.flatMap(\.self)
-            #expect(resources != nil && state != nil)
+            var pipeline = try connection.makePipeline(plan, nodes: nodes, states: [TestNodeState()]) as? Metal4DisplayPipeline
+            weak let resources = pipeline?.encoder.resources
+            weak let state = pipeline?.encoder.states.first.flatMap(\.self)
+            #expect((resources != nil) == hasResources && state != nil)
             pipeline?.render(makeFrame(buffer, color: .bt709), overlay: nil, for: vsync())
             // As on the Render thread: the pipeline goes while its frame may still be on the GPU.
             pipeline = nil
-            #expect(resources != nil && state != nil, "The frame's slot holds them")
+            #expect((resources != nil) == hasResources && state != nil, "The frame's slot holds them")
             connection.submitter.waitUntilIdle()
             // Acquiring a slot releases the finished ones.
             if let slot = connection.submitter.acquireSlot() { connection.submitter.abandon(slot) }

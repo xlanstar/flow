@@ -170,6 +170,9 @@ struct DisplayEncoder {
     /// The plan's textures, kept `OUTPUT`, and uniform regions, in `pool`'s memory; `nil` for one pass, whose uniforms
     /// fit the caller's region.
     let resources: DisplayResources?
+    /// `NodeTextures.state` of the plan's nodes; each frame holds them (`FrameSlot.states`) until the GPU finishes, as a
+    /// sampler's may own memory its uniforms point at.
+    let states: [(any NodeState)?]
     /// Passes encoded per frame, and per redraw (docs/benchmark.md#pass-數).
     let passCount: Int
     let redrawPassCount: Int
@@ -212,7 +215,7 @@ struct DisplayEncoder {
         blendsOverlays = passes.contains { pass in
             if case .kernel(let kernel) = pass { kernel.overlayKernel != nil } else { false }
         }
-        let resources = try pool.resources(for: plan, uniformRegions: builder.uniformRegions, nodes: builder.nodes, states: states)
+        let resources = try pool.resources(for: plan, uniformRegions: builder.uniformRegions, nodes: builder.nodes)
         func placeBarriers(_ passes: [(pass: DisplayPass, writesOutput: Bool)]) -> [Bool] {
             guard let resources else { return passes.map { _ in false } }
             return Self.barriers(passes.map { Self.access(of: $0.pass, writesOutput: $0.writesOutput, in: plan, resources: resources) })
@@ -220,6 +223,7 @@ struct DisplayEncoder {
         barriers = placeBarriers(Self.passes(of: plan))
         redrawBarriers = placeBarriers(Self.redrawPasses(of: plan))
         self.resources = resources
+        self.states = states
         frameInfo = NodeFrameInfo(plan)
     }
 

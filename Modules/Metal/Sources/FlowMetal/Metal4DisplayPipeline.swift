@@ -108,6 +108,7 @@ final class Metal4DisplayPipeline: DisplayPipeline, @unchecked Sendable {
 
         surface.willCommit(destination, frame: frame, at: vsync.presentationTime)
         slot.resources = encoder.resources
+        slot.states = encoder.states
         lastEncodedPassCount = encoded.passes
         var feedback: MTL4CommitFeedbackHandler?
         if encoded.timed, let timer {
