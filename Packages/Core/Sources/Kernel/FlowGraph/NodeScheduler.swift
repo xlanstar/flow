@@ -129,7 +129,7 @@ struct NodeScheduler {
         var entry: Int?
     }
 
-    /// Nodes still to place, in hook order, then preference order.
+    /// Nodes still to place, in hook order, then modules' nodes in preference order, then the instances' by entry.
     private var pending: [Pending] = []
     /// What `DisplayStep.Node.index` points into.
     private(set) var bound: [any ShaderNode] = []
