@@ -17,13 +17,13 @@ final class NodeTypeModule: FlowModule {
     }
 }
 
-/// Records where `make` ran and what its node's `configure` got.
+/// Records where `make` ran with which arguments, and what its node's `configure` got.
 final class RecordingType: NodeType, @unchecked Sendable {
     // @unchecked Sendable: `parameters` is immutable; the records are Mutexes.
     let id = "com.example.sample.recording"
     var title: String { "Recording" }
     let parameters: [NodeParameter]
-    let madeOnMain = Mutex<Bool?>(nil)
+    let made = Mutex<(onMain: Bool, arguments: [String: PropertyValue])?>(nil)
     let configured = Mutex<[String: PropertyValue]?>(nil)
 
     init(parameters: [NodeParameter] = [
@@ -33,7 +33,7 @@ final class RecordingType: NodeType, @unchecked Sendable {
     }
 
     func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
-        madeOnMain.withLock { $0 = pthread_main_np() != 0 }
+        made.withLock { $0 = (pthread_main_np() != 0, arguments) }
         return [Node(id: id, type: self)]
     }
 
@@ -139,20 +139,21 @@ struct NodeTypeTests {
         #expect(throws: ModuleError(.incompatible, "Flow lacks node.type")) { try registry.register(RecordingType()) }
     }
 
-    /// `make` runs off the main thread with normalized arguments, which its nodes' `configure` receives.
+    /// `make` runs off the main thread with normalized arguments, which its nodes' `configure` receives; a whole number
+    /// of a `number` parameter stays `.double`, though JSON writes 2.0 as 2.
     @Test func makesOffTheMainThreadWithNormalizedArguments() throws {
         let host = try TestHost(NodeTypeModule.self)
         try host.activate()
         let type = RecordingType()
         try #require(NodeTypeModule.registry).register(type)
         let nodes = try #require(host.nodeType("recording")).make(["gain": .int(5), "other": .bool(true)])
-        #expect(type.madeOnMain.withLock { $0 } == false)
+        #expect(type.made.withLock { $0?.onMain } == false)
+        #expect(type.made.withLock { $0?.arguments } == ["gain": .double(2)])
         #expect(nodes.map(\.id) == ["com.example.sample.recording"])
         #expect(nodes.first?.arguments == ["gain": .double(2)])
         let spec = NodeSpec(size: PixelSize(width: 4, height: 4), pixelFormat: .rgba16Float)
         _ = try nodes.first?.configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.size, arguments: ["gain": .double(2)]))
-        // JSON writes 2.0 as 2.
-        #expect(type.configured.withLock { $0 } == ["gain": .int(2)])
+        #expect(type.configured.withLock { $0 } == ["gain": .double(2)])
     }
 
     /// The nodes of an entry need the capabilities of nodes.

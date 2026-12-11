@@ -72,6 +72,8 @@ struct NodeTypeBridge<T> {
     host: ModuleHost,
     /// Both sides list `Capability::DISPLAY_NODE_STATE`.
     passes_state: bool,
+    /// As registered.
+    parameters: Vec<NodeParameter>,
 }
 
 /// The type's FlowNodeType, without the `title` and `parameters` that are read only at registration.
@@ -91,10 +93,15 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
             let add = sink
                 .add_display_node
                 .ok_or_else(|| ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot add display nodes"))?;
-            for node in bridge.node_type.make(&arguments_from_json(unsafe { bytes(arguments) })?)? {
-                pass_display_node(node, bridge.host, bridge.passes_state, |id, node, error| unsafe {
-                    add(sink.ctx, id, node, error)
-                })?;
+            let arguments = arguments_from_json(unsafe { bytes(arguments) }, &bridge.parameters)?;
+            for node in bridge.node_type.make(&arguments)? {
+                pass_display_node(
+                    node,
+                    bridge.host,
+                    bridge.passes_state,
+                    bridge.parameters.clone(),
+                    |id, node, error| unsafe { add(sink.ctx, id, node, error) },
+                )?;
             }
             Ok(FLOW_OK)
         })
@@ -107,15 +114,16 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
     ) -> u8 {
         guard(0, || {
             let bridge = unsafe { &*ctx.cast::<NodeTypeBridge<T>>() };
-            let Ok(arguments) = arguments_from_json(unsafe { bytes(arguments) }) else { return 0 };
+            let Ok(arguments) = arguments_from_json(unsafe { bytes(arguments) }, &bridge.parameters) else { return 0 };
             // Flow passes the nodes `make` added, each a `Box<dyn Metal4ShaderNode>`'s bridge.
             let nodes: Vec<&dyn Metal4ShaderNode> =
                 unsafe { slice(nodes, count) }.iter().map(|node| unsafe { made_node(*node) }).collect();
             u8::from(bridge.node_type.update(&nodes, &arguments))
         })
     }
+    let parameters = node_type.parameters();
     FlowNodeType {
-        ctx: into_context(NodeTypeBridge { node_type, host, passes_state }),
+        ctx: into_context(NodeTypeBridge { node_type, host, passes_state, parameters }),
         graph: FLOW_NODE_GRAPH_DISPLAY,
         make: Some(make::<T>),
         update: Some(update::<T>),
@@ -126,12 +134,28 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
 
 // MARK: JSON
 
-/// FlowNodeType.make's and update's `arguments`.
-fn arguments_from_json(json: &[u8]) -> Result<NodeArguments, ModuleError> {
+/// FlowNodeType.make's and update's `arguments`, for a type of `parameters`.
+fn arguments_from_json(json: &[u8], parameters: &[NodeParameter]) -> Result<NodeArguments, ModuleError> {
     match serde_json::from_slice(json) {
-        Ok(Value::Object(object)) => Ok(object.iter().map(|(name, value)| (name.clone(), value.into())).collect()),
+        Ok(Value::Object(object)) => {
+            Ok(typed_arguments(parameters, object.iter().map(|(name, value)| (name.clone(), value.into())).collect()))
+        }
         _ => Err(ModuleError::failed("arguments: not a JSON object")),
     }
+}
+
+/// `arguments` read from JSON, where Flow writes a whole number as an integer, with each value of a `Number` parameter
+/// that is not `integer` a `Double`, as the parameter holds it.
+pub(crate) fn typed_arguments(parameters: &[NodeParameter], mut arguments: NodeArguments) -> NodeArguments {
+    for parameter in parameters {
+        if !matches!(parameter.kind, NodeParameterKind::Number { integer: false, .. }) {
+            continue;
+        }
+        if let Some(value @ PropertyValue::Int(_)) = arguments.get_mut(&parameter.name) {
+            *value = PropertyValue::Double(value.as_f64().unwrap_or_default());
+        }
+    }
+    arguments
 }
 
 /// FlowNodeType.parameters. JSON has no infinity or NaN: a bound or default that is not finite is left out, which Flow
@@ -428,5 +452,25 @@ mod tests {
         for (json, message) in cases {
             assert_eq!(parameters_from_json(json), Err(ModuleError::failed(message)), "{json}");
         }
+    }
+
+    /// Flow writes 2.0 as 2: a value of a `number` parameter reads as a `Double` all the same.
+    #[test]
+    fn arguments_read_numbers_by_kind() {
+        let number = |name: &str, integer| NodeParameter {
+            name: name.into(),
+            title: name.into(),
+            kind: NodeParameterKind::Number { range: 0.0..=3.0, integer },
+            default: if integer { PropertyValue::Int(0) } else { PropertyValue::Double(0.0) },
+        };
+        let parameters = [number("passes", true), number("gain", false)];
+        let arguments = arguments_from_json(br#"{"passes": 2, "gain": 2, "other": 2}"#, &parameters).unwrap();
+        let expected = NodeArguments::from([
+            ("passes".into(), PropertyValue::Int(2)),
+            ("gain".into(), PropertyValue::Double(2.0)),
+            ("other".into(), PropertyValue::Int(2)),
+        ]);
+        assert_eq!(arguments, expected);
+        assert_eq!(arguments_from_json(b"[]", &parameters), Err(ModuleError::failed("arguments: not a JSON object")));
     }
 }

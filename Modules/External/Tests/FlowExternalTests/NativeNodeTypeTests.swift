@@ -39,10 +39,14 @@ private func recorderType(ctx: UnsafeMutableRawPointer, title: String, graph: In
         guard let sink, let object = try? JSONSerialization.jsonObject(with: Data(arguments.string.utf8)) as? [String: Any] else {
             return FLOW_ERROR_FAILED
         }
+        let descriptor = object["descriptor"] as? String ?? #"{"hook": "main"}"#
         for id in object["ids"] as? [String] ?? [] {
             var node = recorderNode
             node.ctx = ctx
-            let code = withFlowStr(id) { sink.pointee.add_display_node(sink.pointee.ctx, $0, &node, error) }
+            let code = withFlowStr(descriptor) { descriptor in
+                node.descriptor = descriptor
+                return withFlowStr(id) { sink.pointee.add_display_node(sink.pointee.ctx, $0, &node, error) }
+            }
             if code != FLOW_OK { return code }
         }
         return object["fail"] as? Bool == true ? FLOW_ERROR_FAILED : FLOW_OK
@@ -56,7 +60,7 @@ private func recorderType(ctx: UnsafeMutableRawPointer, title: String, graph: In
     return type
 }
 
-/// A node at `main` whose `destroy` records in its ctx, a `NodeTypeRecord`.
+/// A node, without its descriptor, whose `destroy` records in its ctx, a `NodeTypeRecord`.
 private nonisolated(unsafe) let recorderNode: FlowDisplayNode = {
     var metal4 = FlowMetal4Node.empty()
     metal4.prepare = { _, _, _ in FLOW_OK }
@@ -65,7 +69,6 @@ private nonisolated(unsafe) let recorderNode: FlowDisplayNode = {
     interface.initialize(to: metal4)
     var node = FlowDisplayNode.empty()
     node.runtime = persistentStr(FLOW_RUNTIME_METAL4)
-    node.descriptor = persistentStr(#"{"hook": "main"}"#)
     node.configure = { _, _, _, _, _ in FLOW_OK }
     node.runtime_interface = UnsafeRawPointer(interface)
     node.destroy = { ctx in NodeTypeRecord.from(ctx).destroys.withLock { $0.append("node") } }
@@ -73,8 +76,8 @@ private nonisolated(unsafe) let recorderNode: FlowDisplayNode = {
 }()
 
 /// `register_node_type`, `FlowNodeSink`, and `update` of a registry the module `com.example.synthetic` activated with, for
-/// a type made in Swift: its `make` adds a node under each id of the argument `ids`, then fails with `fail`; its
-/// `update` keeps the nodes with `keep`.
+/// a type made in Swift: its `make` adds a node of the argument `descriptor` (by default at `main`) under each id of the
+/// argument `ids`, then fails with `fail`; its `update` keeps the nodes with `keep`.
 @MainActor
 struct NativeNodeTypeTests {
     let registrar = RecordingComponentRegistrar()
@@ -226,6 +229,16 @@ struct NativeNodeTypeTests {
     func sinkRefusesIDsOutsideTheModule(_ id: String, _ code: Int32, _ message: String) {
         _ = register(type(), with: makeRegistry())
         #expect(throws: NativeModuleError.failed(code: code, message: message)) { try registeredType().make(["ids": .array([.string(id)])]) }
+    }
+
+    /// The module keeps a node Flow refused: Flow does not destroy it.
+    @Test func sinkRefusesANodeItCannotRun() {
+        _ = register(type(), with: makeRegistry())
+        let arguments: [String: PropertyValue] = ["ids": .array([.string("com.example.synthetic.a")]), "descriptor": .string(#"{"hook": "nowhere"}"#)]
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "descriptor: unknown hook nowhere")) {
+            try registeredType().make(arguments)
+        }
+        #expect(record.destroys.withLock { $0 }.isEmpty)
     }
 
     @Test(arguments: [FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4])

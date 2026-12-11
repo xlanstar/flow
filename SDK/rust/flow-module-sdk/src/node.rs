@@ -4,6 +4,7 @@ use crate::abi::{AbiStruct, bytes, drop_context, flow_str, guard, into_context, 
 use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::PixelSize;
+use crate::node_type::{NodeParameter, typed_arguments};
 use crate::registry::ComponentVTable;
 use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
@@ -659,6 +660,8 @@ struct ShaderNodeBridge<N> {
     host: ModuleHost,
     /// Both sides list `Capability::DISPLAY_NODE_STATE`.
     passes_state: bool,
+    /// Of the type that made the node; empty for a registered one.
+    parameters: Vec<NodeParameter>,
 }
 
 /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
@@ -668,6 +671,7 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
     host: ModuleHost,
     quality_levels: u32,
     passes_state: bool,
+    parameters: Vec<NodeParameter>,
 ) -> FlowDisplayNode {
     unsafe extern "C" fn configure<N: Metal4ShaderNode>(
         ctx: *mut c_void,
@@ -682,7 +686,8 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
                 return Err(ModuleError::failed("no input or textures"));
             }
             let input = NodeSpec::from_flow(unsafe { FlowNodeSpec::read(input) })?;
-            let context = NodeContext::from_json(unsafe { bytes(context) })?;
+            let mut context = NodeContext::from_json(unsafe { bytes(context) })?;
+            context.arguments = typed_arguments(&bridge.parameters, context.arguments);
             unsafe { bridge.node.configure(&input, &context)?.write(textures, bridge.passes_state) }?;
             Ok(FLOW_OK)
         })
@@ -691,7 +696,7 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
         guard((), || unsafe { bridge::<N>(ctx) }.node.set_quality(level.max(0) as u32));
     }
     FlowDisplayNode {
-        ctx: into_context(ShaderNodeBridge { node, host, passes_state }),
+        ctx: into_context(ShaderNodeBridge { node, host, passes_state, parameters }),
         configure: Some(configure::<N>),
         set_quality: if quality_levels > 1 { Some(set_quality::<N>) } else { None },
         destroy: Some(drop_context::<ShaderNodeBridge<N>>),
@@ -758,11 +763,12 @@ pub(crate) unsafe fn made_node<'a>(ctx: *mut c_void) -> &'a dyn Metal4ShaderNode
 }
 
 /// Passes `node` to Flow through `pass`, `register_display_node` or `FlowNodeSink.add_display_node`, which take its id
-/// and copy it; on an error the module keeps it, so it is destroyed here.
+/// and copy it; on an error the module keeps it, so it is destroyed here. `parameters` are its type's.
 pub(crate) fn pass_display_node<N: Metal4ShaderNode>(
     node: N,
     host: ModuleHost,
     passes_state: bool,
+    parameters: Vec<NodeParameter>,
     pass: impl FnOnce(FlowStr, *const FlowDisplayNode, *mut FlowError) -> i32,
 ) -> Result<(), ModuleError> {
     let descriptor = node.descriptor();
@@ -774,7 +780,7 @@ pub(crate) fn pass_display_node<N: Metal4ShaderNode>(
         runtime: metal4_runtime(),
         descriptor: flow_str(&json),
         runtime_interface: ptr::from_ref(&metal4).cast(),
-        ..display_node_vtable(node, host, descriptor.quality_levels, passes_state)
+        ..display_node_vtable(node, host, descriptor.quality_levels, passes_state, parameters)
     };
     let result = host.check(|error| pass(flow_str(&descriptor.id), &vtable, error));
     if result.is_err() {
@@ -897,7 +903,7 @@ mod tests {
 
     #[test]
     fn configure_refuses_what_flow_would_not_pass() {
-        let node = display_node_vtable(Recorder, module_host(), 1, false);
+        let node = display_node_vtable(Recorder, module_host(), 1, false, Vec::new());
         let input = FlowNodeSpec {
             width: 640,
             height: 360,
@@ -923,7 +929,7 @@ mod tests {
     /// With both sides listing `DISPLAY_NODE_STATE`, configure passes its state, which `state_release` drops.
     #[test]
     fn configure_passes_the_state() {
-        let node = display_node_vtable(Recorder, module_host(), 1, true);
+        let node = display_node_vtable(Recorder, module_host(), 1, true, Vec::new());
         let input = FlowNodeSpec {
             width: 640,
             height: 360,
@@ -940,9 +946,57 @@ mod tests {
         unsafe { node.destroy.unwrap()(node.ctx) };
     }
 
+    /// Records the arguments of each `configure`'s context.
+    struct ArgumentsRecorder(Arc<Mutex<Option<BTreeMap<String, PropertyValue>>>>);
+
+    impl ShaderNode for ArgumentsRecorder {
+        fn descriptor(&self) -> NodeDescriptor {
+            NodeDescriptor::new("com.example.test.arguments", Hook::Main)
+        }
+
+        fn configure(&self, input: &NodeSpec, context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+            *self.0.lock().unwrap() = Some(context.arguments.clone());
+            Ok(NodeTextures::new(*input))
+        }
+    }
+
+    impl Metal4ShaderNode for ArgumentsRecorder {
+        fn prepare(&self, _device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
+            Ok(())
+        }
+
+        fn encode(&self, _encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, _pass: Metal4NodePass<'_>) {}
+    }
+
+    /// Flow writes 2.0 as 2: the context's value of its type's `number` parameter reads as a `Double` all the same.
+    #[test]
+    fn configure_reads_arguments_by_the_parameters_of_its_type() {
+        let seen = Arc::default();
+        let gain = NodeParameter {
+            name: "gain".into(),
+            title: "Gain".into(),
+            kind: crate::NodeParameterKind::Number { range: 0.0..=3.0, integer: false },
+            default: PropertyValue::Double(1.0),
+        };
+        let node = display_node_vtable(ArgumentsRecorder(Arc::clone(&seen)), module_host(), 1, false, vec![gain]);
+        let input = FlowNodeSpec {
+            width: 640,
+            height: 360,
+            pixel_format: FLOW_DISPLAY_FORMAT_RGBA16F,
+            ..FlowNodeSpec::empty()
+        };
+        let context =
+            r#"{"hook": "main", "scaledSize": {"width": 1, "height": 1}, "arguments": {"gain": 2, "other": 2}}"#;
+        configure(&node, input, context, 0).unwrap();
+        let expected =
+            BTreeMap::from([("gain".into(), PropertyValue::Double(2.0)), ("other".into(), PropertyValue::Int(2))]);
+        assert_eq!(*seen.lock().unwrap(), Some(expected));
+        unsafe { node.destroy.unwrap()(node.ctx) };
+    }
+
     #[test]
     fn encode_reads_the_pass_and_skips_one_missing_a_texture() {
-        let node = display_node_vtable(Recorder, module_host(), 1, true);
+        let node = display_node_vtable(Recorder, module_host(), 1, true, Vec::new());
         let metal4 = metal4_vtable::<Recorder>();
         // Stand-ins for Metal objects: the node only takes their addresses.
         let objects = [0u64; 6];

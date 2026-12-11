@@ -91,11 +91,14 @@ final class NodeTypeBridge: Sendable {
     let host: ModuleHost
     /// Both sides list `.displayNodeState`.
     let passesState: Bool
+    /// As registered.
+    let parameters: [NodeParameter]
 
     private init(type: any NodeType, host: ModuleHost, passesState: Bool) {
         self.type = type
         self.host = host
         self.passesState = passesState
+        parameters = type.parameters
     }
 
     /// The type's FlowNodeType, without the `title` and `parameters` that are read only at registration.
@@ -109,8 +112,10 @@ final class NodeTypeBridge: Sendable {
                 guard let pointer = sink else { throw ModuleError(.failed, "no sink") }
                 let sink = FlowNodeSink(reading: pointer)
                 guard let add = sink.add_display_node else { throw ModuleError(.incompatible, "Flow cannot add display nodes") }
-                for node in try bridge.type.make(NodeTypeBridge.arguments(json: arguments.string)) {
-                    try ShaderNodeBridge.pass(node, host: bridge.host, passesState: bridge.passesState) { add(sink.ctx, $0, $1, $2) }
+                for node in try bridge.type.make(bridge.arguments(json: arguments.string)) {
+                    try ShaderNodeBridge.pass(node, host: bridge.host, passesState: bridge.passesState, parameters: bridge.parameters) {
+                        add(sink.ctx, $0, $1, $2)
+                    }
                 }
                 return FLOW_OK
             } catch {
@@ -119,7 +124,7 @@ final class NodeTypeBridge: Sendable {
         }
         flow.update = { ctx, nodes, count, arguments in
             let bridge = contextObject(ctx, as: NodeTypeBridge.self)
-            guard let nodes, let arguments = try? NodeTypeBridge.arguments(json: arguments.string) else { return 0 }
+            guard let nodes, let arguments = try? bridge.arguments(json: arguments.string) else { return 0 }
             let shaderNodes = (0..<Int(count)).map { contextObject(nodes[$0], as: ShaderNodeBridge.self).shaderNode }
             // Flow calls `update` on the main thread.
             return MainActor.assumeIsolated { bridge.type.update(shaderNodes, with: arguments) } ? 1 : 0
@@ -129,10 +134,10 @@ final class NodeTypeBridge: Sendable {
     }
 
     /// `make`'s and `update`'s `arguments`.
-    static func arguments(json: String) throws(ModuleError) -> [String: PropertyValue] {
+    func arguments(json: String) throws(ModuleError) -> [String: PropertyValue] {
         guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
             throw ModuleError(.failed, "arguments: not a JSON object")
         }
-        return object.mapValues(PropertyValue.init(json:))
+        return parameters.typed(object.mapValues(PropertyValue.init(json:)))
     }
 }

@@ -73,7 +73,7 @@ impl ComponentRegistry {
         let Some(register) = self.vtable.register_display_node else {
             return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot register this kind of component"));
         };
-        pass_display_node(node, self.host, self.passes_state(), |id, node, error| {
+        pass_display_node(node, self.host, self.passes_state(), Vec::new(), |id, node, error| {
             let info = FlowComponentInfo { id, ..FlowComponentInfo::empty() };
             unsafe { register(self.vtable.ctx, &info, node, error) }
         })

@@ -19,10 +19,13 @@ class ShaderNodeBridge {
     let host: ModuleHost
     /// Both sides list `.displayNodeState`.
     let passesState: Bool
+    /// Of the type that made the node; empty for a registered one.
+    let parameters: [NodeParameter]
 
-    init(host: ModuleHost, passesState: Bool) {
+    init(host: ModuleHost, passesState: Bool, parameters: [NodeParameter]) {
         self.host = host
         self.passesState = passesState
+        self.parameters = parameters
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { preconditionFailure("abstract") }
@@ -33,16 +36,17 @@ class ShaderNodeBridge {
     var shaderNode: any Metal4ShaderNode { preconditionFailure("abstract") }
 
     /// Passes `node` to Flow through `function`, `register_display_node` or `FlowNodeSink.add_display_node`, which take
-    /// its id and copy it; on an error the module keeps it, so its bridge goes here.
+    /// its id and copy it; on an error the module keeps it, so its bridge goes here. `parameters` are its type's.
     static func pass(
         _ node: some Metal4ShaderNode,
         host: ModuleHost,
         passesState: Bool,
+        parameters: [NodeParameter] = [],
         to function: (FlowStr, UnsafePointer<FlowDisplayNode>, UnsafeMutablePointer<FlowError>) -> Int32
     ) throws(ModuleError) {
         let descriptor = node.descriptor
         guard descriptor.hook.abiName != nil else { throw ModuleError(.failed, "Flow runs no nodes at the hook of \(descriptor.id)") }
-        var flow = vtable(node, host: host, passesState: passesState)
+        var flow = vtable(node, host: host, passesState: passesState, parameters: parameters)
         let arena = ABIArena()
         defer { withExtendedLifetime(arena) {} }
         let id = arena.str(descriptor.id)
@@ -61,15 +65,17 @@ class ShaderNodeBridge {
 
     /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
     /// registration.
-    static func vtable(_ node: some Metal4ShaderNode, host: ModuleHost, passesState: Bool) -> FlowDisplayNode {
+    static func vtable(_ node: some Metal4ShaderNode, host: ModuleHost, passesState: Bool, parameters: [NodeParameter]) -> FlowDisplayNode {
         var flow = FlowDisplayNode.empty()
-        let bridge = TypedMetal4ShaderNodeBridge(node, host: host, passesState: passesState) as ShaderNodeBridge
+        let bridge = TypedMetal4ShaderNodeBridge(node, host: host, passesState: passesState, parameters: parameters) as ShaderNodeBridge
         flow.ctx = Unmanaged.passRetained(bridge).toOpaque()
         flow.configure = { ctx, input, context, textures, failure in
             let bridge = contextObject(ctx, as: ShaderNodeBridge.self)
             do {
                 guard let input, let textures else { throw ModuleError(.failed, "no input or textures") }
-                try bridge.configure(input: NodeSpec(FlowNodeSpec(reading: input)), context: NodeContext(json: context.string))
+                var context = try NodeContext(json: context.string)
+                context.arguments = bridge.parameters.typed(context.arguments)
+                try bridge.configure(input: NodeSpec(FlowNodeSpec(reading: input)), context: context)
                     .write(to: textures, passesState: bridge.passesState)
                 return FLOW_OK
             } catch {
@@ -108,9 +114,9 @@ class ShaderNodeBridge {
 private final class TypedMetal4ShaderNodeBridge<Node: Metal4ShaderNode>: ShaderNodeBridge {
     let node: Node
 
-    init(_ node: Node, host: ModuleHost, passesState: Bool) {
+    init(_ node: Node, host: ModuleHost, passesState: Bool, parameters: [NodeParameter]) {
         self.node = node
-        super.init(host: host, passesState: passesState)
+        super.init(host: host, passesState: passesState, parameters: parameters)
     }
 
     override func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {

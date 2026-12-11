@@ -27,6 +27,18 @@ extension [NodeParameter] {
         }
         return nil
     }
+
+    /// `arguments` read from JSON, where Flow writes a whole number as an integer, with each value of a parameter of
+    /// kind `.number(_, isInteger: false)` a `.double`, as the parameter holds it.
+    func typed(_ arguments: [String: PropertyValue]) -> [String: PropertyValue] {
+        var arguments = arguments
+        for parameter in self {
+            if case .number(_, isInteger: false) = parameter.kind, case .int(let value) = arguments[parameter.name] {
+                arguments[parameter.name] = .double(Double(value))
+            }
+        }
+        return arguments
+    }
 }
 
 extension [String: PropertyValue] {
