@@ -26,13 +26,23 @@
         - 12-bit H.264：libavcodec 解到既有的 12-bit 排列即可，但 Homebrew 的 x264 只有 8／10-bit，無法產生可重現的樣本，故 `FFmpegVideoDecoder` 先回 `.none`；有樣本來源後開放並加 FormatMatrix 情境。
         - Theora（Ogg）未啟用：需另讀 identification header 的色度格式，少見。卡在樣本：Homebrew ffmpeg 沒有 libtheora 編碼器，`scripts/make-fixtures.sh` 無法在任何機器（含 CI）重現 Theora 樣本；有可重現的來源（如 ffmpeg 內建的編碼器或可下載的固定樣本）後再做。
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝與 `FlowCoreAudio` 的 HAL 獨佔輸出已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)），剩實機驗證（見[待實機驗證](#待實機驗證)）；通過後勾選 PLAY-16、在設定視窗加回開關，並在 `CHANGELOG.md` 記下已驗證（拿掉「實驗性」）。
+    - 節點模型重構（設計見[節點類型與參數](architecture.md#節點類型與參數)、[節點與 Property](architecture.md#節點與-property)）：依序進行，每步全部測試通過才 commit，完成的段落搬到 `docs/`。
+        1. **補契約**（不改行為）：`NodeType.graph`、`update`、`unregister(_: any NodeType)`、`NodeContext.arguments`、`PlayerNodeType.graph`；固定節點的 id 不重複；`FramePlan` 略過 Display 類型的項目。
+        2. **核心的 Display 實例**：`render.display-nodes`、背景建立與沿用、依實例排序、統計與逾時 bypass 依實例、獨占 hook 略過實例、`savedTexture` 的範圍；以 mock 類型測試，golden 不變。
+        3. **使用者 shader 改為類型**（使用者可見）：每個檔案一個類型、參數在實例上；移除 `render.user-shaders`、`render.user-shader-opts` 並遷移 `settings.json`（以暫存的設定檔測試）；「處理」頁面最小修改（見[節點編輯](architecture.md#節點編輯)）；ADR 27 改寫、PIPE-03 與 `CHANGELOG.md`（MCP 寫舊 Property 會失敗）。
+        4. **清理**：移除 `NodeDescriptor.userOrder`、`userShader`、`NodeStatus.userShader`、MCP 的欄位與舊路徑。
+        5. **每 plan 的節點狀態**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`UserShaderNode`、`SharpenNode` 與外部 adapter 去掉跨 plan 的 atomic；ABI 與 Swift、Rust SDK；Micro 與 `DataPlaneAllocationTests` 不退步。
+        6. **外部 Property**（`vocabulary.property`）與 SDK。
+        7. **外部 `NodeType`**（Display）：`register_node_type`、`FlowNodeSink`、`update` 與 SDK。
+        8. **外部 sampler**：先做原型驗證（可提前），不可行即停下並重新決定；可行則實作 `FlowMetal4Sampler` 與 SDK。
+        9. **外部 Frame Graph 節點**：graph 為 frame 的類型、`FlowFrameNode`、`FlowMetal4FilterNode`、`FlowStreamSpec` 與 SDK。
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。
         2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
         3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
         4. **安裝與 UI**（MOD-03、MOD-06）：已完成（見[安裝](../docs/architecture/modules.md#安裝)、[復原](../docs/architecture/modules.md#復原)）。
         5. **Community Modules**（MOD-04）：`community/modules.json`、官網發布與列表頁、`bun test` 的 schema 檢查、macOS CI 的 `flow-module catalog lint`；「模組」頁面的清單與更新。
-        6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點（C ABI、SDK、經 player 的端到端、Micro 與 shader 的編譯已完成，見[外部模組](../docs/architecture/modules.md#外部模組)）與 `NodeType`、vocabulary 與 `player` 的 JSON（`flow_module.h` 尚無；Anime4K 的模式選擇是第一個使用者）、`player` 的 event。
+        6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點（C ABI、SDK、經 player 的端到端、Micro 與 shader 的編譯已完成，見[外部模組](../docs/architecture/modules.md#外部模組)）、`player` 的 JSON 與 event；`NodeType`、Property、sampler 與 Frame Graph 的節點由節點模型重構完成（Anime4K 的模式選擇是第一個使用者）。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **多語言 SDK**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`SDK/abi`、副本同步、layout 快照與只追加的檢查、conformance 規格（`SDK/conformance/SPEC.md`）、情境與 `flow-module test`、`flow-module` 的多語言 `init`／`build` 與 runner 隨 `flow-module` 發行已完成（見 [SDK](../docs/architecture/modules.md#sdk)）；Rust SDK（`SDK/rust`）的 5 種媒體元件、`metal4` 節點、SPEC 範例與 crates.io 的發布流程已完成（見 [SDK](../docs/architecture/modules.md#sdk)）；header 偏向 Swift 或不利綁定的設計記到第 9 步，不在此改 ABI。
         9. **凍結 ABI 1**：處理第 8 步記下的項目（Rust SDK：整數常數為無型別的 `#define`，綁定須各自對應所填欄位的型別，如 `FLOW_CHROMA_*` 為 `uint8_t`、`FLOW_TRACK_*` 為 `int32_t`；`passthrough_format` 的 `output->passthrough` 須有效到 `destroy`，SDK 只得為每個名稱保留一份）；`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數、場序與時間格線（`FlowVideoFormat.field_order`、`time_grid`，`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行，外部 demuxer 沒有 `timeGrid`）後凍結，各 SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
