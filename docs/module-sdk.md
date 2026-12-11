@@ -652,7 +652,8 @@ flow-module test     # 或 flow-module test <檔案>
 | `activate` | 載入並啟用，Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊；停用後再啟用註冊相同的元件 |
 | `destroy` | 解除安裝後 Flow 放開一切，模組的 `destroy` 執行（模組未殘留自己的 `FlowRef`） |
 | `nodes` | 各 Metal 4 節點與 sampler 以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗 |
-| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體；各 Frame Graph 類型以預設參數 `make` 的節點在 Flow 的段跑一幀 |
+| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
+| `frame-encode` | 各 Frame Graph 節點類型以預設參數 `make` 的節點在 Flow 的段跑一幀，開啟 Metal 的 API 與 shader validation 時沒有錯誤 |
 | `requires` | manifest 的 `requires` 有 Flow 缺少的 capability 時不載入 |
 
 - `activate` 失敗時，之後需要啟用的項目標為 `skip: activate failed`；模組不使用某 capability 時略過相關項目，沒有 Metal 4 GPU 時略過節點的項目。

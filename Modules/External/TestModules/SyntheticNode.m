@@ -508,7 +508,12 @@ static int32_t frame_invert_prepare(void *ctx, const FlowStreamSpec *input, Flow
     (void)output;
     synthetic_check_alive();
     count(COUNTER_FRAME_INVERT_PREPARE);
+#ifdef TEST_FRAME_INVERT_FAILS
+    (void)device;
+    return fail(error, "frame-invert fails on purpose");
+#else
     return prepare_invert(device, error);
+#endif
 }
 
 /// flow_invert on each plane; planes are independent, so no dispatch waits for another.

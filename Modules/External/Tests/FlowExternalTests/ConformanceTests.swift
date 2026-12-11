@@ -40,7 +40,7 @@ struct ConformanceTests {
     }
 
     @Test(arguments: generalNames) func cModuleGeneral(_ name: String) async throws {
-        try await expectConformance(name, of: TestModule(), skipping: ["nodes", "encode"])
+        try await expectConformance(name, of: TestModule(), skipping: ["nodes", "encode", "frame-encode"])
     }
 
     /// SyntheticModule.c with SyntheticNode.m's nodes.
@@ -87,7 +87,7 @@ struct ConformanceTests {
     /// `flow-module init`'s C template, as any module, passes the general scenarios; it has no nodes.
     @Test(arguments: generalNames) func cTemplate(_ name: String) async throws {
         let source = try String(contentsOf: TestModule.templates.appending(path: "c/template/Sources/MyModule/MyModule.c"), encoding: .utf8)
-        try await expectConformance(name, of: TestModule(source: source, manifest: templateManifest), skipping: ["nodes", "encode"])
+        try await expectConformance(name, of: TestModule(source: source, manifest: templateManifest), skipping: ["nodes", "encode", "frame-encode"])
     }
 
     /// `flow-module init`'s Swift template, which uses every capability.
@@ -146,24 +146,23 @@ struct ConformanceTests {
 
     /// Encodes a frame of each node through Flow's adapter, with Metal's validation, then without it to count
     /// allocations: the run is the runner's, so the validation scripts/test.sh turns on does not hide them. Metal's
-    /// allocation at an encoder's first barrier is not the node's.
+    /// allocation at an encoder's first barrier is not the node's. `frame-encode` runs each Frame Graph type's nodes in
+    /// Flow's segment, with the validation only.
     @Test(.requiresMetal4, .enabled(if: conformanceRunner != nil), arguments: [
-        ([String](), nil),
-        (["TEST_INVERT_BARRIERS"], nil),
-        (["TEST_INVERT_SKIPS_OUTPUT"], "step 2 (encode): com.example.synthetic.invert: encode did not write all of pass.output"),
-        (["TEST_INVERT_ALLOCATES"], "step 2 (encode): com.example.synthetic.invert: encode allocated"),
+        ("encode", ["TEST_INVERT_ONLY"], nil),
+        ("encode", ["TEST_INVERT_ONLY", "TEST_INVERT_BARRIERS"], nil),
+        ("encode", ["TEST_INVERT_ONLY", "TEST_INVERT_SKIPS_OUTPUT"], "step 2 (encode): com.example.synthetic.invert: encode did not write all of pass.output"),
+        ("encode", ["TEST_INVERT_ONLY", "TEST_INVERT_ALLOCATES"], "step 2 (encode): com.example.synthetic.invert: encode allocated"),
+        ("frame-encode", [], nil),
+        ("frame-encode", ["TEST_FRAME_INVERT_FAILS"], "step 2 (encodeFrameNodes): com.example.synthetic.frame-inversion: prepare failed: frame-invert"),
     ])
-    func encodesEachNode(defines: [String], failure: String?) async throws {
-        let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_INVERT_ONLY"] + defines)
-        let outcome = try await isolation().run("encode", scenario("encode"), on: fixture.bundle.url, scenarios: nil)
-        if let failure {
-            guard case .failed(let reason) = outcome else {
-                Issue.record("\(outcome)")
-                return
-            }
-            #expect(reason.hasPrefix(failure))
+    func encodesEachNode(scenario name: String, defines: [String], failure: String?) async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"] + defines)
+        let outcome = try await isolation().run(name, scenario(name), on: fixture.bundle.url, scenarios: nil)
+        if let failure, case .failed(let reason) = outcome {
+            #expect(reason.hasPrefix(failure), "\(reason)")
         } else {
-            #expect(outcome == .passed)
+            #expect(failure == nil && outcome == .passed, "\(outcome)")
         }
     }
 

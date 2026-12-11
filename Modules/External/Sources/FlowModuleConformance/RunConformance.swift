@@ -184,14 +184,16 @@ extension Isolation {
     }
 
     /// Runs `scenario` in a process of its own. One that encodes runs with Metal's validation, then, once that passed,
-    /// without it to count allocations: one after the other, as each holds Metal's memory (`Scenario.runsOnGPU`).
+    /// for `encode` without it to count allocations: one after the other, as each holds Metal's memory
+    /// (`Scenario.runsOnGPU`).
     @MainActor
     func run(_ name: String, _ scenario: Scenario, on bundle: URL, scenarios: URL?) async -> Outcome {
-        guard scenario.steps.contains(where: { $0.do == .encode }) else {
+        let countsAllocations = scenario.steps.contains { $0.do == .encode }
+        guard countsAllocations || scenario.steps.contains(where: { $0.do == .encodeFrameNodes }) else {
             return await run(name, on: bundle, scenarios: scenarios, validated: nil)
         }
         let validated = await run(name, on: bundle, scenarios: scenarios, validated: true)
-        guard validated == .passed else { return validated }
+        guard countsAllocations, validated == .passed else { return validated }
         return await run(name, on: bundle, scenarios: scenarios, validated: false)
     }
 

@@ -41,7 +41,7 @@ struct Scenario: Decodable {
     /// Whether it runs nodes on the GPU: a process's first GPU work, even a 4 KB blit, holds ~170 MB of Metal's driver
     /// memory, ~55 MB more with shader validation, so the runner runs one such scenario at a time.
     var runsOnGPU: Bool {
-        steps.contains { $0.do == .render || $0.do == .filter || $0.do == .encode }
+        steps.contains { [.render, .filter, .encode, .encodeFrameNodes].contains($0.do) }
     }
 
     struct ManifestChange: Decodable {
@@ -101,8 +101,10 @@ struct ScenarioStep: Decodable {
         case prepare
         /// As `prepare`, then encodes a frame of each node without bindings through Flow's adapter: no GPU error, every
         /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode in the
-        /// same encoder. Then runs a frame through the nodes each Frame Graph type makes with its defaults, as `filter`.
+        /// same encoder.
         case encode
+        /// Runs a frame through the nodes each Frame Graph type makes with its defaults, as `filter`.
+        case encodeFrameNodes
         /// Deactivates and retires the module, lets go of everything Flow holds, and waits for `FlowModule.destroy`.
         case retire
     }

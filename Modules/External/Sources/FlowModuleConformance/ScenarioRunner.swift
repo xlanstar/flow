@@ -210,6 +210,8 @@ private final class ScenarioSession {
             try await prepareNodes()
         case .encode:
             try await encodeNodes()
+        case .encodeFrameNodes:
+            try await encodeFrameNodes()
         case .retire:
             try await retire(step)
         }
@@ -318,8 +320,7 @@ private final class ScenarioSession {
 
     private func encodeNodes() async throws {
         let nodes = try await allNodes()
-        let frameTypes = (registrar?.nodeTypes ?? []).filter { $0.graph == .frame }
-        guard !nodes.isEmpty || !frameTypes.isEmpty else { return }
+        guard !nodes.isEmpty else { return }
         let runner: NodePassRunner
         do {
             runner = try NodePassRunner()
@@ -337,9 +338,14 @@ private final class ScenarioSession {
                 throw ScenarioFailure("\(node.descriptor.id): \(error)")
             }
         }
-        for type in frameTypes {
+    }
+
+    private func encodeFrameNodes() async throws {
+        for type in registrar?.nodeTypes ?? [] where type.graph == .frame {
             do {
                 _ = try await FrameSegmentRunner.run(Self.make(type, [:]), input: [0.5, 0.5, 0.5])
+            } catch NodePassRunner.RunnerError.noMetal4 {
+                throw SkippedStep(reason: "no Metal 4 GPU")
             } catch {
                 throw ScenarioFailure("\(type.id): \(error)")
             }

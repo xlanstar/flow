@@ -46,8 +46,8 @@ pub trait Metal4FilterNode: FilterNode {
     /// after the node before, and its own dispatches that depend on each other need barriers of their own. A panic
     /// skips the rest of its work.
     fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4FramePass<'_>);
-    /// After `prepare`: buffers and textures of its own the GPU reads, made resident for each frame; keep it until the
-    /// node is dropped. `None` if none.
+    /// Frame Graph task, once per frame, after `prepare`; must not block: buffers and textures of its own the GPU reads,
+    /// made resident for the frame; the same set until the node is dropped. `None` if none.
     fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
         None
     }

@@ -50,7 +50,8 @@ public protocol Metal4FilterNode: FilterNode {
     /// tables on `encoder` and dispatches, reading `pass.input` and writing every plane of `pass.output`; Flow orders it
     /// after the node before, and its own dispatches that depend on each other need barriers of their own.
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass)
-    /// After `prepare`: buffers and textures of its own the GPU reads, made resident for each frame; `nil` if none.
+    /// Frame Graph task, once per frame, after `prepare`; must not block: buffers and textures of its own the GPU reads,
+    /// made resident for the frame; the same set until the node is released. `nil` if none.
     var residencySet: (any MTLResidencySet)? { get }
 }
 

@@ -15,7 +15,7 @@
 // TEST_NODE also uses the capabilities of nodes and node types and registers the nodes and the types; with
 // TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out, and with
 // TEST_NO_SAMPLER all but the sampler, which adds one, and whose function the library lacks with
-// TEST_SAMPLER_NO_FUNCTION; with
+// TEST_SAMPLER_NO_FUNCTION; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
 // TEST_INVERT_ONLY, only invert, whose encode allocates with TEST_INVERT_ALLOCATES, writes nothing with
 // TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with TEST_INVERT_BARRIERS, and never returns without Metal's validation
 // with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never releases it, so

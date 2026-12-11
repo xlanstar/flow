@@ -963,7 +963,8 @@ typedef struct FlowMetal4FilterNode_r1 {
     /// tables on `encoder` and dispatches, reading `pass->input` and writing every plane of `pass->output`. Flow orders
     /// it after the node before; its own dispatches that depend on each other need barriers of their own.
     void (*encode)(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4FramePass *pass);
-    /// As FlowMetal4Node.residency_set, after a successful `prepare`: made resident for each frame. NULL if none.
+    /// Frame Graph task, once per frame, after a successful `prepare`; must not block: resources of its own the GPU uses,
+    /// made resident for the frame; the same set until `destroy`. NULL if none.
     FlowMTLResidencySet (*residency_set)(void *ctx);
 } FlowMetal4FilterNode;
 

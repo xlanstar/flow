@@ -12,12 +12,17 @@ import Metal
 import Synchronization
 import Testing
 
+/// A change a node's `prepare` makes to its output.
+private typealias SpecChange = @Sendable (inout FlowStreamSpec) -> Void
+
 /// What a Frame Graph type made in Swift and its nodes saw, its `ctx`.
 private final class FrameRecord: Sendable {
     /// `node` for each node `destroy` (with whether on the main thread), `type` for the type's, in order.
     let destroys = Mutex<[String]>([])
     /// The input and the output as Flow filled it, of the last `prepare`.
     let prepared = Mutex<(input: FlowStreamSpec, output: FlowStreamSpec)?>(nil)
+    /// What `prepare` writes into the output.
+    let change = Mutex<SpecChange> { $0.width /= 2 }
     /// The plane counts of the last `encode`, and whether every texture was there.
     let encoded = Mutex<Encoded?>(nil)
 
@@ -47,15 +52,16 @@ private nonisolated(unsafe) let pixelFormats: UnsafePointer<UInt32> = {
     return UnsafePointer(formats)
 }()
 
-/// A Frame Graph node: `prepare` halves the output's width and changes nothing else; `encode` records the pass.
+/// A Frame Graph node: `prepare` applies the record's `change` (by default halves the width); `encode` records the pass.
 private nonisolated(unsafe) let filterNode: FlowFrameNode = {
     var filter = FlowMetal4FilterNode.empty()
     filter.pixel_formats = pixelFormats
     filter.pixel_format_count = 3
     filter.prepare = { ctx, input, _, output, _ in
         guard let input, let output else { return FLOW_ERROR_FAILED }
-        FrameRecord.from(ctx).prepared.withLock { $0 = (input.pointee, output.pointee) }
-        output.pointee.width /= 2
+        let record = FrameRecord.from(ctx)
+        record.prepared.withLock { $0 = (input.pointee, output.pointee) }
+        record.change.withLock { $0 }(&output.pointee)
         return FLOW_OK
     }
     filter.encode = { ctx, _, pass in
@@ -200,6 +206,56 @@ struct NativeFrameNodeTests {
         #expect(prepared.output.width == 64 && prepared.output.pixel_format == FLOW_PIXEL_FORMAT_P010)
         #expect(prepared.output.frame_rate_numerator == 24_000 && prepared.output.frame_rate_denominator == 1001)
         #expect(prepared.output.color_transfer == 16 && prepared.input.color_transfer == 16)
+    }
+
+    /// What the module changes in the output, and the spec Flow takes or why it refuses it.
+    enum OutputChange: CaseIterable, Sendable {
+        case transfer, layout, unknownLayout, noWidth
+
+        static let input = StreamSpec(
+            size: PixelSize(width: 64, height: 32), pixelFormat: .nv12,
+            color: ColorInfo(primaries: .bt2020, transfer: .smpte2084, matrix: .bt2020NCL, range: .limited, chromaLocation: .topLeft),
+            geometry: .identity, frameRate: FrameRate(24)
+        )
+
+        fileprivate var apply: SpecChange {
+            switch self {
+            case .transfer: { $0.color_transfer = UInt8(TransferCharacteristics.bt709.h273) }
+            case .layout: { $0.pixel_format = FLOW_PIXEL_FORMAT_P010 }
+            case .unknownLayout: { $0.pixel_format = 0x5858_5858 }
+            case .noWidth: { $0.width = 0 }
+            }
+        }
+
+        var expected: Result<StreamSpec, NativeModuleError> {
+            var spec = Self.input
+            switch self {
+            case .transfer:
+                spec.color.transfer = .bt709
+                return .success(spec)
+            case .layout:
+                spec.pixelFormat = .p010
+                return .success(spec)
+            case .unknownLayout:
+                return .failure(.invalid("output pixel format \(0x5858_5858) is unknown"))
+            case .noWidth:
+                return .failure(.invalid("output size 0×32"))
+            }
+        }
+    }
+
+    /// A changed color is read from its codes, a changed layout taken, and an unknown layout or an empty size refused.
+    @Test(arguments: OutputChange.allCases) func prepareTakesTheModulesOutput(_ change: OutputChange) throws {
+        _ = register()
+        record.change.withLock { $0 = change.apply }
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let node = try node()
+        switch change.expected {
+        case .success(let expected):
+            #expect(try node.prepare(input: OutputChange.input, device: device) == expected)
+        case .failure(let error):
+            #expect(throws: error) { try node.prepare(input: OutputChange.input, device: device) }
+        }
     }
 
     /// The adapter's `encode` allocates nothing per frame (docs/benchmark.md#抽象化稅): the pass and its planes are on the
