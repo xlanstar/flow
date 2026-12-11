@@ -28,13 +28,13 @@
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝與 `FlowCoreAudio` 的 HAL 獨佔輸出已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)），剩實機驗證（見[待實機驗證](#待實機驗證)）；通過後勾選 PLAY-16、在設定視窗加回開關，並在 `CHANGELOG.md` 記下已驗證（拿掉「實驗性」）。
     - 節點模型重構（設計見[節點類型與參數](architecture.md#節點類型與參數)、[節點與 Property](architecture.md#節點與-property)）：依序進行，每步全部測試通過才 commit，完成的段落搬到 `docs/`。
         1. **補契約**（不改行為）：`NodeType.graph`、`update`、`unregister(_: any NodeType)`、`NodeContext.arguments`、`PlayerNodeType.graph`；固定節點的 id 不重複；`FramePlan` 略過 Display 類型的項目。
-        2. **核心的 Display 實例**：`render.display-nodes`、背景建立與沿用、依實例排序、統計與逾時 bypass 依實例、獨占 hook 略過實例、`savedTexture` 的範圍；以 mock 類型測試，golden 不變。
-        3. **使用者 shader 改為類型**（使用者可見）：每個檔案一個類型、參數在實例上；移除 `render.user-shaders`、`render.user-shader-opts` 並遷移 `settings.json`（以暫存的設定檔測試）；「處理」頁面最小修改（見[節點編輯](architecture.md#節點編輯)）；ADR 27 改寫、PIPE-03 與 `CHANGELOG.md`（MCP 寫舊 Property 會失敗）。
-        4. **清理**：移除 `NodeDescriptor.userOrder`、`userShader`、`NodeStatus.userShader`、MCP 的欄位與舊路徑。
-        5. **每 plan 的節點狀態**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`UserShaderNode`、`SharpenNode` 與外部 adapter 去掉跨 plan 的 atomic；ABI 與 Swift、Rust SDK；Micro 與 `DataPlaneAllocationTests` 不退步。
+        2. **核心的 Display 實例**：`render.display-nodes`、背景建立與沿用（依註冊與參數，再問 `update`）、依實例排序、`NodeStatus` 的 `entry` 與 `type`、統計與逾時 bypass 依實例、獨占 hook 略過實例、`savedTexture` 的範圍；以 mock 類型測試，golden 不變。
+        3. **使用者 shader 改為類型**（使用者可見）：每個檔案一個類型（背景解析、無法使用的檔案註冊為 `make` 拋錯的類型、覆寫匯入即重新註冊）、參數在實例上；移除 `render.user-shaders`、`render.user-shader-opts` 並遷移 `settings.json`（以暫存的設定檔測試）；「處理」頁面最小修改（見[節點編輯](architecture.md#節點編輯)）；ADR 27 改寫、PIPE-03 與 `CHANGELOG.md`（MCP 寫舊 Property 會失敗）。
+        4. **清理**：移除 `NodeDescriptor.userOrder`、`userShader`、`NodeStatus.userShader`、MCP 的欄位與舊路徑；`docs/mcp.md` 與 `CHANGELOG.md`（併入第 3 步的條目）。
+        5. **每 plan 的節點狀態**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`UserShaderNode`、`SharpenNode` 與外部 adapter 去掉跨 plan 的 atomic，值改變時 plan 相同也建新 pipeline；ABI（`display.node.plan`）與 Swift、Rust SDK；Micro 與 `DataPlaneAllocationTests` 不退步。
         6. **外部 Property**（`vocabulary.property`）與 SDK。
-        7. **外部 `NodeType`**（Display）：`register_node_type`、`FlowNodeSink`、`update` 與 SDK。
-        8. **外部 sampler**：先做原型驗證（可提前），不可行即停下並重新決定；可行則實作 `FlowMetal4Sampler` 與 SDK。
+        7. **外部 `NodeType`**（Display）：`register_node_type`（先檢查參數）、`FlowNodeSink`、`update` 與 SDK。
+        8. **外部 sampler**：先做原型驗證（可提前），不可行即停下並重新決定；可行則實作 `Metal4SamplerNode.functionKey`、`FlowMetal4Sampler` 與 SDK。
         9. **外部 Frame Graph 節點**：graph 為 frame 的類型、`FlowFrameNode`、`FlowMetal4FilterNode`、`FlowStreamSpec` 與 SDK。
     - 第三方模組（MOD-01～06，設計見[外部模組](architecture.md#外部模組)）：依序進行，各階段附測試；完成的段落在同一個 commit 搬到 [`docs/architecture/modules.md`](../docs/architecture/modules.md#外部模組)，使用者可見的記入 `CHANGELOG.md`。
         1. **前置**：已完成（R32，`DisplayRuntime.supportedSteps`，見 [Runtime 介面](../docs/architecture/rendering.md#runtime-介面)）。

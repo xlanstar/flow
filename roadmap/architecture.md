@@ -256,18 +256,19 @@ flowchart LR
 - **類型與實例**：`NodeType.graph`（`.frame`／`.display`）決定實例進哪張圖，`render.node-types` 列出全部類型並帶 `graph`。實例是清單的一項 `{type, bypass, …參數}`：Frame 在 `render.frame-nodes`，Display 在 `render.display-nodes`（可保存），兩者共用項目格式與正規化，另一張圖的類型在編譯時略過。兩份清單對應兩張圖的順序語意（[ADR 4](../docs/architecture.md#架構決策)），且 `FramePlan.Node` 依項目索引比較，合為一份時加入 Display 實例會重建 Frame Graph。`ComponentRegistry` 另加 `unregister(_: any NodeType)`。
 - **固定節點**：模組直接註冊、沒有實例參數的節點保留，用於獨占 hook 的候選（`render.scale` 等的選項）與以 Property 控制的常駐效果（`render.sharpen`）：單選是選單，清單的實例也不能以 `input.conf`、`cycle` 指定。實例的節點掛在 `scale`、`tonemap`、`dither` 時略過。固定節點的 id 重複註冊拋 `.duplicate`。
 - **順序**：Frame 依清單。Display 依 hook；同一 hook 內先固定節點（偏好順序），再依 `render.display-nodes` 的順序排實例，同一實例的節點依 `make` 回傳的順序；核心以實例的索引排序，不經 descriptor（取代 `NodeDescriptor.userOrder`）。
-- **建立**：Display 實例由核心在清單或類型改變時於背景 `make`，完成後連同固定節點交給 `DisplayBinding.setNodes`，期間舊節點照常；一次一個建置。依類型與參數沿用前一次的實例（排序不重建），`bypass` 的實例保留節點、不交給 plan，一組節點換新只通知一次。`make` 失敗與類型不存在同 Frame 清單，列在 `PlayerStatistics.nodes`。
-- **參數變更**：Display 節點以 `NodeContext.arguments`（實例的參數，固定節點為空）在 `configure` 讀取。`NodeType.update(_ nodes:with arguments:) -> Bool`（預設 `false`）：參數改變時先問它，`true` 即沿用節點、descriptor 不變；Display 以新參數重新編譯，plan 相同時不重建 pipeline，只重畫（PIPE-04）；Frame 見 [Frame Graph](#frame-graph) 的參數變更。不另設「即時」旗標。
-- **身分與統計**：實例即清單索引；`PlayerStatistics.NodeStatus` 的 `entry` 指所在清單（固定節點為 `nil`），略過原因以節點識別而非 id 對應；逾時 bypass 以實例為單位合計各 pass，只在該實例或固定節點讀的值改變時清除。移除 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
+- **建立**：Display 實例由核心在清單或類型改變時於背景（GCD，`make` 可阻塞）`make`，完成後連同固定節點交給 `DisplayBinding.setNodes`，期間舊節點照常；一次一個建置。`bypass` 的實例保留節點、不交給 plan，一組節點換新只通知一次。`make` 失敗與類型不存在同 Frame 清單，列在 `PlayerStatistics.nodes`。
+- **沿用**：依序（1）同一次註冊（核心為每次註冊編號，重新註冊即不同）、參數相同的前一次實例，依清單順序各取第一個未用者，排序不重建；（2）其餘項目若前一次同一索引的實例為同一次註冊且未被取用，問 `update`；（3）否則 `make`。
+- **參數變更**：Display 節點以 `NodeContext.arguments`（實例的參數，固定節點為空）在 `configure` 讀取。`NodeType.update(_ nodes:with arguments:) -> Bool`（預設 `false`；main actor、不阻塞）：參數改變時依「沿用」的順序問它，`true` 即沿用節點、descriptor 不變。Display 的 `update` 只回答節點能否經 `configure` 收新參數，不改 `encode` 讀的東西，隨後以新參數重新編譯，同節點讀的 Property 改變（見[SDK 與工具](#sdk-與工具)的每 plan 狀態）；Frame 見 [Frame Graph](#frame-graph) 的參數變更。不另設「即時」旗標。
+- **身分與統計**：實例即清單索引；`PlayerStatistics.NodeStatus` 的 `entry` 指所在清單、`type` 為實例的類型（固定節點皆為 `nil`）。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點識別而非 id 對應；逾時 bypass 以實例為單位合計各 pass，只在該實例或固定節點讀的值改變時清除。移除 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
 - **紋理名稱**：`savedTexture` 與 `bindings` 的非 hook 名稱依範圍解析：實例的節點為該實例，固定節點為其模組；綁定先找同範圍、再找全域最後存下者（相容 mpv 跨檔案的 `//!BIND`）。descriptor 與 ABI 不變。
-- **遷移**：`FlowPlayer` 在套用設定檔前，把 `render.user-shaders` 的每個名稱改寫為 `render.display-nodes` 的一項（類型 `user-shader.<名稱>`，參數取 `render.user-shader-opts` 中該檔 `//!PARAM` 有的），刪除兩個舊鍵、不留別名；寫不進時只套用該次。
+- **遷移**：`FlowPlayer` 在套用設定檔前，把 `render.user-shaders` 的每個名稱改寫為 `render.display-nodes` 的一項（類型 `user-shader.<名稱>`，參數取 `render.user-shader-opts` 中該檔 `//!PARAM` 有的，`ENUM` 的索引轉為名稱；解析失敗的檔案不帶參數），刪除兩個舊鍵、不留別名；連結時寫到指向的檔案。讀不到、有語法錯誤或寫不進時不改檔，下次啟動再試。
 - **覆寫匯入的檔案**：VapourSynth 腳本的匯入取代與編輯不重建使用中的段（見 [VapourSynth](../docs/architecture/modules.md#vapoursynth)）。要重建須補兩項：節點的身分含原始碼的版本（`FramePlan.Node` 只比較 entry、參數與 descriptor），與檔案內容改變時觸發重新編譯（`nodeFilesChanged` 只更新 `render.node-types`，名稱不變時值相同、不通知）。
 
 ### 節點編輯
 
 現況（以清單編輯，[ADR 27](../docs/architecture.md#架構決策)）見[設定視窗](../docs/settings.md#設定視窗)。
 
-- **「處理」頁面的重新設計**：頁面分成預先處理、使用者 shader 與流程三個概念不同的區段，難以理解節點的用法。需求：兩份清單的實例以一個檢視呈現，依執行順序（圖、hook、清單位置）並標出所在的圖與 hook；「+」依來源（各模組、使用者資料夾）列出全部類型，同一類型可加入多個實例；每個實例的參數、bypass、耗時與略過原因；說明 hook 與清單順序的關係；連到獨占 hook 的選擇（縮放器、tone mapping、dither）；檔案的匯入與類型的來源一起管理。重構期間只做最小修改：使用者 shader 區段外觀不變，改讀寫 `render.display-nodes`（勾選即加入實例、參數寫在實例上），統計依 `entry` 對應。
+- **「處理」頁面的重新設計**：頁面分成預先處理、使用者 shader 與流程三個概念不同的區段，難以理解節點的用法。需求：兩份清單的實例以一個檢視呈現，依執行順序（圖、hook、清單位置）並標出所在的圖與 hook；「+」依來源（各模組、使用者資料夾）列出全部類型，同一類型可加入多個實例；每個實例的參數、bypass、耗時與略過原因；說明 hook 與清單順序的關係；連到獨占 hook 的選擇（縮放器、tone mapping、dither）；檔案的匯入與類型的來源一起管理。重構期間只做最小修改：預先處理的「+」與設定搜尋只列 graph 為 frame 的類型；使用者 shader 區段外觀不變，改讀寫 `render.display-nodes`（勾選即加入實例、參數寫在實例上），統計依 `entry` 與 `type` 對應。
 - **之後**：控制面板的 bypass 開關、流程的圖形化、組合存成預設（同 mpv profile）；契約支援多輸入節點（比較、分割畫面、遮罩）時再評估圖形編輯，清單為其退化檢視。
 
 ### Display Graph
@@ -415,8 +416,8 @@ flowchart LR
 隨節點模型重構（見[節點類型與參數](#節點類型與參數)）做。各以新的 capability 追加，新 struct 從 `_r1` 起，`FlowComponentRegistry` 每次在結尾追加函式即修訂號加一；Swift 與 Rust SDK 各加對應的協定、bridge 與 `TestHost`，conformance 各加情境。
 
 - **Property**（`vocabulary.property`）：`register_property` 收 JSON（name 以模組 id 加 `.` 開頭、type、default、savable、範圍或 choices、summary），轉為 `PropertyDescriptor`，隨模組停用撤銷；固定節點因此有開關與強度（同 `render.sharpen`）。
-- **`NodeType`**（`node.type`）：`register_node_type` 與 `FlowNodeType`（title、graph、parameters 的 JSON，`.file` 不收；`make` 在 main actor 以外、可阻塞，經 Flow 的 `FlowNodeSink` 交出節點（`add_display_node`、`add_frame_node`，只在 `make` 期間有效、graph 不符即錯誤）；選用的 `update` 收 `make` 交出的節點 ctx 與新參數）；`NodeContext` 的 JSON 加 `arguments`。
-- **Sampler**（`display.sampler.metal4`）：descriptor 的 `isSampler` 為 true 時，`runtime_interface` 為 `FlowMetal4Sampler`：`prepare` 填入模組持有到 `destroy` 的 `MTLLibrary`、函式名稱與選用的 function constants，`encode` 在 Render 執行緒寫 uniforms（不阻塞、不配置）。adapter 實作 `Metal4SamplerNode`，同 `FlowEffects` 以 static linking 連入 `flow_display`，pipeline 的快取鍵加上模組 id、函式名稱與 constants。先以原型確認：`flow-module build` 編出的 metallib 能否連入、不同版本的 Metal toolchain 能否連結與失敗的方式、經 C 傳入的 constants、Rust 與 C 交出的 library 的所有權；不可行就不做。
+- **`NodeType`**（`node.type`）：`register_node_type` 與 `FlowNodeType`（title、graph、parameters 的 JSON，`.file` 不收；`make` 在 main actor 以外、可阻塞，經 Flow 的 `FlowNodeSink` 交出節點（`add_display_node`、`add_frame_node`，只在 `make` 期間有效、graph 不符即錯誤）；選用的 `update` 在主執行緒收 `make` 交出的節點 ctx 與新參數、不阻塞）；`NodeContext` 的 JSON 加 `arguments`。adapter 先檢查 `NodeType.parameterProblem`，有問題即回 `FLOW_ERROR_FAILED` 並說明，不交給註冊（其 `preconditionFailure` 只防內建類型的程式錯誤）。
+- **Sampler**（`display.sampler.metal4`）：descriptor 的 `isSampler` 為 true 時，`runtime_interface` 為 `FlowMetal4Sampler`：`prepare` 填入模組持有到 `destroy` 的 `MTLLibrary`、函式名稱與選用的 function constants，`encode` 在 Render 執行緒寫 uniforms（不阻塞、不配置）。adapter 實作 `Metal4SamplerNode`，同 `FlowEffects` 以 static linking 連入 `flow_display`。runtime 的 pipeline 快取鍵改由節點提供（`Metal4SamplerNode.functionKey`，預設為型別與 id）：函式隨實例參數改變的節點把參數放進鍵；adapter 為模組 id、節點 id 與實例的參數，模組對同一組須給同一函式。先以原型確認：`flow-module build` 編出的 metallib 能否連入、不同版本的 Metal toolchain 能否連結與失敗的方式、經 C 傳入的 constants、Rust 與 C 交出的 library 的所有權；不可行就不做。
 - **Frame Graph 的節點**（`frame.node`、`frame.node.metal4`）：只由 graph 為 frame 的類型經 `add_frame_node` 交出 `FlowFrameNode`；`metal4` 的介面 `FlowMetal4FilterNode` 同 `Metal4FilterNode`：接受的排列、`prepare`（背景、可阻塞，收輸入的 `FlowStreamSpec`：尺寸、排列、色彩與幀率，回傳輸出的）、`encode`（Frame Graph 的 task，一次一幀，不阻塞；`FlowMetal4FramePass` 帶輸入與輸出平面的紋理）與 `residency_set`。與內建的節點同一段：IOSurface（zero-copy）、command buffer、commit 與以 feedback 非同步等 GPU 完成皆由段負責，模組不 commit、不等待；pass 在堆疊組成，Flow 端每幀不配置。
 
 ##### Display
@@ -452,7 +453,7 @@ flowchart LR
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、副本、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
 - **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
-- **節點的每 plan 狀態**（節點模型重構中、外部節點的 capability 之前，新的 adapter 一開始就帶它）：`configure` 回傳每個 plan 的狀態，Flow 隨 plan 保存並傳給 `encode`，多模式節點不必以 atomic 共用、舊 plan 也不會讀到新值。需改 `FlowModuleAPI` 的 `RenderNode.configure`、`NodeScheduler` 與 ABI（`FlowNodeTextures` 追加 `plan` 與 `plan_release`，`FlowMetal4NodePass` 追加 `plan`；Flow 在主執行緒、GPU 用完該 plan 後 `plan_release`），各語言 SDK 的 `configure`／`encode` 一併改。
+- **節點的每 plan 狀態**（節點模型重構中、外部節點的 capability 之前，新的 adapter 一開始就帶它）：`configure` 回傳每個 plan 的狀態，Flow 隨 plan 保存並傳給 `encode`，多模式節點不必以 atomic 共用、舊 plan 也不會讀到新值。節點讀的值（Property 或實例的參數）改變後，下一次編譯即使 plan 相同也建新 pipeline（PSO 取快取，同色彩調整），新狀態因此到 `encode`；沒建成 pipeline 的候選的狀態立即釋放。需改 `FlowModuleAPI` 的 `RenderNode.configure`、`NodeScheduler`、`DisplayCompiler` 與 ABI（capability `display.node.plan`：`FlowNodeTextures` 追加 `plan` 與 `plan_release`，`FlowMetal4NodePass` 追加 `plan`，雙方都列出時才讀寫；Flow 在主執行緒、GPU 用完該 plan 後 `plan_release`），各語言 SDK 的 `configure`／`encode` 一併改。
 - **多語言 SDK**：契約只有兩份 ABI（`flow_module.h` 與 Shader ABI，正本與副本見 [SDK](../docs/architecture/modules.md#sdk)），各語言的 SDK（含 Swift）都只是它們的實作。
     - **目錄**：`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK（與已有的範本 `SDK/<lang>/template`）；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。
     - **分層**：每個 SDK 分原始綁定（由 header 產生）、bridge（vtable、所有權、錯誤與 panic／exception 的轉換）與慣用 API（命名對齊 Swift SDK）三層。
@@ -493,7 +494,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 現況（匯入、`render.user-shaders`、`render.user-shader-opts`、兩種語言的編譯、快取、節點化與求值）見 [UserShaders](../docs/architecture/modules.md#usershaders)；`FlowGLSL` 只做語言前端（見 [GLSL](../docs/architecture/modules.md#glsl)），新增語言（如 Slang）只需新增對應的前端模組。以下為其餘：
 
-- **類型**：`FlowUserShaders` 把每個匯入的檔案註冊為一個 Display 類型（id `user-shader.<檔名>`、title 為檔名、參數為 `//!PARAM`），移除檔案即 `unregister`，取代 `render.user-shaders` 與全域的 `render.user-shader-opts`（見[節點類型與參數](#節點類型與參數)）。一般與 `DYNAMIC` 參數改值時 `update` 回 `true`，`configure` 自 `NodeContext.arguments` 取值寫入 uniforms；`CONSTANT`／`DEFINE` 回 `false`，背景 `make` 新節點，完成前沿用舊的。同一 shader 可有多個實例，各自的參數與 storage。`ModuleFileList` 改以模組註冊、每個檔案附其類型 id，建置失敗改列在統計。
+- **類型**：`FlowUserShaders` 把每個匯入的檔案註冊為一個 Display 類型（id `user-shader.<檔名>`、title 為檔名、參數為 `//!PARAM`），移除檔案即 `unregister`，取代 `render.user-shaders` 與全域的 `render.user-shader-opts`（見[節點類型與參數](#節點類型與參數)）。一般與 `DYNAMIC` 參數改值時 `update` 回 `true`，`configure` 自 `NodeContext.arguments` 取值寫入 uniforms；`CONSTANT`／`DEFINE` 回 `false`，背景 `make` 新節點，完成前沿用舊的。同一 shader 可有多個實例，各自的參數與 storage。啟用時在背景解析各檔後註冊；解析失敗或參數不合 `NodeType.parameterProblem`（如 `//!PARAM type`）的檔案註冊為同 id、無參數、`make` 拋出原因的類型，原因因此列在統計。覆寫匯入即重新註冊，使用中的實例隨之重建。`make` 同步編譯（核心已在背景執行緒），記憶體中的 pipeline state 以弱參照快取、隨節點釋放。`ModuleFileList` 改以模組註冊、每個檔案附其類型 id，建置失敗改列在統計。
 
 - **`.metal` 的 `//!BUFFER`**：MSL 的 struct 無法重現 std140（`float` 陣列元素間隔 16 bytes、`mat2` 的欄距 16 bytes）而不改變使用者看到的型別，須另訂 `.metal` 的配置規則（如資料依 MSL 的 struct 配置）；上線前略過該 shader。
 - **相容性**：`input_size`、`NATIVE_CROPPED` 等在裁切上線後帶入裁切。固定的 `//!OFFSET` 由 `scale` 依輸出的 offset 補償；libplacebo 在 1:1 時不重取樣 luma、改移其他平面（實測），差異待查。運算式為了尺寸綁定未 `//!BIND` 的 `NATIVE` 等會多出合併的 pass，若成本可觀改由 `NodeContext` 帶各紋理的尺寸（契約變更）。
