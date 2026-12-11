@@ -475,7 +475,7 @@ Sampler 不自己 dispatch，而是提供一個函式，Flow 把它連入自己�
 FLOW_SAMPLER(tint);
 ```
 
-- **`prepare`**：回傳 library、函式名稱與選用的 function constants；Flow 以節點 id 與項目的參數快取 pipeline，故同一節點每次須回傳同一函式。library 須在給定的 device 上。
+- **`prepare`**：回傳 library、函式名稱與選用的 function constants；Flow 以節點 id 與項目的參數快取 pipeline，故同一節點每次須回傳同一函式，且為同一組物件（SDK 保留每組新的到節點釋放）。library 須在給定的 device 上並有該 `[[visible]]` 函式，否則略過該節點。每組參數各編一組 pipeline 並留到結束，只影響 uniforms 的參數宜以 `update` 沿用節點。
 - **`encode`**：在 Render 執行緒每幀寫入函式的 `uniforms`（`pass.uniformLength` bytes），不可阻塞或配置；`pass.state` 同節點的。
 - **寫法**：Swift 實作 `Metal4SamplerNode`（`prepare(device:)` 回傳 `Metal4SamplerFunction(library:name:constants:)`，`encode(_ pass: Metal4SamplerPass)` 以 `storeUniform` 寫入），同樣以 `components.register(_:)` 註冊；Rust 實作 `ShaderNode` 與 `Metal4SamplerNode`，以 `components.register_sampler_node` 註冊，library 可存在 `Metal4NodeObject<dyn MTLLibrary>`；C 的 descriptor 加 `"isSampler": true`，`runtime_interface` 指向 `FlowMetal4Sampler`，`uses` 列 `FLOW_CAP_DISPLAY_SAMPLER_METAL4`（見 `flow_module.h`）。
 
@@ -483,6 +483,8 @@ FLOW_SAMPLER(tint);
 final class TintNode: Metal4SamplerNode {
     let descriptor: NodeDescriptor
     let host: ModuleHost
+    // 每次回傳同一個 library（import Synchronization）。
+    private let cachedLibrary = Mutex<(any MTLLibrary)?>(nil)
 
     init(host: ModuleHost) {
         self.host = host
@@ -494,8 +496,13 @@ final class TintNode: Metal4SamplerNode {
     }
 
     func prepare(device: any MTLDevice) throws -> Metal4SamplerFunction {
-        // 實際的模組快取 library。
-        try Metal4SamplerFunction(library: host.makeShaderLibrary(device: device), name: "tint")
+        let library = try cachedLibrary.withLock { cached in
+            if let cached { return cached }
+            let library = try host.makeShaderLibrary(device: device)
+            cached = library
+            return library
+        }
+        return Metal4SamplerFunction(library: library, name: "tint")
     }
 
     func encode(_ pass: Metal4SamplerPass) {

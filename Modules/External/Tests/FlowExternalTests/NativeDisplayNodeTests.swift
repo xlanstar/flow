@@ -380,14 +380,23 @@ extension NativeDisplayNodeTests {
         #expect(fixture.counter("sampler_encode") == 1)
     }
 
-    /// What `prepare` gives must be a function of a library of the device; a failure is kept, as a shader node's.
-    @Test(.requiresMetal4, arguments: [(false, "flow_invert_sample"), (true, "")])
-    func samplerPrepareNeedsAFunction(_ hasLibrary: Bool, _ name: String) throws {
+    /// What `prepare` gives must be a `[[visible]]` function of a library of the device; a failure is kept, as a shader
+    /// node's, so `configure` leaves the node out of later plans.
+    @Test(.requiresMetal4, arguments: [
+        (false, "flow_invert_sample", "FlowMetal4SamplerFunction has no library or name"),
+        (true, "", "FlowMetal4SamplerFunction has no library or name"),
+        (true, "flow_invert_sample", "the library has no function flow_invert_sample"),
+        (true, "hidden", "the library has no function hidden"),
+    ])
+    func samplerPrepareNeedsAFunction(_ hasLibrary: Bool, _ name: String, _ reason: String) throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
-        let stub = try SamplerStub(library: hasLibrary ? device.makeLibrary(source: "kernel void k() {}", options: nil) : nil, name: name)
+        let source = "kernel void k() {}\nfloat4 hidden(float4 x) { return x; }"
+        let stub = try SamplerStub(library: hasLibrary ? device.makeLibrary(source: source, options: nil) : nil, name: name)
         let node = try stub.node()
-        let failure = NativeModuleError.prepareFailed("FlowMetal4SamplerFunction has no library or name (failed)")
+        let failure = NativeModuleError.prepareFailed("\(reason) (failed)")
         #expect(throws: failure) { try node.prepare(device: device) }
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
+        #expect(throws: failure) { try node.configure(input: spec, context: NodeContext(hook: .scaled, scaledSize: spec.texture.size)) }
         #expect(throws: failure) { try node.prepare(device: device) }
         #expect(stub.prepares.load(ordering: .relaxed) == 1)
     }

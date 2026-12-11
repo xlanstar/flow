@@ -300,8 +300,9 @@ pub trait Metal4ShaderNode: ShaderNode {
 pub trait Metal4SamplerNode: ShaderNode {
     /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: its
     /// function on `device`, with the signature of `flow_sample` in the SDK's `Shaders/Include/Flow/FlowShader.h`, which
-    /// `FLOW_SAMPLER(name)` checks. The same each time: Flow keys its pipelines by the node's id and its entry's
-    /// arguments. Fail to leave the node out of later plans.
+    /// `FLOW_SAMPLER(name)` checks. The same objects each time: Flow keys its pipelines by the node's id and its entry's
+    /// arguments, and the SDK keeps each new function until the node is dropped. Fail to leave the node out of later
+    /// plans.
     fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError>;
     /// Render thread, once per frame; must not block or allocate. Writes the function's uniforms for this frame.
     /// `configure` may run meanwhile on the main thread. A panic leaves the uniforms as they were.

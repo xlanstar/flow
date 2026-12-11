@@ -338,7 +338,8 @@ fn node_objects_are_made_once_for_one_device() {
     assert_eq!(refused, Err(ModuleError::failed("a Metal object of the node was made for another device")));
 }
 
-/// Registers `sampler`, whose function is InvertSample.metal's `flow_invert_sample`, as a module ships it.
+/// Registers `sampler`, whose function is InvertSample.metal's `flow_invert_sample`, as a module ships it, and
+/// `missing`, whose function the library lacks.
 struct Samplers;
 
 impl FlowModule for Samplers {
@@ -349,18 +350,31 @@ impl FlowModule for Samplers {
 
     fn activate(&mut self, components: &ComponentRegistry) -> Result<(), ModuleError> {
         let host = HOST.get().unwrap();
-        components.register_sampler_node(Sampler { host, library: Metal4NodeObject::new() })
+        components.register_sampler_node(Sampler {
+            host,
+            id: "sampler",
+            function: "flow_invert_sample",
+            library: Metal4NodeObject::new(),
+        })?;
+        components.register_sampler_node(Sampler {
+            host,
+            id: "missing",
+            function: "flow_no_such_sample",
+            library: Metal4NodeObject::new(),
+        })
     }
 }
 
 struct Sampler {
     host: ModuleHost,
+    id: &'static str,
+    function: &'static str,
     library: Metal4NodeObject<dyn MTLLibrary>,
 }
 
 impl ShaderNode for Sampler {
     fn descriptor(&self) -> NodeDescriptor {
-        NodeDescriptor::new(self.host.component_id("sampler"), Hook::Scaled)
+        NodeDescriptor::new(self.host.component_id(self.id), Hook::Scaled)
     }
 
     fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
@@ -371,7 +385,7 @@ impl ShaderNode for Sampler {
 impl Metal4SamplerNode for Sampler {
     fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError> {
         let library = self.library.prepare(device, || self.host.make_shader_library(device, None))?;
-        Ok(Metal4SamplerFunction { library: library.retain(), name: "flow_invert_sample".into(), constants: None })
+        Ok(Metal4SamplerFunction { library: library.retain(), name: self.function.into(), constants: None })
     }
 
     /// White, scaled by the plan's state.
@@ -381,7 +395,8 @@ impl Metal4SamplerNode for Sampler {
     }
 }
 
-/// Flow reads a sampler's function from `prepare` each time, and its `encode` writes the uniforms with the plan's state.
+/// Flow reads a sampler's function from `prepare` each time, which the library must have, and its `encode` writes the
+/// uniforms with the plan's state.
 #[test]
 fn samplers_give_their_function_and_write_uniforms() {
     let directory = resources("sampler");
@@ -392,6 +407,8 @@ fn samplers_give_their_function_and_write_uniforms() {
     assert!(sampler.is_sampler);
     assert_eq!(sampler.prepare(&device), Ok(()));
     assert_eq!(sampler.prepare(&device), Ok(()));
+    let missing = ModuleError::failed("the library has no function flow_no_such_sample");
+    assert_eq!(host.display_node("missing").unwrap().prepare(&device), Err(missing));
     let size = PixelSize { width: 2, height: 2 };
     let input = NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.0; 2] };
     let textures = sampler.configure(&input, &NodeContext::new(Hook::Scaled, size)).unwrap();

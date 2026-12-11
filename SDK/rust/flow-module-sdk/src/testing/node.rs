@@ -9,7 +9,8 @@ use crate::node_type::{
 };
 use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
-use objc2_metal::{MTLDevice, MTLResidencySet};
+use objc2_foundation::NSString;
+use objc2_metal::{MTLDevice, MTLLibrary, MTLResidencySet};
 use std::any::Any;
 use std::ffi::c_void;
 use std::ptr;
@@ -130,19 +131,28 @@ impl TestDisplayNode {
         }
     }
 
-    /// As Flow does before a pipeline runs the node; a sampler's function must name a function of a library.
+    /// As Flow does before a pipeline runs the node; a sampler's function must be a `[[visible]]` function of a library
+    /// of `device`.
     pub fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
         let ctx = self.node.vtable.ctx;
-        let device = ptr::from_ref(device).cast_mut().cast();
+        let flow_device = ptr::from_ref(device).cast_mut().cast();
         if !self.is_sampler {
             let prepare = self.metal4.prepare.expect("the SDK sets prepare");
-            return checked(|error| unsafe { prepare(ctx, device, error) });
+            return checked(|error| unsafe { prepare(ctx, flow_device, error) });
         }
         let prepare = self.sampler.prepare.expect("the SDK sets prepare");
         let mut function = FlowMetal4SamplerFunction::empty();
-        checked(|error| unsafe { prepare(ctx, device, &mut function, error) })?;
-        if function.library.is_null() || unsafe { string(function.name) }.is_empty() {
+        checked(|error| unsafe { prepare(ctx, flow_device, &mut function, error) })?;
+        let name = unsafe { string(function.name) };
+        let library = unsafe { function.library.cast::<ProtocolObject<dyn MTLLibrary>>().as_ref() };
+        let Some(library) = library.filter(|_| !name.is_empty()) else {
             return Err(ModuleError::failed("FlowMetal4SamplerFunction has no library or name"));
+        };
+        if library.device().registryID() != device.registryID() {
+            return Err(ModuleError::failed("the library is of another device"));
+        }
+        if library.newFunctionWithName(&NSString::from_str(&name)).is_none() {
+            return Err(ModuleError::failed(format!("the library has no function {name}")));
         }
         Ok(())
     }

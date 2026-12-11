@@ -393,7 +393,11 @@ static int32_t sampler_prepare(void *ctx, FlowMTLDevice device, FlowMetal4Sample
     os_unfair_lock_unlock(&lock);
     // Kept until the module is unloaded, past every node's destroy.
     function->library = sampler_library;
+#ifdef TEST_SAMPLER_NO_FUNCTION
+    function->name = FLOW_STR("flow_no_such_sample");
+#else
     function->name = FLOW_STR("flow_invert_sample");
+#endif
     return result;
 }
 

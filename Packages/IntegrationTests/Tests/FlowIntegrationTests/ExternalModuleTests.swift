@@ -32,7 +32,8 @@ final class SyntheticModuleBundle {
     ///   - nodes: Also SyntheticNode.m's Display Graph nodes but probe (`TEST_NODE`, `TEST_NO_PROBE`), with FlowMetal's
     ///     Invert.metal and InvertSample.metal as Contents/Resources/Invert.metallib.
     ///   - sampler: With `nodes`, its sampler too (else `TEST_NO_SAMPLER`).
-    init(nodes: Bool = false, sampler: Bool = false) async throws {
+    ///   - defines: More of SyntheticModule.c's defines.
+    init(nodes: Bool = false, sampler: Bool = false, defines: [String] = []) async throws {
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
         let manifest = ["id": Self.id, "name": "Synthetic", "version": "1.0.0", "abi": 0] as [String: Any]
         try JSONSerialization.data(withJSONObject: manifest).write(to: root.appending(path: "Contents/flowmodule.json"))
@@ -45,6 +46,7 @@ final class SyntheticModuleBundle {
         if nodes {
             arguments += ["-DTEST_NODE", "-DTEST_NO_PROBE", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal"]
             if !sampler { arguments.append("-DTEST_NO_SAMPLER") }
+            arguments += defines.map { "-D\($0)" }
             arguments.append(Self.sources.appending(path: "SyntheticNode.m").path)
         }
         try await Self.run("clang", arguments)
@@ -204,6 +206,19 @@ struct ExternalModuleTests {
         let broken = player.nodes.first { $0.id == "com.example.synthetic.broken" }
         #expect(broken?.pass == nil)
         #expect(broken?.skippedReason == "configure failed: prepare failed: broken on purpose (failed)")
+        await player.session.shutdown()
+    }
+
+    /// A sampler whose library lacks its function is left out at `prepare`, as a node whose `prepare` fails: the
+    /// pipeline the others run does not fail to link it.
+    @Test(.requiresMetal4) func samplerWithoutItsFunctionLeavesOnlyItOut() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true, sampler: true, defines: ["TEST_SAMPLER_NO_FUNCTION"])
+        let player = try await OffscreenNodePlayer(module: module, enabled: true, nodes: [InvertNode(id: "flow-invert")])
+        let running = ["flow-invert", "com.example.synthetic.invert"]
+        #expect(await player.harness.wait { running.allSatisfy { id in player.nodes.contains { $0.id == id && $0.pass != nil } } })
+        let sampler = player.nodes.first { $0.id == "com.example.synthetic.sampler" }
+        #expect(sampler?.pass == nil)
+        #expect(sampler?.skippedReason == "configure failed: prepare failed: the library has no function flow_no_such_sample (failed)")
         await player.session.shutdown()
     }
 }

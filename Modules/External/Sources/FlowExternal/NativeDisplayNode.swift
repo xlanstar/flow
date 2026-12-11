@@ -267,6 +267,11 @@ final class NativeMetal4SamplerNode: NativeShaderNode, Metal4SamplerNode, @unche
         guard library.device.registryID == device.registryID else {
             throw prepareFailed(code: FLOW_ERROR_FAILED, message: "the library is of another device")
         }
+        // `functionNames` lists no function without `[[visible]]`. Failing here leaves only this node out; a failed
+        // pipeline would take every node out of the plan and be compiled again at each change.
+        guard library.functionNames.contains(name) else {
+            throw prepareFailed(code: FLOW_ERROR_FAILED, message: "the library has no function \(name)")
+        }
         let base = MTL4LibraryFunctionDescriptor()
         base.name = name
         base.library = library
