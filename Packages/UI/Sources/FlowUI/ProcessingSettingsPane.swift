@@ -38,6 +38,8 @@ struct ProcessingSettingsPane: View {
         .modifier(UserShaderRemovalDialog(editor: userShaders))
         // Again once the module returns, e.g. turned back on.
         .onChange(of: offersUserShaders, initial: true, userShaders.reload)
+        // A file parsed off the main actor, e.g. one written in the Finder, registers its type again with its `//!PARAM`s.
+        .onChange(of: model.player.value(of: .renderNodeTypes), userShaders.reload)
         // Only while the page shows: hidden, it reads nothing.
         .task { await poll() }
     }

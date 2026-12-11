@@ -2,7 +2,7 @@ import FlowPlayerAPI
 import FlowUserShaders
 import Testing
 
-/// `//!PARAM`: parsing, the node parameter it becomes, and the values `render.user-shader-opts` sets.
+/// `//!PARAM`: parsing, the node parameter it becomes, and the values entries set.
 @Suite("User shader parameters")
 struct UserShaderParameterTests {
     let shader: UserShader

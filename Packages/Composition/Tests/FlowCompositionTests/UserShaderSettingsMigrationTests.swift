@@ -95,6 +95,25 @@ final class UserShaderSettingsMigrationTests {
         #expect(optionsOnly == "{}", "No names: no entries")
     }
 
+    /// Its node type takes no parameters, so none replaces the entry's `type` or `bypass`.
+    @Test func aShaderWhoseParamsEntriesCannotHoldTakesNone() throws {
+        try shader("named.glsl", "//!PARAM type\n//!TYPE float\n1.0\n//!PARAM bypass\n//!TYPE float\n1.0\n" + Self.pass)
+        let migrated = try migrate(#"{"render.user-shaders": ["named.glsl"], "render.user-shader-opts": {"type": 2, "bypass": 1}}"#)
+        #expect(migrated.contains(#"{"type": "user-shader.named.glsl", "bypass": false}"#))
+    }
+
+    /// A comment between the old key's value and its comma once crashed every launch.
+    @Test(arguments: [
+        #"{"render.user-shaders": ["b.glsl"] /* old */, "audio.mute": true}"#,
+        "{\"render.user-shaders\": [\"b.glsl\"] // old\n, \"audio.mute\": true}",
+    ])
+    func aCommentBeforeTheCommaStays(text: String) throws {
+        let migrated = try migrate(text)
+        #expect(migrated.contains("old") && migrated.contains(#""audio.mute": true"#))
+        #expect(migrated.contains(#"{"type": "user-shader.b.glsl", "bypass": false}"#))
+        #expect(!migrated.contains(UserShaderSettingsMigration.shadersKey))
+    }
+
     @Test func aFileItCannotEditIsLeftForTheNextLaunch() throws {
         let broken = #"{"render.user-shaders": ["a.glsl"],, }"#
         #expect(try migrate(broken) == broken)

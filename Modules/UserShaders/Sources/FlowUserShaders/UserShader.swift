@@ -284,7 +284,8 @@ public struct UserShaderVariableType: Sendable, Equatable {
     }
 }
 
-/// A `//!PARAM` block: a value the user sets in `render.user-shader-opts`, in scope by name in passes and expressions.
+/// A `//!PARAM` block: a value each `render.display-nodes` entry of the shader sets, in scope by name in passes and
+/// expressions.
 public struct UserShaderParameter: Sendable, Equatable {
     /// `//!TYPE`'s scalar type.
     public enum ValueType: String, Sendable, Equatable {

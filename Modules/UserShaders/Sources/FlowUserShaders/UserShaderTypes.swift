@@ -16,7 +16,11 @@ final class UserShaderTypes {
     private let compiler: LazyCompiler
     /// By file name, with the modification date it was parsed at.
     private var registered: [String: (modified: Date?, type: UserShaderType)] = [:]
-    private var loading: Task<Void, Never>?
+    /// The files being parsed off the main actor.
+    private var parsing: Set<String> = []
+    /// The parses running, by number, for `settle()`.
+    private var parses: [Int: Task<Void, Never>] = [:]
+    private var parseCount = 0
 
     init(components: any ComponentRegistry, store: UserShaderStore?, compiler: LazyCompiler) {
         self.components = components
@@ -26,28 +30,21 @@ final class UserShaderTypes {
 
     /// Parses every imported file off the main actor, e.g. its `//!TEXTURE` data, then registers their types.
     func load() {
-        guard let store else { return }
-        let compiler = compiler
-        loading = Task { @concurrent [weak self] in
-            var parsed: [(modified: Date?, type: UserShaderType)] = []
-            for name in (try? store.names()) ?? [] {
-                let modified = store.modificationDate(of: name)
-                parsed.append((modified, UserShaderType(name: name, parsed: Result { try store.shader(named: name) }, compiler: compiler)))
-            }
-            await self?.registerLoaded(parsed)
-        }
+        _ = try? names()
     }
 
     /// Registers nothing more; the host's revocation removes the registered types.
     func stop() {
-        loading?.cancel()
-        loading = nil
+        parsing = []
         registered = [:]
     }
 
-    /// Waits for `load()`, for tests.
+    /// Waits for the parses, for tests.
     func settle() async {
-        await loading?.value
+        // Each removes itself once its types are registered, maybe after starting another.
+        while let parse = parses.values.first {
+            await parse.value
+        }
     }
 
     /// Copies a `.glsl` or `.metal` file in, replacing one of the same name, and registers its type; returns its name.
@@ -64,18 +61,19 @@ final class UserShaderTypes {
     }
 
     /// The imported files' names, sorted, with the registered types brought up to date: a file written or added since
-    /// it was parsed, e.g. in the Finder, is parsed again, and the type of one gone is removed.
+    /// it was parsed, e.g. in the Finder, is parsed again off the main actor, and the type of one gone is removed.
     func names() throws -> [String] {
         guard let store else { return [] }
         let names = try store.names()
         for name in registered.keys where !names.contains(name) {
             unregister(name)
         }
-        for name in names {
-            let modified = store.modificationDate(of: name)
-            if let current = registered[name], current.modified == modified { continue }
-            register(UserShaderType(name: name, parsed: Result { try store.shader(named: name) }, compiler: compiler), modified: modified)
+        let changed = names.filter { name in
+            guard !parsing.contains(name) else { return false }
+            guard let current = registered[name] else { return true }
+            return current.modified != store.modificationDate(of: name)
         }
+        if !changed.isEmpty { parse(changed) }
         return names
     }
 
@@ -84,14 +82,37 @@ final class UserShaderTypes {
         registered[name]?.type
     }
 
-    private func registerLoaded(_ parsed: [(modified: Date?, type: UserShaderType)]) {
-        guard loading != nil else { return }
-        loading = nil
-        for (modified, type) in parsed where registered[type.name] == nil && store?.modificationDate(of: type.name) == modified {
+    private func parse(_ names: [String]) {
+        guard let store else { return }
+        parsing.formUnion(names)
+        parseCount += 1
+        let number = parseCount
+        let compiler = compiler
+        parses[number] = Task { @concurrent [weak self] in
+            let parsed = names.map { name in
+                (
+                    modified: store.modificationDate(of: name),
+                    type: UserShaderType(name: name, parsed: Result { try store.shader(named: name) }, compiler: compiler)
+                )
+            }
+            await self?.registerParsed(parsed, parse: number)
+        }
+    }
+
+    private func registerParsed(_ parsed: [(modified: Date?, type: UserShaderType)], parse number: Int) {
+        parses[number] = nil
+        var isStale = false
+        // A file `stop()` dropped is not registered.
+        for (modified, type) in parsed where parsing.remove(type.name) != nil {
+            // Written again meanwhile, or imported, which registered it.
+            guard store?.modificationDate(of: type.name) == modified else {
+                isStale = true
+                continue
+            }
+            if let current = registered[type.name], current.modified == modified { continue }
             register(type, modified: modified)
         }
-        // Files changed meanwhile.
-        _ = try? names()
+        if isStale { _ = try? names() }
     }
 
     private func register(_ type: UserShaderType, modified: Date?) {

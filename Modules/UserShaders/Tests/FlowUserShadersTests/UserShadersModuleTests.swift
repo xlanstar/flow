@@ -128,9 +128,10 @@ final class UserShadersModuleTests {
         #expect(other.nodeTypes.isEmpty)
     }
 
-    /// A file written in place, e.g. in the Finder: the editor's listing parses it again.
+    /// A file written in place, e.g. in the Finder: the editor's listing parses it again, off the main actor.
     @Test("Listing parses again a file written since, and drops the type of one gone")
-    func listingFollowsTheFolder() throws {
+    func listingFollowsTheFolder() async throws {
+        await module.settle()
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         let directory = try registrar.storage.directory()
         let url = directory.appending(path: "invert.glsl")
@@ -138,10 +139,13 @@ final class UserShadersModuleTests {
         try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(10)], ofItemAtPath: url.path)
         try Data(Self.passThrough.utf8).write(to: directory.appending(path: "added.glsl"))
         #expect(try module.files().map(\.name) == ["added.glsl", "invert.glsl"])
+        #expect(try type("invert.glsl").parameters.count == 2, "Not parsed on the main actor")
+        await module.settle()
         #expect(types.map(\.id) == ["user-shader.added.glsl", "user-shader.invert.glsl"])
         #expect(try type("invert.glsl").parameters.isEmpty, "Parsed again")
         let registered = try type("invert.glsl")
         _ = try module.files()
+        await module.settle()
         #expect(try type("invert.glsl").shader == registered.shader && types.count == 2, "Unchanged, not registered again")
         try FileManager.default.removeItem(at: url)
         _ = try module.files()

@@ -24,6 +24,17 @@ extension PlayerSession {
         displayNodeInstances.update(entries: player.value(of: .renderDisplayNodes), types: store.registrations((any NodeType).self))
     }
 
+    /// The registered node types may have changed: updates once this main-actor turn's registrations are in, so a type
+    /// unregistered and registered again, e.g. a shader imported again, keeps its entries' nodes until it makes new ones.
+    func nodeTypesChanged() {
+        let revision = store.revision
+        Task { [weak self] in
+            // The turn's last change updates.
+            guard let self, store.revision == revision, !isShutDown else { return }
+            displayNodeEntriesChanged()
+        }
+    }
+
     /// The same route: has the binding compile with the nodes registered and made now.
     func updateDisplayNodes() {
         guard let binding else { return }

@@ -121,8 +121,8 @@ public final class SettingsFile: UserSettings {
     /// Edits `settings.json` in `directory` before a `SettingsFile` reads it, e.g. to move a setting a release renamed,
     /// keeping comments and the other members: `edit` takes its settings and returns those to set, or `nil` to remove,
     /// in order. Writes through a link to the file it names; does nothing without the file or an edit. Throws, leaving
-    /// the file as it was, if it cannot be read or written, has a syntax error, or an edit holds a value settings never
-    /// hold.
+    /// the file as it was, if it cannot be read or written, has a syntax error, an edit holds a value settings never
+    /// hold, or an edit would leave it unparsable.
     public nonisolated static func rewrite(
         in directory: URL,
         _ edit: ([String: PropertyValue]) -> [(key: String, value: PropertyValue?)]
@@ -152,7 +152,9 @@ public final class SettingsFile: UserSettings {
             do {
                 document = try JSONCDocument(parsing: text)
             } catch {
-                preconditionFailure("An edit left settings.json unparsable: \(error)")
+                // Not a precondition: it runs at every launch, so a layout the editing gets wrong would crash each one.
+                FlowLog.settings.failure(.fault, "editing \(key) left \(fileName) unparsable", error)
+                throw .fileHasErrors(fileName)
             }
         }
         try write(text, to: url)

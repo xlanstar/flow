@@ -266,8 +266,6 @@ public final class FlowPlayer {
         }
     }
 
-    /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#復原): saved in
-    /// `settings.json` so it stays off, or else off for this run.
     /// The settings files in `directory`, applied now; settings a release moved are rewritten first.
     private static func startSettings(in directory: URL?, moduleStorage: URL?, sink: PlayerController) -> SettingsFile? {
         guard let directory else { return nil }
@@ -278,6 +276,8 @@ public final class FlowPlayer {
         return settings
     }
 
+    /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#復原): saved in
+    /// `settings.json` so it stays off, or else off for this run.
     private static func disable(_ id: String, settings: SettingsFile?, player: PlayerController) {
         var disabled = player.value(of: .modulesDisabled)
         guard !disabled.contains(id) else { return }

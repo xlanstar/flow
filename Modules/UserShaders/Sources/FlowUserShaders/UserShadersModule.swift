@@ -1,6 +1,6 @@
 public import FlowModuleAPI
 import FlowModuleUI
-import FlowPlayerAPI
+public import FlowPlayerAPI
 import Foundation
 
 /// User shaders (docs/architecture/modules.md#usershaders): mpv-style `.glsl` and Flow `.metal` files imported into the
@@ -12,6 +12,12 @@ public final class UserShadersModule: FlowModule {
     /// The id of the node type of the imported file `name`, what `render.display-nodes` entries name in `type`.
     public static func nodeType(ofFile name: String) -> String {
         "user-shader." + name
+    }
+
+    /// The parameters of the node type of the imported file `name`, parsed as `shader`: none if entries cannot hold its
+    /// `//!PARAM`s (`NodeType.parameterProblem`).
+    public static func parameters(of shader: UserShader, file name: String) -> [NodeParameter] {
+        UserShaderType(name: name, parsed: .success(shader), compiler: LazyCompiler(cacheDirectory: nil)).parameters
     }
 
     private let compiler: LazyCompiler
@@ -80,7 +86,8 @@ public final class UserShadersModule: FlowModule {
     }
 
     /// The imported shaders, sorted, with their node types, `//!HOOK`s, and `//!PARAM`s; one that does not parse shows
-    /// with neither, and statistics say why once it is listed.
+    /// with neither, and statistics say why once it is listed, as does one until parsed, which `render.node-types`
+    /// follows.
     @MainActor
     func files() throws -> [ModuleFileList.File] {
         guard let types else { return [] }

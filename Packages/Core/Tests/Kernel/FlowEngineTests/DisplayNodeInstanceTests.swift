@@ -149,7 +149,7 @@ struct DisplayNodeInstanceTests {
         await harness.session.shutdown()
     }
 
-    @Test("A type registered after its entries makes them; registered again, it makes them again")
+    @Test("A type registered after its entries makes them; registered again, it makes them again, its nodes running meanwhile")
     func registeredTypesMakeTheirEntries() async throws {
         let harness = Harness()
         try Self.set(harness, [Self.entry("a")])
@@ -163,9 +163,15 @@ struct DisplayNodeInstanceTests {
         try registrar.register(first)
         #expect(await harness.wait { Self.nodeIDs(harness) == ["a"] })
 
-        let second = MockDisplayNodeType("a")
+        let gate = MockGate()
+        let second = MockDisplayNodeType("a", gate: gate)
         try registrar.unregister(first)
         try registrar.register(second)
+        #expect(await harness.wait { gate.arrivals.load(ordering: .relaxed) == 1 })
+        let running = try #require(harness.session.binding?.nodes)
+        #expect(running.count == 1 && running.first?.node === first.made.withLock { $0.first?.first }, "Not left out while made")
+        #expect(Self.displayStatuses(harness).map(\.skippedReason) == [nil])
+        gate.open()
         #expect(await harness.wait {
             let made = second.made.withLock { $0.first?.first }
             return made != nil && harness.session.binding?.nodes.first?.node === made

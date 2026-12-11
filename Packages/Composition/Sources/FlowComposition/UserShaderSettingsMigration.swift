@@ -55,7 +55,8 @@ enum UserShaderSettingsMigration {
     }
 
     /// The options the `//!PARAM`s of the imported shader `name` take, an `ENUM` by its choice's name; none if it does
-    /// not parse, since the options of other shaders would be its too.
+    /// not parse, since the options of other shaders would be its too, or if its node type takes none, e.g. for a
+    /// `//!PARAM type`, which would replace the entry's own.
     private static func arguments(of name: String, options: PropertyObject, shaders: URL?) -> [(String, PropertyValue)] {
         guard !options.members.isEmpty, let shaders else { return [] }
         let shader: UserShader
@@ -68,8 +69,9 @@ enum UserShaderSettingsMigration {
             FlowLog.settings.publish(.error, "user shader \(name) does not parse: its entry takes no \(optionsKey)")
             return []
         }
+        let taken = Set(UserShadersModule.parameters(of: shader, file: name).map(\.name))
         return shader.parameters.compactMap { parameter in
-            guard let value = options[parameter.name] else { return nil }
+            guard taken.contains(parameter.name), let value = options[parameter.name] else { return nil }
             let number: Double? = switch value {
             case .int(let value): Double(value)
             case .double(let value): value

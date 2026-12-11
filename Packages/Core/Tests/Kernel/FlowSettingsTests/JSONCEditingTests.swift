@@ -40,6 +40,9 @@ struct JSONCEditingTests {
         // On a line with others, or followed by a comment.
         (#"{"a": 1, "b": 2}"#, #"{"b": 2}"#),
         ("{\n  \"a\": 1, // one\n  \"b\": 2\n}", "{\n  // one\n  \"b\": 2\n}"),
+        // A comment before its comma stays; the comma goes.
+        (#"{"a": [1] /* old */, "b": true}"#, #"{ /* old */ "b": true}"#),
+        ("{\"a\": [1] // old\n, \"b\": true}", "{ // old\n \"b\": true}"),
         // Every member of a repeated key; the only one.
         (#"{"a": 1, "b": 2, "a": 3}"#, #"{"b": 2}"#),
         ("{\n  \"a\": 1\n}", "{\n}"),

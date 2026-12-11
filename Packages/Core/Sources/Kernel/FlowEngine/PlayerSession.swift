@@ -113,7 +113,7 @@ public final class PlayerSession {
             self?.publishSchemes()
             self?.publishNodeChoices()
             self?.publishNodeTypes()
-            self?.displayNodeEntriesChanged()
+            self?.nodeTypesChanged()
             self?.componentsChanged()
         })
         publishSchemes()

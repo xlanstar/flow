@@ -51,7 +51,7 @@ extension JSONCDocument {
     }
 
     /// `text`, which parsed as this document, without any member of `key`, each with the comma after it, or for the
-    /// last member the comma before it; a line it leaves blank goes too.
+    /// last member the comma before it; a line it leaves blank goes too, comments stay.
     func removing(_ key: String, in text: String) -> String {
         var bytes = Array(text.utf8)
         for member in members.reversed() where member.key == key {
@@ -63,6 +63,11 @@ extension JSONCDocument {
                 Self.skipSpaces(&end, in: bytes)
             } else if let comma = Self.comma(before: start, in: bytes) {
                 bytes.removeSubrange(comma..<member.valueRange.upperBound)
+                continue
+            } else if let comma = Self.comma(after: end, in: bytes) {
+                // A comment before its comma: without the comma, `{ /* c */, …` would not parse.
+                bytes.remove(at: comma)
+                bytes.removeSubrange(start..<member.valueRange.upperBound)
                 continue
             }
             if let lineStart = Self.lineStart(of: start, in: bytes), let lineEnd = Self.lineBreakEnd(at: end, in: bytes) {
@@ -81,6 +86,32 @@ extension JSONCDocument {
             index -= 1
         }
         return index > 0 && bytes[index - 1] == UInt8(ascii: ",") ? index - 1 : nil
+    }
+
+    /// The offset of a comma at or after `index` with only white space and comments between.
+    private static func comma(after index: Int, in bytes: [UInt8]) -> Int? {
+        var index = index
+        while index < bytes.count {
+            switch bytes[index] {
+            case UInt8(ascii: ","):
+                return index
+            case UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r"), UInt8(ascii: "\n"):
+                index += 1
+            case UInt8(ascii: "/") where index + 1 < bytes.count && bytes[index + 1] == UInt8(ascii: "/"):
+                while index < bytes.count, bytes[index] != UInt8(ascii: "\n") {
+                    index += 1
+                }
+            case UInt8(ascii: "/") where index + 1 < bytes.count && bytes[index + 1] == UInt8(ascii: "*"):
+                index += 2
+                while index + 1 < bytes.count, !(bytes[index] == UInt8(ascii: "*") && bytes[index + 1] == UInt8(ascii: "/")) {
+                    index += 1
+                }
+                index += 2
+            default:
+                return nil
+            }
+        }
+        return nil
     }
 
     /// The offset after the line break at `index`, if one is there.
