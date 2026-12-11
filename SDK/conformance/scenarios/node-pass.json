@@ -1,5 +1,5 @@
 {
-  "summary": "Flow runs the module's Metal 4 nodes through its adapter: invert draws on the GPU, and a node whose prepare fails is left out.",
+  "summary": "Flow runs the module's Metal 4 nodes through its adapter: invert draws on the GPU, as does sampler linked into a kernel as into Flow's pass, and a node whose prepare fails is left out.",
   "spec": true,
   "uses": ["display.node.metal4"],
   "steps": [
@@ -10,6 +10,14 @@
       "input": [0.25, 0.5, 0.75, 1],
       "output": [0.75, 0.5, 0.25, 1],
       "counters": { "invert_prepare": 1, "invert_encode": 1 }
+    },
+    {
+      "do": "render",
+      "uses": ["display.sampler.metal4"],
+      "node": "sampler",
+      "input": [0.25, 0.5, 0.75, 1],
+      "output": [0.75, 0.5, 0.25, 1],
+      "counters": { "sampler_prepare": 1, "sampler_encode": 1 }
     },
     {
       "do": "render",

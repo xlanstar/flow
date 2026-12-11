@@ -24,12 +24,15 @@ final class SyntheticModuleBundle {
         .appending(path: "../../../ModuleSDK/Sources/FlowModuleABI/include").standardizedFileURL
     static let invertShader = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../Modules/Metal/Shaders/Invert.metal").standardizedFileURL
+    static let samplerShader = sources.appending(path: "InvertSample.metal")
 
     let root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
 
-    /// - Parameter nodes: Also SyntheticNode.m's Display Graph nodes but probe (`TEST_NODE`, `TEST_NO_PROBE`), with
-    ///   FlowMetal's Invert.metal as Contents/Resources/Invert.metallib.
-    init(nodes: Bool = false) async throws {
+    /// - Parameters:
+    ///   - nodes: Also SyntheticNode.m's Display Graph nodes but probe (`TEST_NODE`, `TEST_NO_PROBE`), with FlowMetal's
+    ///     Invert.metal and InvertSample.metal as Contents/Resources/Invert.metallib.
+    ///   - sampler: With `nodes`, its sampler too (else `TEST_NO_SAMPLER`).
+    init(nodes: Bool = false, sampler: Bool = false) async throws {
         try FileManager.default.createDirectory(at: root.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
         let manifest = ["id": Self.id, "name": "Synthetic", "version": "1.0.0", "abi": 0] as [String: Any]
         try JSONSerialization.data(withJSONObject: manifest).write(to: root.appending(path: "Contents/flowmodule.json"))
@@ -41,6 +44,7 @@ final class SyntheticModuleBundle {
         ]
         if nodes {
             arguments += ["-DTEST_NODE", "-DTEST_NO_PROBE", "-fobjc-arc", "-framework", "Foundation", "-framework", "Metal"]
+            if !sampler { arguments.append("-DTEST_NO_SAMPLER") }
             arguments.append(Self.sources.appending(path: "SyntheticNode.m").path)
         }
         try await Self.run("clang", arguments)
@@ -48,7 +52,8 @@ final class SyntheticModuleBundle {
         if nodes {
             let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
-            try await Self.run("metal", ["-std=metal4.0", "-o", resources.appending(path: "Invert.metallib").path, Self.invertShader.path])
+            let library = resources.appending(path: "Invert.metallib").path
+            try await Self.run("metal", ["-std=metal4.0", "-o", library, Self.invertShader.path, Self.samplerShader.path])
         }
     }
 
@@ -170,6 +175,22 @@ struct ExternalModuleTests {
         #expect(await player.harness.wait { running(2) })
         try player.harness.player.set(.renderDisplayNodes, to: [["type": .string(type), "bypass": .bool(false), "passes": .int(3)]])
         #expect(await player.harness.wait { running(3) })
+        await player.session.shutdown()
+    }
+
+    /// The module's sampler at `scaled` is linked into the display pass as the fetch of the pass after `scale`: with the
+    /// module's `invert` at `main` it inverts the picture back to the plain one.
+    @Test(.requiresMetal4) func samplerRunsInTheDisplayPass() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true, sampler: true)
+        let player = try await OffscreenNodePlayer(module: module, enabled: false)
+        try player.harness.host.setEnabled(true, module: SyntheticModuleBundle.id)
+        let sampler = "com.example.synthetic.sampler"
+        let drawn = try await player.picture(running: sampler)
+        let status = try #require(player.nodes.first { $0.id == sampler })
+        #expect(status.position == .display(hook: "scaled", entry: nil) && status.type == nil)
+        #expect(player.nodes.contains { $0.id == "com.example.synthetic.invert" && $0.pass != nil })
+        #expect(drawn.count == player.plainPicture.count)
+        #expect(zip(drawn, player.plainPicture).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
         await player.session.shutdown()
     }
 

@@ -7,13 +7,17 @@ use crate::media::PixelSize;
 use crate::node_type::{NodeParameter, typed_arguments};
 use crate::registry::ComponentVTable;
 use flow_module_sdk_sys::*;
+use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_metal::{MTL4ComputeCommandEncoder, MTLDevice, MTLPixelFormat, MTLResidencySet, MTLTexture};
+use objc2_metal::{
+    MTL4ComputeCommandEncoder, MTLDevice, MTLFunctionConstantValues, MTLLibrary, MTLPixelFormat, MTLResidencySet,
+    MTLTexture,
+};
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// A plane of the decoded picture, by the kind of samples it holds (mpv `LUMA`, `CHROMA`, `ALPHA`, `RGB`, `XYZ`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -289,6 +293,88 @@ pub trait Metal4ShaderNode: ShaderNode {
     }
 }
 
+/// A sampler Flow's Metal 4 runtime links into a pass of its own as the pass's fetch, instead of running it alone in one
+/// (`ComponentRegistry::register_sampler_node`, capabilities `DISPLAY_NODE` and `DISPLAY_SAMPLER_METAL4`): at
+/// `Hook::Scale` the scaler, elsewhere sampling its input 1:1; the steps after it join that pass. It has no scratch
+/// textures, `bindings`, or `saved_texture`. Dropped as a `Metal4ShaderNode`.
+pub trait Metal4SamplerNode: ShaderNode {
+    /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: its
+    /// function on `device`, with the signature of `flow_sample` in the SDK's `Shaders/Include/Flow/FlowShader.h`, which
+    /// `FLOW_SAMPLER(name)` checks. The same each time: Flow keys its pipelines by the node's id and its entry's
+    /// arguments. Fail to leave the node out of later plans.
+    fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError>;
+    /// Render thread, once per frame; must not block or allocate. Writes the function's uniforms for this frame.
+    /// `configure` may run meanwhile on the main thread. A panic leaves the uniforms as they were.
+    fn encode(&self, _pass: Metal4SamplerPass<'_>) {}
+    /// As `Metal4ShaderNode::residency_set`: resources of its own the function reads.
+    fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
+        None
+    }
+}
+
+/// A `[[visible]]` function of a library, which Flow links into its pass as `flow_sample`.
+#[derive(Debug, Clone)]
+pub struct Metal4SamplerFunction {
+    pub library: Retained<ProtocolObject<dyn MTLLibrary>>,
+    pub name: String,
+    /// Specializes the function; `None` for none.
+    pub constants: Option<Retained<MTLFunctionConstantValues>>,
+}
+
+impl Metal4SamplerFunction {
+    /// The same objects and name: what the bridge keeps once.
+    fn is_same(&self, other: &Self) -> bool {
+        let constants = |function: &Self| function.constants.as_deref().map(ptr::from_ref);
+        ptr::addr_eq(&*self.library, &*other.library) && self.name == other.name && constants(self) == constants(other)
+    }
+}
+
+/// One frame of a sampler's pass; valid only during `Metal4SamplerNode::encode`.
+pub struct Metal4SamplerPass<'a> {
+    /// As `Metal4NodePass::headroom`.
+    pub headroom: f64,
+    /// `NodeTextures::state` of the plan this pass is of.
+    state: Option<&'a (dyn Any + Send + Sync)>,
+    /// Not public, as `Metal4NodePass`'s.
+    uniforms: &'a mut [u8],
+}
+
+impl<'a> Metal4SamplerPass<'a> {
+    /// Writes `value` into the uniforms at `offset`, as `Metal4NodePass::store_uniform` does. Panics past
+    /// `uniform_length` or unaligned.
+    pub fn store_uniform<T: Copy>(&mut self, offset: usize, value: &T) {
+        let (length, alignment) = (size_of::<T>(), align_of::<T>());
+        assert!(offset.checked_add(length).is_some_and(|end| end <= self.uniforms.len()), "uniform past uniforms");
+        assert!(offset % alignment == 0, "uniform offset not aligned");
+        unsafe { self.uniforms[offset..offset + length].as_mut_ptr().cast::<T>().write_unaligned(*value) };
+    }
+
+    pub fn uniform_length(&self) -> usize {
+        self.uniforms.len()
+    }
+
+    /// As `Metal4NodePass::state`.
+    pub fn state<T: Any>(&self) -> Option<&'a T> {
+        self.state?.downcast_ref()
+    }
+}
+
+/// A node `NodeType::make` returns for an entry: a node of Flow's Metal 4 runtime, or a sampler.
+pub enum EntryNode {
+    Shader(Box<dyn Metal4ShaderNode>),
+    Sampler(Box<dyn Metal4SamplerNode>),
+}
+
+impl EntryNode {
+    pub fn shader(node: impl Metal4ShaderNode) -> Self {
+        Self::Shader(Box::new(node))
+    }
+
+    pub fn sampler(node: impl Metal4SamplerNode) -> Self {
+        Self::Sampler(Box::new(node))
+    }
+}
+
 /// What `NodeType::make` returns.
 impl ShaderNode for Box<dyn Metal4ShaderNode> {
     fn descriptor(&self) -> NodeDescriptor {
@@ -311,6 +397,34 @@ impl Metal4ShaderNode for Box<dyn Metal4ShaderNode> {
 
     fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4NodePass<'_>) {
         (**self).encode(encoder, pass);
+    }
+
+    fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
+        (**self).residency_set()
+    }
+}
+
+impl ShaderNode for Box<dyn Metal4SamplerNode> {
+    fn descriptor(&self) -> NodeDescriptor {
+        (**self).descriptor()
+    }
+
+    fn configure(&self, input: &NodeSpec, context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+        (**self).configure(input, context)
+    }
+
+    fn set_quality(&self, level: u32) {
+        (**self).set_quality(level);
+    }
+}
+
+impl Metal4SamplerNode for Box<dyn Metal4SamplerNode> {
+    fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError> {
+        (**self).prepare(device)
+    }
+
+    fn encode(&self, pass: Metal4SamplerPass<'_>) {
+        (**self).encode(pass);
     }
 
     fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
@@ -655,25 +769,31 @@ pub(crate) fn metal4_runtime() -> FlowStr {
 
 // MARK: Bridges
 
+// `repr(C)`: `shader` is first whatever `N`, so a node's `ctx` reads as it without knowing `N`.
+#[repr(C)]
 struct ShaderNodeBridge<N> {
+    /// `node`, in the same box.
+    shader: *const dyn ShaderNode,
     node: N,
     host: ModuleHost,
     /// Both sides list `Capability::DISPLAY_NODE_STATE`.
     passes_state: bool,
     /// Of the type that made the node; empty for a registered one.
     parameters: Vec<NodeParameter>,
+    /// A sampler's: each function `prepare` gave, which Flow may read until `destroy`.
+    functions: Mutex<Vec<Metal4SamplerFunction>>,
 }
 
 /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
 /// registration.
-pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
+pub(crate) fn display_node_vtable<N: ShaderNode>(
     node: N,
     host: ModuleHost,
     quality_levels: u32,
     passes_state: bool,
     parameters: Vec<NodeParameter>,
 ) -> FlowDisplayNode {
-    unsafe extern "C" fn configure<N: Metal4ShaderNode>(
+    unsafe extern "C" fn configure<N: ShaderNode>(
         ctx: *mut c_void,
         input: *const FlowNodeSpec,
         context: FlowStr,
@@ -692,11 +812,18 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
             Ok(FLOW_OK)
         })
     }
-    unsafe extern "C" fn set_quality<N: Metal4ShaderNode>(ctx: *mut c_void, level: i32) {
+    unsafe extern "C" fn set_quality<N: ShaderNode>(ctx: *mut c_void, level: i32) {
         guard((), || unsafe { bridge::<N>(ctx) }.node.set_quality(level.max(0) as u32));
     }
+    let functions = Mutex::default();
+    let ctx =
+        into_context(ShaderNodeBridge { shader: ptr::null::<N>(), node, host, passes_state, parameters, functions });
+    unsafe {
+        let bridge = ctx.cast::<ShaderNodeBridge<N>>();
+        (*bridge).shader = ptr::addr_of!((*bridge).node);
+    }
     FlowDisplayNode {
-        ctx: into_context(ShaderNodeBridge { node, host, passes_state, parameters }),
+        ctx,
         configure: Some(configure::<N>),
         set_quality: if quality_levels > 1 { Some(set_quality::<N>) } else { None },
         destroy: Some(drop_context::<ShaderNodeBridge<N>>),
@@ -748,18 +875,83 @@ pub(crate) fn metal4_vtable<N: Metal4ShaderNode>() -> FlowMetal4Node {
     }
 }
 
+/// FlowDisplayNode.runtime_interface of `N`'s samplers, which Flow copies at registration.
+pub(crate) fn sampler_vtable<N: Metal4SamplerNode>() -> FlowMetal4Sampler {
+    unsafe extern "C" fn prepare<N: Metal4SamplerNode>(
+        ctx: *mut c_void,
+        device: FlowMTLDevice,
+        function: *mut FlowMetal4SamplerFunction,
+        error: *mut FlowError,
+    ) -> i32 {
+        let bridge = unsafe { bridge::<N>(ctx) };
+        report(&bridge.host, error, || {
+            let device = unsafe { device.cast::<ProtocolObject<dyn MTLDevice>>().as_ref() }
+                .ok_or_else(|| ModuleError::failed("no device"))?;
+            if function.is_null() {
+                return Err(ModuleError::failed("no function"));
+            }
+            let made = bridge.node.prepare(device)?;
+            let mut functions = bridge.functions.lock().unwrap_or_else(PoisonError::into_inner);
+            let index = functions.iter().position(|kept| kept.is_same(&made)).unwrap_or_else(|| {
+                functions.push(made);
+                functions.len() - 1
+            });
+            let kept = &functions[index];
+            let flow = FlowMetal4SamplerFunction {
+                library: Retained::as_ptr(&kept.library).cast_mut().cast(),
+                name: flow_str(&kept.name),
+                constants: kept
+                    .constants
+                    .as_ref()
+                    .map_or(ptr::null_mut(), |constants| Retained::as_ptr(constants).cast_mut().cast()),
+                ..unsafe { FlowMetal4SamplerFunction::read(function) }
+            };
+            unsafe { flow.write(function) };
+            Ok(FLOW_OK)
+        })
+    }
+    unsafe extern "C" fn encode<N: Metal4SamplerNode>(
+        ctx: *mut c_void,
+        uniforms: *mut c_void,
+        uniform_length: u32,
+        headroom: f64,
+        state: *mut c_void,
+    ) {
+        guard((), || {
+            if uniforms.is_null() {
+                return;
+            }
+            let uniforms = unsafe { std::slice::from_raw_parts_mut(uniforms.cast::<u8>(), uniform_length as usize) };
+            let state = unsafe { state.cast::<NodeState>().as_ref() }.map(|state| &**state);
+            unsafe { bridge::<N>(ctx) }.node.encode(Metal4SamplerPass { headroom, state, uniforms });
+        });
+    }
+    unsafe extern "C" fn residency_set<N: Metal4SamplerNode>(ctx: *mut c_void) -> FlowMTLResidencySet {
+        guard(ptr::null_mut(), || {
+            let set = unsafe { bridge::<N>(ctx) }.node.residency_set();
+            set.map_or(ptr::null_mut(), |set| ptr::from_ref(set).cast_mut().cast())
+        })
+    }
+    FlowMetal4Sampler {
+        prepare: Some(prepare::<N>),
+        encode: Some(encode::<N>),
+        residency_set: Some(residency_set::<N>),
+        ..FlowMetal4Sampler::empty()
+    }
+}
+
 /// # Safety
 /// `ctx` is the bridge's.
 unsafe fn bridge<'a, N>(ctx: *mut c_void) -> &'a ShaderNodeBridge<N> {
     unsafe { &*ctx.cast::<ShaderNodeBridge<N>>() }
 }
 
-/// The node of a FlowDisplayNode's `ctx` that `NodeType::make` returned.
+/// The node of a FlowDisplayNode's `ctx` that `NodeType::make` returned, whatever its kind.
 ///
 /// # Safety
-/// `ctx` is the bridge of a `Box<dyn Metal4ShaderNode>`, valid for `'a`.
-pub(crate) unsafe fn made_node<'a>(ctx: *mut c_void) -> &'a dyn Metal4ShaderNode {
-    unsafe { &*bridge::<Box<dyn Metal4ShaderNode>>(ctx).node }
+/// `ctx` is a bridge's, valid for `'a`.
+pub(crate) unsafe fn made_node<'a>(ctx: *mut c_void) -> &'a dyn ShaderNode {
+    unsafe { &**ctx.cast::<*const dyn ShaderNode>() }
 }
 
 /// Passes `node` to Flow through `pass`, `register_display_node` or `FlowNodeSink.add_display_node`, which take its id
@@ -771,15 +963,40 @@ pub(crate) fn pass_display_node<N: Metal4ShaderNode>(
     parameters: Vec<NodeParameter>,
     pass: impl FnOnce(FlowStr, *const FlowDisplayNode, *mut FlowError) -> i32,
 ) -> Result<(), ModuleError> {
+    let metal4 = metal4_vtable::<N>();
+    pass_node(node, false, ptr::from_ref(&metal4).cast(), host, passes_state, parameters, pass)
+}
+
+/// As `pass_display_node`, for a sampler.
+pub(crate) fn pass_sampler_node<N: Metal4SamplerNode>(
+    node: N,
+    host: ModuleHost,
+    passes_state: bool,
+    parameters: Vec<NodeParameter>,
+    pass: impl FnOnce(FlowStr, *const FlowDisplayNode, *mut FlowError) -> i32,
+) -> Result<(), ModuleError> {
+    let sampler = sampler_vtable::<N>();
+    pass_node(node, true, ptr::from_ref(&sampler).cast(), host, passes_state, parameters, pass)
+}
+
+/// `node` with `interface`, its runtime interface, valid during the call.
+fn pass_node<N: ShaderNode>(
+    node: N,
+    is_sampler: bool,
+    interface: *const c_void,
+    host: ModuleHost,
+    passes_state: bool,
+    parameters: Vec<NodeParameter>,
+    pass: impl FnOnce(FlowStr, *const FlowDisplayNode, *mut FlowError) -> i32,
+) -> Result<(), ModuleError> {
     let descriptor = node.descriptor();
     let json = descriptor
-        .abi_json()
+        .abi_json(is_sampler)
         .ok_or_else(|| ModuleError::failed(format!("Flow runs no nodes at the hook of {}", descriptor.id)))?;
-    let metal4 = metal4_vtable::<N>();
     let vtable = FlowDisplayNode {
         runtime: metal4_runtime(),
         descriptor: flow_str(&json),
-        runtime_interface: ptr::from_ref(&metal4).cast(),
+        runtime_interface: interface,
         ..display_node_vtable(node, host, descriptor.quality_levels, passes_state, parameters)
     };
     let result = host.check(|error| pass(flow_str(&descriptor.id), &vtable, error));
@@ -867,15 +1084,17 @@ mod tests {
         };
         let json = concat!(
             r#"{"bindings":["MAIN","NATIVE"],"colorSpace":"linearRGB","hook":"plane-scaled(chroma)","#,
-            r#""isPointwise":false,"properties":["com.example.strength"],"qualityLevels":2,"#,
+            r#""isPointwise":false,"isSampler":false,"properties":["com.example.strength"],"qualityLevels":2,"#,
             r#""readsInput":false,"savedTexture":"PROBE"}"#
         );
-        assert_eq!(probe.abi_json().as_deref(), Some(json));
+        assert_eq!(probe.abi_json(false).as_deref(), Some(json));
         let plain = NodeDescriptor::new("com.example.test.plain", Hook::Main);
-        let json =
-            r#"{"bindings":[],"hook":"main","isPointwise":false,"properties":[],"qualityLevels":1,"readsInput":true}"#;
-        assert_eq!(plain.abi_json().as_deref(), Some(json));
-        assert_eq!(NodeDescriptor::new("n", Hook::PlaneScaled(VideoPlane::Luma)).abi_json(), None);
+        let json = concat!(
+            r#"{"bindings":[],"hook":"main","isPointwise":false,"isSampler":true,"properties":[],"qualityLevels":1,"#,
+            r#""readsInput":true}"#
+        );
+        assert_eq!(plain.abi_json(true).as_deref(), Some(json));
+        assert_eq!(NodeDescriptor::new("n", Hook::PlaneScaled(VideoPlane::Luma)).abi_json(false), None);
     }
 
     /// Flow's FlowNodeTextures with room for `capacity` scratch textures; its state and `state_release`.

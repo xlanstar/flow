@@ -208,4 +208,4 @@ macro_rules! thread_safe_metal {
     )*};
 }
 
-thread_safe_metal!(MTLBuffer, MTLResidencySet, MTLTexture);
+thread_safe_metal!(MTLBuffer, MTLLibrary, MTLResidencySet, MTLTexture);

@@ -203,7 +203,7 @@ struct KernelVariant: Hashable, Sendable, CustomStringConvertible {
     var encode = KernelTransfer.none
     /// Bits per channel of the ordered dither; 0 for none.
     var dither = 0
-    /// The sampler node the pass fetches with (`Metal4SamplerNode.samplerKey`); `nil` for none.
+    /// The sampler node the pass fetches with (`Metal4SamplerNode.functionKey`); `nil` for none.
     var sampler: String?
     var planeTextures: KernelPlaneTextures = []
     var merge = KernelMerge.none

@@ -185,10 +185,10 @@ struct ModuleTests {
         #expect(host.videoDecoders.map(\.id) == ["com.example.sample.video"])
         #expect(host.audioDecoders.map(\.id) == ["com.example.sample.audio"])
         #expect(host.subtitleDecoders.map(\.id) == ["com.example.sample.subtitle"])
-        #expect(host.displayNodes.map(\.id) == ["invert", "probe", "broken"].map { "com.example.sample.\($0)" })
+        #expect(host.displayNodes.map(\.id) == ["invert", "probe", "sampler", "broken"].map { "com.example.sample.\($0)" })
         #expect(host.properties == [sampleStrength])
         #expect(host.nodeTypes.map(\.id) == ["com.example.sample.inversion"])
-        for name in ["source", "demuxer", "video", "audio", "subtitle", "strength", "inversion", "invert", "probe", "broken"] {
+        for name in ["source", "demuxer", "video", "audio", "subtitle", "strength", "inversion", "invert", "probe", "sampler", "broken"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, "register_\(name) 0")), "\(name)")
         }
         #expect(host.logs.contains(TestHost.LogEntry(.default, "synthetic module activated")))

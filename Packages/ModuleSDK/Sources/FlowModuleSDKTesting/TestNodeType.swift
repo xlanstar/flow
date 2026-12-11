@@ -14,8 +14,10 @@ public final class TestNodeType: @unchecked Sendable {
     private let type: ModuleObject<FlowNodeType>
     /// What every node id starts with: the module's id and a dot.
     private let idPrefix: String
-    /// Why `display.node` or `display.node.metal4` cannot be used, if either cannot.
+    /// Why `display.node`, `display.node.metal4`, or `display.sampler.metal4` cannot be used, if it cannot.
     private let displayRefusal: ModuleError?
+    private let metal4Refusal: ModuleError?
+    private let samplerRefusal: ModuleError?
     private let usesState: Bool
     private let lifetime: ModuleLifetime
 
@@ -25,6 +27,8 @@ public final class TestNodeType: @unchecked Sendable {
         vtable: FlowNodeType,
         idPrefix: String,
         displayRefusal: ModuleError?,
+        metal4Refusal: ModuleError?,
+        samplerRefusal: ModuleError?,
         usesState: Bool,
         lifetime: ModuleLifetime
     ) throws(ModuleError) {
@@ -44,6 +48,8 @@ public final class TestNodeType: @unchecked Sendable {
         type = ModuleObject(vtable, lifetime: lifetime)
         self.idPrefix = idPrefix
         self.displayRefusal = displayRefusal
+        self.metal4Refusal = metal4Refusal
+        self.samplerRefusal = samplerRefusal
         self.usesState = usesState
         self.lifetime = lifetime
     }
@@ -139,7 +145,8 @@ public final class TestNodeType: @unchecked Sendable {
             let made = try TestDisplayNode(
                 id: id,
                 vtable: FlowDisplayNode(reading: node),
-                metal4Refusal: nil,
+                metal4Refusal: type.metal4Refusal,
+                samplerRefusal: type.samplerRefusal,
                 usesState: type.usesState,
                 lifetime: type.lifetime,
                 maker: type.type,

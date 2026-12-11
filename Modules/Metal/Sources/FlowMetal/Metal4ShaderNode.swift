@@ -32,8 +32,7 @@ extension Metal4ShaderNode {
 public protocol Metal4SamplerNode: ShaderNode {
     /// Any thread but Render, possibly concurrently, when `Metal4ShaderNode.prepare(device:)` is. Its function, of any
     /// name, as `flow_sample` in `Shaders/Include/Flow/FlowShader.h` declares it: a library function, or one
-    /// specialized by function constants. The same for the node's type and id, which key the runtime's pipeline cache.
-    /// Throw to fail the pipeline.
+    /// specialized by function constants. The same for the same `functionKey`. Throw to fail the pipeline.
     func prepare(device: any MTLDevice) throws -> MTL4FunctionDescriptor
     /// Render thread, once per frame; must not block or allocate. Writes the function's `uniforms`,
     /// `Metal4NodePass.uniformLength` bytes the GPU reads only for this frame; `headroom` and `state` as
@@ -41,15 +40,16 @@ public protocol Metal4SamplerNode: ShaderNode {
     func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?)
     /// Buffers and textures of its own the GPU reads, made resident for each frame that runs it; `nil` if none.
     var residencySet: (any MTLResidencySet)? { get }
+    /// Keys the runtime's pipelines that link the function, so nodes whose `prepare` may differ have different keys;
+    /// by default the node's type and id.
+    var functionKey: String { get }
 }
 
 extension Metal4SamplerNode {
     public var runtime: RuntimeID { Metal4DisplayRuntime.runtimeID }
     public var residencySet: (any MTLResidencySet)? { nil }
     public func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?) {}
-
-    /// Keys the pipelines that link its function.
-    var samplerKey: String { "\(String(reflecting: type(of: self)))/\(descriptor.id)" }
+    public var functionKey: String { "\(String(reflecting: type(of: self)))/\(descriptor.id)" }
 }
 
 /// One frame of a node's pass: what it reads and writes, and constants for this frame alone.

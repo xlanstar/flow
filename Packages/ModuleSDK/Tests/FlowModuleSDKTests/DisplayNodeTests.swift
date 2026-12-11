@@ -66,17 +66,21 @@ struct DisplayNodeTests {
             properties: ["com.example.strength"], bindings: ["MAIN", "NATIVE"], savedTexture: "PROBE"
         ))
         #expect(try node("broken").descriptor == NodeDescriptor(id: "com.example.sample.broken", hook: .main))
+        #expect(try node("sampler").descriptor == NodeDescriptor(id: "com.example.sample.sampler", hook: .scaled))
+        #expect(host.displayNodes.map(\.isSampler) == [false, false, true, false])
         #expect(host.logs.contains(TestHost.LogEntry(.info, "library \(resources.library.path(percentEncoded: false))")))
     }
 
-    @Test(arguments: [Capability.displayNode, .displayNodeMetal4])
-    func nodesNeedBothCapabilities(_ capability: Capability) throws {
+    /// `.displayNode` and the runtime's: `.displayNodeMetal4`, or for a sampler `.displaySamplerMetal4`.
+    @Test(arguments: [
+        (Capability.displayNode, [String]()), (.displayNodeMetal4, ["sampler"]), (.displaySamplerMetal4, ["invert", "probe", "broken"]),
+    ])
+    func nodesNeedTheirCapabilities(_ capability: Capability, _ registered: [String]) throws {
         let host = try TestHost(SampleModule.self, capabilities: Capability.all.subtracting([capability]))
         try host.activate()
-        #expect(host.displayNodes.isEmpty)
-        #expect(host.logs.contains(TestHost.LogEntry(.info, "register_invert -5")))
+        #expect(host.displayNodes.map(\.id) == registered.map { "com.example.sample.\($0)" })
         #expect(host.logs.contains(TestHost.LogEntry(.info, "register_failure Flow lacks \(capability.rawValue)")))
-        #expect(host.logs.filter { $0.message == "node_destroy" }.count == 3, "The SDK releases nodes Flow refused")
+        #expect(host.logs.filter { $0.message == "node_destroy" }.count == 4 - registered.count, "The SDK releases nodes Flow refused")
         host.retire()
         #expect(host.isDestroyed)
     }
@@ -198,7 +202,7 @@ struct DisplayNodeTests {
             id: "x", hook: .preKernel, isPointwise: true, readsInput: false, colorSpace: .linearRGB, qualityLevels: 3,
             properties: ["a"], bindings: ["MAIN", "STATS"], savedTexture: "STATS"
         )
-        #expect(try NodeDescriptor(id: "x", json: descriptor.abiJSON) == descriptor)
+        #expect(try NodeDescriptor(id: "x", json: descriptor.abiJSON()) == descriptor)
         // As Flow: `null` is not a missing key in a descriptor, only in a context.
         #expect(throws: ModuleError(.failed, "descriptor: savedTexture is not a string")) {
             try NodeDescriptor(id: "x", json: #"{"hook": "main", "savedTexture": null}"#)
@@ -211,6 +215,44 @@ struct DisplayNodeTests {
         let output = try node("invert").render(TestImage(width: 2, height: 1, pixels: [SIMD4(0.25, 0.5, 1, 1), SIMD4(0, 0, 0, 0)]))
         #expect(output == TestImage(width: 2, height: 1, pixels: [SIMD4(0.75, 0.5, 0, 1), SIMD4(1, 1, 1, 0)]))
         #expect(try node("invert").residencySet == nil)
+    }
+
+    /// The sampler's function, linked as Flow links it, subtracts the input from the white its `encode` writes.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func samplerRendersThroughItsLinkedFunction() throws {
+        let output = try node("sampler").render(TestImage(width: 2, height: 1, pixels: [SIMD4(0.25, 0.5, 1, 1), SIMD4(0, 0, 0, 0)]))
+        #expect(output == TestImage(width: 2, height: 1, pixels: [SIMD4(0.75, 0.5, 0, 1), SIMD4(1, 1, 1, 0)]))
+        #expect(host.logs.filter { $0.message == "sampler_encode" }.count == 1)
+    }
+
+    /// Flow keys its pipelines by the node: `prepare` gives the same function each time, under the same name.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func samplerFunctionIsTheLibrarys() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        try node("sampler").prepare(device: device)
+        try node("sampler").prepare(device: device)
+        #expect(host.logs.filter { $0.message == "sampler_prepare" }.count == 2)
+        try FileManager.default.removeItem(at: resources.library)
+        let other = try TestHost(SampleModule.self)
+        try other.activate()
+        #expect(throws: ModuleError.self) { try other.displayNode("sampler")?.prepare(device: device) }
+    }
+
+    /// A sampler draws what its function returns for the uniforms its `encode` wrote; a function its library lacks fails.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func samplerDrawsItsUniforms() throws {
+        let host = try TestHost(UniformSamplerModule.self, moduleID: "com.example.uniforms")
+        try host.activate()
+        let output = try #require(host.displayNode("uniforms")).render(TestImage(width: 2, height: 1))
+        #expect(output == TestImage(width: 2, height: 1, pixels: [SIMD4(0.25, 0.5, 0.75, 1), SIMD4(0.25, 0.5, 0.75, 1)]))
+        #expect(throws: ModuleError(.failed, "the library has no function missing")) {
+            try host.displayNode("missing")?.render(TestImage(width: 2, height: 1))
+        }
+    }
+
+    /// Metal's debug layer, which scripts/test.sh turns on, allocates in every call: run with `swift test`.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4 && ProcessInfo.processInfo.environment["MTL_DEBUG_LAYER"] == nil))
+    func samplerEncodeAllocatesNothing() throws {
+        let host = try TestHost(UniformSamplerModule.self, moduleID: "com.example.uniforms")
+        try host.activate()
+        #expect(try #require(host.displayNode("uniforms")).encodeAllocations(TestImage(width: 2, height: 2)) == 0)
     }
 
     /// Each of `descriptor.bindings` takes an image by name.

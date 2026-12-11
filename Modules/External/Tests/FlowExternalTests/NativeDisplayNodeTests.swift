@@ -9,20 +9,22 @@ import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
 import Metal
+import Synchronization
 import Testing
 
-/// SyntheticNode.m's nodes through `NativeMetal4ShaderNode`, and the JSON of descriptors and contexts.
+/// SyntheticNode.m's nodes through `NativeMetal4ShaderNode` and `NativeMetal4SamplerNode`, and the JSON of descriptors and
+/// contexts.
 @MainActor
 struct NativeDisplayNodeTests {
     // MARK: JSON
 
     @Test func descriptorReadsEveryKey() throws {
         let descriptor = try NodeDescriptor(id: "x", json: """
-        {"hook": "plane-scaled(chroma)", "isPointwise": true, "readsInput": false, "colorSpace": "yCbCr",
+        {"hook": "plane-scaled(chroma)", "isPointwise": true, "isSampler": true, "readsInput": false, "colorSpace": "yCbCr",
          "qualityLevels": 3, "properties": ["a", "b"], "bindings": ["MAIN", "LUMA"], "savedTexture": "FOO", "later": {}}
         """)
         #expect(descriptor == NodeDescriptor(
-            id: "x", placement: .display(.planeScaled(.chroma)), isPointwise: true, readsInput: false, colorSpace: .yCbCr,
+            id: "x", placement: .display(.planeScaled(.chroma)), isPointwise: true, isSampler: true, readsInput: false, colorSpace: .yCbCr,
             qualityLevels: 3, properties: ["a", "b"], bindings: [.main, DisplayTextureName("LUMA")],
             savedTexture: DisplayTextureName("FOO")
         ))
@@ -113,15 +115,20 @@ struct NativeDisplayNodeTests {
 
     @Test func registersEachNodeForItsRuntime() async throws {
         let (fixture, registrar) = try await Self.activate()
-        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken"].map { "com.example.synthetic.\($0)" })
-        #expect(registrar.renderNodes.allSatisfy { $0 is NativeMetal4ShaderNode && $0.runtime == Metal4DisplayRuntime.runtimeID })
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "sampler", "broken"].map { "com.example.synthetic.\($0)" })
+        #expect(registrar.renderNodes.allSatisfy { node in
+            (node is NativeMetal4SamplerNode) == node.descriptor.isSampler && node.runtime == Metal4DisplayRuntime.runtimeID
+        })
+        let sampler = try #require(registrar.node("com.example.synthetic.sampler") as? NativeMetal4SamplerNode)
+        #expect(sampler.descriptor == NodeDescriptor(id: "com.example.synthetic.sampler", placement: .display(.scaled), isSampler: true))
+        #expect(sampler.functionKey == "external/com.example.synthetic.sampler/")
         let invert = NodeDescriptor(id: "com.example.synthetic.invert", placement: .display(.main), isPointwise: true)
         #expect(registrar.node(invert.id).descriptor == invert)
         #expect(registrar.node("com.example.synthetic.probe").descriptor == NodeDescriptor(
             id: "com.example.synthetic.probe", placement: .display(.scaled), readsInput: false, colorSpace: .linearRGB, qualityLevels: 2,
             properties: ["com.example.strength"], bindings: [.main, DisplayTextureName("NATIVE")], savedTexture: DisplayTextureName("PROBE")
         ))
-        for node in ["invert", "probe", "broken"] {
+        for node in ["invert", "probe", "sampler", "broken"] {
             #expect(fixture.counter("register_\(node)") == Int64(FLOW_OK), "\(node)")
         }
         #expect(fixture.counter("register_unknown_runtime") == Int64(FLOW_ERROR_INCOMPATIBLE))
@@ -129,14 +136,20 @@ struct NativeDisplayNodeTests {
         #expect(fixture.counter("node_destroy") == 0, "Flow leaves nodes it refused to the module")
     }
 
-    @Test(arguments: [FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4])
-    func nodesNeedBothCapabilities(_ capability: String) async throws {
+    /// `display.node` and the runtime's: `display.node.metal4`, or for a sampler `display.sampler.metal4`.
+    @Test(arguments: [
+        (FLOW_CAP_DISPLAY_NODE, [String]()), (FLOW_CAP_DISPLAY_NODE_METAL4, ["sampler"]), (FLOW_CAP_DISPLAY_SAMPLER_METAL4, ["invert", "probe", "broken"]),
+    ])
+    func nodesNeedTheirCapabilities(_ capability: String, _ registered: [String]) async throws {
         let fixture = try await TestModule(defines: ["TEST_NODE"])
         let registrar = RecordingComponentRegistrar()
         try NativeModule(bundle: fixture.bundle, capabilities: NativeHost.capabilities.subtracting([capability])).activate(registrar.context)
-        #expect(fixture.counter("register_invert") == Int64(FLOW_ERROR_INCOMPATIBLE))
-        #expect(registrar.renderNodes.isEmpty)
-        #expect(fixture.counter("node_destroy") == 3, "The module lets go of nodes Flow refused")
+        #expect(registrar.renderNodes.map(\.descriptor.id) == registered.map { "com.example.synthetic.\($0)" })
+        for node in ["invert", "sampler"] {
+            let code = registered.contains(node) ? FLOW_OK : FLOW_ERROR_INCOMPATIBLE
+            #expect(fixture.counter("register_\(node)") == Int64(code), "\(node)")
+        }
+        #expect(fixture.counter("node_destroy") == Int64(4 - registered.count), "The module lets go of nodes Flow refused")
     }
 
     @Test func registryIsRevokedAfterDeactivate() async throws {
@@ -147,7 +160,7 @@ struct NativeDisplayNodeTests {
         #expect(fixture.registerNodeAgain() == FLOW_OK)
         module.deactivate()
         #expect(fixture.registerNodeAgain() == FLOW_ERROR_REVOKED)
-        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken", "late"].map { "com.example.synthetic.\($0)" })
+        #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "sampler", "broken", "late"].map { "com.example.synthetic.\($0)" })
     }
 
     @Test func resourcesAreTheBundles() async throws {
@@ -343,11 +356,89 @@ struct NativeDisplayNodeTests {
     }
 }
 
+// MARK: Samplers
+
+extension NativeDisplayNodeTests {
+    /// The C module's `sampler` links into a pass as Flow's runtime links one: it inverts with the white its `encode`
+    /// writes into the uniforms.
+    @Test(.requiresMetal4) func samplerDrawsThroughItsLinkedFunction() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let runner = try NodePassRunner()
+        let sampler = try #require(registrar.node("com.example.synthetic.sampler") as? any Metal4SamplerNode)
+        let function = try sampler.prepare(device: runner.device)
+        #expect((function as? MTL4LibraryFunctionDescriptor)?.name == "flow_invert_sample")
+        let pipeline = try runner.samplerPipeline(sampler)
+        let input = try runner.texture(width: 7, height: 5) { x, y in SIMD4(Float(x) / 7, Float(y) / 5, 0.25, 0.75) }
+        let output = try runner.texture(width: 7, height: 5)
+        runner.encodeUniforms(sampler, state: nil)
+        try runner.run(textures: [input, output]) { encoder in
+            #expect(throws: Never.self) { try runner.dispatchSampler(pipeline, encoder, input: input, output: output) }
+        }
+        let error = runner.pixels(of: output)[8] - SIMD4<Float>(6.0 / 7, 4.0 / 5, 0.75, 0.75)
+        #expect(max(error.max(), -error.min()) < 1e-6, "Pixel (1, 1)")
+        #expect(fixture.counter("sampler_prepare") == 2)
+        #expect(fixture.counter("sampler_encode") == 1)
+    }
+
+    /// What `prepare` gives must be a function of a library of the device; a failure is kept, as a shader node's.
+    @Test(.requiresMetal4, arguments: [(false, "flow_invert_sample"), (true, "")])
+    func samplerPrepareNeedsAFunction(_ hasLibrary: Bool, _ name: String) throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let stub = try SamplerStub(library: hasLibrary ? device.makeLibrary(source: "kernel void k() {}", options: nil) : nil, name: name)
+        let node = try stub.node()
+        let failure = NativeModuleError.prepareFailed("FlowMetal4SamplerFunction has no library or name (failed)")
+        #expect(throws: failure) { try node.prepare(device: device) }
+        #expect(throws: failure) { try node.prepare(device: device) }
+        #expect(stub.prepares.load(ordering: .relaxed) == 1)
+    }
+}
+
 extension RecordingComponentRegistrar {
     /// The registered `ShaderNode` with `id`.
     func node(_ id: String) -> any ShaderNode {
         // swiftlint:disable:next force_cast - The module registers only shader nodes.
         renderNodes.first { $0.descriptor.id == id } as! any ShaderNode
+    }
+}
+
+/// A sampler made in Swift whose `prepare` gives `library` and `name`, counting its calls.
+// @unchecked Sendable: immutable but `prepares`, an Atomic.
+private final class SamplerStub: @unchecked Sendable {
+    let library: (any MTLLibrary)?
+    let name: String
+    let prepares = Atomic(0)
+
+    init(library: (any MTLLibrary)?, name: String) {
+        self.library = library
+        self.name = name
+    }
+
+    /// As `register_display_node` wraps it; holds this until the test ends.
+    func node() throws -> NativeMetal4SamplerNode {
+        var sampler = FlowMetal4Sampler.empty()
+        sampler.prepare = { ctx, _, function, _ in
+            // swiftlint:disable:next force_unwrapping - `node()` sets ctx.
+            let stub = Unmanaged<SamplerStub>.fromOpaque(ctx!).takeUnretainedValue()
+            stub.prepares.wrappingAdd(1, ordering: .relaxed)
+            function?.pointee.library = stub.library.map { .passUnretained($0) }
+            function?.pointee.name = FlowStr(data: strdup(stub.name), length: UInt64(stub.name.utf8.count))
+            return FLOW_OK
+        }
+        let interface = UnsafeMutablePointer<FlowMetal4Sampler>.allocate(capacity: 1)
+        interface.initialize(to: sampler)
+        var node = FlowDisplayNode.empty()
+        node.ctx = Unmanaged.passRetained(self).toOpaque()
+        node.runtime = FlowStr(data: strdup(FLOW_RUNTIME_METAL4), length: UInt64(FLOW_RUNTIME_METAL4.utf8.count))
+        node.configure = { _, _, _, _, _ in FLOW_OK }
+        node.runtime_interface = UnsafeRawPointer(interface)
+        let made = try withFlowStr(#"{"hook": "scaled", "isSampler": true}"#) { descriptor in
+            node.descriptor = descriptor
+            return try NativeDisplayNode.make(
+                id: "com.example.stub.sampler", node: ModuleObject(node, lifetime: ModuleLifetime()),
+                capabilities: DisplayNodeCapabilities(metal4Refusal: nil, samplerRefusal: nil, usesState: true), releases: MainThreadRelease()
+            )
+        }
+        return try #require(made as? NativeMetal4SamplerNode)
     }
 }
 

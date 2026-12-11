@@ -6,47 +6,63 @@ import Foundation
 public import Metal
 import Synchronization
 
-/// A `FlowDisplayNode` of runtime `metal4` the module registered, read as Flow reads it. Its `destroy` runs on the main
-/// thread, as in Flow.
+/// A `FlowDisplayNode` of runtime `metal4` the module registered, read as Flow reads it: a node, or a sampler, which runs
+/// linked into a kernel that calls `flow_sample` as Flow's pass does at 1:1. Its `destroy` runs on the main thread, as in
+/// Flow.
 public final class TestDisplayNode: @unchecked Sendable {
     // @unchecked Sendable: immutable; the ABI lets the node's functions run on the threads it names.
     public let id: String
     /// What Flow read from the descriptor's JSON.
     public let descriptor: NodeDescriptor
+    /// The descriptor's "isSampler": the module registered a `Metal4SamplerNode`.
+    public let isSampler: Bool
     private let node: ModuleObject<FlowDisplayNode>
+    /// Its runtime interface: a FlowMetal4Node, or a FlowMetal4Sampler if `isSampler`.
     private let metal4: FlowMetal4Node
+    private let sampler: FlowMetal4Sampler
     /// Both sides list `display.node.state`.
     private let usesState: Bool
     private let entryArguments: Mutex<[String: PropertyValue]>
 
     /// Reads `vtable`'s strings and runtime interface, valid only during registration.
     /// - Parameters:
-    ///   - metal4Refusal: Why `display.node.metal4` cannot be registered, if it cannot.
+    ///   - metal4Refusal: Why `display.node.metal4` cannot be registered, if it cannot; `samplerRefusal` the same of
+    ///     `display.sampler.metal4`.
     ///   - maker: The type whose `make` added the node, released after the node's `destroy`.
     ///   - arguments: Its entry's.
     init(
         id: String,
         vtable: FlowDisplayNode,
         metal4Refusal: ModuleError?,
+        samplerRefusal: ModuleError?,
         usesState: Bool,
         lifetime: ModuleLifetime,
         maker: AnyObject? = nil,
         arguments: [String: PropertyValue] = [:]
     ) throws(ModuleError) {
-        let descriptor = try NodeDescriptor(id: id, json: vtable.descriptor.string)
+        let json = vtable.descriptor.string
+        let descriptor = try NodeDescriptor(id: id, json: json)
+        let isSampler = try NodeDescriptor.isSampler(json: json)
         let runtime = vtable.runtime.string
         guard runtime == FLOW_RUNTIME_METAL4 else { throw ModuleError(.incompatible, "runtime \(runtime) is unknown") }
-        if let metal4Refusal { throw metal4Refusal }
+        if let refusal = isSampler ? samplerRefusal : metal4Refusal { throw refusal }
         guard let interface = vtable.runtime_interface else { throw ModuleError(.failed, "FlowDisplayNode.runtime_interface is missing") }
-        let metal4 = FlowMetal4Node(reading: interface.assumingMemoryBound(to: FlowMetal4Node.self))
         try require([
             ("configure", vtable.configure != nil), ("set_quality", descriptor.qualityLevels == 1 || vtable.set_quality != nil),
         ], in: "FlowDisplayNode")
-        try require([("prepare", metal4.prepare != nil), ("encode", metal4.encode != nil)], in: "FlowMetal4Node")
+        if isSampler {
+            metal4 = .empty()
+            sampler = FlowMetal4Sampler(reading: interface.assumingMemoryBound(to: FlowMetal4Sampler.self))
+            try require([("prepare", sampler.prepare != nil)], in: "FlowMetal4Sampler")
+        } else {
+            metal4 = FlowMetal4Node(reading: interface.assumingMemoryBound(to: FlowMetal4Node.self))
+            sampler = .empty()
+            try require([("prepare", metal4.prepare != nil), ("encode", metal4.encode != nil)], in: "FlowMetal4Node")
+        }
         self.id = id
         self.descriptor = descriptor
+        self.isSampler = isSampler
         node = ModuleObject(vtable, lifetime: lifetime, maker: maker)
-        self.metal4 = metal4
         self.usesState = usesState
         entryArguments = Mutex(arguments)
     }
@@ -93,6 +109,8 @@ public final class TestDisplayNode: @unchecked Sendable {
                     let state = usesState ? textures.state.map { TestNodeState($0, release: textures.state_release, node: node) } : nil
                     var configured = try NodeTextures(textures)
                     configured.state = state
+                    // Flow leaves such a sampler out of the plan.
+                    if isSampler, !configured.scratch.isEmpty { throw ModuleError(.failed, "a sampler has no scratch textures") }
                     return configured
                 }
             }
@@ -103,14 +121,41 @@ public final class TestDisplayNode: @unchecked Sendable {
         node.vtable.set_quality?(node.vtable.ctx, Int32(clamping: level))
     }
 
+    /// As Flow does before a pipeline runs the node; a sampler's function, as Flow links it, must be a function of a
+    /// library on `device`.
     public func prepare(device: any MTLDevice) throws(ModuleError) {
+        if isSampler {
+            _ = try samplerFunction(device: device)
+        } else {
+            let ctx = node.vtable.ctx
+            try checked { metal4.prepare?(ctx, device, $0) ?? FLOW_ERROR_FAILED }
+        }
+    }
+
+    /// A sampler's function from its `prepare`, which Flow links into its pass under `flow_sample`.
+    private func samplerFunction(device: any MTLDevice) throws(ModuleError) -> MTL4FunctionDescriptor {
         let ctx = node.vtable.ctx
-        try checked { metal4.prepare?(ctx, device, $0) ?? FLOW_ERROR_FAILED }
+        var function = FlowMetal4SamplerFunction.empty()
+        try checked { sampler.prepare?(ctx, device, &function, $0) ?? FLOW_ERROR_FAILED }
+        let name = function.name.string
+        guard let library = function.library?.takeUnretainedValue(), !name.isEmpty else {
+            throw ModuleError(.failed, "FlowMetal4SamplerFunction has no library or name")
+        }
+        guard library.device.registryID == device.registryID else { throw ModuleError(.failed, "the library is of another device") }
+        guard library.functionNames.contains(name) else { throw ModuleError(.failed, "the library has no function \(name)") }
+        let base = MTL4LibraryFunctionDescriptor()
+        base.name = name
+        base.library = library
+        let linked = MTL4SpecializedFunctionDescriptor()
+        linked.functionDescriptor = base
+        linked.constantValues = function.constants?.takeUnretainedValue() ?? MTLFunctionConstantValues()
+        linked.specializedName = "flow_sample"
+        return linked
     }
 
     /// The node's own resources, after `prepare`.
     public var residencySet: (any MTLResidencySet)? {
-        metal4.residency_set?(node.vtable.ctx)
+        isSampler ? sampler.residency_set?(node.vtable.ctx) : metal4.residency_set?(node.vtable.ctx)
     }
 
     /// Whether this Mac runs Metal 4, which `run` needs; skip GPU tests with `.enabled(if: TestDisplayNode.supportsMetal4)`.
@@ -250,14 +295,23 @@ public final class TestDisplayNode: @unchecked Sendable {
         _ body: (() -> Void) -> Void
     ) throws(ModuleError) -> any MTLTexture {
         let gpu = try GPUPass(uniforms: uniforms)
-        try prepare(device: gpu.device)
         let target: any MTLTexture = if let output { output } else { try gpu.texture(textures.output) }
+        let state = (textures.state as? TestNodeState)?.pointer
+        if isSampler {
+            let dispatch = try samplerDispatch(input: input.texture, target: target, gpu: gpu)
+            let (ctx, encode, contents, length) = (node.vtable.ctx, sampler.encode, gpu.uniforms.contents(), UInt32(gpu.uniforms.length))
+            try gpu.run(resident: [input.texture, target], residencySet: residencySet, commits: commits) { encoder in
+                body { encode?(ctx, contents, length, headroom, state) }
+                dispatch(encoder)
+            }
+            return target
+        }
+        try prepare(device: gpu.device)
         var scratch: [any MTLTexture] = []
         for texture in textures.scratch {
             try scratch.append(gpu.texture(texture))
         }
         let resident = [input.texture, target] + bindings.map(\.texture) + scratch
-        let state = (textures.state as? TestNodeState)?.pointer
         try gpu.run(resident: resident, residencySet: residencySet, commits: commits) { encoder in
             let abiBindings = bindings.map(\.abi)
             let abiScratch: [(any MTLTexture)?] = scratch
@@ -292,6 +346,63 @@ public final class TestDisplayNode: @unchecked Sendable {
             }
         }
         return target
+    }
+}
+
+extension TestDisplayNode {
+    /// Encodes a sampler's pass from `input` to `target`: a kernel that calls the linked function once per output
+    /// pixel, at its center, with the uniforms its `encode` wrote.
+    private func samplerDispatch(
+        input: any MTLTexture,
+        target: any MTLTexture,
+        gpu: GPUPass
+    ) throws(ModuleError) -> (any MTL4ComputeCommandEncoder) -> Void {
+        let pipeline = try samplerPipeline(on: gpu.device)
+        let descriptor = MTL4ArgumentTableDescriptor()
+        descriptor.maxTextureBindCount = 2
+        descriptor.maxBufferBindCount = 1
+        guard let table = try? gpu.device.makeArgumentTable(descriptor: descriptor) else { throw ModuleError(.failed, "cannot make an argument table") }
+        table.setTexture(input.gpuResourceID, index: 0)
+        table.setTexture(target.gpuResourceID, index: 1)
+        table.setAddress(gpu.uniforms.gpuAddress, index: 0)
+        return { encoder in
+            encoder.setComputePipelineState(pipeline)
+            encoder.setArgumentTable(table)
+            encoder.dispatchThreads(
+                threadsPerGrid: MTLSize(width: target.width, height: target.height, depth: 1),
+                threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+            )
+        }
+    }
+
+    /// A kernel that calls `flow_sample` as Flow's pass does at 1:1, with the sampler's function linked in.
+    private func samplerPipeline(on device: any MTLDevice) throws(ModuleError) -> any MTLComputePipelineState {
+        let function = try samplerFunction(device: device)
+        let source = """
+        #include <metal_stdlib>
+        using namespace metal;
+        [[visible]] float4 flow_sample(texture2d<float> input, float2 position, float2 scale, constant void *uniforms);
+        [[kernel]] void run_sampler(texture2d<float> input [[texture(0)]], texture2d<float, access::write> output [[texture(1)]],
+                                    constant uchar *uniforms [[buffer(0)]], uint2 pixel [[thread_position_in_grid]]) {
+            const float2 size = float2(output.get_width(), output.get_height());
+            if (any(float2(pixel) >= size)) { return; }
+            const float2 scale = float2(input.get_width(), input.get_height()) / size;
+            output.write(flow_sample(input, (float2(pixel) + 0.5f) / size, scale, uniforms), pixel);
+        }
+        """
+        do {
+            let kernel = MTL4LibraryFunctionDescriptor()
+            kernel.name = "run_sampler"
+            kernel.library = try device.makeLibrary(source: source, options: nil)
+            let linking = MTL4StaticLinkingDescriptor()
+            linking.privateFunctionDescriptors = [function]
+            let descriptor = MTL4ComputePipelineDescriptor()
+            descriptor.computeFunctionDescriptor = kernel
+            descriptor.staticLinkingDescriptor = linking
+            return try device.makeCompiler(descriptor: MTL4CompilerDescriptor()).makeComputePipelineState(descriptor: descriptor)
+        } catch {
+            throw ModuleError(.failed, "cannot link the sampler's function: \(error.localizedDescription)")
+        }
     }
 }
 

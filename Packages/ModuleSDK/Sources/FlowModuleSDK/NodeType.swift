@@ -31,7 +31,7 @@ public struct NodeParameter: Sendable, Hashable {
 
 /// A kind of node users add to `render.display-nodes`, each entry an instance with its own arguments, e.g. a shader with
 /// its settings (`ComponentRegistry.register(_:)`, capability `.nodeType`; its nodes need `.displayNode` and
-/// `.displayNodeMetal4`). Flow lists it in `render.node-types`; its entries' nodes run within their hook in the order of
+/// `.displayNodeMetal4`, its samplers `.displaySamplerMetal4`). Flow lists it in `render.node-types`; its entries' nodes run within their hook in the order of
 /// the list.
 ///
 /// ```swift
@@ -42,7 +42,7 @@ public struct NodeParameter: Sendable, Hashable {
 ///         [NodeParameter(name: "count", title: "Count", kind: .number(1...3, isInteger: true), defaultValue: .int(1))]
 ///     }
 ///
-///     func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+///     func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
 ///         (0..<Int(arguments["count"]?.double ?? 1)).map { _ in MyNode(id: id) }
 ///     }
 /// }
@@ -55,19 +55,20 @@ public protocol NodeType: Sendable {
     /// Keys of its entries besides `type` and `bypass`, in order.
     var parameters: [NodeParameter] { get }
     /// Any thread but the main one, possibly several at once; may block, e.g. to compile. The nodes of an entry from its
-    /// `arguments` (one per parameter, keyed by name, normalized by `parameters`), in the order they run within a hook;
-    /// their ids start with the module's id and a dot, and entries may share them. Throw to leave the entry out; Flow's
-    /// statistics show why. Flow keeps the nodes until it no longer uses the entry's, e.g. once it is removed.
-    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode]
+    /// `arguments` (one per parameter, keyed by name, normalized by `parameters`), in the order they run within a hook:
+    /// each a `Metal4ShaderNode` or a `Metal4SamplerNode`. Their ids start with the module's id and a dot, and entries may
+    /// share them. Throw to leave the entry out; Flow's statistics show why. Flow keeps the nodes until it no longer uses
+    /// the entry's, e.g. once it is removed.
+    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode]
     /// Main thread; must not block: whether `nodes`, which `make` returned for an entry, take its changed `arguments`
     /// instead of being made again; `false` by default. They then receive them in `NodeContext.arguments` and must not
     /// change what `encode` reads, which an earlier plan may still use.
-    @MainActor func update(_ nodes: [any Metal4ShaderNode], with arguments: [String: PropertyValue]) -> Bool
+    @MainActor func update(_ nodes: [any ShaderNode], with arguments: [String: PropertyValue]) -> Bool
 }
 
 @MainActor
 extension NodeType {
-    public func update(_ nodes: [any Metal4ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
+    public func update(_ nodes: [any ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
         false
     }
 }
@@ -125,7 +126,7 @@ final class NodeTypeBridge: Sendable {
         flow.update = { ctx, nodes, count, arguments in
             let bridge = contextObject(ctx, as: NodeTypeBridge.self)
             guard let nodes, let arguments = try? bridge.arguments(json: arguments.string) else { return 0 }
-            let shaderNodes = (0..<Int(count)).map { contextObject(nodes[$0], as: ShaderNodeBridge.self).shaderNode }
+            let shaderNodes = (0..<Int(count)).map { contextObject(nodes[$0], as: ShaderNodeBridge.self).node }
             // Flow calls `update` on the main thread.
             return MainActor.assumeIsolated { bridge.type.update(shaderNodes, with: arguments) } ? 1 : 0
         }

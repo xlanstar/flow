@@ -29,7 +29,7 @@ final class TestModule {
 
     /// SyntheticModule.c with `defines` (`TEST_*`), or `source` instead, and AllocationCounter.c, built with clang once
     /// per process for each and written into each fixture; checked as an installed module is, if `validated`. With
-    /// `TEST_NODE`, also SyntheticNode.m, and FlowMetal's Invert.metal as Contents/Resources/Invert.metallib.
+    /// `TEST_NODE`, also SyntheticNode.m, and `invertLibrary` as Contents/Resources/Invert.metallib.
     convenience init(
         defines: [String] = [],
         source: String? = nil,
@@ -167,13 +167,15 @@ final class TestModule {
         return try Data(contentsOf: output)
     }
 
-    /// FlowMetal's Invert.metal, compiled as an author would.
+    /// FlowMetal's Invert.metal and InvertSample.metal, compiled as an author would.
     private static let invertLibrary = Task {
         let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-metal", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appending(path: "Invert.metallib")
-        try await run("metal", ["-std=metal4.0", "-o", output.path, metalShaders.appending(path: "Invert.metal").path])
+        try await run("metal", [
+            "-std=metal4.0", "-o", output.path, metalShaders.appending(path: "Invert.metal").path, sources.appending(path: "InvertSample.metal").path,
+        ])
         return try Data(contentsOf: output)
     }
 

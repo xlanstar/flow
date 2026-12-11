@@ -548,6 +548,28 @@
         {"name": "residency_set", "offset": 24}
       ]
     },
+    "FlowMetal4SamplerFunction": {
+      "tag": "FlowMetal4SamplerFunction_r1",
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "library", "offset": 8},
+        {"name": "name", "offset": 16},
+        {"name": "constants", "offset": 32}
+      ]
+    },
+    "FlowMetal4Sampler": {
+      "tag": "FlowMetal4Sampler_r1",
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "prepare", "offset": 8},
+        {"name": "encode", "offset": 16},
+        {"name": "residency_set", "offset": 24}
+      ]
+    },
     "FlowNodeSink": {
       "tag": "FlowNodeSink_r1",
       "size": 24,

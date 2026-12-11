@@ -1,9 +1,10 @@
 //! The nodes of SDK/conformance/SPEC.md, as SDKNodes.swift implements them for the Swift SDK.
 
 use crate::{count, id, store, store_text};
+use flow_module_sdk::objc2::Message;
 use flow_module_sdk::objc2::runtime::ProtocolObject;
 use flow_module_sdk::objc2_metal::{
-    MTL4ComputeCommandEncoder, MTLDevice, MTLResidencySet, MTLResidencySetDescriptor, MTLTexture,
+    MTL4ComputeCommandEncoder, MTLDevice, MTLLibrary, MTLResidencySet, MTLResidencySetDescriptor, MTLTexture,
 };
 use flow_module_sdk::*;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -108,6 +109,51 @@ impl Metal4ShaderNode for InvertNode {
     }
 }
 
+// MARK: sampler
+
+/// Draws as invert in a pass of Flow's, subtracting from the white its `encode` writes.
+pub(crate) struct SamplerNode {
+    host: ModuleHost,
+    library: Metal4NodeObject<dyn MTLLibrary>,
+}
+
+impl SamplerNode {
+    pub(crate) fn new(host: ModuleHost) -> Self {
+        Self { host, library: Metal4NodeObject::new() }
+    }
+}
+
+impl Drop for SamplerNode {
+    fn drop(&mut self) {
+        count_drop();
+    }
+}
+
+impl ShaderNode for SamplerNode {
+    fn descriptor(&self) -> NodeDescriptor {
+        NodeDescriptor::new(id("sampler"), Hook::Scaled)
+    }
+
+    fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+        let library = self.host.resources_directory().ok().map(|directory| directory.join("Invert.metallib"));
+        library.filter(|library| library.exists()).ok_or_else(|| ModuleError::failed("no Invert.metallib"))?;
+        Ok((*input).into())
+    }
+}
+
+impl Metal4SamplerNode for SamplerNode {
+    fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError> {
+        count("sampler_prepare");
+        let library = self.library.prepare(device, || self.host.make_shader_library(device, Some("Invert")))?;
+        Ok(Metal4SamplerFunction { library: library.retain(), name: "flow_invert_sample".into(), constants: None })
+    }
+
+    fn encode(&self, mut pass: Metal4SamplerPass<'_>) {
+        count("sampler_encode");
+        pass.store_uniform(0, &[1.0f32; 4]);
+    }
+}
+
 // MARK: inversion
 
 /// Makes `passes` nodes that draw as invert; counts its drop in "inversion_destroy".
@@ -152,16 +198,14 @@ impl NodeType for InversionType {
         ]
     }
 
-    fn make(&self, arguments: &NodeArguments) -> Result<Vec<Box<dyn Metal4ShaderNode>>, ModuleError> {
+    fn make(&self, arguments: &NodeArguments) -> Result<Vec<EntryNode>, ModuleError> {
         count("inversion_make");
         let passes = passes(arguments);
         store("inversion_passes", passes as i64);
-        Ok((0..passes)
-            .map(|_| Box::new(InvertNode::new(self.host, id("inversion"))) as Box<dyn Metal4ShaderNode>)
-            .collect())
+        Ok((0..passes).map(|_| EntryNode::shader(InvertNode::new(self.host, id("inversion")))).collect())
     }
 
-    fn update(&self, nodes: &[&dyn Metal4ShaderNode], arguments: &NodeArguments) -> bool {
+    fn update(&self, nodes: &[&dyn ShaderNode], arguments: &NodeArguments) -> bool {
         count("inversion_update");
         nodes.len() == passes(arguments)
     }

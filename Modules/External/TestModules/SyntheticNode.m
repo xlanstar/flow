@@ -56,6 +56,9 @@ enum {
     COUNTER_INVERSION_PASSES,
     COUNTER_INVERSION_UPDATE,
     COUNTER_INVERSION_DESTROY,
+    COUNTER_REGISTER_SAMPLER,
+    COUNTER_SAMPLER_PREPARE,
+    COUNTER_SAMPLER_ENCODE,
     COUNTER_COUNT
 };
 
@@ -68,7 +71,7 @@ static const char *const counter_names[COUNTER_COUNT] = {
     "probe_binding_multiplier", "probe_input_offset_x", "probe_input_multiplier", "probe_uniforms", "probe_headroom",
     "probe_frame_info_length", "probe_frame", "probe_scratch", "probe_state", "probe_states",
     "probe_state_release_off_main", "probe_states_at_destroy", "register_inversion", "inversion_make", "inversion_passes",
-    "inversion_update", "inversion_destroy",
+    "inversion_update", "inversion_destroy", "register_sampler", "sampler_prepare", "sampler_encode",
 };
 
 static _Atomic int64_t counters[COUNTER_COUNT];
@@ -367,6 +370,57 @@ static const FlowDisplayNode broken_node = {
     broken_configure,        NULL, &broken_metal4,               node_destroy,
 };
 
+// MARK: sampler
+
+static id<MTLDevice> sampler_device;
+static id<MTLLibrary> sampler_library;
+
+static int32_t sampler_prepare(void *ctx, FlowMTLDevice device, FlowMetal4SamplerFunction *function, FlowError *error) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_SAMPLER_PREPARE);
+    os_unfair_lock_lock(&lock);
+    int32_t result = FLOW_OK;
+    if (!sampler_library) {
+        @autoreleasepool {
+            sampler_library = [device newLibraryWithURL:[NSURL fileURLWithPath:@(library_path)] error:nil];
+        }
+        sampler_device = device;
+        if (!sampler_library) result = fail(error, "cannot load Invert.metallib");
+    } else if (sampler_device.registryID != device.registryID) {
+        result = fail(error, "made for another device");
+    }
+    os_unfair_lock_unlock(&lock);
+    // Kept until the module is unloaded, past every node's destroy.
+    function->library = sampler_library;
+    function->name = FLOW_STR("flow_invert_sample");
+    return result;
+}
+
+/// White, which flow_invert_sample subtracts from.
+static void sampler_encode(void *ctx, void *uniforms, uint32_t uniform_length, double headroom, void *state) {
+    (void)ctx;
+    (void)headroom;
+    (void)state;
+    synthetic_check_alive();
+    count(COUNTER_SAMPLER_ENCODE);
+    static const float white[4] = {1, 1, 1, 1};
+    if (uniform_length >= sizeof white) memcpy(uniforms, white, sizeof white);
+}
+
+static const FlowMetal4Sampler sampler_metal4 = {sizeof(FlowMetal4Sampler), sampler_prepare, sampler_encode, NULL};
+
+static const FlowDisplayNode sampler_node = {
+    sizeof(FlowDisplayNode),
+    NULL,
+    FLOW_STR(FLOW_RUNTIME_METAL4),
+    FLOW_STR("{\"hook\": \"scaled\", \"isSampler\": true}"),
+    invert_configure,
+    NULL,
+    &sampler_metal4,
+    node_destroy,
+};
+
 // MARK: inversion
 
 #ifndef TEST_INVERT_ONLY
@@ -483,6 +537,9 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
 #endif
 #ifndef TEST_NO_PROBE
     store(COUNTER_REGISTER_PROBE, register_node("com.example.synthetic.probe", &probe_node, 1));
+#endif
+#ifndef TEST_NO_SAMPLER
+    store(COUNTER_REGISTER_SAMPLER, register_node("com.example.synthetic.sampler", &sampler_node, 1));
 #endif
     store(COUNTER_REGISTER_BROKEN, register_node("com.example.synthetic.broken", &broken_node, 1));
     store(COUNTER_REGISTER_UNKNOWN_RUNTIME,

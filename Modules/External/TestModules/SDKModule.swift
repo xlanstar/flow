@@ -125,6 +125,7 @@ final class SDKModule: FlowModule {
             registered("invert") { try components.register(SDKInvertNode(host: host)) }
         }
         registered("probe") { try components.register(SDKProbeNode(id: "\(moduleID).probe")) }
+        if let host { registered("sampler") { try components.register(SDKSamplerNode(host: host)) } }
         registered("broken") { try components.register(SDKBrokenNode()) }
     }
 

@@ -21,9 +21,9 @@ extension DisplayEncoder {
             } else {
                 sampler = nil
             }
-            let key = sampler?.samplerKey
-            variant = program.variant(samplerKey: key)
-            overlayVariant = program.overlayVariant(samplerKey: key)
+            let key = sampler?.functionKey
+            variant = program.variant(functionKey: key)
+            overlayVariant = program.overlayVariant(functionKey: key)
         }
 
         var variants: [KernelVariant] { overlayVariant.map { [variant, $0] } ?? [variant] }

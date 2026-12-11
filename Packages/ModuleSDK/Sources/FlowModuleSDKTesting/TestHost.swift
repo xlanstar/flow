@@ -478,6 +478,7 @@ final class RegistryState {
                     id: id,
                     vtable: node,
                     metal4Refusal: host.refusal(of: .displayNodeMetal4),
+                    samplerRefusal: host.refusal(of: .displaySamplerMetal4),
                     usesState: host.refusal(of: .displayNodeState) == nil,
                     lifetime: lifetime
                 ))
@@ -491,7 +492,9 @@ final class RegistryState {
                     id: id,
                     vtable: type,
                     idPrefix: host.moduleID + ".",
-                    displayRefusal: host.refusal(of: .displayNode) ?? host.refusal(of: .displayNodeMetal4),
+                    displayRefusal: host.refusal(of: .displayNode),
+                    metal4Refusal: host.refusal(of: .displayNodeMetal4),
+                    samplerRefusal: host.refusal(of: .displaySamplerMetal4),
                     usesState: host.refusal(of: .displayNodeState) == nil,
                     lifetime: lifetime
                 ))

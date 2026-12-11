@@ -166,6 +166,7 @@ impl FlowModule for RustModule {
         Capability::SUBTITLE_DECODER,
         Capability::DISPLAY_NODE,
         Capability::DISPLAY_NODE_METAL4,
+        Capability::DISPLAY_SAMPLER_METAL4,
         Capability::VOCABULARY_PROPERTY,
         Capability::NODE_TYPE,
         Capability("x-unknown-to-flow"),
@@ -210,6 +211,7 @@ impl FlowModule for RustModule {
         registered("inversion", components.register_node_type(nodes::InversionType { host }));
         registered("invert", components.register_display_node(nodes::InvertNode::new(host, id("invert"))));
         registered("probe", components.register_display_node(nodes::ProbeNode::new(id("probe"))));
+        registered("sampler", components.register_sampler_node(nodes::SamplerNode::new(host)));
         registered("broken", components.register_display_node(nodes::BrokenNode));
         Ok(())
     }

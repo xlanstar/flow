@@ -1,6 +1,6 @@
 # Conformance 規格
 
-各語言的標準範例模組：`Modules/External/TestModules` 的 `SyntheticModule.c`（節點在 `SyntheticNode.m`）、`SDKModule.swift`（節點在 `SDKNodes.swift`）、`Packages/ModuleSDK/Tests/FlowModuleSDKTests/SampleModule.swift`，與 `SDK/rust/example`（Rust SDK，節點在 `nodes.rs`）。以下定義的輸入，各範例的行為只因 capability（建置時的 `uses` 與 Flow 提供的）而異；範例可另做此處未定義的事（其他 URL、codec、packet 首位元組、編譯選項、會被拒的註冊）以測 ABI 邊界，但不改變此處定義的結果。`scenarios/` 中標 `"spec": true` 的情境以 `flow-module test --spec` 經 Flow 的載入器檢查 dylib 範例；其餘為任何模組皆應通過的通用情境。
+各語言的標準範例模組：`Modules/External/TestModules` 的 `SyntheticModule.c`（節點在 `SyntheticNode.m`）、`SDKModule.swift`（節點在 `SDKNodes.swift`）、`Packages/ModuleSDK/Tests/FlowModuleSDKTests/SampleModule.swift`（節點在 `SampleNodes.swift`），與 `SDK/rust/example`（Rust SDK，節點在 `nodes.rs`）。以下定義的輸入，各範例的行為只因 capability（建置時的 `uses` 與 Flow 提供的）而異；範例可另做此處未定義的事（其他 URL、codec、packet 首位元組、編譯選項、會被拒的註冊）以測 ABI 邊界，但不改變此處定義的結果。`scenarios/` 中標 `"spec": true` 的情境以 `flow-module test --spec` 經 Flow 的載入器檢查 dylib 範例；其餘為任何模組皆應通過的通用情境。
 
 ## 模組
 
@@ -18,7 +18,7 @@
 | `video`、`audio`、`subtitle` | 影像、音訊、字幕 decoder |
 | `strength` | Property（`vocabulary.property`）：double，預設 40，0–100，可保存，summary「Strength of the example's nodes, 0 ... 100 (clamped).」 |
 | `inversion` | 節點類型（`node.type`），見[節點](#節點) |
-| `invert`、`probe`、`broken` | Display Graph 節點（`metal4`） |
+| `invert`、`probe`、`sampler`、`broken` | Display Graph 節點（`metal4`；`sampler` 為 sampler，`display.sampler.metal4`） |
 
 ## 媒體
 
@@ -56,6 +56,7 @@
 | --- | --- | --- |
 | `invert` | `{"hook": "main", "isPointwise": true}` | configure：resources 沒有 `Invert.metallib` 時失敗「no Invert.metallib」，否則輸出同輸入；prepare：以其 `flow_invert`（同 `Modules/Metal/Shaders/Invert.metal`）建 pipeline，之後換 device 失敗「made for another device」；encode：一次 dispatch，dylib 範例不配置 |
 | `probe` | `{"hook": "scaled", "readsInput": false, "colorSpace": "linearRGB", "qualityLevels": 2, "properties": ["com.example.strength"], "bindings": ["MAIN", "NATIVE"], "savedTexture": "PROBE"}` | configure：輸出 2W×H、`rgba16Float`、offset (0.25, −0.5)，scratch 為 W/4×H/4 `r16Float` 與 W×H `rgba32Float`；prepare：建 residency set；encode：把 `FlowFrameInfo` 寫進 uniforms，記錄 pass，不呼叫 Metal，dylib 範例不配置 |
+| `sampler` | `{"hook": "scaled", "isSampler": true}` | configure 同 `invert`；prepare：交出 `Invert.metallib` 的 `flow_invert_sample`（同 `Modules/External/TestModules/InvertSample.metal`），之後換 device 失敗「made for another device」；encode：uniforms 開頭寫 float4 (1, 1, 1, 1)，dylib 範例不配置 |
 | `broken` | `{"hook": "main"}` | configure：輸出同輸入；prepare 失敗「broken on purpose」 |
 
 節點類型 `inversion`：title「Inversion」，Display，參數 `passes`（integer，1–3，預設 1）與 `label`（choice `a`、`b`，預設 `a`）；`make` 交出 `passes` 個同 `invert` 的節點（id `<id>.inversion`），`update` 在節點數等於新的 `passes` 時沿用。
@@ -82,7 +83,7 @@ dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，�
 | `packet_release`、`source_cancel`、`demuxer_cancel`、`enabled_tracks`、`video_flush`、`background` | 次數（`background` 為背景 make） |
 | `held_frames` | 最後一次 video make 的 `held_frames` |
 | `opened`、`open_failed` | 見 `test://opener` |
-| `invert_prepare`、`invert_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update` | 呼叫次數 |
+| `invert_prepare`、`invert_encode`、`sampler_prepare`、`sampler_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update` | 呼叫次數 |
 | `inversion_passes` | 最後一次 `make` 的 `passes` |
 | `probe_quality` | 最後的 `set_quality` |
 | `probe_spec_width`、`probe_spec_height`、`probe_spec_format`、`probe_spec_offset_y` | 最後一次 configure 的輸入（format 為 `FLOW_DISPLAY_FORMAT_*`） |

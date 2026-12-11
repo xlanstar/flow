@@ -37,6 +37,7 @@
 - 第三方模組的 Display Graph 節點可在 `configure` 回傳此次畫面組成的狀態（`NodeTextures.state`，capability `display.node.state`，C 為 `FlowNodeTextures.state` 與 `state_release`），`encode` 從 `pass.state` 讀取：舊的組成在 GPU 用完前讀到的一律是自己的值，不必以 atomic 存在節點上；Property 改變時以新的狀態重畫
 - 第三方模組可登記自己的 Property（capability `vocabulary.property`；Swift 與 Rust SDK 為 `PropertyDescriptor`，C 為 `register_property` 的 JSON）：bool、int、double（可設範圍）、string 或 choice，名稱以模組 id 開頭，可保存在 `settings.json`、經 MCP 與 `input.conf` 設定，節點以 `properties` 讀取，如節點的開關與強度；模組停用時撤銷。`FlowModuleSDKTesting` 與 Rust 的 `TestHost` 同 Flow 檢查並列出登記的 Property
 - 第三方模組可註冊節點類型（capability `node.type`；Swift 與 Rust SDK 為 `NodeType`，C 為 `register_node_type` 與 `FlowNodeType`）：`render.display-nodes` 的每一項各帶參數（數值、布林或選項），模組的 `make` 在背景依參數建立節點，參數改變時可由 `update` 沿用而不重建。`FlowModuleSDKTesting` 與 Rust 的 `TestHost` 同 Flow 檢查參數並在另一個執行緒 `make`，`flow-module test` 加入建立、沿用與繪製的情境
+- 第三方模組可註冊 sampler（capability `display.sampler.metal4`；Swift 與 Rust SDK 為 `Metal4SamplerNode`，C 為 descriptor 的 `isSampler` 與 `FlowMetal4Sampler`）：模組只提供 metallib 中的 `[[visible]]` 函式（可以 function constant 特化），Flow 把它連入自己的 pass，在 `scale` 作為縮放器、在其他 hook 逐像素取樣，其後的步驟同一個 pass 完成，不另寫出、讀回紋理；節點類型的項目也可交出 sampler。`FlowModuleSDKTesting` 把函式連入測試 kernel 在 GPU 上執行，`flow-module test` 的繪製與 `encode` 情境涵蓋 sampler
 
 ### Improvement
 

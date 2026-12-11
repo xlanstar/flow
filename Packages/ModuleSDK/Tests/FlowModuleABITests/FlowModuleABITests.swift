@@ -10,8 +10,8 @@ struct FlowModuleABITests {
         .appending(path: "../../Sources/FlowModuleABI/include/flow_module.h")
         .standardizedFileURL
 
-    /// A module's translation unit: an entry point that fills the module, and a Metal 4 node's encode, which uses the
-    /// Metal types in Objective-C.
+    /// A module's translation unit: an entry point that fills the module, a Metal 4 node's encode, which uses the Metal
+    /// types in Objective-C, and a sampler's prepare.
     static let entry = """
     #include "flow_module.h"
     static void encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
@@ -26,6 +26,14 @@ struct FlowModuleABITests {
     #endif
     }
     FlowMetal4Node node = {sizeof(FlowMetal4Node), NULL, encode, NULL};
+    static int32_t prepare(void *ctx, FlowMTLDevice device, FlowMetal4SamplerFunction *function, FlowError *error) {
+        (void)ctx;
+        (void)device;
+        (void)error;
+        function->name = FLOW_STR("sample");
+        return FLOW_OK;
+    }
+    FlowMetal4Sampler sampler = {sizeof(FlowMetal4Sampler), prepare, NULL, NULL};
     static const FlowStr uses[] = {FLOW_STR(FLOW_CAP_VIDEO_DECODER)};
     int32_t flow_module_v0(const FlowHost *host, FlowModule *module, FlowError *error) {
         (void)host;
@@ -101,8 +109,8 @@ struct FlowModuleABITests {
         FlowVideoDecoderConfiguration(), FlowVideoDecoderFactory(), FlowPCMFormat(), FlowPCMSink(), FlowAudioDecoder(),
         FlowAudioDecoderConfiguration(), FlowAudioDecoderFactory(), FlowASSEvent(), FlowBitmapRect(), FlowBitmapEvent(),
         FlowSubtitleEventSink(), FlowSubtitleDecoder(), FlowSubtitleDecoderFactory(), FlowNodeSpec(), FlowScratchTexture(),
-        FlowNodeTextures(), FlowDisplayNode(), FlowMetal4NodeTexture(), FlowMetal4NodePass(), FlowMetal4Node(), FlowNodeSink(),
-        FlowNodeType(), FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
+        FlowNodeTextures(), FlowDisplayNode(), FlowMetal4NodeTexture(), FlowMetal4NodePass(), FlowMetal4Node(),
+        FlowMetal4SamplerFunction(), FlowMetal4Sampler(), FlowNodeSink(), FlowNodeType(), FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
     ] as [Any]).map { swiftLayout($0) })
 
     static func swiftLayout<T>(_ value: T) -> (String, StructLayout) {
@@ -129,7 +137,8 @@ struct FlowModuleABITests {
     @Test func capabilitiesAreDomainAndComponent() {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
-            FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
+            FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4, FLOW_CAP_DISPLAY_NODE_STATE,
+            FLOW_CAP_DISPLAY_SAMPLER_METAL4, FLOW_CAP_VOCABULARY_PROPERTY, FLOW_CAP_NODE_TYPE,
         ]
         for capability in capabilities {
             #expect(capability.wholeMatch(of: /[a-z]+(\.[a-z0-9-]+){1,2}/) != nil, "\(capability)")
@@ -175,6 +184,8 @@ struct FlowModuleABITests {
         let prepare: (@convention(c) (UnsafeMutableRawPointer?, (any MTLDevice)?, UnsafeMutablePointer<FlowError>?) -> Int32)? =
             FlowMetal4Node().prepare
         let residency: (@convention(c) (UnsafeMutableRawPointer?) -> (any MTLResidencySet)?)? = FlowMetal4Node().residency_set
-        #expect(texture == nil && scratch == nil && prepare == nil && residency == nil)
+        let library: Unmanaged<any MTLLibrary>? = FlowMetal4SamplerFunction().library
+        let constants: Unmanaged<MTLFunctionConstantValues>? = FlowMetal4SamplerFunction().constants
+        #expect(texture == nil && scratch == nil && prepare == nil && residency == nil && library == nil && constants == nil)
     }
 }

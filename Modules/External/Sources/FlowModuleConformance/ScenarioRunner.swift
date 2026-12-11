@@ -258,7 +258,8 @@ private final class ScenarioSession {
         guard let name = step.node, let input = step.input.flatMap(Self.color) else { throw ScenarioFailure("render needs a node and an input") }
         let nodeID = "\(id).\(name)"
         let nodes = (registrar?.renderNodes ?? []) + (made?.nodes ?? [])
-        guard let node = nodes.first(where: { $0.descriptor.id == nodeID }) as? any Metal4ShaderNode else {
+        let found = nodes.first { $0.descriptor.id == nodeID }
+        guard let node = found as? any ShaderNode, node is any Metal4ShaderNode || node is any Metal4SamplerNode else {
             throw ScenarioFailure("no Metal 4 node \(nodeID) registered or made")
         }
         let runner: NodePassRunner
@@ -269,12 +270,22 @@ private final class ScenarioSession {
         }
         let size = PixelSize(width: 4, height: 4)
         let spec = NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float))
-        let textures = try node.configure(input: spec, context: NodeContext(hook: .main, scaledSize: size))
-        try node.prepare(device: runner.device)
         let source = try runner.texture(width: 4, height: 4) { _, _ in input }
         let target = try runner.texture(width: 4, height: 4)
-        try runner.run(textures: [source, target]) { encoder in
-            node.encode(encoder, pass: runner.pass(input: source, output: target, state: textures.state))
+        let textures = try node.configure(input: spec, context: NodeContext(hook: .main, scaledSize: size))
+        if let sampler = node as? any Metal4SamplerNode {
+            let pipeline = try runner.samplerPipeline(sampler)
+            runner.encodeUniforms(sampler, state: textures.state)
+            var failure: (any Error)?
+            try runner.run(textures: [source, target], residencySet: sampler.residencySet) { encoder in
+                do { try runner.dispatchSampler(pipeline, encoder, input: source, output: target) } catch { failure = error }
+            }
+            if let failure { throw failure }
+        } else if let shader = node as? any Metal4ShaderNode {
+            try shader.prepare(device: runner.device)
+            try runner.run(textures: [source, target]) { encoder in
+                shader.encode(encoder, pass: runner.pass(input: source, output: target, state: textures.state))
+            }
         }
         guard let expected = step.output.flatMap(Self.color) else { return }
         let drawn = runner.pixels(of: target)
@@ -295,7 +306,8 @@ private final class ScenarioSession {
             guard case .display(let hook) = node.descriptor.placement else { continue }
             do {
                 _ = try node.configure(input: spec, context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128)))
-                try node.prepare(device: device)
+                if let sampler = node as? any Metal4SamplerNode { _ = try sampler.prepare(device: device) }
+                try (node as? any Metal4ShaderNode)?.prepare(device: device)
             } catch {
                 throw ScenarioFailure("\(node.descriptor.id): \(error)")
             }
@@ -464,8 +476,8 @@ extension ScenarioSession {
         }
     }
 
-    /// The registered nodes, then those each node type makes with its defaults.
-    func allNodes() async throws -> [any Metal4ShaderNode] {
+    /// The registered Metal 4 nodes and samplers, then those each node type makes with its defaults.
+    func allNodes() async throws -> [any ShaderNode] {
         var nodes = registrar?.renderNodes ?? []
         for type in registrar?.nodeTypes ?? [] {
             do {
@@ -474,7 +486,9 @@ extension ScenarioSession {
                 throw ScenarioFailure("\(type.id): \(error)")
             }
         }
-        return nodes.compactMap { $0 as? any Metal4ShaderNode }
+        return nodes.compactMap { node in
+            node is any Metal4ShaderNode || node is any Metal4SamplerNode ? node as? any ShaderNode : nil
+        }
     }
 }
 

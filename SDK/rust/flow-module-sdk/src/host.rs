@@ -35,6 +35,8 @@ impl Capability {
     pub const DISPLAY_NODE_METAL4: Self = capability(FLOW_CAP_DISPLAY_NODE_METAL4);
     /// A node's state for each plan: `NodeTextures::state`, read with `Metal4NodePass::state`.
     pub const DISPLAY_NODE_STATE: Self = capability(FLOW_CAP_DISPLAY_NODE_STATE);
+    /// Samplers Flow's Metal 4 runtime links into a pass of its own (`Metal4SamplerNode`).
+    pub const DISPLAY_SAMPLER_METAL4: Self = capability(FLOW_CAP_DISPLAY_SAMPLER_METAL4);
     /// Properties of the module's own: `ComponentRegistry::register_property`.
     pub const VOCABULARY_PROPERTY: Self = capability(FLOW_CAP_VOCABULARY_PROPERTY);
     /// Kinds of nodes users add to a list, each entry with its own arguments: `ComponentRegistry::register_node_type`.
@@ -50,6 +52,7 @@ impl Capability {
         Self::DISPLAY_NODE,
         Self::DISPLAY_NODE_METAL4,
         Self::DISPLAY_NODE_STATE,
+        Self::DISPLAY_SAMPLER_METAL4,
         Self::VOCABULARY_PROPERTY,
         Self::NODE_TYPE,
     ];

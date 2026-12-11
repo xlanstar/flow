@@ -25,23 +25,34 @@ enum NativeDisplayNode {
     /// Scratch textures configure has room for.
     static let scratchCapacity = 32
 
-    /// Wraps `node` for its runtime; `metal4Refusal` is why `display.node.metal4` cannot be registered, if it cannot;
-    /// `usesState`: both sides list `display.node.state`.
+    /// Wraps `node` for its runtime with what both sides use; `arguments`, the JSON of the entry that made the node (empty
+    /// for a registered one), key a sampler's function.
     static func make(
         id: String,
         node: ModuleObject<FlowDisplayNode>,
-        metal4Refusal: String?,
-        usesState: Bool,
+        capabilities: DisplayNodeCapabilities,
+        arguments: String = "",
         releases: MainThreadRelease
     ) throws(NativeModuleError) -> any RenderNode {
+        let usesState = capabilities.usesState
         let vtable = node.vtable
         guard vtable.configure != nil else { throw .missingFunction("FlowDisplayNode.configure") }
         let descriptor = try NodeDescriptor(id: id, json: vtable.descriptor.string)
         if descriptor.qualityLevels > 1, vtable.set_quality == nil { throw .missingFunction("FlowDisplayNode.set_quality") }
         let runtime = vtable.runtime.string
         guard runtime == FLOW_RUNTIME_METAL4 else { throw .incompatible("runtime \(runtime) is unknown") }
-        if let metal4Refusal { throw .incompatible(metal4Refusal) }
+        if let refusal = descriptor.isSampler ? capabilities.samplerRefusal : capabilities.metal4Refusal {
+            throw .incompatible(refusal)
+        }
         guard let interface = vtable.runtime_interface else { throw .missingFunction("FlowDisplayNode.runtime_interface") }
+        if descriptor.isSampler {
+            let sampler = FlowMetal4Sampler(reading: interface.assumingMemoryBound(to: FlowMetal4Sampler.self))
+            guard sampler.prepare != nil else { throw .missingFunction("FlowMetal4Sampler.prepare") }
+            return NativeMetal4SamplerNode(
+                descriptor: descriptor, node: node, sampler: sampler, functionKey: "external/\(id)/\(arguments)", usesState: usesState,
+                releases: releases
+            )
+        }
         let metal4 = FlowMetal4Node(reading: interface.assumingMemoryBound(to: FlowMetal4Node.self))
         guard metal4.prepare != nil else { throw .missingFunction("FlowMetal4Node.prepare") }
         guard metal4.encode != nil else { throw .missingFunction("FlowMetal4Node.encode") }
@@ -49,32 +60,42 @@ enum NativeDisplayNode {
     }
 }
 
-/// The module's FlowDisplayNode for FLOW_RUNTIME_METAL4 as a Metal4ShaderNode.
+/// Why `display.node.metal4` and `display.sampler.metal4` cannot be used, if they cannot, and whether both sides list
+/// `display.node.state`.
+struct DisplayNodeCapabilities {
+    let metal4Refusal: String?
+    let samplerRefusal: String?
+    let usesState: Bool
+}
+
+@MainActor
+extension DisplayNodeCapabilities {
+    init(_ registry: NativeRegistry) {
+        metal4Refusal = registry.refusal(of: FLOW_CAP_DISPLAY_NODE_METAL4)
+        samplerRefusal = registry.refusal(of: FLOW_CAP_DISPLAY_SAMPLER_METAL4)
+        usesState = registry.refusal(of: FLOW_CAP_DISPLAY_NODE_STATE) == nil
+    }
+}
+
+/// What the module's FlowDisplayNode does whatever its runtime interface: configure, quality, and the first `prepare`
+/// failure.
 // @unchecked Sendable: immutable but `failure`, a Mutex; the ABI lets the module's functions run on the threads it names.
-final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
+class NativeShaderNode: @unchecked Sendable {
     let descriptor: NodeDescriptor
     private let vtable: FlowDisplayNode
     /// The module's node, for its functions.
     var ctx: UnsafeMutableRawPointer? { vtable.ctx }
-    private let metal4: FlowMetal4Node
     /// Holds the node, whose `destroy` must run on the main thread.
     private let node: MainThreadRelease.Entry
     private let releases: MainThreadRelease
     /// Reads and passes FlowNodeTextures.state: both sides list `display.node.state`.
-    private let usesState: Bool
+    let usesState: Bool
     /// The first `prepare` failure: the node is not called again, so other nodes stay in the plan.
     private let failure = Mutex<String?>(nil)
 
-    init(
-        descriptor: NodeDescriptor,
-        node: ModuleObject<FlowDisplayNode>,
-        metal4: FlowMetal4Node,
-        usesState: Bool,
-        releases: MainThreadRelease
-    ) {
+    init(descriptor: NodeDescriptor, node: ModuleObject<FlowDisplayNode>, usesState: Bool, releases: MainThreadRelease) {
         self.descriptor = descriptor
         vtable = node.vtable
-        self.metal4 = metal4
         self.node = MainThreadRelease.Entry(node)
         self.releases = releases
         self.usesState = usesState
@@ -85,7 +106,7 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        if let failure = failure.withLock({ $0 }) { throw NativeModuleError.prepareFailed(failure) }
+        try checkPrepared()
         let json = try context.abiJSON()
         var spec = FlowNodeSpec(input)
         var output = FlowNodeSpec.empty()
@@ -119,17 +140,43 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
         vtable.set_quality?(vtable.ctx, Int32(clamping: level))
     }
 
-    func prepare(device: any MTLDevice) throws {
-        if let failure = failure.withLock({ $0 }) { throw NativeModuleError.prepareFailed(failure) }
-        let (code, message) = withModuleError { metal4.prepare?(vtable.ctx, device, $0) ?? FLOW_ERROR_FAILED }
-        guard code == FLOW_OK else {
-            let reason = NativeModuleError.failed(code: code, message: message).description
-            throw NativeModuleError.prepareFailed(failure.withLock { failure in
-                let first = failure ?? reason
-                failure = first
-                return first
-            })
+    /// Throws the first `prepare` failure, if any.
+    func checkPrepared() throws(NativeModuleError) {
+        if let failure = failure.withLock({ $0 }) { throw .prepareFailed(failure) }
+    }
+
+    /// `prepare`'s failure, kept unless an earlier one was.
+    func prepareFailed(code: Int32, message: String) -> NativeModuleError {
+        let reason = NativeModuleError.failed(code: code, message: message).description
+        let first = failure.withLock { failure in
+            let first = failure ?? reason
+            failure = first
+            return first
         }
+        return .prepareFailed(first)
+    }
+}
+
+/// The module's FlowDisplayNode for FLOW_RUNTIME_METAL4 as a Metal4ShaderNode.
+// @unchecked Sendable: as NativeShaderNode.
+final class NativeMetal4ShaderNode: NativeShaderNode, Metal4ShaderNode, @unchecked Sendable {
+    private let metal4: FlowMetal4Node
+
+    init(
+        descriptor: NodeDescriptor,
+        node: ModuleObject<FlowDisplayNode>,
+        metal4: FlowMetal4Node,
+        usesState: Bool,
+        releases: MainThreadRelease
+    ) {
+        self.metal4 = metal4
+        super.init(descriptor: descriptor, node: node, usesState: usesState, releases: releases)
+    }
+
+    func prepare(device: any MTLDevice) throws {
+        try checkPrepared()
+        let (code, message) = withModuleError { metal4.prepare?(ctx, device, $0) ?? FLOW_ERROR_FAILED }
+        guard code == FLOW_OK else { throw prepareFailed(code: code, message: message) }
     }
 
     // Render thread: the pass and its bindings on the stack, and a `while` loop, whose iterator unoptimized builds would
@@ -173,7 +220,7 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
                         scratch.withMemoryRebound(to: (any MTLTexture)?.self) { scratch in
                             flow.scratch = scratch.baseAddress
                             flow.scratch_count = UInt32(scratch.count)
-                            metal4.encode?(vtable.ctx, encoder, &flow)
+                            metal4.encode?(ctx, encoder, &flow)
                         }
                     }
                 }
@@ -182,7 +229,61 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
     }
 
     var residencySet: (any MTLResidencySet)? {
-        metal4.residency_set?(vtable.ctx)
+        metal4.residency_set?(ctx)
+    }
+}
+
+/// The module's FlowDisplayNode for FLOW_RUNTIME_METAL4 with "isSampler" as a Metal4SamplerNode.
+// @unchecked Sendable: as NativeShaderNode.
+final class NativeMetal4SamplerNode: NativeShaderNode, Metal4SamplerNode, @unchecked Sendable {
+    private let sampler: FlowMetal4Sampler
+    /// `external/<node id>/<entry's arguments>`: the node's id starts with the module's, which gives the same function for
+    /// the same id and arguments.
+    let functionKey: String
+
+    init(
+        descriptor: NodeDescriptor,
+        node: ModuleObject<FlowDisplayNode>,
+        sampler: FlowMetal4Sampler,
+        functionKey: String,
+        usesState: Bool,
+        releases: MainThreadRelease
+    ) {
+        self.sampler = sampler
+        self.functionKey = functionKey
+        super.init(descriptor: descriptor, node: node, usesState: usesState, releases: releases)
+    }
+
+    func prepare(device: any MTLDevice) throws -> MTL4FunctionDescriptor {
+        try checkPrepared()
+        var function = FlowMetal4SamplerFunction.empty()
+        let (code, message) = withModuleError { sampler.prepare?(ctx, device, &function, $0) ?? FLOW_ERROR_FAILED }
+        guard code == FLOW_OK else { throw prepareFailed(code: code, message: message) }
+        // +0, which the descriptors retain: the module keeps them only until `destroy`.
+        let name = function.name.string
+        guard let library = function.library?.takeUnretainedValue(), !name.isEmpty else {
+            throw prepareFailed(code: FLOW_ERROR_FAILED, message: "FlowMetal4SamplerFunction has no library or name")
+        }
+        guard library.device.registryID == device.registryID else {
+            throw prepareFailed(code: FLOW_ERROR_FAILED, message: "the library is of another device")
+        }
+        let base = MTL4LibraryFunctionDescriptor()
+        base.name = name
+        base.library = library
+        guard let constants = function.constants?.takeUnretainedValue() else { return base }
+        let specialized = MTL4SpecializedFunctionDescriptor()
+        specialized.functionDescriptor = base
+        specialized.constantValues = constants
+        return specialized
+    }
+
+    // Render thread: the module's state is the pointer its own `configure` gave.
+    func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?) {
+        sampler.encode?(ctx, uniforms, UInt32(Metal4NodePass.uniformLength), headroom, (state as? NativeNodeState)?.pointer)
+    }
+
+    var residencySet: (any MTLResidencySet)? {
+        sampler.residency_set?(ctx)
     }
 }
 
@@ -200,7 +301,7 @@ final class NativeNodeState: @unchecked Sendable {
     init(
         _ pointer: UnsafeMutableRawPointer,
         release: (@convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void)?,
-        node: NativeMetal4ShaderNode,
+        node: NativeShaderNode,
         releases: MainThreadRelease
     ) {
         self.pointer = pointer
@@ -217,12 +318,12 @@ final class NativeNodeState: @unchecked Sendable {
     private final class Release: @unchecked Sendable {
         let release: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void
         let state: UnsafeMutableRawPointer
-        let node: NativeMetal4ShaderNode
+        let node: NativeShaderNode
 
         init(
             release: @escaping @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void,
             state: UnsafeMutableRawPointer,
-            node: NativeMetal4ShaderNode
+            node: NativeShaderNode
         ) {
             self.release = release
             self.state = state
@@ -256,6 +357,7 @@ extension NodeDescriptor {
             id: id,
             placement: .display(hook),
             isPointwise: fields.bool("isPointwise") ?? false,
+            isSampler: fields.bool("isSampler") ?? false,
             readsInput: fields.bool("readsInput") ?? true,
             colorSpace: colorSpace,
             qualityLevels: qualityLevels,

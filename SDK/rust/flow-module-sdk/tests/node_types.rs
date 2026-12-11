@@ -77,13 +77,15 @@ impl NodeType for Passes {
         self.parameters.clone()
     }
 
-    fn make(&self, arguments: &NodeArguments) -> Result<Vec<Box<dyn Metal4ShaderNode>>, ModuleError> {
+    fn make(&self, arguments: &NodeArguments) -> Result<Vec<EntryNode>, ModuleError> {
         self.seen.lock().unwrap().made = Some((std::thread::current().id() == self.thread, arguments.clone()));
         let count = arguments.get("passes").and_then(PropertyValue::as_f64).unwrap_or(0.0) as usize;
-        Ok((0..count).map(|_| Box::new(Pass(self.seen.clone())) as Box<dyn Metal4ShaderNode>).collect())
+        let samples = arguments.get("sample") == Some(&PropertyValue::Bool(true));
+        let node = |_| if samples { EntryNode::sampler(Sample) } else { EntryNode::shader(Pass(self.seen.clone())) };
+        Ok((0..count).map(node).collect())
     }
 
-    fn update(&self, nodes: &[&dyn Metal4ShaderNode], arguments: &NodeArguments) -> bool {
+    fn update(&self, nodes: &[&dyn ShaderNode], arguments: &NodeArguments) -> bool {
         self.seen.lock().unwrap().updated = Some((nodes.len(), arguments.clone()));
         nodes.iter().all(|node| node.descriptor().id == "com.example.test.pass")
             && arguments.get("passes").and_then(PropertyValue::as_f64) == Some(nodes.len() as f64)
@@ -109,6 +111,25 @@ impl Metal4ShaderNode for Pass {
     }
 
     fn encode(&self, _encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, _pass: Metal4NodePass<'_>) {}
+}
+
+/// A sampler of the same id as `Pass`.
+struct Sample;
+
+impl ShaderNode for Sample {
+    fn descriptor(&self) -> NodeDescriptor {
+        NodeDescriptor::new("com.example.test.pass", Hook::Scaled)
+    }
+
+    fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+        Ok((*input).into())
+    }
+}
+
+impl Metal4SamplerNode for Sample {
+    fn prepare(&self, _device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError> {
+        Err(ModuleError::failed("no function"))
+    }
 }
 
 fn host(capabilities: &[Capability]) -> TestHost {
@@ -200,6 +221,35 @@ fn needs_flows_capabilities() {
     register(Passes::new(vec![passes()])).unwrap();
     let made = host.node_type("passes").unwrap().make(&NodeArguments::new()).map(|nodes| nodes.len());
     assert_eq!(made, Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow lacks display.node.metal4")));
+}
+
+/// An entry's samplers need `DISPLAY_SAMPLER_METAL4`; `update` gets them as it gets nodes.
+#[test]
+fn makes_and_updates_samplers() {
+    let sample = NodeParameter {
+        name: "sample".into(),
+        title: "Sample".into(),
+        kind: NodeParameterKind::Bool,
+        default: PropertyValue::Bool(true),
+    };
+    let host = host(Capability::ALL);
+    register(Passes::new(vec![passes(), sample.clone()])).unwrap();
+    let node_type = host.node_type("passes").unwrap();
+    let two = NodeArguments::from([("passes".into(), PropertyValue::Int(2))]);
+    let nodes = node_type.make(&two).unwrap();
+    assert_eq!(nodes.iter().map(|node| node.is_sampler).collect::<Vec<_>>(), [true, true]);
+    assert!(node_type.update(&nodes, &two));
+    drop((nodes, host));
+
+    let without: Vec<Capability> = Capability::ALL
+        .iter()
+        .copied()
+        .filter(|capability| *capability != Capability::DISPLAY_SAMPLER_METAL4)
+        .collect();
+    let host = self::host(&without);
+    register(Passes::new(vec![passes(), sample])).unwrap();
+    let made = host.node_type("passes").unwrap().make(&NodeArguments::new()).map(|nodes| nodes.len());
+    assert_eq!(made, Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow lacks display.sampler.metal4")));
 }
 
 /// `make` runs on another thread with normalized arguments, which its nodes' `configure` receives in the context;

@@ -5,11 +5,12 @@ import Foundation
 // PropertyJSON.swift shares the helpers at the end.
 
 extension NodeDescriptor {
-    /// FlowDisplayNode.descriptor; `id` is FlowComponentInfo's.
-    package var abiJSON: String {
+    /// FlowDisplayNode.descriptor of a node, or of a sampler if `isSampler`; `id` is FlowComponentInfo's.
+    package func abiJSON(isSampler: Bool = false) -> String {
         var object: [String: Any] = [
             "hook": hook.abiName ?? "",
             "isPointwise": isPointwise,
+            "isSampler": isSampler,
             "readsInput": readsInput,
             "qualityLevels": qualityLevels,
             "properties": properties,
@@ -18,6 +19,11 @@ extension NodeDescriptor {
         object["colorSpace"] = colorSpace?.rawValue
         object["savedTexture"] = savedTexture
         return jsonText(object)
+    }
+
+    /// The descriptor JSON's "isSampler", which is not a field: the node's protocol says it.
+    package static func isSampler(json: String) throws(ModuleError) -> Bool {
+        try JSONFields(json, "descriptor").bool("isSampler") ?? false
     }
 
     /// Reads it as Flow does: only `hook` is required, unknown keys are ignored.

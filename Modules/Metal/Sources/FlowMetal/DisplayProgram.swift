@@ -300,15 +300,15 @@ extension DisplayProgram {
     }
 
     /// The pipeline for frames without an overlay, of a program without `sampler`.
-    var variant: KernelVariant { variant(samplerKey: nil) }
+    var variant: KernelVariant { variant(functionKey: nil) }
 
     /// The pipeline for frames with an overlay, of a program without `sampler`; `nil` without an `overlay` step.
-    var overlayVariant: KernelVariant? { overlayVariant(samplerKey: nil) }
+    var overlayVariant: KernelVariant? { overlayVariant(functionKey: nil) }
 
-    /// The pipeline for frames without an overlay; `samplerKey` is `Metal4SamplerNode.samplerKey` of `sampler`, which a
+    /// The pipeline for frames without an overlay; `functionKey` is `Metal4SamplerNode.functionKey` of `sampler`, which a
     /// program with one must name.
-    func variant(samplerKey: String?) -> KernelVariant {
-        precondition((sampler == nil) == (samplerKey == nil), "A sampler's pass links its function")
+    func variant(functionKey: String?) -> KernelVariant {
+        precondition((sampler == nil) == (functionKey == nil), "A sampler's pass links its function")
         var variant = if input == .rgb {
             KernelVariant.rgb(writesOutput: writesOutput)
         } else {
@@ -322,16 +322,16 @@ extension DisplayProgram {
                 writesOutput: writesOutput
             )
         }
-        variant.sampler = samplerKey
+        variant.sampler = functionKey
         variant.planeTextures = planeTextures
         variant.merge = merge
         return variant.light(of: self)
     }
 
     /// The pipeline for frames with an overlay; `nil` without an `overlay` step.
-    func overlayVariant(samplerKey: String?) -> KernelVariant? {
+    func overlayVariant(functionKey: String?) -> KernelVariant? {
         guard overlay != .none else { return nil }
-        var variant = variant(samplerKey: samplerKey)
+        var variant = variant(functionKey: functionKey)
         variant.overlay = overlay
         variant.clampsUnderOverlay = clampsUnderOverlay
         return variant

@@ -85,7 +85,7 @@ private final class StubSink: FrameSink, @unchecked Sendable {
 }
 
 /// `Modules/External/TestModules/SyntheticModule.c` with its nodes (`TEST_NODE`) built with clang into a `.flowmodule` in
-/// a temporary directory, with FlowMetal's Invert.metal as Contents/Resources/Invert.metallib, and signed ad hoc, as
+/// a temporary directory, with FlowMetal's Invert.metal and InvertSample.metal as Contents/Resources/Invert.metallib, and signed ad hoc, as
 /// authors' tools do.
 enum SyntheticModuleBundle {
     static let sources = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../..").standardizedFileURL
@@ -129,7 +129,7 @@ enum SyntheticModuleBundle {
         try run("codesign", ["--force", "--sign", "-", binary])
         try run("metal", [
             "-std=metal4.0", "-o", resources.appending(path: "Invert.metallib").path,
-            sources.appending(path: "Modules/Metal/Shaders/Invert.metal").path,
+            sources.appending(path: "Modules/Metal/Shaders/Invert.metal").path, testModules.appending(path: "InvertSample.metal").path,
         ])
         let installed = InstalledModules(directory: root.appending(path: "Installed Modules", directoryHint: .isDirectory))
         guard let module = installed.modules(development: [root]).first else { throw BundleError(message: "the bundle does not read") }

@@ -36,6 +36,7 @@ objc2-metal = { version = "0.3.2", default-features = false, features = [
     "MTLCommandEncoder",
     "MTLComputePipeline",
     "MTLDevice",
+    "MTLFunctionConstantValues",
     "MTLLibrary",
     "MTLPixelFormat",
     "MTLResidencySet",

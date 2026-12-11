@@ -10,11 +10,13 @@ use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 impl NodeDescriptor {
-    /// FlowDisplayNode.descriptor, keys sorted; `None` for a hook Flow runs no nodes at. `id` is FlowComponentInfo's.
-    pub(crate) fn abi_json(&self) -> Option<String> {
+    /// FlowDisplayNode.descriptor of a node, or of a sampler if `is_sampler`, keys sorted; `None` for a hook Flow runs
+    /// no nodes at. `id` is FlowComponentInfo's.
+    pub(crate) fn abi_json(&self, is_sampler: bool) -> Option<String> {
         let mut object = json!({
             "hook": self.hook.abi_name()?,
             "isPointwise": self.is_pointwise,
+            "isSampler": is_sampler,
             "readsInput": self.reads_input,
             "qualityLevels": self.quality_levels,
             "properties": self.properties,
@@ -27,6 +29,12 @@ impl NodeDescriptor {
             object["savedTexture"] = name.as_str().into();
         }
         Some(object.to_string())
+    }
+
+    /// The descriptor JSON's "isSampler", which is not a field: the node's trait says it.
+    #[cfg(feature = "testing")]
+    pub(crate) fn is_sampler_in_abi_json(json: &str) -> Result<bool, ModuleError> {
+        Ok(Fields::new(json.as_bytes())?.value("isSampler", "a boolean", Value::as_bool)?.unwrap_or(false))
     }
 
     /// The descriptor of node `id` Flow reads from `json`.

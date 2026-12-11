@@ -85,6 +85,9 @@ extern "C" {
 #define FLOW_CAP_DISPLAY_NODE_METAL4 "display.node.metal4"
 /// FlowNodeTextures.state and state_release, FlowMetal4NodePass.state: a node's state for each plan.
 #define FLOW_CAP_DISPLAY_NODE_STATE "display.node.state"
+/// FlowMetal4Sampler, FlowMetal4SamplerFunction: FLOW_RUNTIME_METAL4 nodes with "isSampler", whose function Flow links
+/// into a pass of its own.
+#define FLOW_CAP_DISPLAY_SAMPLER_METAL4 "display.sampler.metal4"
 /// FlowComponentRegistry.register_property: properties of the module's own.
 #define FLOW_CAP_VOCABULARY_PROPERTY "vocabulary.property"
 /// FlowComponentRegistry.register_node_type, FlowNodeType, FlowNodeSink: kinds of nodes users add to a list, each entry
@@ -119,11 +122,15 @@ typedef __unsafe_unretained id<MTLDevice> FlowMTLDevice;
 typedef __unsafe_unretained id<MTLTexture> FlowMTLTexture;
 typedef __unsafe_unretained id<MTL4ComputeCommandEncoder> FlowMTL4ComputeCommandEncoder;
 typedef __unsafe_unretained id<MTLResidencySet> FlowMTLResidencySet;
+typedef __unsafe_unretained id<MTLLibrary> FlowMTLLibrary;
+typedef __unsafe_unretained MTLFunctionConstantValues *FlowMTLFunctionConstantValues;
 #else
 typedef void *FlowMTLDevice;
 typedef void *FlowMTLTexture;
 typedef void *FlowMTL4ComputeCommandEncoder;
 typedef void *FlowMTLResidencySet;
+typedef void *FlowMTLLibrary;
+typedef void *FlowMTLFunctionConstantValues;
 #endif
 
 // MARK: Errors
@@ -760,13 +767,15 @@ typedef struct FlowNodeTextures_r2 {
 /// the node may then free its pipeline states, textures, and residency set.
 ///
 /// `descriptor` and `context` are JSON objects (NodeDescriptor, NodeContext), sizes `{width, height}`:
-///   {"hook": "main", "isPointwise": true, "readsInput": true, "colorSpace": "nonlinearRGB", "qualityLevels": 1,
-///    "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
+///   {"hook": "main", "isPointwise": true, "isSampler": false, "readsInput": true, "colorSpace": "nonlinearRGB",
+///    "qualityLevels": 1, "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
 ///   {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
 ///    "sourcePeak": null, "targetPeak": null, "arguments": {"passes": 2},
 ///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
 /// `arguments` are those of the FlowNodeType entry that made the node, {} for a registered node. In the descriptor,
-/// only `hook` is required; the others default to false, true, the hook's color space, 1, [], [], and none. Hooks:
+/// only `hook` is required; the others default to false, false, true, the hook's color space, 1, [], [], and none.
+/// A sampler ("isSampler") is the fetch of a pass of Flow's (docs/architecture/rendering.md#hook-points): at `scale`,
+/// the scaler; it has no scratch textures, bindings, or saved texture. Hooks:
 /// plane(luma), plane(chroma), plane(alpha), plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native,
 /// main, linear, sigmoid, pre-kernel, scale, post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr,
 /// nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#播放狀態).
@@ -785,7 +794,8 @@ typedef struct FlowDisplayNode_r1 {
     /// Picks a quality level below "qualityLevels" (0 is the best) between two frames, when Flow is short of GPU time;
     /// must not block or allocate. NULL with one quality level.
     void (*set_quality)(void *ctx, int32_t level);
-    /// The runtime's interface, called with `ctx`: for FLOW_RUNTIME_METAL4 a FlowMetal4Node. Read during the call.
+    /// The runtime's interface, called with `ctx`: for FLOW_RUNTIME_METAL4 a FlowMetal4Node, or with "isSampler" a
+    /// FlowMetal4Sampler. Read during the call.
     const void *runtime_interface;
     void (*destroy)(void *ctx);
 } FlowDisplayNode;
@@ -852,6 +862,35 @@ typedef struct FlowMetal4Node_r1 {
     /// runs the node; valid until `destroy`. NULL if none.
     FlowMTLResidencySet (*residency_set)(void *ctx);
 } FlowMetal4Node;
+
+/// What FlowMetal4Sampler.prepare fills: a function with the signature of `flow_sample` in the Shader ABI's
+/// FlowShader.h, which Flow links into its pass under that name. Each is valid until the node's `destroy`.
+typedef struct FlowMetal4SamplerFunction_r1 {
+    uint32_t size;
+    /// Made on `prepare`'s device, e.g. from the module's metallib.
+    FlowMTLLibrary library;
+    /// The `[[visible]]` function of `library`, of any name.
+    FlowStr name;
+    /// Specializes the function; NULL for none.
+    FlowMTLFunctionConstantValues constants;
+} FlowMetal4SamplerFunction;
+
+/// What FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4 with "isSampler"
+/// (FLOW_CAP_DISPLAY_SAMPLER_METAL4), called with the FlowDisplayNode's ctx.
+typedef struct FlowMetal4Sampler_r1 {
+    uint32_t size;
+    /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: the
+    /// function, into `function`. The same function each time: Flow keys its pipelines by the module, the node's id,
+    /// and its entry's arguments. A failure leaves the node out of later plans.
+    int32_t (*prepare)(void *ctx, FlowMTLDevice device, FlowMetal4SamplerFunction *function, FlowError *error);
+    /// Render thread, once per frame; must not block or allocate. Writes the function's `uniforms`, `uniform_length`
+    /// bytes the GPU reads only for this frame; `headroom` as FlowMetal4NodePass.headroom, and with
+    /// FLOW_CAP_DISPLAY_NODE_STATE `state` as FlowMetal4NodePass.state (else NULL). NULL if the function reads no
+    /// uniforms.
+    void (*encode)(void *ctx, void *uniforms, uint32_t uniform_length, double headroom, void *state);
+    /// As FlowMetal4Node.residency_set: resources of its own the function reads.
+    FlowMTLResidencySet (*residency_set)(void *ctx);
+} FlowMetal4Sampler;
 
 // MARK: Node types
 
@@ -932,8 +971,9 @@ typedef struct FlowComponentRegistry_r3 {
                                       FlowError *error);
     int32_t (*register_subtitle_decoder)(void *ctx, const FlowComponentInfo *info,
                                          const FlowSubtitleDecoderFactory *factory, FlowError *error);
-    /// FLOW_CAP_DISPLAY_NODE, and the runtime's capability (FLOW_CAP_DISPLAY_NODE_METAL4). The node's `destroy` runs on
-    /// the main thread, and the node may still be called after `deactivate` until then.
+    /// FLOW_CAP_DISPLAY_NODE, and the runtime's capability (FLOW_CAP_DISPLAY_NODE_METAL4, for a sampler
+    /// FLOW_CAP_DISPLAY_SAMPLER_METAL4). The node's `destroy` runs on the main thread, and the node may still be called
+    /// after `deactivate` until then.
     int32_t (*register_display_node)(void *ctx, const FlowComponentInfo *info, const FlowDisplayNode *node,
                                      FlowError *error);
     /// FLOW_CAP_VOCABULARY_PROPERTY: a property (docs/properties.md) of the module's, until `deactivate`; settings.json,

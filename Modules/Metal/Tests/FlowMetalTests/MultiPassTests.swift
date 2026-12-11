@@ -158,14 +158,16 @@ final class SourceSampler: Metal4SamplerNode, @unchecked Sendable {
     static let bilinear = "constexpr sampler s(filter::linear, address::clamp_to_edge); return input.sample(s, position, level(0));"
 
     let descriptor: NodeDescriptor
+    let functionKey: String
     private let body: String
     private let uniforms: SIMD4<Float>
     /// The state of each `encode`.
     private(set) var states: [ObjectIdentifier?] = []
 
-    /// `id` keys the pipeline cache, so differs with `body`.
-    init(_ id: String, at hook: Hook = .scale, body: String, uniforms: SIMD4<Float> = .zero) {
+    /// `functionKey`, `id` by default, keys the pipeline cache, so differs with `body`.
+    init(_ id: String, at hook: Hook = .scale, body: String, uniforms: SIMD4<Float> = .zero, functionKey: String? = nil) {
         descriptor = NodeDescriptor(id: id, placement: .display(hook), isSampler: true)
+        self.functionKey = functionKey ?? id
         self.body = body
         self.uniforms = uniforms
     }
@@ -550,6 +552,21 @@ extension Metal4Tests {
             let sampled = try Harness(MultiPassPlans.scaledSampler(base), nodes: [sampler], states: [state])
             Self.render(sampled, buffer)
             #expect(sampler.states == [ObjectIdentifier(state)])
+        }
+    }
+}
+
+extension Metal4Tests.MultiPassTests {
+    @Test("Samplers of one type and id link their own functions under different function keys")
+    func samplerFunctionKeys() throws {
+        let buffer = try makePixelBuffer(.nv12, range: .limited, size: Self.size) { _, _ in Self.color }
+        let plan = MultiPassPlans.sampled(makePlan(source: Self.size, format: .nv12, color: .bt709, output: Self.size))
+        for (key, expected) in [("red", RGB(red: 255, green: 0, blue: 0)), ("green", RGB(red: 0, green: 255, blue: 0))] {
+            let color = key == "red" ? "float4(1, 0, 0, 1)" : "float4(0, 1, 0, 1)"
+            let sampler = SourceSampler("function-key", body: "return \(color);", functionKey: "function-key/\(key)")
+            let harness = try Harness(plan, nodes: [sampler])
+            Self.render(harness, buffer)
+            #expect(readPixel(harness.presenter, x: 16, y: 8) == expected, "\(key)")
         }
     }
 }

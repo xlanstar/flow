@@ -283,6 +283,67 @@ extension Metal4ShaderNode {
     public var residencySet: (any MTLResidencySet)? { nil }
 }
 
+/// A sampler Flow's Metal 4 runtime (`metal4`) links into a pass of its own as the pass's fetch, instead of running it
+/// alone in one (`ComponentRegistry.register(_:)`, capabilities `.displayNode` and `.displaySamplerMetal4`): at `scale`
+/// the scaler, elsewhere sampling its input 1:1; the steps after it join that pass. It has no scratch textures,
+/// `bindings`, or `savedTexture`. Released as a `Metal4ShaderNode`.
+public protocol Metal4SamplerNode: ShaderNode {
+    /// Any thread but Render, possibly concurrently, before a pipeline runs the node and again for each new one: its
+    /// function on `device`, with the signature of `flow_sample` in the SDK's `Shaders/Include/Flow/FlowShader.h`, which
+    /// `FLOW_SAMPLER(name)` checks. The same each time: Flow keys its pipelines by the node's id and its entry's arguments.
+    /// Throw to leave the node out of later plans.
+    func prepare(device: any MTLDevice) throws -> Metal4SamplerFunction
+    /// Render thread, once per frame; must not block or allocate. Writes the function's `uniforms` for this frame.
+    /// `configure` may run meanwhile on the main thread, for another plan: read this plan's values from `pass.state`.
+    func encode(_ pass: Metal4SamplerPass)
+    /// As `Metal4ShaderNode.residencySet`: resources of its own the function reads.
+    var residencySet: (any MTLResidencySet)? { get }
+}
+
+extension Metal4SamplerNode {
+    public func encode(_ pass: Metal4SamplerPass) {}
+    public var residencySet: (any MTLResidencySet)? { nil }
+}
+
+/// A `[[visible]]` function of a library, which Flow links into its pass as `flow_sample`.
+public struct Metal4SamplerFunction {
+    public var library: any MTLLibrary
+    public var name: String
+    /// Specializes the function; `nil` for none.
+    public var constants: MTLFunctionConstantValues?
+
+    public init(library: any MTLLibrary, name: String, constants: MTLFunctionConstantValues? = nil) {
+        self.library = library
+        self.name = name
+        self.constants = constants
+    }
+}
+
+/// One frame of a sampler's pass; valid only during `Metal4SamplerNode.encode`.
+public struct Metal4SamplerPass {
+    /// `uniformLength` bytes of shared memory the GPU reads only for this frame: the function's `uniforms`.
+    public let uniforms: UnsafeMutableRawPointer
+    public let uniformLength: Int
+    /// As `Metal4NodePass.headroom`.
+    public let headroom: Double
+    /// `NodeTextures.state` of the plan this pass is of; `nil` for none, or without `.displayNodeState`.
+    public let state: (any NodeState)?
+
+    package init(uniforms: UnsafeMutableRawPointer, uniformLength: Int, headroom: Double, state: UnsafeMutableRawPointer?) {
+        self.uniforms = uniforms
+        self.uniformLength = uniformLength
+        self.headroom = headroom
+        self.state = state.map { NodeStateBox.state(at: $0) }
+    }
+
+    /// Writes `value` into `uniforms` at `offset`, a multiple of its alignment, as the shader's struct lays it out.
+    public func storeUniform<T: BitwiseCopyable>(_ value: T, at offset: Int) {
+        precondition(offset >= 0 && offset <= uniformLength - MemoryLayout<T>.size, "uniform past uniformLength")
+        precondition(offset % MemoryLayout<T>.alignment == 0, "uniform offset not aligned")
+        uniforms.storeBytes(of: value, toByteOffset: offset, as: T.self)
+    }
+}
+
 /// A texture a node binds.
 public struct Metal4NodeTexture {
     public var texture: any MTLTexture
@@ -419,6 +480,8 @@ extension FlowDisplayNode: ModuleVTable {}
 extension FlowMetal4Node: ABIStruct {}
 extension FlowMetal4NodeTexture: ABIStruct {}
 extension FlowMetal4NodePass: ABIStruct {}
+extension FlowMetal4SamplerFunction: ABIStruct {}
+extension FlowMetal4Sampler: ABIStruct {}
 extension FlowNodeSink: ABIStruct {}
 extension FlowNodeType: ABIStruct {}
 extension FlowNodeType: ModuleVTable {}

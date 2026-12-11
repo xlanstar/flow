@@ -2,7 +2,7 @@
 
 use flow_module_sdk::objc2::rc::Retained;
 use flow_module_sdk::objc2::runtime::{NSObject, ProtocolObject};
-use flow_module_sdk::objc2::{ClassType, define_class, msg_send};
+use flow_module_sdk::objc2::{ClassType, Message, define_class, msg_send};
 use flow_module_sdk::objc2_foundation::NSString;
 use flow_module_sdk::objc2_metal::{
     MTL4ComputeCommandEncoder, MTLCreateSystemDefaultDevice, MTLDevice, MTLGPUFamily, MTLLibrary, MTLResidencySet,
@@ -238,12 +238,15 @@ fn resources(name: &str) -> PathBuf {
     directory
 }
 
-/// Flow's Invert.metal compiled into `directory`, and a Metal 4 device; `None` without either.
+/// Flow's Invert.metal and its test modules' InvertSample.metal compiled into `directory`, and a Metal 4 device; `None`
+/// without either.
 fn invert_library(directory: &Path) -> Option<Retained<ProtocolObject<dyn MTLDevice>>> {
     let device = MTLCreateSystemDefaultDevice().filter(|device| device.supportsFamily(MTLGPUFamily::Metal4))?;
-    let shader = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../Modules/Metal/Shaders/Invert.metal");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let shaders =
+        [root.join("Modules/Metal/Shaders/Invert.metal"), root.join("Modules/External/TestModules/InvertSample.metal")];
     let output = directory.join("Invert.metallib");
-    let compiled = Command::new("xcrun").args(["metal", "-std=metal4.0", "-o"]).arg(&output).arg(shader).status();
+    let compiled = Command::new("xcrun").args(["metal", "-std=metal4.0", "-o"]).arg(&output).args(&shaders).status();
     compiled.is_ok_and(|status| status.success()).then_some(device)
 }
 
@@ -333,4 +336,77 @@ fn node_objects_are_made_once_for_one_device() {
     let other = other_device();
     let refused = residency.prepare(as_device(&other), make).map(|_| ());
     assert_eq!(refused, Err(ModuleError::failed("a Metal object of the node was made for another device")));
+}
+
+/// Registers `sampler`, whose function is InvertSample.metal's `flow_invert_sample`, as a module ships it.
+struct Samplers;
+
+impl FlowModule for Samplers {
+    fn new(host: ModuleHost) -> Result<Self, ModuleError> {
+        HOST.set(Some(host));
+        Ok(Self)
+    }
+
+    fn activate(&mut self, components: &ComponentRegistry) -> Result<(), ModuleError> {
+        let host = HOST.get().unwrap();
+        components.register_sampler_node(Sampler { host, library: Metal4NodeObject::new() })
+    }
+}
+
+struct Sampler {
+    host: ModuleHost,
+    library: Metal4NodeObject<dyn MTLLibrary>,
+}
+
+impl ShaderNode for Sampler {
+    fn descriptor(&self) -> NodeDescriptor {
+        NodeDescriptor::new(self.host.component_id("sampler"), Hook::Scaled)
+    }
+
+    fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+        Ok(NodeTextures { state: Some(Arc::new(0.5f32)), ..NodeTextures::new(*input) })
+    }
+}
+
+impl Metal4SamplerNode for Sampler {
+    fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<Metal4SamplerFunction, ModuleError> {
+        let library = self.library.prepare(device, || self.host.make_shader_library(device, None))?;
+        Ok(Metal4SamplerFunction { library: library.retain(), name: "flow_invert_sample".into(), constants: None })
+    }
+
+    /// White, scaled by the plan's state.
+    fn encode(&self, mut pass: Metal4SamplerPass<'_>) {
+        let white = pass.state::<f32>().copied().unwrap_or(1.0);
+        pass.store_uniform(0, &[white; 4]);
+    }
+}
+
+/// Flow reads a sampler's function from `prepare` each time, and its `encode` writes the uniforms with the plan's state.
+#[test]
+fn samplers_give_their_function_and_write_uniforms() {
+    let directory = resources("sampler");
+    let Some(device) = invert_library(&directory) else { return };
+    let host = TestHost::builder().module_id(MODULE_ID).resources(&directory).load::<Samplers>().unwrap();
+    host.activate().unwrap();
+    let sampler = host.display_node("sampler").unwrap();
+    assert!(sampler.is_sampler);
+    assert_eq!(sampler.prepare(&device), Ok(()));
+    assert_eq!(sampler.prepare(&device), Ok(()));
+    let size = PixelSize { width: 2, height: 2 };
+    let input = NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.0; 2] };
+    let textures = sampler.configure(&input, &NodeContext::new(Hook::Scaled, size)).unwrap();
+    let mut uniforms = [0u8; 256];
+    sampler.encode_uniforms(&mut uniforms, 1.0, &textures);
+    assert_eq!(uniforms[..16], [0.5f32; 4].map(f32::to_ne_bytes).concat()[..]);
+    drop(host);
+
+    let without: Vec<Capability> = Capability::ALL
+        .iter()
+        .copied()
+        .filter(|capability| *capability != Capability::DISPLAY_SAMPLER_METAL4)
+        .collect();
+    let older = TestHost::builder().module_id(MODULE_ID).capabilities(&without).load::<Samplers>().unwrap();
+    let lacks = ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow lacks display.sampler.metal4");
+    assert_eq!(older.activate(), Err(lacks));
+    std::fs::remove_dir_all(directory).unwrap();
 }

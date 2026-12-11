@@ -77,11 +77,78 @@ final class NodePassRunner {
         )
     }
 
-    /// Runs `encode` in one compute encoder, with `textures` resident, and waits for the GPU.
-    func run(textures: [any MTLTexture], _ encode: (any MTL4ComputeCommandEncoder) -> Void) throws {
-        let encoder = try begin(textures: textures)
+    /// Runs `encode` in one compute encoder, with `textures` and `residencySet` resident, and waits for the GPU.
+    func run(
+        textures: [any MTLTexture],
+        residencySet: (any MTLResidencySet)? = nil,
+        _ encode: (any MTL4ComputeCommandEncoder) -> Void
+    ) throws {
+        let encoder = try begin(textures: textures, residencySet: residencySet)
         encode(encoder)
         try end(encoder, commits: true)
+    }
+
+    /// A kernel that calls `flow_sample` as a pass of `Metal4DisplayRuntime` does at 1:1, once per output pixel at its
+    /// center, with `sampler`'s function, prepared on `device`, linked in under that name.
+    func samplerPipeline(_ sampler: any Metal4SamplerNode) throws -> any MTLComputePipelineState {
+        let function = try sampler.prepare(device: device)
+        let source = """
+        #include <metal_stdlib>
+        using namespace metal;
+        [[visible]] float4 flow_sample(texture2d<float> input, float2 position, float2 scale, constant void *uniforms);
+        [[kernel]] void run_sampler(texture2d<float> input [[texture(0)]], texture2d<float, access::write> output [[texture(1)]],
+                                    constant uchar *uniforms [[buffer(0)]], uint2 pixel [[thread_position_in_grid]]) {
+            const float2 size = float2(output.get_width(), output.get_height());
+            if (any(float2(pixel) >= size)) { return; }
+            const float2 scale = float2(input.get_width(), input.get_height()) / size;
+            output.write(flow_sample(input, (float2(pixel) + 0.5f) / size, scale, uniforms), pixel);
+        }
+        """
+        let kernel = MTL4LibraryFunctionDescriptor()
+        kernel.name = "run_sampler"
+        kernel.library = try device.makeLibrary(source: source, options: nil)
+        // As `Metal4Context.linkedSampler`: the name goes on the descriptor that holds the constants.
+        let linked: MTL4SpecializedFunctionDescriptor
+        if let specialized = function.copy() as? MTL4SpecializedFunctionDescriptor {
+            linked = specialized
+        } else {
+            linked = MTL4SpecializedFunctionDescriptor()
+            linked.functionDescriptor = function
+        }
+        linked.specializedName = "flow_sample"
+        let linking = MTL4StaticLinkingDescriptor()
+        linking.privateFunctionDescriptors = [linked]
+        let descriptor = MTL4ComputePipelineDescriptor()
+        descriptor.computeFunctionDescriptor = kernel
+        descriptor.staticLinkingDescriptor = linking
+        return try device.makeCompiler(descriptor: MTL4CompilerDescriptor()).makeComputePipelineState(descriptor: descriptor)
+    }
+
+    /// Encodes `pipeline`, of `samplerPipeline`, from `input` to `output`, with uniforms the sampler's `encode` wrote.
+    func dispatchSampler(
+        _ pipeline: any MTLComputePipelineState,
+        _ encoder: any MTL4ComputeCommandEncoder,
+        input: any MTLTexture,
+        output: any MTLTexture
+    ) throws {
+        let descriptor = MTL4ArgumentTableDescriptor()
+        descriptor.maxTextureBindCount = 2
+        descriptor.maxBufferBindCount = 1
+        let table = try device.makeArgumentTable(descriptor: descriptor)
+        table.setTexture(input.gpuResourceID, index: 0)
+        table.setTexture(output.gpuResourceID, index: 1)
+        table.setAddress(uniforms.gpuAddress, index: 0)
+        encoder.setComputePipelineState(pipeline)
+        encoder.setArgumentTable(table)
+        encoder.dispatchThreads(
+            threadsPerGrid: MTLSize(width: output.width, height: output.height, depth: 1),
+            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1)
+        )
+    }
+
+    /// Lets `sampler` write this frame's uniforms with its `state`.
+    func encodeUniforms(_ sampler: any Metal4SamplerNode, state: (any NodeState)?) {
+        sampler.encode(uniforms: uniforms.contents(), headroom: 1, state: state)
     }
 
     /// A compute encoder of a new command buffer, with `textures` and `residencySet` resident.
@@ -109,15 +176,20 @@ final class NodePassRunner {
     }
 
     /// Configures `node` at `hook` for a 64 × 64 `rgba16Float` input scaled to 128 × 128, prepares it, and encodes a frame
-    /// as Flow does, with the scratch textures it asks for; throws if the GPU reports an error, an `rgba16Float` output
-    /// is left partly unwritten, or, if `countsAllocations`, a second encode in the same encoder allocates on this thread.
-    func encodeFrame(_ node: any Metal4ShaderNode, hook: Hook, countsAllocations: Bool) throws {
+    /// as Flow does, with the scratch textures it asks for, a sampler in a kernel of `samplerPipeline`; throws if the GPU
+    /// reports an error, an `rgba16Float` output is left partly unwritten, or, if `countsAllocations`, a second encode in
+    /// the same encoder (a sampler's, of its uniforms) allocates on this thread.
+    func encodeFrame(_ node: any ShaderNode, hook: Hook, countsAllocations: Bool) throws {
         let size = PixelSize(width: 64, height: 64)
         let textures = try node.configure(
             input: NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float)),
             context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128))
         )
-        try node.prepare(device: device)
+        let shader = node as? any Metal4ShaderNode
+        let sampler = node as? any Metal4SamplerNode
+        let samplerState = try sampler.map(samplerPipeline)
+        try shader?.prepare(device: device)
+        let residencySet = shader?.residencySet ?? sampler?.residencySet
         let input = try texture(width: 64, height: 64, pixelFormat: .rgba16Float, fill: Float16(0.5).bitPattern)
         let spec = textures.output.texture
         let isFloat = spec.pixelFormat == .rgba16Float
@@ -134,8 +206,13 @@ final class NodePassRunner {
         }
         let pass = pass(input: input, output: output, scratch: scratch, state: textures.state)
 
-        var encoder = try begin(textures: [input, output] + scratch, residencySet: node.residencySet)
-        node.encode(encoder, pass: pass)
+        var encoder = try begin(textures: [input, output] + scratch, residencySet: residencySet)
+        if let sampler, let samplerState {
+            encodeUniforms(sampler, state: textures.state)
+            try dispatchSampler(samplerState, encoder, input: input, output: output)
+        } else {
+            shader?.encode(encoder, pass: pass)
+        }
         let error = Mutex<String?>(nil)
         let done = DispatchSemaphore(value: 0)
         let options = MTL4CommitOptions()
@@ -151,15 +228,18 @@ final class NodePassRunner {
         if isFloat, pixels16(of: output).contains(where: \.isNaN) { throw NodeFrameError("encode did not write all of pass.output") }
 
         guard countsAllocations else { return }
-        encoder = try begin(textures: [input, output] + scratch, residencySet: node.residencySet)
+        encoder = try begin(textures: [input, output] + scratch, residencySet: residencySet)
         // Metal allocates at an encoder's first barrier, which in Flow's encoder passes before the node may have set,
         // as `TestDisplayNode.encodeAllocations` warms up.
-        node.encode(encoder, pass: pass)
+        let encode = {
+            if let sampler { self.encodeUniforms(sampler, state: textures.state) } else { shader?.encode(encoder, pass: pass) }
+        }
+        encode()
         guard flow_test_allocations_start() == 0 else {
             try end(encoder, commits: false)
             throw NodeFrameError("cannot count encode's allocations: another malloc logger is installed, e.g. by MallocStackLogging")
         }
-        node.encode(encoder, pass: pass)
+        encode()
         let allocations = flow_test_allocations_stop()
         try end(encoder, commits: false)
         if allocations > 0 { throw NodeFrameError("encode allocated \(allocations) times on the Render thread, which must not allocate") }

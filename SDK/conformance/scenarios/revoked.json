@@ -11,7 +11,7 @@
       "do": "registerNodeAgain",
       "uses": ["display.node.metal4"],
       "result": "FLOW_ERROR_REVOKED",
-      "registered": { "display.node": ["invert", "probe", "broken", "late"] }
+      "registered": { "display.node": ["invert", "probe", "sampler", "broken", "late"] }
     }
   ]
 }

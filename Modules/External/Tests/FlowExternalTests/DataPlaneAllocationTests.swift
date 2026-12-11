@@ -61,7 +61,7 @@ struct DataPlaneAllocationTests {
         let releasing = fixture.allocations { probe = nil }
         #expect(releasing == 0)
         #expect(fixture.counter("node_destroy") == 0)
-        while fixture.counter("node_destroy") < 3 {
+        while fixture.counter("node_destroy") < 4 {
             try await Task.sleep(for: .milliseconds(5))
         }
     }
@@ -70,6 +70,36 @@ struct DataPlaneAllocationTests {
     @Test(.requiresMetal4, arguments: SDKExample.available) func encodingSDKNodesAllocatesNothing(_ example: SDKExample) async throws {
         let module = try await ActivatedSDKModule(example)
         try Self.expectEncodingAllocatesNothing(module.node("probe"), in: module.fixture)
+    }
+
+    /// A sampler's `encode`, through the adapter and the SDKs' bridges, as each frame of a pass that links its function.
+    @Test(.requiresMetal4, arguments: [nil] + SDKExample.available.map(Optional.some))
+    func encodingSamplersAllocatesNothing(_ example: SDKExample?) async throws {
+        let (sampler, fixture): (any Metal4SamplerNode, TestModule)
+        if let example {
+            let module = try await ActivatedSDKModule(example)
+            (sampler, fixture) = try (module.sampler(), module.fixture)
+        } else {
+            fixture = try await TestModule(defines: ["TEST_NODE"])
+            let registrar = RecordingComponentRegistrar()
+            try NativeModule(bundle: fixture.bundle).activate(registrar.context)
+            sampler = try #require(registrar.node("com.example.synthetic.sampler") as? any Metal4SamplerNode)
+        }
+        let uniforms = UnsafeMutableRawPointer.allocate(byteCount: Metal4NodePass.uniformLength, alignment: 16)
+        defer { uniforms.deallocate() }
+        // Warm up: lazily made statics.
+        sampler.encode(uniforms: uniforms, headroom: 1, state: nil)
+        let allocations = fixture.allocations {
+            var round = 0
+            while round < 200 {
+                round += 1
+                sampler.encode(uniforms: uniforms, headroom: 1, state: nil)
+            }
+        }
+        try #require(allocations != nil, "another malloc logger is installed")
+        #expect(allocations == 0)
+        #expect(fixture.counter("sampler_encode") == 201)
+        #expect(uniforms.load(as: SIMD4<Float>.self) == SIMD4(repeating: 1))
     }
 
     /// Encodes a probe node 200 times, with two bindings and two scratch textures, and checks what it recorded.

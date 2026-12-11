@@ -71,9 +71,9 @@ pub use media::{
 };
 pub use module::{FlowModule, entry};
 pub use node::{
-    DisplayPixelFormat, Hook, Metal4NodeBindings, Metal4NodePass, Metal4NodeTexture, Metal4ShaderNode, NodeColorSpace,
-    NodeContext, NodeDescriptor, NodeSpec, NodeTextures, PropertyValue, ScratchFormat, ScratchTexture, ShaderNode,
-    VideoPlane,
+    DisplayPixelFormat, EntryNode, Hook, Metal4NodeBindings, Metal4NodePass, Metal4NodeTexture, Metal4SamplerFunction,
+    Metal4SamplerNode, Metal4SamplerPass, Metal4ShaderNode, NodeColorSpace, NodeContext, NodeDescriptor, NodeSpec,
+    NodeTextures, PropertyValue, ScratchFormat, ScratchTexture, ShaderNode, VideoPlane,
 };
 pub use node_type::{NodeArguments, NodeParameter, NodeParameterKind, NodeType};
 pub use packet::{Packet, SampleTrim};

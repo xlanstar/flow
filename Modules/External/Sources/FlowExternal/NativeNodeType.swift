@@ -14,10 +14,9 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
     private let type: ModuleObject<FlowNodeType>
     /// What every node id starts with: the module's id and a dot.
     private let idPrefix: String
-    /// Why `display.node` or `display.node.metal4` cannot be used, if either cannot.
+    /// Why `display.node` cannot be used, if it cannot.
     private let displayRefusal: String?
-    /// Both sides list `display.node.state`.
-    private let usesState: Bool
+    private let capabilities: DisplayNodeCapabilities
     private let releases: MainThreadRelease
     private let lifetime: ModuleLifetime
 
@@ -42,8 +41,8 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         parameters = try NodeParameter.parameters(json: vtable.parameters.string)
         self.type = type
         idPrefix = registry.idPrefix
-        displayRefusal = registry.refusal(of: FLOW_CAP_DISPLAY_NODE) ?? registry.refusal(of: FLOW_CAP_DISPLAY_NODE_METAL4)
-        usesState = registry.refusal(of: FLOW_CAP_DISPLAY_NODE_STATE) == nil
+        displayRefusal = registry.refusal(of: FLOW_CAP_DISPLAY_NODE)
+        capabilities = DisplayNodeCapabilities(registry)
         releases = registry.releases
         lifetime = registry.lifetime.takeUnretainedValue()
         // Here rather than in the registry, whose check stops Flow: it guards built-in types.
@@ -53,7 +52,7 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         let json = try Self.json(arguments)
         let vtable = type.vtable
-        let sink = Sink(type: self)
+        let sink = Sink(type: self, arguments: json)
         var flow = FlowNodeSink.empty()
         flow.ctx = Unmanaged.passUnretained(sink).toOpaque()
         flow.add_display_node = { ctx, id, node, error in
@@ -70,19 +69,20 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
     func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool {
         let vtable = type.vtable
         guard let update = vtable.update, let json = try? Self.json(arguments) else { return false }
-        let contexts = nodes.map { ($0 as? NativeMetal4ShaderNode)?.ctx }
+        let contexts = nodes.map { ($0 as? NativeShaderNode)?.ctx }
         return contexts.withUnsafeBufferPointer { contexts in
             withFlowStr(json) { update(vtable.ctx, contexts.baseAddress, UInt32(contexts.count), $0) != 0 }
         }
     }
 
-    /// Wraps a node `make` added; it holds the type, so the type's `destroy` comes after the node's.
-    private func wrap(id: String, _ vtable: FlowDisplayNode) throws(NativeModuleError) -> any RenderNode {
+    /// Wraps a node `make` added for an entry of `arguments`; it holds the type, so the type's `destroy` comes after the
+    /// node's.
+    private func wrap(id: String, _ vtable: FlowDisplayNode, arguments: String) throws(NativeModuleError) -> any RenderNode {
         if let displayRefusal { throw .incompatible(displayRefusal) }
         if let problem = NativeRegistry.idProblem(id, prefix: idPrefix) { throw .invalid(problem) }
         let node = ModuleObject(vtable, lifetime: lifetime, maker: type)
         do {
-            return try NativeDisplayNode.make(id: id, node: node, metal4Refusal: nil, usesState: usesState, releases: releases)
+            return try NativeDisplayNode.make(id: id, node: node, capabilities: capabilities, arguments: arguments, releases: releases)
         } catch {
             node.disown()
             throw error
@@ -102,10 +102,13 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
     // @unchecked Sendable: `type` is, and `nodes` a Mutex: the module may add from any thread during `make`.
     private final class Sink: @unchecked Sendable {
         let type: NativeNodeType
+        /// The entry's, as JSON.
+        let arguments: String
         let nodes = Mutex<[any RenderNode]>([])
 
-        init(type: NativeNodeType) {
+        init(type: NativeNodeType, arguments: String) {
             self.type = type
+            self.arguments = arguments
         }
 
         static func add(_ ctx: UnsafeMutableRawPointer?, _ id: FlowStr, _ node: UnsafePointer<FlowDisplayNode>?) -> (code: Int32, message: String?) {
@@ -113,7 +116,7 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
             if let problem = NativeRegistry.unsetSize(node) { return (FLOW_ERROR_FAILED, problem) }
             let sink = Unmanaged<Sink>.fromOpaque(ctx).takeUnretainedValue()
             do {
-                let wrapped = try sink.type.wrap(id: id.string, FlowDisplayNode(reading: node))
+                let wrapped = try sink.type.wrap(id: id.string, FlowDisplayNode(reading: node), arguments: sink.arguments)
                 sink.nodes.withLock { $0.append(wrapped) }
                 return (FLOW_OK, nil)
             } catch {

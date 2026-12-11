@@ -1,8 +1,8 @@
-// SampleModule's `invert` kernel, as FlowMetal's Invert.metal, compiled by FlowMetalLibrary as authors do
-// (docs/module-sdk.md#display-graph-節點).
+// SampleModule's `invert` kernel and `sampler` function, as FlowMetal's Invert.metal and the test modules'
+// InvertSample.metal, compiled by FlowMetalLibrary as authors do (docs/module-sdk.md#display-graph-節點).
 #include <metal_stdlib>
 
-#include "Flow/ShaderABI.h"
+#include "Flow/FlowShader.h"
 
 using namespace metal;
 
@@ -19,3 +19,12 @@ static_assert(sizeof(flow::FlowFrameInfo) == 48, "Metal4NodePass.frameInfoLength
     const float4 color = input.sample(nearest, (float2(pixel) + 0.5f) / float2(size), level(0));
     output.write(float4(1.0f - color.rgb, color.a), pixel);
 }
+
+// The same as a sampler: `uniforms` hold the white to subtract from, which the node writes each frame.
+[[visible]] float4 flow_invert_sample(texture2d<float> input, float2 position, float2 scale, constant void *uniforms) {
+    constexpr sampler nearest(coord::normalized, filter::nearest, address::clamp_to_edge);
+    const float4 color = input.sample(nearest, position, level(0));
+    return float4(static_cast<constant float4 *>(uniforms)->rgb - color.rgb, color.a);
+}
+
+FLOW_SAMPLER(flow_invert_sample);

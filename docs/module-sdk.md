@@ -109,6 +109,7 @@ struct HelloSource: MediaSource {
 | `.audioDecoder` | `AudioDecoderFactory` → `AudioDecoder` | 依 `support` 選用；PCM 寫入 `PCMSink` |
 | `.subtitleDecoder` | `SubtitleDecoderFactory` → `SubtitleDecoder` | 依 `support` 選用；事件寫入 `SubtitleEventSink` |
 | `.displayNode`、`.displayNodeMetal4` | `Metal4ShaderNode` | 見 [Display Graph 節點](#display-graph-節點) |
+| `.displayNode`、`.displaySamplerMetal4` | `Metal4SamplerNode` | 見 [Sampler](#sampler) |
 
 - `init` 的 `Package.swift` 以 `moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_<id>"]` 把 SDK 改名（id 的 `.` 改為 `_`、`-` 改為 `__`）：每個 Swift 模組都帶一份 SDK，名稱相同時 Flow 載入多個模組會有同名的 ObjC 類別，啟用也較慢。原始碼仍 `import FlowModuleSDK`；不是 `init` 建立的專案自行補上，id 改了不必跟著改。
 - 入口在主執行緒以 `init(host:)` 建立模組；要拒絕載入（如缺少需要的 capability，可查 `host.capabilities`）就拋 `ModuleError(.incompatible, …)`。
@@ -460,14 +461,57 @@ target_link_libraries(Hello PRIVATE FlowModule::ABI "-framework Metal" "-framewo
 set_target_properties(Hello PROPERTIES CXX_VISIBILITY_PRESET hidden OBJCXX_VISIBILITY_PRESET hidden)
 ```
 
+### Sampler
+
+Sampler 不自己 dispatch，而是提供一個函式，Flow 把它連入自己的 pass，每個輸出像素呼叫一次：在 `scale` 即縮放器（取代 Flow 的濾波），在其他 hook 以 1:1 取樣；其後的步驟併入同一個 pass，省下寫出、讀回一張紋理。沒有 scratch 紋理、`bindings` 與 `savedTexture`。函式的簽名同 SDK 的 `Shaders/Include/Flow/FlowShader.h` 的 `flow_sample`，名稱任意，以 `FLOW_SAMPLER` 在編譯期檢查（Flow 連結時不檢查，簽名不符的行為未定義）：
+
+```cpp
+#include "Flow/FlowShader.h"
+
+[[visible]] float4 tint(texture2d<float> input, float2 position, float2 scale, constant void *uniforms) {
+    constexpr sampler linear(filter::linear, address::clamp_to_edge);
+    return input.sample(linear, position) * *static_cast<constant float4 *>(uniforms);
+}
+FLOW_SAMPLER(tint);
+```
+
+- **`prepare`**：回傳 library、函式名稱與選用的 function constants；Flow 以節點 id 與項目的參數快取 pipeline，故同一節點每次須回傳同一函式。library 須在給定的 device 上。
+- **`encode`**：在 Render 執行緒每幀寫入函式的 `uniforms`（`pass.uniformLength` bytes），不可阻塞或配置；`pass.state` 同節點的。
+- **寫法**：Swift 實作 `Metal4SamplerNode`（`prepare(device:)` 回傳 `Metal4SamplerFunction(library:name:constants:)`，`encode(_ pass: Metal4SamplerPass)` 以 `storeUniform` 寫入），同樣以 `components.register(_:)` 註冊；Rust 實作 `ShaderNode` 與 `Metal4SamplerNode`，以 `components.register_sampler_node` 註冊，library 可存在 `Metal4NodeObject<dyn MTLLibrary>`；C 的 descriptor 加 `"isSampler": true`，`runtime_interface` 指向 `FlowMetal4Sampler`，`uses` 列 `FLOW_CAP_DISPLAY_SAMPLER_METAL4`（見 `flow_module.h`）。
+
+```swift
+final class TintNode: Metal4SamplerNode {
+    let descriptor: NodeDescriptor
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+        descriptor = NodeDescriptor(id: host.componentID("tint"), hook: .scaled)
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        NodeTextures(output: input)
+    }
+
+    func prepare(device: any MTLDevice) throws -> Metal4SamplerFunction {
+        // 實際的模組快取 library。
+        try Metal4SamplerFunction(library: host.makeShaderLibrary(device: device), name: "tint")
+    }
+
+    func encode(_ pass: Metal4SamplerPass) {
+        pass.storeUniform(SIMD4<Float>(1, 0.9, 0.8, 1), at: 0)
+    }
+}
+```
+
 ### 節點類型
 
 固定節點（上述）以模組自己的 Property 控制；要讓使用者把節點加進清單、每一項帶自己的參數（同一類型可加多次），改註冊節點類型（capability `node.type`）：
 
 - **類型**：`id`（同元件 id）、`title`（英文）與 `parameters`（數值、布林或選項，各有名稱、標題與預設值；數值需有範圍，超出時取最近的值，`type` 與 `bypass` 為保留名稱）。類型出現在 `render.node-types`，`render.display-nodes` 的項目以 `type` 指名它。
-- **`make`**：在主執行緒以外呼叫，可阻塞（如編譯），可能同時多個；收到該項目正規化後的參數，依序回傳在 hook 內執行的節點（同上的節點，id 可在項目間重複）。失敗即略過該項目，原因列在統計。Flow 不再使用該項目的節點時（如移除項目）在主執行緒釋放它們。
+- **`make`**：在主執行緒以外呼叫，可阻塞（如編譯），可能同時多個；收到該項目正規化後的參數，依序回傳在 hook 內執行的節點或 sampler（id 可在項目間重複）。失敗即略過該項目，原因列在統計。Flow 不再使用該項目的節點時（如移除項目）在主執行緒釋放它們。
 - **`update`**：參數改變時在主執行緒呼叫，不可阻塞，回答 `make` 交出的節點能否沿用；沿用的節點在 `configure` 的 `context.arguments` 收到新參數，否則 Flow 重新 `make`。預設不沿用。
-- **寫法**：Swift 實作 `NodeType`，以 `components.register(_:)` 註冊；Rust 實作 `NodeType`，`make` 回傳 `Box<dyn Metal4ShaderNode>`，以 `components.register_node_type` 註冊；C 為 `FlowNodeType` 與 `register_node_type`，`make` 經 `FlowNodeSink.add_display_node` 交出節點（見 `flow_module.h`）。測試時 `TestHost` 的 `nodeType(_:)`／`node_type` 同 Flow 檢查參數，`make` 在另一個執行緒執行。
+- **寫法**：Swift 實作 `NodeType`，`make` 回傳 `[any ShaderNode]`（各為 `Metal4ShaderNode` 或 `Metal4SamplerNode`），以 `components.register(_:)` 註冊；Rust 實作 `NodeType`，`make` 回傳 `EntryNode`（`EntryNode::shader(node)` 或 `EntryNode::sampler(node)`），以 `components.register_node_type` 註冊；C 為 `FlowNodeType` 與 `register_node_type`，`make` 經 `FlowNodeSink.add_display_node` 交出節點（見 `flow_module.h`）。測試時 `TestHost` 的 `nodeType(_:)`／`node_type` 同 Flow 檢查參數，`make` 在另一個執行緒執行。
 
 ```swift
 struct Passes: NodeType {
@@ -478,7 +522,7 @@ struct Passes: NodeType {
         [NodeParameter(name: "count", title: "Count", kind: .number(1...3, isInteger: true), defaultValue: .int(1))]
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
         (0..<Int(arguments["count"]?.double ?? 1)).map { _ in InvertNode(host: host) }
     }
 }
@@ -531,7 +575,7 @@ struct HelloTests {
 
 - `capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`storage` 為 `storageDirectory()` 的資料夾；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowMetalLibrary` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - `mediaSource("source")`、`demuxer(_:)`、`videoDecoder(_:)`、`audioDecoder(_:)`、`subtitleDecoder(_:)`、`displayNode(_:)`、`nodeType(_:)` 以不含模組 id 的名稱取得註冊的元件，`mediaSources` 等為全部；`open(_:)` 同 Flow 依 scheme 選 media source。decoder 會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
-- `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`TestImage` 為 `rgba16Float` 的輸入，`hook` 取自 descriptor，`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿 `rgba16Float` 的輸出即失敗。
+- `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`TestImage` 為 `rgba16Float` 的輸入，`hook` 取自 descriptor，`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿 `rgba16Float` 的輸出即失敗。sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel 執行，同 Flow 的 1:1 取樣。
 - `encodeAllocations` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
 - 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如尺寸不同的 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
@@ -558,7 +602,7 @@ fn reads_hello_urls() -> Result<(), ModuleError> {
 
 - `TestHost::new::<HelloModule>()` 的模組 id 取自 package（`CARGO_MANIFEST_DIR`）的 `flowmodule.json`；`TestHost::builder()` 另可設 `module_id`、`capabilities`、`storage`、`resources`，再 `load::<HelloModule>()`。
 - `host.packet(track, bytes)` 建立給 decoder 的 packet；decoder 記錄幀、PCM 與字幕事件。
-- 節點只有 `configure`、`prepare`、`set_quality`，`encode` 由 `flow-module test` 檢查。`cargo test` 不編 shader，`prepare` 要的 metallib 由 `flow-module build` 編到 `.build/flow-module/`，先 build 再以 `resources` 指向它：
+- 節點只有 `configure`、`prepare`、`set_quality`（sampler 另有寫入 uniforms 的 `encode_uniforms`），`encode` 由 `flow-module test` 檢查。`cargo test` 不編 shader，`prepare` 要的 metallib 由 `flow-module build` 編到 `.build/flow-module/`，先 build 再以 `resources` 指向它：
 
     ```rust
     use flow_module_sdk::objc2_metal::MTLCreateSystemDefaultDevice;
@@ -598,8 +642,8 @@ flow-module test     # 或 flow-module test <檔案>
 | --- | --- |
 | `activate` | 載入並啟用，Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊；停用後再啟用註冊相同的元件 |
 | `destroy` | 解除安裝後 Flow 放開一切，模組的 `destroy` 執行（模組未殘留自己的 `FlowRef`） |
-| `nodes` | 各 Metal 4 節點以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗 |
-| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
+| `nodes` | 各 Metal 4 節點與 sampler 以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗 |
+| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
 | `requires` | manifest 的 `requires` 有 Flow 缺少的 capability 時不載入 |
 
 - `activate` 失敗時，之後需要啟用的項目標為 `skip: activate failed`；模組不使用某 capability 時略過相關項目，沒有 Metal 4 GPU 時略過節點的項目。

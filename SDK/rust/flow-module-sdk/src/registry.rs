@@ -3,7 +3,7 @@ use crate::audio::{AudioDecoderFactory, audio_decoder_factory_vtable};
 use crate::demuxer::{DemuxerFactory, demuxer_factory_vtable};
 use crate::error::{ErrorCode, ModuleError};
 use crate::host::{Capability, ModuleHost};
-use crate::node::{Metal4ShaderNode, pass_display_node};
+use crate::node::{Metal4SamplerNode, Metal4ShaderNode, pass_display_node, pass_sampler_node};
 use crate::node_type::{NodeType, node_type_vtable, parameters_json};
 use crate::property::PropertyDescriptor;
 use crate::source::{MediaSourceFactory, media_source_factory_vtable};
@@ -74,6 +74,17 @@ impl ComponentRegistry {
             return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot register this kind of component"));
         };
         pass_display_node(node, self.host, self.passes_state(), Vec::new(), |id, node, error| {
+            let info = FlowComponentInfo { id, ..FlowComponentInfo::empty() };
+            unsafe { register(self.vtable.ctx, &info, node, error) }
+        })
+    }
+
+    /// Needs `Capability::DISPLAY_NODE` and `DISPLAY_SAMPLER_METAL4`; kept as a node of `register_display_node`.
+    pub fn register_sampler_node<N: Metal4SamplerNode>(&self, node: N) -> Result<(), ModuleError> {
+        let Some(register) = self.vtable.register_display_node else {
+            return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot register this kind of component"));
+        };
+        pass_sampler_node(node, self.host, self.passes_state(), Vec::new(), |id, node, error| {
             let info = FlowComponentInfo { id, ..FlowComponentInfo::empty() };
             unsafe { register(self.vtable.ctx, &info, node, error) }
         })

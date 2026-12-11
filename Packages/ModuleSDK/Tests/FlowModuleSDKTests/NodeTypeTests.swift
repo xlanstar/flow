@@ -32,9 +32,35 @@ final class RecordingType: NodeType, @unchecked Sendable {
         self.parameters = parameters
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
         made.withLock { $0 = (pthread_main_np() != 0, arguments) }
-        return [Node(id: id, type: self)]
+        return switch arguments["kind"] {
+        case .string("sampler"): [Sampler(id: id)]
+        case .string("plain"): [Plain(id: id)]
+        default: [Node(id: id, type: self)]
+        }
+    }
+
+    final class Sampler: Metal4SamplerNode {
+        let descriptor: NodeDescriptor
+
+        init(id: String) {
+            descriptor = NodeDescriptor(id: id, hook: .scaled)
+        }
+
+        func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
+        func prepare(device: any MTLDevice) throws -> Metal4SamplerFunction { throw ModuleError(.failed, "no function") }
+    }
+
+    /// Neither a node nor a sampler of a runtime.
+    final class Plain: ShaderNode {
+        let descriptor: NodeDescriptor
+
+        init(id: String) {
+            descriptor = NodeDescriptor(id: id, hook: .main)
+        }
+
+        func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
     }
 
     final class Node: Metal4ShaderNode, @unchecked Sendable {
@@ -162,6 +188,26 @@ struct NodeTypeTests {
         try host.activate()
         try #require(NodeTypeModule.registry).register(RecordingType())
         #expect(throws: ModuleError(.incompatible, "Flow lacks display.node.metal4")) { try host.nodeType("recording")?.make() }
+    }
+
+    /// An entry's samplers need `.displaySamplerMetal4`; a node of no runtime is refused.
+    @Test func entriesMakeSamplers() throws {
+        let kind = NodeParameter(name: "kind", title: "Kind", kind: .choice(["node", "sampler", "plain"]), defaultValue: .string("node"))
+        let host = try TestHost(NodeTypeModule.self)
+        try host.activate()
+        try #require(NodeTypeModule.registry).register(RecordingType(parameters: [kind]))
+        let type = try #require(host.nodeType("recording"))
+        #expect(try type.make(["kind": .string("sampler")]).map(\.isSampler) == [true])
+        #expect(throws: ModuleError(.failed, "com.example.sample.recording is neither a Metal4ShaderNode nor a Metal4SamplerNode")) {
+            try type.make(["kind": .string("plain")])
+        }
+
+        let without = try TestHost(NodeTypeModule.self, capabilities: Capability.all.subtracting([.displaySamplerMetal4]))
+        try without.activate()
+        try #require(NodeTypeModule.registry).register(RecordingType(parameters: [kind]))
+        let refusing = try #require(without.nodeType("recording"))
+        #expect(throws: ModuleError(.incompatible, "Flow lacks display.sampler.metal4")) { try refusing.make(["kind": .string("sampler")]) }
+        #expect(try refusing.make().map(\.isSampler) == [false])
     }
 
     /// SPEC.md's `inversion`: `passes` invert nodes, kept by `update` while `passes` stays.

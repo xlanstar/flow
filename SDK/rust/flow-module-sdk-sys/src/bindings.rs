@@ -11,6 +11,7 @@ pub const FLOW_CAP_SUBTITLE_DECODER: &::core::ffi::CStr = c"subtitle.decoder";
 pub const FLOW_CAP_DISPLAY_NODE: &::core::ffi::CStr = c"display.node";
 pub const FLOW_CAP_DISPLAY_NODE_METAL4: &::core::ffi::CStr = c"display.node.metal4";
 pub const FLOW_CAP_DISPLAY_NODE_STATE: &::core::ffi::CStr = c"display.node.state";
+pub const FLOW_CAP_DISPLAY_SAMPLER_METAL4: &::core::ffi::CStr = c"display.sampler.metal4";
 pub const FLOW_CAP_VOCABULARY_PROPERTY: &::core::ffi::CStr = c"vocabulary.property";
 pub const FLOW_CAP_NODE_TYPE: &::core::ffi::CStr = c"node.type";
 pub const FLOW_OK: i32 = 0;
@@ -126,6 +127,8 @@ pub type FlowMTLDevice = *mut ::core::ffi::c_void;
 pub type FlowMTLTexture = *mut ::core::ffi::c_void;
 pub type FlowMTL4ComputeCommandEncoder = *mut ::core::ffi::c_void;
 pub type FlowMTLResidencySet = *mut ::core::ffi::c_void;
+pub type FlowMTLLibrary = *mut ::core::ffi::c_void;
+pub type FlowMTLFunctionConstantValues = *mut ::core::ffi::c_void;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowError_r1 {
@@ -2261,6 +2264,92 @@ const _: () = {
     ][::core::mem::offset_of!(FlowMetal4Node_r1, residency_set) - 24usize];
 };
 pub type FlowMetal4Node = FlowMetal4Node_r1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FlowMetal4SamplerFunction_r1 {
+    pub size: u32,
+    pub library: FlowMTLLibrary,
+    pub name: FlowStr,
+    pub constants: FlowMTLFunctionConstantValues,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of FlowMetal4SamplerFunction_r1",
+    ][::core::mem::size_of::<FlowMetal4SamplerFunction_r1>() - 40usize];
+    [
+        "Alignment of FlowMetal4SamplerFunction_r1",
+    ][::core::mem::align_of::<FlowMetal4SamplerFunction_r1>() - 8usize];
+    [
+        "Offset of field: FlowMetal4SamplerFunction_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4SamplerFunction_r1, size) - 0usize];
+    [
+        "Offset of field: FlowMetal4SamplerFunction_r1::library",
+    ][::core::mem::offset_of!(FlowMetal4SamplerFunction_r1, library) - 8usize];
+    [
+        "Offset of field: FlowMetal4SamplerFunction_r1::name",
+    ][::core::mem::offset_of!(FlowMetal4SamplerFunction_r1, name) - 16usize];
+    [
+        "Offset of field: FlowMetal4SamplerFunction_r1::constants",
+    ][::core::mem::offset_of!(FlowMetal4SamplerFunction_r1, constants) - 32usize];
+};
+impl Default for FlowMetal4SamplerFunction_r1 {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type FlowMetal4SamplerFunction = FlowMetal4SamplerFunction_r1;
+#[repr(C)]
+#[derive(Debug, Default, Copy, Clone)]
+pub struct FlowMetal4Sampler_r1 {
+    pub size: u32,
+    pub prepare: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            device: FlowMTLDevice,
+            function: *mut FlowMetal4SamplerFunction,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
+    pub encode: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            uniforms: *mut ::core::ffi::c_void,
+            uniform_length: u32,
+            headroom: f64,
+            state: *mut ::core::ffi::c_void,
+        ),
+    >,
+    pub residency_set: ::core::option::Option<
+        unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> FlowMTLResidencySet,
+    >,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of FlowMetal4Sampler_r1",
+    ][::core::mem::size_of::<FlowMetal4Sampler_r1>() - 32usize];
+    [
+        "Alignment of FlowMetal4Sampler_r1",
+    ][::core::mem::align_of::<FlowMetal4Sampler_r1>() - 8usize];
+    [
+        "Offset of field: FlowMetal4Sampler_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4Sampler_r1, size) - 0usize];
+    [
+        "Offset of field: FlowMetal4Sampler_r1::prepare",
+    ][::core::mem::offset_of!(FlowMetal4Sampler_r1, prepare) - 8usize];
+    [
+        "Offset of field: FlowMetal4Sampler_r1::encode",
+    ][::core::mem::offset_of!(FlowMetal4Sampler_r1, encode) - 16usize];
+    [
+        "Offset of field: FlowMetal4Sampler_r1::residency_set",
+    ][::core::mem::offset_of!(FlowMetal4Sampler_r1, residency_set) - 24usize];
+};
+pub type FlowMetal4Sampler = FlowMetal4Sampler_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowNodeSink_r1 {

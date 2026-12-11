@@ -31,7 +31,7 @@ struct ModuleTests {
         for case let node as any Metal4SamplerNode in registrar.renderNodes {
             #expect(node.descriptor.isSampler)
             var variant = KernelVariant.rgb(writesOutput: false)
-            variant.sampler = node.samplerKey
+            variant.sampler = node.functionKey
             _ = try metal.pipelineState(for: variant, sampler: node.prepare(device: metal.device))
         }
         #expect(registrar.renderNodes.allSatisfy { $0 is any Metal4SamplerNode })

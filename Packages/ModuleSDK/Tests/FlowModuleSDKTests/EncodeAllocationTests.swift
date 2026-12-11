@@ -34,6 +34,48 @@ final class UniformsModule: FlowModule {
     }
 }
 
+/// Samplers that draw the color their `encode` writes, `uniforms`, and one whose library lacks its function, `missing`.
+final class UniformSamplerModule: FlowModule {
+    static let uses: Set<Capability> = [.displayNode, .displaySamplerMetal4]
+
+    init(host: ModuleHost) {}
+
+    func activate(_ components: ComponentRegistry) throws {
+        try components.register(UniformSampler(name: "uniforms"))
+        try components.register(UniformSampler(name: "missing"))
+    }
+}
+
+final class UniformSampler: Metal4SamplerNode {
+    static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+    [[visible]] float4 uniforms(texture2d<float> input, float2 position, float2 scale, constant void *uniforms) {
+        return *static_cast<constant float4 *>(uniforms);
+    }
+    """
+
+    let descriptor: NodeDescriptor
+
+    init(name: String) {
+        descriptor = NodeDescriptor(id: "com.example.uniforms.\(name)", hook: .scaled)
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        NodeTextures(output: input)
+    }
+
+    func prepare(device: any MTLDevice) throws -> Metal4SamplerFunction {
+        try Metal4SamplerFunction(
+            library: device.makeLibrary(source: Self.source, options: nil), name: String(descriptor.id.split(separator: ".").last ?? "")
+        )
+    }
+
+    func encode(_ pass: Metal4SamplerPass) {
+        pass.storeUniform(SIMD4<Float>(0.25, 0.5, 0.75, 1), at: 0)
+    }
+}
+
 /// Writes its uniforms through the SDK; with `allocates`, keeps each frame's in a new array too.
 final class UniformsNode: Metal4ShaderNode {
     let descriptor: NodeDescriptor

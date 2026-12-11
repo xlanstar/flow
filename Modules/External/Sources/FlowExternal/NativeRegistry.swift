@@ -65,11 +65,7 @@ final class NativeRegistry {
         registry.register_display_node = { ctx, info, node, error in
             NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_DISPLAY_NODE, info, node) { this, registry, info, node in
                 try registry.register(NativeDisplayNode.make(
-                    id: info.id,
-                    node: node,
-                    metal4Refusal: this.refusal(of: FLOW_CAP_DISPLAY_NODE_METAL4),
-                    usesState: this.refusal(of: FLOW_CAP_DISPLAY_NODE_STATE) == nil,
-                    releases: this.releases
+                    id: info.id, node: node, capabilities: DisplayNodeCapabilities(this), releases: this.releases
                 ))
             })
         }

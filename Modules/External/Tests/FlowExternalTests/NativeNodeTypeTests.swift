@@ -60,7 +60,8 @@ private func recorderType(ctx: UnsafeMutableRawPointer, title: String, graph: In
     return type
 }
 
-/// A node, without its descriptor, whose `destroy` records in its ctx, a `NodeTypeRecord`.
+/// A node, without its descriptor, whose `destroy` records in its ctx, a `NodeTypeRecord`. Its runtime interface, a
+/// FlowMetal4Node, reads as a FlowMetal4Sampler too, of the same layout, for a descriptor with "isSampler".
 private nonisolated(unsafe) let recorderNode: FlowDisplayNode = {
     var metal4 = FlowMetal4Node.empty()
     metal4.prepare = { _, _, _ in FLOW_OK }
@@ -247,6 +248,33 @@ struct NativeNodeTypeTests {
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks \(capability)")) {
             try registeredType().make(["ids": .array([.string("com.example.synthetic.a")])])
         }
+    }
+
+    /// A sampler's function is the module's for its id and the arguments of its entry: entries of other arguments key
+    /// other pipelines.
+    @Test func samplersKeyTheirFunctionByTheirEntry() throws {
+        _ = register(type(), with: makeRegistry())
+        let type = try registeredType()
+        let id = "com.example.synthetic.sampler"
+        let descriptor = PropertyValue.string(#"{"hook": "scaled", "isSampler": true}"#)
+        let keys = try ["a", "b", "a"].map { label in
+            let nodes = try type.make(["ids": .array([.string(id)]), "descriptor": descriptor, "label": .string(label)])
+            return try #require(nodes.first as? NativeMetal4SamplerNode).functionKey
+        }
+        #expect(keys[0] == keys[2] && keys[0] != keys[1])
+        let arguments = #"{"descriptor":"{\"hook\": \"scaled\", \"isSampler\": true}","ids":["com.example.synthetic.sampler"],"label":"a"}"#
+        #expect(keys[0] == "external/com.example.synthetic.sampler/\(arguments)")
+    }
+
+    @Test func sinkNeedsTheSamplerCapabilityForSamplers() {
+        _ = register(type(), with: makeRegistry(capabilities: NativeHost.capabilities.subtracting([FLOW_CAP_DISPLAY_SAMPLER_METAL4])))
+        let arguments: [String: PropertyValue] = [
+            "ids": .array([.string("com.example.synthetic.a")]), "descriptor": .string(#"{"hook": "scaled", "isSampler": true}"#),
+        ]
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks display.sampler.metal4")) {
+            try registeredType().make(arguments)
+        }
+        #expect(throws: Never.self) { try registeredType().make(["ids": .array([.string("com.example.synthetic.a")])]) }
     }
 
     @Test func updatePassesTheNodesAndArguments() throws {

@@ -81,6 +81,8 @@ extension FlowDisplayNode: ABIStruct {}
 extension FlowMetal4NodeTexture: ABIStruct {}
 extension FlowMetal4NodePass: ABIStruct {}
 extension FlowMetal4Node: ABIStruct {}
+extension FlowMetal4SamplerFunction: ABIStruct {}
+extension FlowMetal4Sampler: ABIStruct {}
 extension FlowNodeSink: ABIStruct {}
 extension FlowNodeType: ABIStruct {}
 extension FlowComponentInfo: ABIStruct {}

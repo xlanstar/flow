@@ -15,14 +15,18 @@ use std::ffi::c_void;
 use std::ptr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// A `FlowDisplayNode` of runtime `metal4` the module registered, read as Flow reads it. Its `encode` is not run here;
-/// `flow-module test` runs it on the GPU.
+/// A `FlowDisplayNode` of runtime `metal4` the module registered, read as Flow reads it: a node, or a sampler. A node's
+/// `encode` is not run here, nor a sampler's function; `flow-module test` runs them on the GPU.
 pub struct TestDisplayNode {
     pub id: String,
     /// What Flow read from the descriptor's JSON.
     pub descriptor: NodeDescriptor,
+    /// The descriptor's "isSampler": the module registered a `Metal4SamplerNode`.
+    pub is_sampler: bool,
     node: Arc<ModuleObject<FlowDisplayNode>>,
+    /// The runtime interface: `metal4`, or `sampler` if `is_sampler`.
     metal4: FlowMetal4Node,
+    sampler: FlowMetal4Sampler,
     /// Both sides list `DISPLAY_NODE_STATE`.
     uses_state: bool,
 }
@@ -41,11 +45,8 @@ impl Component for TestDisplayNode {
 
     fn new(registration: Registration<Self::VTable>, shared: &Arc<Shared>) -> Result<Self, ModuleError> {
         let Registration { id, vtable, lifetime, .. } = registration;
-        if let Some(refusal) = shared.refusal(Capability::DISPLAY_NODE_METAL4) {
-            return Err(refusal);
-        }
         let uses_state = shared.refusal(Capability::DISPLAY_NODE_STATE).is_none();
-        Self::read(id, vtable, lifetime, uses_state, None)
+        Self::read(id, vtable, lifetime, uses_state, None, &Refusals::of(shared))
     }
 
     fn list(components: &mut Components) -> &mut Vec<Arc<Self>> {
@@ -65,19 +66,28 @@ impl TestDisplayNode {
         lifetime: Arc<ModuleLifetime>,
         uses_state: bool,
         maker: Option<Arc<dyn Any + Send + Sync>>,
+        refusals: &Refusals,
     ) -> Result<Self, ModuleError> {
         let runtime = unsafe { string(vtable.runtime) };
         if runtime != FLOW_RUNTIME_METAL4.to_str().unwrap_or_default() {
             return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, format!("runtime {runtime} is unknown")));
         }
-        let descriptor = NodeDescriptor::from_abi_json(&id, &unsafe { string(vtable.descriptor) })?;
-        let interface = vtable.runtime_interface.cast::<FlowMetal4Node>();
-        if interface.is_null() {
+        let json = unsafe { string(vtable.descriptor) };
+        let descriptor = NodeDescriptor::from_abi_json(&id, &json)?;
+        let is_sampler = NodeDescriptor::is_sampler_in_abi_json(&json)?;
+        if let Some(refusal) = if is_sampler { &refusals.sampler } else { &refusals.metal4 } {
+            return Err(refusal.clone());
+        }
+        if vtable.runtime_interface.is_null() {
             return Err(ModuleError::failed("FlowDisplayNode.runtime_interface is missing"));
         }
-        let metal4 = unsafe { FlowMetal4Node::read(interface) };
+        let (metal4, sampler) = if is_sampler {
+            (FlowMetal4Node::empty(), unsafe { FlowMetal4Sampler::read(vtable.runtime_interface.cast()) })
+        } else {
+            (unsafe { FlowMetal4Node::read(vtable.runtime_interface.cast()) }, FlowMetal4Sampler::empty())
+        };
         let node = Arc::new(ModuleObject { vtable, lifetime, _maker: maker });
-        Ok(Self { id, descriptor, node, metal4, uses_state })
+        Ok(Self { id, descriptor, is_sampler, node, metal4, sampler, uses_state })
     }
 
     /// As Flow does when the graph compiles. The module's `FlowNodeTextures.state` is in `state`; its `state_release`
@@ -120,16 +130,54 @@ impl TestDisplayNode {
         }
     }
 
+    /// As Flow does before a pipeline runs the node; a sampler's function must name a function of a library.
     pub fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
-        let prepare = self.metal4.prepare.expect("the SDK sets prepare");
+        let ctx = self.node.vtable.ctx;
         let device = ptr::from_ref(device).cast_mut().cast();
-        checked(|error| unsafe { prepare(self.node.vtable.ctx, device, error) })
+        if !self.is_sampler {
+            let prepare = self.metal4.prepare.expect("the SDK sets prepare");
+            return checked(|error| unsafe { prepare(ctx, device, error) });
+        }
+        let prepare = self.sampler.prepare.expect("the SDK sets prepare");
+        let mut function = FlowMetal4SamplerFunction::empty();
+        checked(|error| unsafe { prepare(ctx, device, &mut function, error) })?;
+        if function.library.is_null() || unsafe { string(function.name) }.is_empty() {
+            return Err(ModuleError::failed("FlowMetal4SamplerFunction has no library or name"));
+        }
+        Ok(())
+    }
+
+    /// A sampler's `encode`, as Flow calls it each frame: into `uniforms`, with the state of `textures`, which
+    /// `configure` returned.
+    pub fn encode_uniforms(&self, uniforms: &mut [u8], headroom: f64, textures: &NodeTextures) {
+        let Some(encode) = self.sampler.encode else { return };
+        let state = textures.state.as_ref().and_then(|state| state.downcast_ref::<TestNodeState>());
+        let state = state.map_or(ptr::null_mut(), |state| state.state);
+        let length = uniforms.len() as u32;
+        unsafe { encode(self.node.vtable.ctx, uniforms.as_mut_ptr().cast(), length, headroom, state) };
     }
 
     /// The node's own resources, after `prepare`.
     pub fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
-        let set = self.metal4.residency_set.map(|set| unsafe { set(self.node.vtable.ctx) })?;
+        let residency_set = if self.is_sampler { self.sampler.residency_set } else { self.metal4.residency_set };
+        let set = residency_set.map(|set| unsafe { set(self.node.vtable.ctx) })?;
         unsafe { set.cast::<ProtocolObject<dyn MTLResidencySet>>().as_ref() }
+    }
+}
+
+/// Why `DISPLAY_NODE_METAL4` or `DISPLAY_SAMPLER_METAL4` cannot be used, if it cannot.
+#[derive(Clone)]
+struct Refusals {
+    metal4: Option<ModuleError>,
+    sampler: Option<ModuleError>,
+}
+
+impl Refusals {
+    fn of(shared: &Shared) -> Self {
+        Self {
+            metal4: shared.refusal(Capability::DISPLAY_NODE_METAL4),
+            sampler: shared.refusal(Capability::DISPLAY_SAMPLER_METAL4),
+        }
     }
 }
 
@@ -163,8 +211,9 @@ pub struct TestNodeType {
     node_type: Arc<ModuleObject<FlowNodeType>>,
     /// What every node id starts with: the module's id and a dot.
     id_prefix: String,
-    /// Why `DISPLAY_NODE` or `DISPLAY_NODE_METAL4` cannot be used, if either cannot.
+    /// Why `DISPLAY_NODE` cannot be used, if it cannot.
     display_refusal: Option<ModuleError>,
+    refusals: Refusals,
     uses_state: bool,
 }
 
@@ -202,9 +251,8 @@ impl Component for TestNodeType {
         }
         Ok(Self {
             id_prefix: format!("{}.", shared.module_id),
-            display_refusal: shared
-                .refusal(Capability::DISPLAY_NODE)
-                .or_else(|| shared.refusal(Capability::DISPLAY_NODE_METAL4)),
+            display_refusal: shared.refusal(Capability::DISPLAY_NODE),
+            refusals: Refusals::of(shared),
             uses_state: shared.refusal(Capability::DISPLAY_NODE_STATE).is_none(),
             node_type: ModuleObject::new(vtable, lifetime),
             id,
@@ -292,8 +340,8 @@ impl Sink<'_> {
         }
         let vtable = unsafe { FlowDisplayNode::read(node) };
         let maker: Arc<dyn Any + Send + Sync> = node_type.node_type.clone();
-        let made =
-            TestDisplayNode::read(id, vtable, node_type.node_type.lifetime.clone(), node_type.uses_state, Some(maker))?;
+        let lifetime = node_type.node_type.lifetime.clone();
+        let made = TestDisplayNode::read(id, vtable, lifetime, node_type.uses_state, Some(maker), &node_type.refusals)?;
         self.nodes.lock().unwrap_or_else(PoisonError::into_inner).push(made);
         Ok(())
     }

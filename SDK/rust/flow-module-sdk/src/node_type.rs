@@ -4,7 +4,7 @@
 use crate::abi::{AbiStruct, bytes, drop_context, guard, into_context, report, slice};
 use crate::error::{ErrorCode, ModuleError};
 use crate::host::ModuleHost;
-use crate::node::{Metal4ShaderNode, PropertyValue, made_node, pass_display_node};
+use crate::node::{EntryNode, PropertyValue, ShaderNode, made_node, pass_display_node, pass_sampler_node};
 use flow_module_sdk_sys::*;
 #[cfg(feature = "testing")]
 use serde_json::Map;
@@ -43,7 +43,7 @@ pub type NodeArguments = BTreeMap<String, PropertyValue>;
 
 /// A kind of node users add to `render.display-nodes`, each entry an instance with its own arguments, e.g. a shader with
 /// its settings (`ComponentRegistry::register_node_type`, capability `NODE_TYPE`; its nodes need `DISPLAY_NODE` and
-/// `DISPLAY_NODE_METAL4`). Flow lists it in `render.node-types`; its entries' nodes run within their hook in the order
+/// `DISPLAY_NODE_METAL4`, its samplers `DISPLAY_SAMPLER_METAL4`). Flow lists it in `render.node-types`; its entries' nodes run within their hook in the order
 /// of the list. Its methods take `&self`, as Flow may call several at once.
 pub trait NodeType: Send + Sync + 'static {
     /// What entries name in `type`: the module's id, a dot, and a name (`ModuleHost::component_id`).
@@ -56,11 +56,11 @@ pub trait NodeType: Send + Sync + 'static {
     /// its `arguments` (one per parameter, normalized by `parameters`), in the order they run within a hook; their ids
     /// start with the module's id and a dot, and entries may share them. Fail to leave the entry out; Flow's statistics
     /// show why. Flow drops the nodes once it no longer uses the entry's, e.g. once it is removed.
-    fn make(&self, arguments: &NodeArguments) -> Result<Vec<Box<dyn Metal4ShaderNode>>, ModuleError>;
+    fn make(&self, arguments: &NodeArguments) -> Result<Vec<EntryNode>, ModuleError>;
     /// Main thread; must not block: whether `nodes`, which `make` returned for an entry, take its changed `arguments`
     /// instead of being made again; `false` by default. They then receive them in `NodeContext::arguments` and must not
     /// change what `encode` reads, which an earlier plan may still use.
-    fn update(&self, _nodes: &[&dyn Metal4ShaderNode], _arguments: &NodeArguments) -> bool {
+    fn update(&self, _nodes: &[&dyn ShaderNode], _arguments: &NodeArguments) -> bool {
         false
     }
 }
@@ -94,14 +94,17 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
                 .add_display_node
                 .ok_or_else(|| ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot add display nodes"))?;
             let arguments = arguments_from_json(unsafe { bytes(arguments) }, &bridge.parameters)?;
+            let (host, passes_state) = (bridge.host, bridge.passes_state);
             for node in bridge.node_type.make(&arguments)? {
-                pass_display_node(
-                    node,
-                    bridge.host,
-                    bridge.passes_state,
-                    bridge.parameters.clone(),
-                    |id, node, error| unsafe { add(sink.ctx, id, node, error) },
-                )?;
+                let add = |id, node, error| unsafe { add(sink.ctx, id, node, error) };
+                match node {
+                    EntryNode::Shader(node) => {
+                        pass_display_node(node, host, passes_state, bridge.parameters.clone(), add)
+                    }
+                    EntryNode::Sampler(node) => {
+                        pass_sampler_node(node, host, passes_state, bridge.parameters.clone(), add)
+                    }
+                }?;
             }
             Ok(FLOW_OK)
         })
@@ -115,8 +118,8 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
         guard(0, || {
             let bridge = unsafe { &*ctx.cast::<NodeTypeBridge<T>>() };
             let Ok(arguments) = arguments_from_json(unsafe { bytes(arguments) }, &bridge.parameters) else { return 0 };
-            // Flow passes the nodes `make` added, each a `Box<dyn Metal4ShaderNode>`'s bridge.
-            let nodes: Vec<&dyn Metal4ShaderNode> =
+            // Flow passes the nodes `make` added, each a bridge.
+            let nodes: Vec<&dyn ShaderNode> =
                 unsafe { slice(nodes, count) }.iter().map(|node| unsafe { made_node(*node) }).collect();
             u8::from(bridge.node_type.update(&nodes, &arguments))
         })

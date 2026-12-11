@@ -6,11 +6,12 @@ import Metal
 /// What the nodes' `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
 enum Recorded: Int {
     case encode, textures, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame, scratch
-    case invertEncode
+    case invertEncode, samplerEncode
 
     static let names = [
         "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y", "probe_binding_multiplier", "probe_input_offset_x",
         "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame", "probe_scratch", "invert_encode",
+        "sampler_encode",
     ]
 }
 
@@ -81,6 +82,36 @@ final class SDKInvertNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
     }
 }
 
+/// Draws as invert in a pass of Flow's, subtracting from the white its `encode` writes.
+final class SDKSamplerNode: CountedNode, Metal4SamplerNode, @unchecked Sendable {
+    let descriptor = NodeDescriptor(id: "\(moduleID).sampler", hook: .scaled)
+    let host: ModuleHost
+    private let library = Prepared<any MTLLibrary>()
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        guard let library = try? host.resourcesDirectory().appending(path: "Invert.metallib"),
+              FileManager.default.fileExists(atPath: library.path(percentEncoded: false))
+        else { throw ModuleError(.failed, "no Invert.metallib") }
+        return NodeTextures(output: input)
+    }
+
+    func prepare(device: any MTLDevice) throws -> Metal4SamplerFunction {
+        count("sampler_prepare")
+        try library.make(for: device) { try host.makeShaderLibrary(device: device) }
+        // swiftlint:disable:next force_unwrapping - Made above.
+        return Metal4SamplerFunction(library: library.value!, name: "flow_invert_sample")
+    }
+
+    func encode(_ pass: Metal4SamplerPass) {
+        record(.samplerEncode, recorded[Recorded.samplerEncode.rawValue] + 1)
+        pass.storeUniform(SIMD4<Float>(repeating: 1), at: 0)
+    }
+}
+
 /// Makes `passes` nodes that draw as invert; counts its release in "inversion_destroy".
 final class SDKInversionType: NodeType, @unchecked Sendable {
     // @unchecked Sendable: immutable.
@@ -100,14 +131,14 @@ final class SDKInversionType: NodeType, @unchecked Sendable {
         count("inversion_destroy")
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
         count("inversion_make")
         let passes = Int(arguments["passes"]?.double ?? 0)
         store("inversion_passes", Int64(passes))
         return (0..<passes).map { _ in SDKInvertNode(host: host, id: id) }
     }
 
-    func update(_ nodes: [any Metal4ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
+    func update(_ nodes: [any ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
         count("inversion_update")
         return nodes.count == Int(arguments["passes"]?.double ?? 0)
     }
