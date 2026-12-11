@@ -344,4 +344,5 @@ final class RejectingComponentRegistry: ComponentRegistry {
     func register(_ node: any RenderNode) throws(RegistrationError) { throw error }
     func unregister(_ node: any RenderNode) throws(RegistrationError) { throw error }
     func register(_ type: any NodeType) throws(RegistrationError) { throw error }
+    func unregister(_ type: any NodeType) throws(RegistrationError) { throw error }
 }

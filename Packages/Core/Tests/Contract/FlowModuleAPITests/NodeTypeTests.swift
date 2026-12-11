@@ -15,6 +15,13 @@ private struct StubNodeType: NodeType {
 struct NodeTypeTests {
     static let radius = NodeParameter(name: "radius", title: "Radius", kind: .number(1...8, isInteger: true), defaultValue: .int(2))
 
+    /// A type that does not say otherwise runs in the Frame Graph and makes new nodes for changed arguments.
+    @MainActor @Test func defaultsAreFrameAndNoUpdate() {
+        let type = StubNodeType(parameters: [])
+        #expect(type.graph == .frame)
+        #expect(!type.update([], with: ["radius": .int(3)]))
+    }
+
     @Test func validParametersHaveNoProblem() {
         let script = NodeParameter(name: "script", title: "Script", kind: .file(extensions: ["vpy"]), defaultValue: .string(""))
         #expect(StubNodeType(parameters: [Self.radius, script]).parameterProblem == nil)

@@ -25,10 +25,14 @@ private final class StubFrameRuntime: FrameRuntime {
 }
 
 private final class StubShaderNode: ShaderNode {
-    let descriptor = NodeDescriptor(id: "stub", placement: .display(.main))
+    let descriptor: NodeDescriptor
     let runtime = RuntimeID("display")
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
     func setQuality(_ level: Int) {}
+
+    init(_ id: String = "stub") {
+        descriptor = NodeDescriptor(id: id, placement: .display(.main))
+    }
 }
 
 /// Node types, nodes, and Frame Graph runtimes register like other components (docs/architecture/modules.md#module-api).
@@ -53,10 +57,39 @@ struct ComponentStoreTests {
         #expect(throws: RegistrationError.revoked) { try registrar.register(StubNodeType(id: "late")) }
     }
 
+    /// A module removes its own types by id; another owner's, or after revocation, stay as they are.
+    @Test func nodeTypesUnregisterById() throws {
+        let alpha = RegistrationOwner(id: "alpha"), beta = RegistrationOwner(id: "beta")
+        let registrar = store.makeRegistrar(owner: alpha)
+        try registrar.register(StubNodeType(id: "a"))
+        try registrar.register(StubNodeType(id: "b"))
+        let revision = store.revision
+        try store.makeRegistrar(owner: beta).unregister(StubNodeType(id: "a"))
+        #expect(store.revision == revision)
+        try registrar.unregister(StubNodeType(id: "a"))
+        #expect(store.nodeTypes.map(\.id) == ["b"])
+        #expect(store.revision == revision + 1)
+        try registrar.register(StubNodeType(id: "a"))
+
+        store.removeAll(ownedBy: alpha)
+        #expect(throws: RegistrationError.revoked) { try registrar.unregister(StubNodeType(id: "a")) }
+    }
+
+    /// `render.scale` and the like choose a node by id, so ids are unique across owners until unregistered.
+    @Test func nodeIDsAreUnique() throws {
+        let alpha = RegistrationOwner(id: "alpha"), beta = RegistrationOwner(id: "beta")
+        let first = StubShaderNode("sharpen")
+        try store.makeRegistrar(owner: alpha).register(first)
+        #expect(throws: RegistrationError.duplicate("sharpen")) { try store.makeRegistrar(owner: beta).register(StubShaderNode("sharpen")) }
+        try store.makeRegistrar(owner: alpha).unregister(first)
+        try store.makeRegistrar(owner: beta).register(StubShaderNode("sharpen"))
+        #expect(store.renderNodes.count == 1)
+    }
+
     /// A module replaces its own nodes; another owner's, or after revocation, stay as they are.
     @Test func nodesUnregisterByIdentity() throws {
         let alpha = RegistrationOwner(id: "alpha"), beta = RegistrationOwner(id: "beta")
-        let first = StubShaderNode(), second = StubShaderNode()
+        let first = StubShaderNode("first"), second = StubShaderNode("second")
         let registrar = store.makeRegistrar(owner: alpha)
         try registrar.register(first)
         try registrar.register(second)

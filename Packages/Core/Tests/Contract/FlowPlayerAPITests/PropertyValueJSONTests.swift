@@ -44,6 +44,7 @@ struct PropertyValueJSONTests {
             id: "blur",
             title: "Blur",
             runtime: "mock",
+            graph: .display,
             parameters: [NodeParameter(name: "script", title: "Script", kind: .file(extensions: ["vpy"]), defaultValue: .string(""))],
             files: ["script": ["a.vpy"]]
         )
@@ -52,7 +53,7 @@ struct PropertyValueJSONTests {
             "kind": .string("file"), "name": .string("script"), "title": .string("Script"),
         ]
         #expect(Self.roundTrip(.nodeType(type)) == .object([
-            "addable": .bool(true), "id": .string("blur"), "parameters": .array([.object(parameter)]),
+            "addable": .bool(true), "graph": .string("display"), "id": .string("blur"), "parameters": .array([.object(parameter)]),
             "runtime": .string("mock"), "title": .string("Blur"),
         ]))
     }

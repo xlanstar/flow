@@ -253,8 +253,8 @@ flowchart LR
 
 節點模型重構（步驟見[實作計畫](implementation-plan.md#下一步建議順序)）：使用者 shader 只是來源不同的節點類型，與模組的 Display 類型進同一份清單，核心契約不留其專屬欄位。
 
-- **類型與實例**：`NodeType.graph`（`.frame`／`.display`）決定實例進哪張圖，`render.node-types` 列出全部類型並帶 `graph`。實例是清單的一項 `{type, bypass, …參數}`：Frame 在 `render.frame-nodes`，Display 在 `render.display-nodes`（可保存），兩者共用項目格式與正規化，另一張圖的類型在編譯時略過。兩份清單對應兩張圖的順序語意（[ADR 4](../docs/architecture.md#架構決策)），且 `FramePlan.Node` 依項目索引比較，合為一份時加入 Display 實例會重建 Frame Graph。`ComponentRegistry` 另加 `unregister(_: any NodeType)`。
-- **固定節點**：模組直接註冊、沒有實例參數的節點保留，用於獨占 hook 的候選（`render.scale` 等的選項）與以 Property 控制的常駐效果（`render.sharpen`）：單選是選單，清單的實例也不能以 `input.conf`、`cycle` 指定。實例的節點掛在 `scale`、`tonemap`、`dither` 時略過。固定節點的 id 重複註冊拋 `.duplicate`。
+- **類型與實例**：`NodeType.graph` 決定實例進哪張圖（見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)）。實例是清單的一項 `{type, bypass, …參數}`：Frame 在 `render.frame-nodes`，Display 在 `render.display-nodes`（可保存），兩者共用項目格式與正規化，Display 清單中 Frame 的類型在編譯時略過。兩份清單對應兩張圖的順序語意（[ADR 4](../docs/architecture.md#架構決策)），且 `FramePlan.Node` 依項目索引比較，合為一份時加入 Display 實例會重建 Frame Graph。
+- **固定節點**：模組直接註冊、沒有實例參數的節點保留，用於獨占 hook 的候選（`render.scale` 等的選項）與以 Property 控制的常駐效果（`render.sharpen`）：單選是選單，清單的實例也不能以 `input.conf`、`cycle` 指定。實例的節點掛在 `scale`、`tonemap`、`dither` 時略過。
 - **順序**：Frame 依清單。Display 依 hook；同一 hook 內先固定節點（偏好順序），再依 `render.display-nodes` 的順序排實例，同一實例的節點依 `make` 回傳的順序；核心以實例的索引排序，不經 descriptor（取代 `NodeDescriptor.userOrder`）。
 - **建立**：Display 實例由核心在清單或類型改變時於背景（GCD，`make` 可阻塞）`make`，完成後連同固定節點交給 `DisplayBinding.setNodes`，期間舊節點照常；一次一個建置。`bypass` 的實例保留節點、不交給 plan，一組節點換新只通知一次。`make` 失敗與類型不存在同 Frame 清單，列在 `PlayerStatistics.nodes`。
 - **沿用**：依序（1）同一次註冊（核心為每次註冊編號，重新註冊即不同）、參數相同的前一次實例，依清單順序各取第一個未用者，排序不重建；（2）其餘項目若前一次同一索引的實例為同一次註冊且未被取用，問 `update`；（3）否則 `make`。
@@ -464,7 +464,7 @@ flowchart LR
 
 ```swift
 protocol ComponentRegistry {                    // 另加 register(_:) overload
-    // 外部字幕來源；NodeType 的 overload 已在契約（另加 unregister，見節點類型與參數），FrameRuntime 沿用 NodeRuntime 的 overload
+    // 外部字幕來源；NodeType 的 overload 與 unregister 已在契約，FrameRuntime 沿用 NodeRuntime 的 overload
 }
 ```
 

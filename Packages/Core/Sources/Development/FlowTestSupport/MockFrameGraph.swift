@@ -73,6 +73,7 @@ public struct MockNodeType: NodeType {
     public let id: String
     public let title: LocalizedStringResource
     public let runtime: RuntimeID
+    public let graph: NodeGraph
     public let parameters: [NodeParameter]
     public let failsToMake: Bool
     /// What `files(for:)` returns, by parameter name.
@@ -82,6 +83,7 @@ public struct MockNodeType: NodeType {
     public init(
         _ id: String,
         runtime: RuntimeID = RuntimeID("mock-frame"),
+        graph: NodeGraph = .frame,
         parameters: [NodeParameter] = [],
         files: [String: [String]] = [:],
         failsToMake: Bool = false,
@@ -90,6 +92,7 @@ public struct MockNodeType: NodeType {
         self.id = id
         title = LocalizedStringResource(stringLiteral: id)
         self.runtime = runtime
+        self.graph = graph
         self.parameters = parameters
         self.files = files
         self.failsToMake = failsToMake

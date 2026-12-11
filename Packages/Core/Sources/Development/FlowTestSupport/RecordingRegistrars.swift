@@ -54,8 +54,14 @@ public final class RecordingComponentRegistrar: ComponentRegistry {
     public func register(_ factory: any SubtitleRendererFactory) { subtitleRenderers.append(factory) }
     public func register(_ factory: any AudioOutputFactory) { audioOutputs.append(factory) }
     public func register(_ factory: any PresenterFactory) { presenters.append(factory) }
-    public func register(_ node: any RenderNode) { renderNodes.append(node) }
     public func unregister(_ node: any RenderNode) { renderNodes.removeAll { $0 === node } }
+
+    /// Rejects a second node with the same `descriptor.id`, as the host does.
+    public func register(_ node: any RenderNode) throws(RegistrationError) {
+        let id = node.descriptor.id
+        guard !renderNodes.contains(where: { $0.descriptor.id == id }) else { throw .duplicate(id) }
+        renderNodes.append(node)
+    }
 
     /// Rejects a second runtime with the same `id`, as the host does.
     public func register(_ runtime: any NodeRuntime) throws(RegistrationError) {
@@ -69,6 +75,8 @@ public final class RecordingComponentRegistrar: ComponentRegistry {
         guard !nodeTypes.contains(where: { $0.id == type.id }) else { throw .duplicate(type.id) }
         nodeTypes.append(type)
     }
+
+    public func unregister(_ type: any NodeType) { nodeTypes.removeAll { $0.id == type.id } }
 }
 
 /// Records a module's properties, commands, and bindings; ignores `publish`.

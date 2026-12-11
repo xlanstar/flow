@@ -11,8 +11,8 @@ extension PlayerSession {
         player.publish(.playbackSchemes, Set(store.mediaSourceFactories.flatMap(\.schemes)).sorted())
     }
 
-    /// `render.scalers`, `render.tonemappers`, and `render.ditherers`: ids of the nodes at those hooks, once each, in
-    /// preference order.
+    /// `render.scalers`, `render.tonemappers`, and `render.ditherers`: ids of the nodes at those hooks, in preference
+    /// order.
     func publishNodeChoices() {
         player.publish(.renderScalers, nodeIDs(at: .scale))
         player.publish(.renderToneMappers, nodeIDs(at: .tonemap))
@@ -28,19 +28,15 @@ extension PlayerSession {
                 if case .file = parameter.kind { files[parameter.name] = type.files(for: parameter.name) }
             }
             return PlayerNodeType(
-                id: type.id, title: type.title, runtime: type.runtime.rawValue, parameters: type.parameters, files: files,
-                isAddable: type.isAddable
+                id: type.id, title: type.title, runtime: type.runtime.rawValue, graph: type.graph, parameters: type.parameters,
+                files: files, isAddable: type.isAddable
             )
         }
         player.publish(.renderNodeTypes, types)
     }
 
     private func nodeIDs(at hook: Hook) -> [String] {
-        var ids: [String] = []
-        for node in store.renderNodes where node.descriptor.placement == .display(hook) && !ids.contains(node.descriptor.id) {
-            ids.append(node.descriptor.id)
-        }
-        return ids
+        store.renderNodes.filter { $0.descriptor.placement == .display(hook) }.map(\.descriptor.id)
     }
 
     /// `video.display-size`: from the track, not the display plan, so it is known before the first layout.

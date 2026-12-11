@@ -307,6 +307,9 @@ public struct NodeContext: Sendable, Equatable {
     public var targetPeak: Double?
     /// The textures of `NodeDescriptor.bindings`, by name.
     public var bindings: [DisplayTextureName: NodeSpec]
+    /// The arguments of the instance its `NodeType` made it for, as `make` or `update` got them; empty for a node a
+    /// module registers itself.
+    public var arguments: [String: PropertyValue]
 
     public init(
         hook: Hook,
@@ -314,7 +317,8 @@ public struct NodeContext: Sendable, Equatable {
         properties: [String: PropertyValue] = [:],
         sourcePeak: Double? = nil,
         targetPeak: Double? = nil,
-        bindings: [DisplayTextureName: NodeSpec] = [:]
+        bindings: [DisplayTextureName: NodeSpec] = [:],
+        arguments: [String: PropertyValue] = [:]
     ) {
         self.hook = hook
         self.scaledSize = scaledSize
@@ -322,5 +326,6 @@ public struct NodeContext: Sendable, Equatable {
         self.sourcePeak = sourcePeak
         self.targetPeak = targetPeak
         self.bindings = bindings
+        self.arguments = arguments
     }
 }

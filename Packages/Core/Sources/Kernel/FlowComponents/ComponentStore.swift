@@ -205,10 +205,16 @@ public final class ComponentStore {
         revision += 1
     }
 
-    fileprivate func remove(_ node: any RenderNode, owner: RegistrationOwner, generation: Int) throws(RegistrationError) {
+    fileprivate func remove<Value>(
+        _ type: Value.Type,
+        owner: RegistrationOwner,
+        generation: Int,
+        where matches: (Value) -> Bool
+    ) throws(RegistrationError) {
         guard !isRevoked(owner, generation: generation) else { throw .revoked }
         let count = entries.count
-        entries.removeAll { $0.owner == owner && ($0.value as? any RenderNode) === node }
+        let key = ObjectIdentifier(type)
+        entries.removeAll { $0.owner == owner && $0.type == key && ($0.value as? Value).map(matches) == true }
         if entries.count != count { revision += 1 }
     }
 
@@ -255,9 +261,16 @@ public struct ComponentRegistrar: ComponentRegistry {
         try add(runtime, as: (any NodeRuntime).self)
     }
 
-    public func register(_ node: any RenderNode) throws(RegistrationError) { try add(node, as: (any RenderNode).self) }
+    public func register(_ node: any RenderNode) throws(RegistrationError) {
+        guard !isRevoked else { throw .revoked }
+        let id = node.descriptor.id
+        // `render.scale` and the like choose a node by id.
+        guard !store.renderNodes.contains(where: { $0.descriptor.id == id }) else { throw .duplicate(id) }
+        try add(node, as: (any RenderNode).self)
+    }
+
     public func unregister(_ node: any RenderNode) throws(RegistrationError) {
-        try store.remove(node, owner: owner, generation: generation)
+        try store.remove((any RenderNode).self, owner: owner, generation: generation) { $0 === node }
     }
 
     public func register(_ type: any NodeType) throws(RegistrationError) {
@@ -265,6 +278,11 @@ public struct ComponentRegistrar: ComponentRegistry {
         guard !isRevoked else { throw .revoked }
         guard store.nodeType(type.id) == nil else { throw .duplicate(type.id) }
         try add(type, as: (any NodeType).self)
+    }
+
+    public func unregister(_ type: any NodeType) throws(RegistrationError) {
+        let id = type.id
+        try store.remove((any NodeType).self, owner: owner, generation: generation) { $0.id == id }
     }
 
     private func add<Value>(_ value: Value, as type: Value.Type) throws(RegistrationError) {

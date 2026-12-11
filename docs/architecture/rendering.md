@@ -83,7 +83,7 @@ flowchart LR
 
 ## 節點類型與參數
 
-使用者加入的是節點類型，`render.frame-nodes` 每一項以參數建立一個實例；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本）。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊、以全域 Property（`render.sharpen`）設定；`render.node-types` 只列 `NodeType`。
+使用者加入的是節點類型，`render.frame-nodes` 每一項以參數建立一個實例；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本）。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊（`render.scale` 等依 `descriptor.id` 選擇，id 重複時拋 `.duplicate`）、以全域 Property（`render.sharpen`）設定；`render.node-types` 只列 `NodeType`。
 
 ```swift
 // FlowModuleAPI；經 ComponentRegistry.register(_:) 註冊，id 重複時拋 .duplicate
@@ -91,6 +91,7 @@ public protocol NodeType: Sendable {
     var id: String { get }                       // 清單項目的 type，如 vapoursynth.script
     var title: LocalizedStringResource { get }
     var runtime: RuntimeID { get }
+    var graph: NodeGraph { get }                 // 實例所在的圖：.frame（預設）或 .display，不必 make 即知
     var parameters: [NodeParameter] { get }
     var isAddable: Bool { get }                  // false 時由模組自己寫入（如 SVP），前端不列為可加入；預設 true
     /// main actor 以外的任何執行緒，可同時多個、可阻塞；參數（不含 type、bypass）已依 parameters 正規化。一個實例可為多個節點
@@ -113,9 +114,9 @@ public struct NodeParameter: Sendable, Equatable {
 }
 ```
 
-- **清單**：`render.frame-nodes` 為物件陣列（`[{type, bypass, …參數}]`），可保存、只寫在 `settings.json`，不做單檔覆寫；值為 `PropertyValue.object`（鍵有序），`settings.json`、MCP 與正規化依類型的參數驗證，不用 mpv `vf` 的字串語法（需要跳脫規則）。唯讀的 `render.node-types` 列出已註冊的類型（`PlayerNodeType`），模組啟用、停用時更新。
+- **清單**：`render.frame-nodes` 為物件陣列（`[{type, bypass, …參數}]`），可保存、只寫在 `settings.json`，不做單檔覆寫；值為 `PropertyValue.object`（鍵有序），`settings.json`、MCP 與正規化依類型的參數驗證，不用 mpv `vf` 的字串語法（需要跳脫規則）。唯讀的 `render.node-types` 列出已註冊的類型（`PlayerNodeType`，含 `graph`），模組啟用、停用時更新。
 - **正規化**：`FlowController` 寫入清單時依 `render.node-types` 中類型的 `parameters` 處理（`PlayerNodeType.normalize`），規則同其他 Property：數值超出範圍取最近的值，型別不符改用預設值並列入設定問題（`SettingsIssue.invalidParts`，如 `[0].radius`）；缺的參數補預設值，`bypass` 缺時為 `false`；沒有字串 `type` 的項目使整個值無效；未知的鍵與不存在的類型原樣保留。類型晚於清單出現時（模組後啟用），各層的值依新類型重新正規化。模組的參數由 `NodeType.parameterProblem` 檢查（重名、`type`／`bypass`、數值範圍不是有限值或整數超出 `Int`、預設值不合其種類），註冊時不合即停止。
-- **編譯**：引擎只把類型的參數（依名稱）交給 `make`；`bypass` 為 `true`、類型不存在（模組已停用）、`make` 拋錯或沒有節點的項目略過並附原因，`descriptor.placement` 不是 `.frame` 或 runtime 不是 `FrameRuntime` 的節點同樣略過（見 [Frame Graph](#frame-graph)）。參數改變使 plan 不同，以新的實例重建。
+- **編譯**：引擎只把類型的參數（依名稱）交給 `make`；`bypass` 為 `true`、類型不存在（模組已停用）、類型的 `graph` 為 `.display`（不呼叫 `make`）、`make` 拋錯或沒有節點的項目略過並附原因，`descriptor.placement` 不是 `.frame` 或 runtime 不是 `FrameRuntime` 的節點同樣略過（見 [Frame Graph](#frame-graph)）。參數改變使 plan 不同，以新的實例重建。
 - **檔案參數**：只引用已匯入的腳本與 shader（以匯入時的名稱，`""` 為未選），不收任意路徑（含 `/` 或以 `.` 開頭的值無效）：清單可經 MCP、CLI、`flow://` 寫入，收路徑等於讓它們執行任意 Python。匯入只在介面以開檔或拖放進行；`NodeType.files(for:)` 列出已匯入的名稱，`render.node-types` 的 `PlayerNodeType.files` 依參數名稱帶出，匯入經模組的 `NodeFileImporter`（見 [Module UI](modules.md#module-ui)）。
 
 ## Display Graph

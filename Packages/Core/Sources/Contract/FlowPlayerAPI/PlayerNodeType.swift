@@ -1,5 +1,11 @@
 public import Foundation
 
+/// The graph a node type's instances run in.
+public enum NodeGraph: String, Sendable, Hashable {
+    case frame
+    case display
+}
+
 /// A node type modules offer, listed in `render.node-types`: what a `render.frame-nodes` entry names in `type`; each
 /// entry is an instance with its own arguments.
 public struct PlayerNodeType: Sendable, Equatable {
@@ -8,6 +14,8 @@ public struct PlayerNodeType: Sendable, Equatable {
     public var title: LocalizedStringResource
     /// The `RuntimeID` of its nodes, e.g. `vapoursynth`.
     public var runtime: String
+    /// The graph its instances run in; the Frame Graph skips an entry of a `.display` type.
+    public var graph: NodeGraph
     /// Keys of its entries besides `type` and `bypass`, in order.
     public var parameters: [NodeParameter]
     /// The names each `.file` parameter takes now, by parameter name: the files imported for it.
@@ -19,6 +27,7 @@ public struct PlayerNodeType: Sendable, Equatable {
         id: String,
         title: LocalizedStringResource,
         runtime: String,
+        graph: NodeGraph = .frame,
         parameters: [NodeParameter] = [],
         files: [String: [String]] = [:],
         isAddable: Bool = true
@@ -26,6 +35,7 @@ public struct PlayerNodeType: Sendable, Equatable {
         self.id = id
         self.title = title
         self.runtime = runtime
+        self.graph = graph
         self.parameters = parameters
         self.files = files
         self.isAddable = isAddable

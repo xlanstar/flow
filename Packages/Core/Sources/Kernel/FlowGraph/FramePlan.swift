@@ -83,7 +83,7 @@ public struct FramePlan: Sendable, Equatable {
 
     /// Compiles normalized `render.frame-nodes` entries with the registered `types` and `runtimes`. Leaves out an entry
     /// in `excluded` (with its reason, e.g. a segment that failed: removing it lets its neighbors merge), bypassed, of a
-    /// type not registered, or whose `make` throws; and a node not placed `.frame` or whose runtime is not in `runtimes`.
+    /// type not registered or of the Display Graph, or whose `make` throws; and a node not placed `.frame` or whose runtime is not in `runtimes`.
     /// `make` gets the entry's value of each of the type's parameters.
     public static func compile(
         _ entries: [PropertyObject],
@@ -136,6 +136,7 @@ public struct FramePlan: Sendable, Equatable {
         if entry["bypass"] == .bool(true) { throw EntrySkipped(reason: "bypassed") }
         guard case .string(let id) = entry["type"] else { throw EntrySkipped(reason: "no type") }
         guard let type = types.first(where: { $0.id == id }) else { throw EntrySkipped(reason: "no node type \(id)") }
+        guard type.graph == .frame else { throw EntrySkipped(reason: "display node type in the Frame list") }
         var arguments: [String: PropertyValue] = [:]
         for parameter in type.parameters {
             arguments[parameter.name] = entry[parameter.name] ?? parameter.defaultValue

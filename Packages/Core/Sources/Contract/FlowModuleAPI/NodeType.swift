@@ -10,14 +10,20 @@ public protocol NodeType: Sendable {
     var title: LocalizedStringResource { get }
     /// The runtime of the nodes `make` returns.
     var runtime: RuntimeID { get }
+    /// The graph its instances run in, known without `make`; `.frame` by default.
+    var graph: NodeGraph { get }
     /// Keys of its entries besides `type` and `bypass`, which no parameter takes.
     var parameters: [NodeParameter] { get }
     /// Whether users add its entries; `false` for one the module writes itself, e.g. SVP's, which editors do not offer.
     var isAddable: Bool { get }
     /// Any thread but the main actor, possibly several at once; may block. The nodes of one entry, from its arguments
-    /// normalized by `parameters` (one per parameter, keyed by name); each node's `descriptor.placement` decides where it
-    /// runs, e.g. one per pass of a shader.
+    /// normalized by `parameters` (one per parameter, keyed by name); each node's `descriptor.placement`, in `graph`,
+    /// decides where it runs, e.g. one per pass of a shader.
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode]
+    /// Whether `nodes`, which `make` returned for an instance, take its changed `arguments` instead of being made again;
+    /// `false` by default. Must not block, e.g. compile; a Display node receives them through `NodeContext.arguments` in
+    /// `configure` and must not change what `encode` reads, which an earlier plan may still use.
+    @MainActor func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool
     /// Control plane. The names the `.file` parameter `parameter` takes now: the files imported for it, e.g. into the
     /// module's storage; listed in `render.node-types`. Imports go through a UI-only importer (`FlowModuleUI`), never a
     /// path in an entry. Called on the main actor at every component change, from launch on: return a list kept in
@@ -26,8 +32,16 @@ public protocol NodeType: Sendable {
 }
 
 extension NodeType {
+    public var graph: NodeGraph {
+        .frame
+    }
+
     public var isAddable: Bool {
         true
+    }
+
+    @MainActor public func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool {
+        false
     }
 
     /// None: a type without `.file` parameters.

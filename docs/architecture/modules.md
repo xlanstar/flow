@@ -182,6 +182,7 @@ public protocol ComponentRegistry {             // 每種元件一個 register(_
     // DemuxerFactory、VideoDecoderFactory、AudioDecoderFactory、SubtitleDecoderFactory、SubtitleRendererFactory、
     // AudioOutputFactory、PresenterFactory、NodeRuntime（DisplayRuntime 等）、RenderNode（見 rendering.md 的 Runtime 介面）
     func unregister(_ node: any RenderNode) throws(RegistrationError)  // 依識別移除自己註冊的節點
+    func unregister(_ type: any NodeType) throws(RegistrationError)    // 依 id 移除自己註冊的節點類型
 }
 
 extension ModuleContext {                       // 經 registry(_:) 取得，get throws(RegistrationError)
@@ -195,7 +196,7 @@ try context.components.register(VTVideoDecoderFactory())
 ```
 
 - **能力可任意組合**：一個模組可同時註冊多種實作並呼叫 API（如 `FlowMetal` 註冊 runtime 與 presenter）。
-- **元件**：`components` 依參數型別分派到該種元件，`NodeRuntime` 的 `id` 重複時拋 `.duplicate`。同時遵循兩種元件協定的型別須以 `as any …` 指定註冊哪一種。節點可隨時註冊與 `unregister`（如依使用者清單換掉一組節點），播放中的媒體以新的節點重新編譯（見 [Hook Points](rendering.md#hook-points)）。
+- **元件**：`components` 依參數型別分派到該種元件，`NodeRuntime`、`NodeType` 與節點（`descriptor.id`）的 id 重複時拋 `.duplicate`。同時遵循兩種元件協定的型別須以 `as any …` 指定註冊哪一種。節點與節點類型可隨時註冊與 `unregister`（如依使用者清單換掉一組節點），播放中的媒體以新的節點重新編譯（見 [Hook Points](rendering.md#hook-points)）。
 - **命名**：`XRegistry` 為模組註冊用的協定（`ComponentRegistry`、`VocabularyRegistry`、`UIRegistry`），`XRegistrar` 為綁定擁有者、可撤銷的實作（`ComponentRegistrar`、`VocabularyRegistrar`、`UIRegistrar`），`XStore` 為所有擁有者的儲存（`ComponentStore`、`ModuleViewStore`），以 `makeRegistrar(owner:)` 建立 registrar、`removeAll(ownedBy:)` 撤銷。
 - **Vocabulary**：實作在 `FlowController`，`ModuleHost` 不依賴它，故由 composition root 以 `ModuleHost` 的 `vocabulary`（`VocabularyProvider`）在每次啟用時建立，並以 `ComponentRegistrar.onRevoke` 與模組一起撤銷；`FlowPlayer` 以此提供 `VocabularyRegistrar`。
 - **Registry**：`registry(_:)` 用於 host 可不提供的：定義在 `FlowModuleAPI` 依賴以外的 registry（如 UI 框架），由定義它的 target 以 `registry(_:)` 加存取子，`FlowModuleAPI` 不需依賴該 target；以及 `storage`。這些由 composition root 以 `ModuleHost` 的 `registries`（`RegistryProvider`）同樣在每次啟用時建立，registry 並與模組一起撤銷（storage 不需撤銷）。註冊拋 `RegistrationError`，`activate` 照常拋出即可。

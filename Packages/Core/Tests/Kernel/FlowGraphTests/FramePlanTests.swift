@@ -82,6 +82,14 @@ struct FramePlanTests {
         #expect(plan.skipped == [.init(entry: 0, reason: "broken cannot make nodes"), .init(entry: 1, reason: "empty made no nodes")])
     }
 
+    /// An entry of a Display Graph type is left out without `make`.
+    @Test func displayNodeTypesAreSkipped() {
+        let types: [any NodeType] = [MockNodeType("shader", graph: .display, failsToMake: true)]
+        let plan = FramePlan.compile([Self.entry("shader")], types: types, runtimes: [MockFrameRuntime()])
+        #expect(plan.segments.isEmpty)
+        #expect(plan.skipped == [.init(entry: 0, reason: "display node type in the Frame list")])
+    }
+
     /// The Frame Graph takes only nodes placed `.frame` whose runtime is a `FrameRuntime`; the entry's other nodes stay.
     @Test func nodesTheFrameGraphCannotRunAreSkipped() {
         let type = StubNodeType("mixed") {
