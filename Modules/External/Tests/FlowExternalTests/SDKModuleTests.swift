@@ -93,7 +93,7 @@ struct SDKModuleTests {
         #expect(registrar.audioDecoders.map(\.id) == ["com.example.sdk.audio"])
         #expect(registrar.subtitleDecoders.map(\.id) == ["com.example.sdk.subtitle"])
         #expect(registrar.renderNodes.map(\.descriptor.id) == ["invert", "probe", "broken"].map { "com.example.sdk.\($0)" })
-        for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "strength", "invert", "probe", "broken"] {
             #expect(module.fixture.counter("register_\(kind)") == Int64(FLOW_OK), "\(kind)")
         }
         #expect(module.fixture.counter("entry") == 1)
@@ -137,12 +137,13 @@ struct SDKModuleTests {
         let registrar = RecordingComponentRegistrar()
         try NativeModule(bundle: fixture.bundle).activate(registrar.context)
         #expect(fixture.text("module_id") == "com.example.other")
-        for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "strength", "invert", "probe", "broken"] {
             #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
         }
         #expect(fixture
             .text("register_failure") == #"component id "com.example.sdk.broken" must start with "com.example.other." (the manifest's id and a dot)"#)
         #expect(registrar.mediaSources.isEmpty && registrar.subtitleDecoders.isEmpty && registrar.renderNodes.isEmpty)
+        #expect(registrar.vocabulary.properties.isEmpty)
     }
 
     @Test func registersOnlyCapabilitiesFlowHas() async throws {

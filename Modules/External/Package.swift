@@ -40,6 +40,7 @@ let package = Package(
                 .product(name: "FlowMetal", package: "Metal"),
                 .product(name: "FlowModuleABI", package: "ModuleSDK"),
                 .product(name: "FlowModuleFormat", package: "ModuleTools"),
+                .product(name: "FlowPlayerAPI", package: "Core"),
                 .product(name: "FlowTestSupport", package: "Core"),
             ],
             // SDK/conformance/scenarios as SDKFiles.conformanceScenarios, so the runner needs no checkout.

@@ -35,6 +35,8 @@ impl Capability {
     pub const DISPLAY_NODE_METAL4: Self = capability(FLOW_CAP_DISPLAY_NODE_METAL4);
     /// A node's state for each plan: `NodeTextures::state`, read with `Metal4NodePass::state`.
     pub const DISPLAY_NODE_STATE: Self = capability(FLOW_CAP_DISPLAY_NODE_STATE);
+    /// Properties of the module's own: `ComponentRegistry::register_property`.
+    pub const VOCABULARY_PROPERTY: Self = capability(FLOW_CAP_VOCABULARY_PROPERTY);
 
     /// Every capability above: the default of `FlowModule::USES`.
     pub const ALL: &'static [Self] = &[
@@ -46,6 +48,7 @@ impl Capability {
         Self::DISPLAY_NODE,
         Self::DISPLAY_NODE_METAL4,
         Self::DISPLAY_NODE_STATE,
+        Self::VOCABULARY_PROPERTY,
     ];
 }
 

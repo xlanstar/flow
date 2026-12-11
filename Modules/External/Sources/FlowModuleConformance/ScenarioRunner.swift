@@ -5,6 +5,7 @@ import FlowMetal
 import FlowModuleABI
 import FlowModuleAPI
 import FlowModuleFormat
+import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
 import Metal
@@ -347,6 +348,7 @@ private final class ScenarioSession {
         case FLOW_CAP_AUDIO_DECODER: registrar?.audioDecoders.map(\.id) ?? []
         case FLOW_CAP_SUBTITLE_DECODER: registrar?.subtitleDecoders.map(\.id) ?? []
         case FLOW_CAP_DISPLAY_NODE: registrar?.renderNodes.map(\.descriptor.id) ?? []
+        case FLOW_CAP_VOCABULARY_PROPERTY: registrar?.vocabulary.properties.map(\.name) ?? []
         default: nil
         }
     }
@@ -355,7 +357,7 @@ private final class ScenarioSession {
     private var registrations: [String: [String]] {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER, FLOW_CAP_SUBTITLE_DECODER,
-            FLOW_CAP_DISPLAY_NODE,
+            FLOW_CAP_DISPLAY_NODE, FLOW_CAP_VOCABULARY_PROPERTY,
         ]
         return Dictionary(uniqueKeysWithValues: capabilities.map { ($0, registeredIDs($0) ?? []) })
     }

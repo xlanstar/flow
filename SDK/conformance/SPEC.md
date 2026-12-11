@@ -6,16 +6,17 @@
 
 | 項目 | 值 |
 | --- | --- |
-| id | 各範例自訂（`com.example.synthetic`、`com.example.sdk`、`com.example.sample`、`com.example.rust`）；元件 id 為此字面值加 `.<名稱>`，不取自 `module_id`，故改 manifest 的 id 即測前綴規則 |
-| `uses` | 建置時的元件 capability 與 `x-unknown-to-flow` |
+| id | 各範例自訂（`com.example.synthetic`、`com.example.sdk`、`com.example.sample`、`com.example.rust`）；元件 id 與 Property 名稱為此字面值加 `.<名稱>`，不取自 `module_id`，故改 manifest 的 id 即測前綴規則 |
+| `uses` | 建置時的元件與 Property 的 capability，及 `x-unknown-to-flow` |
 | 入口 | Flow 缺 `media.demuxer` 時回 `FLOW_ERROR_INCOMPATIBLE`「Flow lacks media.demuxer」 |
-| `activate` | log「synthetic module activated」（default），依序註冊下表的元件；被拒的 factory 與節點由模組保留並釋放 |
+| `activate` | log「synthetic module activated」（default），依序註冊下表的元件與 Property；被拒的 factory 與節點由模組保留並釋放 |
 
 | 名稱 | 元件 |
 | --- | --- |
 | `source` | media source，scheme `test`、`TEST2` |
 | `demuxer` | demuxer |
 | `video`、`audio`、`subtitle` | 影像、音訊、字幕 decoder |
+| `strength` | Property（`vocabulary.property`）：double，預設 40，0–100，可保存，summary「Strength of the example's nodes, 0 ... 100 (clamped).」 |
 | `invert`、`probe`、`broken` | Display Graph 節點（`metal4`） |
 
 ## 媒體
@@ -71,7 +72,7 @@ dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，�
 | --- | --- |
 | `entry`、`activate`、`deactivate` | 呼叫次數 |
 | `host_capabilities` | Flow 的 capability 數 |
-| `register_<名稱>` | 該元件註冊的結果（`FLOW_OK` 或錯誤碼） |
+| `register_<名稱>` | 該元件或 Property 註冊的結果（`FLOW_OK` 或錯誤碼） |
 | `factory_destroy`、`source_destroy`、`demuxer_destroy`、`video_destroy`、`audio_destroy`、`subtitle_destroy`、`node_destroy`、`module_destroy` | destroy 次數 |
 | `node_destroy_off_main` | 不在主執行緒的節點 destroy |
 | `used_after_destroy` | `FlowModule.destroy` 之後的呼叫（含再次 destroy） |

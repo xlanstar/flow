@@ -2,6 +2,7 @@ import Foundation
 
 // The JSON of FlowDisplayNode's descriptor and context (flow_module.h): keys are the Swift names, sizes
 // `{width, height}`. The bridge writes descriptors and reads contexts; FlowModuleSDKTesting does the reverse, as Flow.
+// PropertyJSON.swift shares the helpers at the end.
 
 extension NodeDescriptor {
     /// FlowDisplayNode.descriptor; `id` is FlowComponentInfo's.
@@ -138,7 +139,7 @@ extension PropertyValue {
 }
 
 /// `object` as compact JSON; `{}` for what JSON cannot hold, such as NaN, on which JSONSerialization raises.
-private func jsonText(_ object: [String: Any]) -> String {
+func jsonText(_ object: [String: Any]) -> String {
     guard JSONSerialization.isValidJSONObject(object),
           let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     else { return "{}" }
@@ -147,7 +148,7 @@ private func jsonText(_ object: [String: Any]) -> String {
 
 /// Typed reads of a JSON object's keys: a missing key is `nil`, one of another type an error; `null` is `nil` only with
 /// `nullIsMissing` (contexts), as Flow rejects it in descriptors.
-private struct JSONFields {
+struct JSONFields {
     let object: [String: Any]
     let what: String
     let nullIsMissing: Bool

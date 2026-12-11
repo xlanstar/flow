@@ -162,9 +162,11 @@ package final class LoadedImage {
     func activate(_ context: ModuleContext) throws(NativeModuleError) {
         host.setStorage(try? context.storage)
         registry.registry = context.components
+        registry.vocabulary = context.vocabulary
         let (code, message) = withModuleError { module.activate?(module.ctx, registry.vtable, $0) ?? FLOW_ERROR_FAILED }
         guard code == FLOW_OK else {
             registry.registry = nil
+            registry.vocabulary = nil
             throw .failed(code: code, message: message)
         }
         activations += 1
@@ -173,6 +175,7 @@ package final class LoadedImage {
     func deactivate() {
         module.deactivate?(module.ctx)
         registry.registry = nil
+        registry.vocabulary = nil
         activations -= 1
         if isRetired, activations == 0 { releaseLifetime() }
     }

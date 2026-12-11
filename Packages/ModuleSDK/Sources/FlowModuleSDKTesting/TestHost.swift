@@ -42,6 +42,8 @@ public final class TestHost {
     public private(set) var audioDecoders: [TestAudioDecoderFactory] = []
     public private(set) var subtitleDecoders: [TestSubtitleDecoderFactory] = []
     public private(set) var displayNodes: [TestDisplayNode] = []
+    /// Properties of the current activation, in registration order, as Flow read them.
+    public private(set) var properties: [PropertyDescriptor] = []
 
     let state: HostState
     /// What `FlowHost.capabilities` lists.
@@ -155,6 +157,7 @@ public final class TestHost {
     public func audioDecoder(_ name: String) -> TestAudioDecoderFactory? { audioDecoders.first { $0.id == componentID(name) } }
     public func subtitleDecoder(_ name: String) -> TestSubtitleDecoderFactory? { subtitleDecoders.first { $0.id == componentID(name) } }
     public func displayNode(_ name: String) -> TestDisplayNode? { displayNodes.first { $0.id == componentID(name) } }
+    public func property(_ name: String) -> PropertyDescriptor? { properties.first { $0.name == componentID(name) } }
 
     private func componentID(_ name: String) -> String { "\(moduleID).\(name)" }
 
@@ -219,6 +222,7 @@ public final class TestHost {
         audioDecoders = []
         subtitleDecoders = []
         displayNodes = []
+        properties = []
     }
 
     /// Registers a component the module passed, as Flow's registry does.
@@ -247,6 +251,17 @@ public final class TestHost {
     fileprivate func add(_ factory: TestAudioDecoderFactory) { audioDecoders.append(factory) }
     fileprivate func add(_ factory: TestSubtitleDecoderFactory) { subtitleDecoders.append(factory) }
     fileprivate func add(_ node: TestDisplayNode) { displayNodes.append(node) }
+
+    /// Registers a property the module passed, as Flow's registry does.
+    fileprivate func registerProperty(_ json: String) throws(ModuleError) {
+        guard isActive else { throw ModuleError(.revoked, "the module is deactivated") }
+        if let refusal = refusal(of: .vocabularyProperty) { throw refusal }
+        let property = try PropertyDescriptor(json: json, namePrefix: moduleID + ".")
+        guard !properties.contains(where: { $0.name == property.name }) else {
+            throw ModuleError(.duplicate, "\(property.name) is registered")
+        }
+        properties.append(property)
+    }
 }
 
 /// What `FlowHost.ctx` points to. Never freed, like Flow's: the module may call its host at any time.
@@ -463,8 +478,38 @@ final class RegistryState {
                 ))
             }
         }
+        flow.register_property = { ctx, descriptor, failure in
+            RegistryState.registerProperty(ctx, descriptor, failure)
+        }
         vtable.initialize(to: flow)
         vtable.pointee.ctx = Unmanaged.passRetained(self).toOpaque()
+    }
+
+    /// `register_property`, on the main thread; reports a failure in `failure`.
+    private nonisolated static func registerProperty(
+        _ ctx: UnsafeMutableRawPointer?,
+        _ descriptor: FlowStr,
+        _ failure: UnsafeMutablePointer<FlowError>?
+    ) -> Int32 {
+        guard pthread_main_np() != 0 else {
+            HostState.set(failure, "registry called off the main thread")
+            return FLOW_ERROR_FAILED
+        }
+        let json = descriptor.string
+        nonisolated(unsafe) let failure = failure
+        let address = UInt(bitPattern: ctx)
+        return MainActor.assumeIsolated {
+            // swiftlint:disable:next force_unwrapping - The address of this registry.
+            let state = Unmanaged<RegistryState>.fromOpaque(UnsafeRawPointer(bitPattern: address)!).takeUnretainedValue()
+            guard let host = state.host else { return FLOW_ERROR_REVOKED }
+            do throws(ModuleError) {
+                try host.registerProperty(json)
+                return FLOW_OK
+            } catch {
+                HostState.set(failure, error.message)
+                return error.code.rawValue
+            }
+        }
     }
 
     /// One `register_*`: on the main thread, copies `info` and `factory` and lets `add` wrap it; reports a failure in

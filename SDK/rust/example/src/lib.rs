@@ -166,6 +166,7 @@ impl FlowModule for RustModule {
         Capability::SUBTITLE_DECODER,
         Capability::DISPLAY_NODE,
         Capability::DISPLAY_NODE_METAL4,
+        Capability::VOCABULARY_PROPERTY,
         Capability("x-unknown-to-flow"),
     ];
 
@@ -196,6 +197,15 @@ impl FlowModule for RustModule {
         registered("video", components.register_video_decoder(VideoFactory));
         registered("audio", components.register_audio_decoder(AudioFactory));
         registered("subtitle", components.register_subtitle_decoder(SubtitleFactory));
+        registered(
+            "strength",
+            components.register_property(PropertyDescriptor {
+                name: id("strength"),
+                kind: PropertyKind::Double { default: 40.0, range: Some(0.0..=100.0) },
+                savable: true,
+                summary: "Strength of the example's nodes, 0 ... 100 (clamped).".into(),
+            }),
+        );
         registered("invert", components.register_display_node(nodes::InvertNode::new(host)));
         registered("probe", components.register_display_node(nodes::ProbeNode::new(id("probe"))));
         registered("broken", components.register_display_node(nodes::BrokenNode));

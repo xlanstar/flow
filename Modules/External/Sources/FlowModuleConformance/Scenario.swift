@@ -111,7 +111,8 @@ struct ScenarioStep: Decodable {
     var result: Scenario.Code?
     /// Whether the binary is loaded afterwards.
     var loaded: Bool?
-    /// Ids registered, by capability, after `{id}.`; checked for capabilities the module uses.
+    /// Ids (property names for `vocabulary.property`) registered, by capability, after `{id}.`; checked for capabilities
+    /// the module uses.
     var registered: [String: [String]]?
     /// The registrations Flow refused so far, as `<id>: <reason>`.
     var refused: [String]?

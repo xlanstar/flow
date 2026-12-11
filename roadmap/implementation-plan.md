@@ -32,7 +32,7 @@
         3. **使用者 shader 改為類型**：已完成（見 [UserShaders](../docs/architecture/modules.md#usershaders)、[settings.json](../docs/settings.md#settingsjson)）；`ModuleFileList` 以模組註冊，沒有節點的 Display 項目不論有無影像都列在統計。
         4. **清理**：已完成；排序、統計與逾時 bypass 只依實例，核心契約與 MCP `statistics` 不再有使用者 shader 的專屬欄位。
         5. **每 plan 的節點狀態**：已完成（見 [Hook Points](../docs/architecture/rendering.md#hook-points) 的參數、[外部模組](../docs/architecture/modules.md#外部模組)）；`configure` 回傳 `NodeTextures.state`，值改變時 plan 相同也建新 pipeline，ABI 為 `display.node.state`。
-        6. **外部 Property**（`vocabulary.property`）與 SDK。
+        6. **外部 Property**：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）；`register_property` 收 JSON，`FlowComponentRegistry_r2`，Swift 與 Rust SDK 為 `PropertyDescriptor`。
         7. **外部 `NodeType`**（Display）：`register_node_type`（先檢查參數）、`FlowNodeSink`、`update` 與 SDK。
         8. **外部 sampler**：先做原型驗證（可提前），不可行即停下並重新決定；可行則實作 `Metal4SamplerNode.functionKey`、`FlowMetal4Sampler` 與 SDK。
         9. **外部 Frame Graph 節點**：graph 為 frame 的類型、`FlowFrameNode`、`FlowMetal4FilterNode`、`FlowStreamSpec` 與 SDK。

@@ -35,7 +35,8 @@ struct NativeModuleTests {
         #expect(registrar.videoDecoders.map(\.id) == ["com.example.synthetic.video"])
         #expect(registrar.audioDecoders.map(\.id) == ["com.example.synthetic.audio"])
         #expect(registrar.subtitleDecoders.map(\.id) == ["com.example.synthetic.subtitle"])
-        for kind in ["source", "demuxer", "video", "audio", "subtitle"] {
+        #expect(registrar.vocabulary.properties.map(\.name) == ["com.example.synthetic.strength"])
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "strength"] {
             #expect(fixture.counter("register_\(kind)") == Int64(FLOW_OK), "\(kind)")
         }
         #expect(fixture.counter("host_capabilities") == Int64(NativeHost.capabilities.count))
@@ -48,7 +49,7 @@ struct NativeModuleTests {
         let registrar = RecordingComponentRegistrar()
         try NativeModule(bundle: fixture.bundle).activate(registrar.context)
         #expect(fixture.text("module_id") == id)
-        for kind in ["source", "demuxer", "video", "audio", "subtitle", "invert", "probe", "broken"] {
+        for kind in ["source", "demuxer", "video", "audio", "subtitle", "strength", "invert", "probe", "broken"] {
             #expect(fixture.counter("register_\(kind)") == Int64(FLOW_ERROR_FAILED), "\(kind)")
         }
         #expect(fixture.text("register_failure") == #"component id "com.example.synthetic.broken" must start with "\#(id)." (the manifest's id and a dot)"#)
@@ -77,6 +78,12 @@ struct NativeModuleTests {
         module.deactivate()
         #expect(fixture.registerAgain() == FLOW_ERROR_REVOKED)
         #expect(registrar.demuxers.count == 2)
+        // The vocabulary goes with the activation too.
+        let registry = try #require(LoadedImage.loaded(fixture.bundle)?.registry.vtable.pointee)
+        let property = #"{"name": "com.example.synthetic.late", "type": "bool", "default": false, "summary": "Late."}"#
+        let late = withModuleError { error in withFlowStr(property) { registry.register_property(registry.ctx, $0, error) } }
+        #expect(late.code == FLOW_ERROR_REVOKED)
+        #expect(registrar.vocabulary.properties.count == 1)
     }
 
     @Test func registersOnlyCapabilitiesFlowHas() async throws {

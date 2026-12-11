@@ -85,6 +85,8 @@ extern "C" {
 #define FLOW_CAP_DISPLAY_NODE_METAL4 "display.node.metal4"
 /// FlowNodeTextures.state and state_release, FlowMetal4NodePass.state: a node's state for each plan.
 #define FLOW_CAP_DISPLAY_NODE_STATE "display.node.state"
+/// FlowComponentRegistry.register_property: properties of the module's own.
+#define FLOW_CAP_VOCABULARY_PROPERTY "vocabulary.property"
 
 // MARK: Values
 
@@ -863,7 +865,7 @@ typedef struct FlowComponentInfo_r1 {
 /// FLOW_ERROR_REVOKED. Each function needs its capability in both FlowHost.capabilities and FlowModule.uses. Flow
 /// copies `info` and the factory, and calls the factory's `destroy` when it no longer uses it, on any thread, after
 /// every other call returned and every object it made was destroyed. On an error the module keeps the factory.
-typedef struct FlowComponentRegistry_r1 {
+typedef struct FlowComponentRegistry_r2 {
     uint32_t size;
     void *ctx;
     int32_t (*register_media_source)(void *ctx, const FlowComponentInfo *info, const FlowMediaSourceFactory *factory,
@@ -880,6 +882,17 @@ typedef struct FlowComponentRegistry_r1 {
     /// the main thread, and the node may still be called after `deactivate` until then.
     int32_t (*register_display_node)(void *ctx, const FlowComponentInfo *info, const FlowDisplayNode *node,
                                      FlowError *error);
+    /// FLOW_CAP_VOCABULARY_PROPERTY: a property (docs/properties.md) of the module's, until `deactivate`; settings.json,
+    /// MCP, and input.conf set it, and the module's nodes read it through their descriptor's "properties". `descriptor`
+    /// is a JSON object:
+    ///   {"name": "com.example.strength", "type": "double", "default": 40, "minimum": 0, "maximum": 100,
+    ///    "savable": true, "summary": "Strength, 0 ... 100 (clamped)."}
+    ///   {"name": "com.example.mode", "type": "choice", "choices": ["fast", "best"], "default": "fast", "summary": "..."}
+    /// `name` starts with FlowHost.module_id and a dot. Types: bool, int, double, string, and choice (a string among
+    /// `choices`). `default` is of the type, within the range; int and double clamp values to the optional `minimum` and
+    /// `maximum`. `savable` (false if missing) lets settings.json hold it; `summary` is one English sentence.
+    /// FLOW_ERROR_DUPLICATE if a property of the name exists.
+    int32_t (*register_property)(void *ctx, FlowStr descriptor, FlowError *error);
 } FlowComponentRegistry;
 
 /// The module, filled by the entry point.

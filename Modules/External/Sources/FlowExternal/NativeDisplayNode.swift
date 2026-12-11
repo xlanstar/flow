@@ -238,10 +238,7 @@ final class NativeNodeState: @unchecked Sendable {
 extension NodeDescriptor {
     /// From a FlowDisplayNode's descriptor JSON.
     init(id: String, json: String) throws(NativeModuleError) {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
-            throw .invalid("descriptor: not a JSON object")
-        }
-        let fields = DescriptorFields(object)
+        let fields = try JSONFields(json, "descriptor")
         guard let hookName = try fields.string("hook") else { throw .invalid("descriptor: no hook") }
         guard let hook = NativeDisplayNode.hooks.first(where: { $0.name == hookName })?.hook else {
             throw .invalid("descriptor: unknown hook \(hookName)")
@@ -266,43 +263,6 @@ extension NodeDescriptor {
             bindings: (fields.strings("bindings") ?? []).map(DisplayTextureName.init(rawValue:)),
             savedTexture: fields.string("savedTexture").map(DisplayTextureName.init(rawValue:))
         )
-    }
-}
-
-/// Typed reads of a descriptor's keys: a missing key is `nil`, one of another type an error.
-private struct DescriptorFields {
-    let object: [String: Any]
-
-    init(_ object: [String: Any]) {
-        self.object = object
-    }
-
-    func string(_ key: String) throws(NativeModuleError) -> String? {
-        try value(key, "a string") { $0 as? String }
-    }
-
-    func strings(_ key: String) throws(NativeModuleError) -> [String]? {
-        try value(key, "an array of strings") { $0 as? [String] }
-    }
-
-    func bool(_ key: String) throws(NativeModuleError) -> Bool? {
-        try value(key, "a boolean") { value in
-            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
-            return number.boolValue
-        }
-    }
-
-    func int(_ key: String) throws(NativeModuleError) -> Int? {
-        try value(key, "an integer") { value in
-            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-            return Int(exactly: number.doubleValue)
-        }
-    }
-
-    private func value<Value>(_ key: String, _ type: String, _ cast: (Any) -> Value?) throws(NativeModuleError) -> Value? {
-        guard let value = object[key] else { return nil }
-        guard let cast = cast(value) else { throw .invalid("descriptor: \(key) is not \(type)") }
-        return cast
     }
 }
 

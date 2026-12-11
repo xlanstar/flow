@@ -113,6 +113,19 @@ struct ExternalModuleTests {
         await session.shutdown()
     }
 
+    /// The module's property is the player's while the module is active, normalized as its descriptor says.
+    @Test func propertyLastsAsLongAsTheModule() async throws {
+        let module = try await SyntheticModuleBundle()
+        let harness = try Harness(audio: false, modules: [module.entry])
+        let name = "com.example.synthetic.strength"
+        #expect(harness.player.value(ofProperty: name) == .double(40))
+        try harness.player.set(property: name, to: .double(150))
+        #expect(harness.player.value(ofProperty: name) == .double(100))
+        try harness.host.setEnabled(false, module: SyntheticModuleBundle.id)
+        #expect(harness.player.value(ofProperty: name) == nil)
+        await harness.session.shutdown()
+    }
+
     /// The module's `invert` draws what the built-in `InvertNode` draws; disabled, the module leaves the plan as it was
     /// without nodes.
     @Test(.requiresMetal4) func nodeDrawsAsInvertNode() async throws {

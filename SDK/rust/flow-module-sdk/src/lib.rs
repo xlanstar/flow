@@ -1,6 +1,7 @@
 //! Rust SDK of Flow's third-party modules: traits over `flow_module.h` (re-exported raw as `sys`), named after the Swift
 //! SDK's (`FlowModuleSDK`). A module implements `FlowModule`, exports it with `flow_module!`, and registers factories of
-//! media sources, demuxers, and video, audio, and subtitle decoders, and Display Graph nodes, in `FlowModule::activate`.
+//! media sources, demuxers, and video, audio, and subtitle decoders, Display Graph nodes, and properties in
+//! `FlowModule::activate`.
 //!
 //! - Threads: each trait method keeps the thread rules of the function it bridges, which its bounds reflect: factories,
 //!   media sources, and nodes are `Send + Sync`, and the objects factories make `Send`, each called on one thread at a
@@ -48,6 +49,7 @@ mod module;
 mod node;
 mod node_json;
 mod packet;
+mod property;
 mod registry;
 mod source;
 mod subtitle;
@@ -73,6 +75,7 @@ pub use node::{
     VideoPlane,
 };
 pub use packet::{Packet, SampleTrim};
+pub use property::{PropertyDescriptor, PropertyKind};
 pub use registry::ComponentRegistry;
 pub use source::{HostMediaSource, MediaOpener, MediaSource, MediaSourceFactory};
 pub use subtitle::{

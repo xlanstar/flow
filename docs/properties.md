@@ -6,7 +6,7 @@
 
 - **名稱**：`類別.名稱`（借鏡 mpv），Swift 以 `PropertyKey` 的靜態常數存取（如 `.audioVolume`），或以名稱與 `PropertyValue` 存取。
 - **目錄**：只有登記的 Property 存在；型別、預設值、唯讀、可否保存與正規化都由登記的 `PropertyDescriptor` 決定，自建同名的 `PropertyKey` 改變不了（見[目錄](architecture/player-api.md#commandproperty-系統)）。
-- **擁有者**：核心會讀寫的 Property 內建於 `FlowController`，名稱（`PropertyKey`）在 `FlowPlayerAPI`；`modules.*` 由 `FlowComposition` 登記、`render.sharpen` 由 `FlowEffects` 登記，`vapoursynth.path` 由 `FlowVapourSynth` 登記；只有 App 使用的（`window.fullscreen`、`window.keep-aspect`、`window.statistics`、`mcp.*`）由 `FlowUI` 的 `FrontendVocabulary.flowUI` 登記，模組的經 `ModuleContext.vocabulary` 登記、隨模組停用撤銷，核心不認得它們（見[擁有者](architecture/player-api.md#commandproperty-系統)）。
+- **擁有者**：核心會讀寫的 Property 內建於 `FlowController`，名稱（`PropertyKey`）在 `FlowPlayerAPI`；`modules.*` 由 `FlowComposition` 登記、`render.sharpen` 由 `FlowEffects` 登記，`vapoursynth.path` 由 `FlowVapourSynth` 登記；只有 App 使用的（`window.fullscreen`、`window.keep-aspect`、`window.statistics`、`mcp.*`）由 `FlowUI` 的 `FrontendVocabulary.flowUI` 登記，模組的經 `ModuleContext.vocabulary`（第三方模組為 `register_property`，名稱以模組 id 加 `.` 開頭）登記、隨模組停用撤銷，核心不認得它們（見[擁有者](architecture/player-api.md#commandproperty-系統)）。
 - **未登記**：讀取未登記的 Property 得到值型別的佔位值（`false`、`0`、空值或 `nil`），登記後即為其值。
 - **可寫與唯讀**：可寫 Property 表達使用者意圖，引擎觀察後套用；唯讀 Property 只由引擎回報狀態。
 - **寫入**：先正規化（如超出範圍取最近的值）再存入；未登記、唯讀或無效值拋 `PropertyError`。依名稱寫入時，數字可寫入整數 Property（須為整數）與時間 Property（秒）。未開啟媒體時照常存入，開檔時套用。

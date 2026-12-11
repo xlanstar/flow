@@ -37,6 +37,7 @@ use crate::error::{ErrorCode, ModuleError};
 use crate::host::{Capability, LogLevel, ModuleHost};
 use crate::module::{FlowModule, entry};
 use crate::packet::Packet;
+use crate::property::PropertyDescriptor;
 use crate::registry::ComponentVTable;
 use flow_module_sdk_sys::*;
 use std::ffi::{OsString, c_void};
@@ -127,6 +128,7 @@ impl TestHostBuilder {
             thread: thread::current().id(),
             active: AtomicBool::new(false),
             components: Mutex::new(Components::default()),
+            properties: Mutex::new(Vec::new()),
             lifetime: Mutex::new(Some(lifetime)),
             host: unsafe { ModuleHost::copying(flow) },
             state,
@@ -224,6 +226,17 @@ impl TestHost {
     /// Opens `url` as Flow does: with each media source of its scheme in turn, until one opens it.
     pub fn open(&self, url: &str) -> Result<TestMediaSource, ModuleError> {
         self.shared.open(url)
+    }
+
+    /// The properties of the current activation, in registration order, as Flow read them.
+    pub fn properties(&self) -> Vec<PropertyDescriptor> {
+        self.shared.properties().clone()
+    }
+
+    /// The registered property named `ModuleHost::component_id(name)`, e.g. `"strength"` for `com.example.hello.strength`.
+    pub fn property(&self, name: &str) -> Option<PropertyDescriptor> {
+        let name = self.shared.host.component_id(name);
+        self.properties().into_iter().find(|property| property.name == name)
     }
 
     #[cfg(test)]
@@ -456,6 +469,8 @@ struct Shared {
     thread: ThreadId,
     active: AtomicBool,
     components: Mutex<Components>,
+    /// Those of the current activation, in registration order, as Flow read them.
+    properties: Mutex<Vec<PropertyDescriptor>>,
     /// The host's own hold on the module, until `retire`.
     lifetime: Mutex<Option<Arc<ModuleLifetime>>>,
     /// The SDK's view of this host, for the SDK's wrappers of what it passes the module.
@@ -477,6 +492,11 @@ impl Shared {
         // Released outside the lock: a component's destroy may call the module, which may call this host.
         let components = std::mem::take(&mut *self.components());
         drop(components);
+        self.properties().clear();
+    }
+
+    fn properties(&self) -> MutexGuard<'_, Vec<PropertyDescriptor>> {
+        self.properties.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn open(&self, url: &str) -> Result<TestMediaSource, ModuleError> {
@@ -513,15 +533,7 @@ impl Shared {
 
     /// Flow's checks of a registration but the component's own.
     fn check(&self, capability: Capability, id: &str) -> Result<Arc<ModuleLifetime>, ModuleError> {
-        if thread::current().id() != self.thread {
-            return Err(ModuleError::failed("registry called off the thread that made the TestHost"));
-        }
-        if !self.active.load(Ordering::Relaxed) {
-            return Err(ModuleError::new(ErrorCode::REVOKED, "the module is deactivated"));
-        }
-        if let Some(refusal) = self.refusal(capability) {
-            return Err(refusal);
-        }
+        self.check_active(capability)?;
         if id.is_empty() {
             return Err(ModuleError::failed("a component without an id"));
         }
@@ -532,6 +544,44 @@ impl Shared {
             )));
         }
         self.lifetime().ok_or_else(|| ModuleError::new(ErrorCode::REVOKED, "the module is retired"))
+    }
+
+    /// The thread, the activation, and `capability` on both sides.
+    fn check_active(&self, capability: Capability) -> Result<(), ModuleError> {
+        if thread::current().id() != self.thread {
+            return Err(ModuleError::failed("registry called off the thread that made the TestHost"));
+        }
+        if !self.active.load(Ordering::Relaxed) {
+            return Err(ModuleError::new(ErrorCode::REVOKED, "the module is deactivated"));
+        }
+        self.refusal(capability).map_or(Ok(()), Err)
+    }
+
+    /// `register_property`, as Flow's registry does.
+    fn register_property(&self, json: &str) -> Result<(), ModuleError> {
+        self.check_active(Capability::VOCABULARY_PROPERTY)?;
+        let property = PropertyDescriptor::from_abi_json(json, &format!("{}.", self.module_id))?;
+        let mut properties = self.properties();
+        if properties.iter().any(|registered| registered.name == property.name) {
+            return Err(ModuleError::new(ErrorCode::DUPLICATE, format!("{} is registered", property.name)));
+        }
+        properties.push(property);
+        Ok(())
+    }
+}
+
+/// FlowComponentRegistry.register_property.
+///
+/// # Safety
+/// Flow's arguments, as flow_module.h describes them; `ctx` is the registry's.
+unsafe extern "C" fn register_property(ctx: *mut c_void, descriptor: FlowStr, error: *mut FlowError) -> i32 {
+    let Some(shared) = unsafe { &*ctx.cast::<Weak<Shared>>() }.upgrade() else { return FLOW_ERROR_REVOKED };
+    match shared.register_property(&unsafe { string(descriptor) }) {
+        Ok(()) => FLOW_OK,
+        Err(failure) => {
+            set_error(error, &failure.message);
+            failure.code.0
+        }
     }
 }
 
@@ -612,6 +662,7 @@ macro_rules! components {
             FlowComponentRegistry {
                 ctx: Box::into_raw(Box::new(shared)).cast(),
                 $($register: Some($register),)*
+                register_property: Some(register_property),
                 ..FlowComponentRegistry::empty()
             }
         }

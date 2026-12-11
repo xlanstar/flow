@@ -4,6 +4,7 @@ use crate::demuxer::{DemuxerFactory, demuxer_factory_vtable};
 use crate::error::{ErrorCode, ModuleError};
 use crate::host::{Capability, ModuleHost};
 use crate::node::{Metal4ShaderNode, display_node_vtable, metal4_runtime, metal4_vtable};
+use crate::property::PropertyDescriptor;
 use crate::source::{MediaSourceFactory, media_source_factory_vtable};
 use crate::subtitle::{SubtitleDecoderFactory, subtitle_decoder_factory_vtable};
 use crate::video::{VideoDecoderFactory, video_decoder_factory_vtable};
@@ -82,6 +83,15 @@ impl ComponentRegistry {
             ..display_node_vtable(node, self.host, descriptor.quality_levels, passes_state)
         };
         self.register(self.vtable.register_display_node, vtable, &descriptor.id, &[])
+    }
+
+    /// Needs `Capability::VOCABULARY_PROPERTY`; fails with `ErrorCode::DUPLICATE` if a property of the name exists.
+    pub fn register_property(&self, property: PropertyDescriptor) -> Result<(), ModuleError> {
+        let Some(register) = self.vtable.register_property else {
+            return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot register properties"));
+        };
+        let json = property.abi_json();
+        self.host.check(|error| unsafe { register(self.vtable.ctx, flow_str(&json), error) })
     }
 
     /// Passes `component` to Flow, which copies it and destroys it once unused; on an error the module keeps it, so it

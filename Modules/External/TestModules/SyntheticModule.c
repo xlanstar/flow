@@ -26,6 +26,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreVideo/CoreVideo.h>
 #include <stdatomic.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,6 +44,7 @@ enum {
     COUNTER_REGISTER_VIDEO,
     COUNTER_REGISTER_AUDIO,
     COUNTER_REGISTER_SUBTITLE,
+    COUNTER_REGISTER_STRENGTH,
     COUNTER_FACTORY_DESTROY,
     COUNTER_SOURCE_DESTROY,
     COUNTER_DEMUXER_DESTROY,
@@ -67,7 +69,7 @@ enum {
 
 static const char *const counter_names[COUNTER_COUNT] = {
     "entry", "activate", "deactivate", "host_capabilities", "register_source", "register_demuxer", "register_video",
-    "register_audio", "register_subtitle", "factory_destroy", "source_destroy", "demuxer_destroy", "video_destroy",
+    "register_audio", "register_subtitle", "register_strength", "factory_destroy", "source_destroy", "demuxer_destroy", "video_destroy",
     "audio_destroy", "subtitle_destroy", "packet_release", "source_cancel", "demuxer_cancel", "enabled_tracks",
     "held_frames", "background", "video_flush", "opened", "open_failed", "loading_recorded",
     "open_too_small_refused", "module_destroy", "used_after_destroy",
@@ -860,6 +862,16 @@ static int32_t module_activate(void *ctx, const FlowComponentRegistry *registry,
     info.id = FLOW_STR("com.example.synthetic.subtitle");
     registered(COUNTER_REGISTER_SUBTITLE, registry->register_subtitle_decoder(registry->ctx, &info, &subtitle, error),
                factory_destroy, error);
+    // A registry of a Flow before register_property ends before it.
+    if (registry->size >= offsetof(FlowComponentRegistry, register_property) + sizeof(registry->register_property)) {
+        FlowStr strength = FLOW_STR("{\"name\": \"com.example.synthetic.strength\", \"type\": \"double\", \"default\": 40, "
+                                    "\"minimum\": 0, \"maximum\": 100, \"savable\": true, "
+                                    "\"summary\": \"Strength of the example's nodes, 0 ... 100 (clamped).\"}");
+        int32_t result = registry->register_property(registry->ctx, strength, error);
+        atomic_store(&counters[COUNTER_REGISTER_STRENGTH], result);
+        if (result != FLOW_OK) copy_text(register_failure, sizeof(register_failure), error->message);
+        host->error_clear(host->ctx, error);
+    }
 #ifdef TEST_NODE
     synthetic_register_nodes(host, registry);
 #endif
@@ -882,7 +894,8 @@ static void module_destroy(void *ctx) {
 int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *error) {
     static const FlowStr uses[] = {
         FLOW_STR(FLOW_CAP_MEDIA_SOURCE), FLOW_STR(FLOW_CAP_MEDIA_DEMUXER), FLOW_STR(FLOW_CAP_VIDEO_DECODER),
-        FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_SUBTITLE_DECODER), FLOW_STR("x-unknown-to-flow"),
+        FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_SUBTITLE_DECODER), FLOW_STR(FLOW_CAP_VOCABULARY_PROPERTY),
+        FLOW_STR("x-unknown-to-flow"),
 #ifdef TEST_NODE
         FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4), FLOW_STR(FLOW_CAP_DISPLAY_NODE_STATE),
 #endif
@@ -904,10 +917,10 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
     // The capability list without subtitle.decoder: it sits before the last entry, which is kept.
     static const FlowStr without_subtitles[] = {
         FLOW_STR(FLOW_CAP_MEDIA_SOURCE), FLOW_STR(FLOW_CAP_MEDIA_DEMUXER), FLOW_STR(FLOW_CAP_VIDEO_DECODER),
-        FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR("x-unknown-to-flow"),
+        FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_VOCABULARY_PROPERTY), FLOW_STR("x-unknown-to-flow"),
     };
     module->uses = without_subtitles;
-    module->use_count = 5;
+    module->use_count = 6;
 #else
     module->use_count = sizeof(uses) / sizeof(uses[0]);
 #endif

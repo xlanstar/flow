@@ -9,6 +9,8 @@ import FlowPlayerAPI
 final class NativeRegistry {
     /// The current activation's; `nil` outside one, so the module's calls return FLOW_ERROR_REVOKED.
     var registry: (any ComponentRegistry)?
+    /// The current activation's, for `register_property`; `nil` outside one.
+    var vocabulary: (any VocabularyRegistry)?
     /// Flow's and the module's in common.
     let capabilities: Set<String>
     /// Flow's.
@@ -71,6 +73,9 @@ final class NativeRegistry {
                 ))
             })
         }
+        registry.register_property = { ctx, descriptor, error in
+            NativeRegistry.report(into: error, NativeRegistry.registerProperty(ctx, descriptor))
+        }
         vtable.initialize(to: registry)
         vtable.pointee.ctx = Unmanaged.passUnretained(self).toOpaque()
     }
@@ -104,6 +109,20 @@ final class NativeRegistry {
         return MainActor.assumeIsolated {
             let this = Unmanaged<NativeRegistry>.fromOpaque(registry).takeUnretainedValue()
             return this.recordingRefusal(of: componentInfo.id, this.register(capability, componentInfo, vtable, register))
+        }
+    }
+
+    /// `register_property`: checks the thread, then lets the activation's vocabulary register the property.
+    private nonisolated static func registerProperty(_ ctx: UnsafeMutableRawPointer?, _ descriptor: FlowStr) -> (code: Int32, message: String?) {
+        guard pthread_main_np() != 0 else { return (FLOW_ERROR_FAILED, "registry called off the main thread") }
+        guard let ctx else { return (FLOW_ERROR_FAILED, "NULL argument") }
+        let json = descriptor.string
+        // On the main thread, checked above; the registry lives as long as the image.
+        nonisolated(unsafe) let registry = ctx
+        return MainActor.assumeIsolated {
+            let this = Unmanaged<NativeRegistry>.fromOpaque(registry).takeUnretainedValue()
+            let name = (try? JSONFields(json, "property").string("name")) ?? json
+            return this.recordingRefusal(of: name, this.registerProperty(json))
         }
     }
 
@@ -141,13 +160,29 @@ extension NativeRegistry {
             return (FLOW_OK, nil)
         } catch {
             object.disown()
-            if case .incompatible(let reason) = error as? NativeModuleError { return (FLOW_ERROR_INCOMPATIBLE, reason) }
-            return switch error as? RegistrationError {
-            case .duplicate(let id): (FLOW_ERROR_DUPLICATE, "\(id) is registered")
-            case .revoked: (FLOW_ERROR_REVOKED, "the module is deactivated")
-            case .unavailable(let what): (FLOW_ERROR_FAILED, "\(what) is unavailable")
-            case nil: (FLOW_ERROR_FAILED, String(describing: error))
-            }
+            return Self.failure(error)
+        }
+    }
+
+    private func registerProperty(_ json: String) -> (code: Int32, message: String?) {
+        guard let vocabulary else { return (FLOW_ERROR_REVOKED, "the module is deactivated") }
+        if let refusal = refusal(of: FLOW_CAP_VOCABULARY_PROPERTY) { return (FLOW_ERROR_INCOMPATIBLE, refusal) }
+        do {
+            try vocabulary.register(PropertyDescriptor(json: json, namePrefix: idPrefix))
+            return (FLOW_OK, nil)
+        } catch {
+            return Self.failure(error)
+        }
+    }
+
+    /// The code and message of a registration that threw `error`.
+    private static func failure(_ error: any Error) -> (code: Int32, message: String?) {
+        if case .incompatible(let reason) = error as? NativeModuleError { return (FLOW_ERROR_INCOMPATIBLE, reason) }
+        return switch error as? RegistrationError {
+        case .duplicate(let id): (FLOW_ERROR_DUPLICATE, "\(id) is registered")
+        case .revoked: (FLOW_ERROR_REVOKED, "the module is deactivated")
+        case .unavailable(let what): (FLOW_ERROR_FAILED, "\(what) is unavailable")
+        case nil: (FLOW_ERROR_FAILED, String(describing: error))
         }
     }
 }

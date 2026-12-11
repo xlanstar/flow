@@ -30,6 +30,14 @@ extension ModuleHost {
     }
 }
 
+/// SPEC.md's `strength` property.
+let sampleStrength = PropertyDescriptor(
+    name: "\(sampleModuleID).strength",
+    kind: .double(default: 40, range: 0...100),
+    savable: true,
+    summary: "Strength of the example's nodes, 0 ... 100 (clamped)."
+)
+
 final class SampleModule: FlowModule {
     static let uses: Set<Capability> = Capability.all.union(["x-unknown-to-flow"])
 
@@ -56,6 +64,7 @@ final class SampleModule: FlowModule {
         registered("video") { try components.register(SampleVideoDecoderFactory(host: host)) }
         registered("audio") { try components.register(SampleAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SampleSubtitleDecoderFactory()) }
+        registered("strength") { try components.register(sampleStrength) }
         registered("invert") { try components.register(SampleInvertNode(host: host)) }
         registered("probe") { try components.register(SampleProbeNode(host: host)) }
         registered("broken") { try components.register(SampleBrokenNode(host: host)) }

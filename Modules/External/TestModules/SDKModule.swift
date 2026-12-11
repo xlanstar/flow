@@ -112,6 +112,14 @@ final class SDKModule: FlowModule {
         registered("video") { try components.register(SDKVideoDecoderFactory()) }
         registered("audio") { try components.register(SDKAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SDKSubtitleDecoderFactory()) }
+        registered("strength") {
+            try components.register(PropertyDescriptor(
+                name: "\(moduleID).strength",
+                kind: .double(default: 40, range: 0...100),
+                savable: true,
+                summary: "Strength of the example's nodes, 0 ... 100 (clamped)."
+            ))
+        }
         if let host {
             registered("invert") { try components.register(SDKInvertNode(host: host)) }
         }

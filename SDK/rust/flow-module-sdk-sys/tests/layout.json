@@ -560,8 +560,8 @@
       ]
     },
     "FlowComponentRegistry": {
-      "tag": "FlowComponentRegistry_r1",
-      "size": 64,
+      "tag": "FlowComponentRegistry_r2",
+      "size": 72,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
@@ -571,7 +571,8 @@
         {"name": "register_video_decoder", "offset": 32},
         {"name": "register_audio_decoder", "offset": 40},
         {"name": "register_subtitle_decoder", "offset": 48},
-        {"name": "register_display_node", "offset": 56}
+        {"name": "register_display_node", "offset": 56},
+        {"name": "register_property", "offset": 64}
       ]
     },
     "FlowModule": {

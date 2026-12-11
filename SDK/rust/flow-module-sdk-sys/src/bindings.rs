@@ -11,6 +11,7 @@ pub const FLOW_CAP_SUBTITLE_DECODER: &::core::ffi::CStr = c"subtitle.decoder";
 pub const FLOW_CAP_DISPLAY_NODE: &::core::ffi::CStr = c"display.node";
 pub const FLOW_CAP_DISPLAY_NODE_METAL4: &::core::ffi::CStr = c"display.node.metal4";
 pub const FLOW_CAP_DISPLAY_NODE_STATE: &::core::ffi::CStr = c"display.node.state";
+pub const FLOW_CAP_VOCABULARY_PROPERTY: &::core::ffi::CStr = c"vocabulary.property";
 pub const FLOW_OK: i32 = 0;
 pub const FLOW_END_OF_STREAM: i32 = 1;
 pub const FLOW_ERROR_FAILED: i32 = -1;
@@ -2298,7 +2299,7 @@ impl Default for FlowComponentInfo_r1 {
 pub type FlowComponentInfo = FlowComponentInfo_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowComponentRegistry_r1 {
+pub struct FlowComponentRegistry_r2 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub register_media_source: ::core::option::Option<
@@ -2349,46 +2350,56 @@ pub struct FlowComponentRegistry_r1 {
             error: *mut FlowError,
         ) -> i32,
     >,
+    pub register_property: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            descriptor: FlowStr,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowComponentRegistry_r1",
-    ][::core::mem::size_of::<FlowComponentRegistry_r1>() - 64usize];
+        "Size of FlowComponentRegistry_r2",
+    ][::core::mem::size_of::<FlowComponentRegistry_r2>() - 72usize];
     [
-        "Alignment of FlowComponentRegistry_r1",
-    ][::core::mem::align_of::<FlowComponentRegistry_r1>() - 8usize];
+        "Alignment of FlowComponentRegistry_r2",
+    ][::core::mem::align_of::<FlowComponentRegistry_r2>() - 8usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::size",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, size) - 0usize];
+        "Offset of field: FlowComponentRegistry_r2::size",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, size) - 0usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::ctx",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, ctx) - 8usize];
+        "Offset of field: FlowComponentRegistry_r2::ctx",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, ctx) - 8usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::register_media_source",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_media_source)
+        "Offset of field: FlowComponentRegistry_r2::register_media_source",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_media_source)
         - 16usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::register_demuxer",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_demuxer) - 24usize];
+        "Offset of field: FlowComponentRegistry_r2::register_demuxer",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_demuxer) - 24usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::register_video_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_video_decoder)
+        "Offset of field: FlowComponentRegistry_r2::register_video_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_video_decoder)
         - 32usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::register_audio_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_audio_decoder)
+        "Offset of field: FlowComponentRegistry_r2::register_audio_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_audio_decoder)
         - 40usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::register_subtitle_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_subtitle_decoder)
+        "Offset of field: FlowComponentRegistry_r2::register_subtitle_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_subtitle_decoder)
         - 48usize];
     [
-        "Offset of field: FlowComponentRegistry_r1::register_display_node",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r1, register_display_node)
+        "Offset of field: FlowComponentRegistry_r2::register_display_node",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_display_node)
         - 56usize];
+    [
+        "Offset of field: FlowComponentRegistry_r2::register_property",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_property) - 64usize];
 };
-impl Default for FlowComponentRegistry_r1 {
+impl Default for FlowComponentRegistry_r2 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2397,7 +2408,7 @@ impl Default for FlowComponentRegistry_r1 {
         }
     }
 }
-pub type FlowComponentRegistry = FlowComponentRegistry_r1;
+pub type FlowComponentRegistry = FlowComponentRegistry_r2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowModule_r1 {
