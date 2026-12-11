@@ -131,19 +131,11 @@ extension PlayerSession {
         return route
     }
 
-    /// The same route: has the binding compile with the nodes registered now (docs/architecture/rendering.md#hook-points).
-    private func updateDisplayNodes() {
-        guard let binding else { return }
-        let nodes = store.renderNodes
-        guard binding.setNodes(nodes, options: DisplayOptions(player, nodes: nodes)) else { return }
-        observeNodeProperties()
-    }
-
     /// Binds the video, if any, to `route`, like a load.
     private func bind(_ pipeline: MediaPipeline, route: DisplayRoute, ticket: LoadCoordinator.Ticket) async throws {
         guard let video = pipeline.videoStream else { return }
         // Not `bindDisplay`: the load's phases are over.
-        let nodes = store.renderNodes
+        let nodes = offeredDisplayNodes
         let made: DisplayBinding
         do {
             made = try await display.bind(

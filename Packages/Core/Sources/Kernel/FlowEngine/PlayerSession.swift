@@ -61,7 +61,9 @@ public final class PlayerSession {
         didSet { observeNodeProperties() }
     }
     /// The properties `binding`'s nodes read.
-    private var nodePropertyObservers: [ObserverToken] = []
+    var nodePropertyObservers: [ObserverToken] = []
+    /// The nodes of `render.display-nodes`.
+    let displayNodeInstances = DisplayNodeInstances()
     /// The phase of `load`, and which load built `pipeline`.
     let loads = LoadCoordinator()
     /// Clamped target of the seek in progress; the base of relative seeks until `playbackRestart`.
@@ -111,11 +113,13 @@ public final class PlayerSession {
             self?.publishSchemes()
             self?.publishNodeChoices()
             self?.publishNodeTypes()
+            self?.displayNodeEntriesChanged()
             self?.componentsChanged()
         })
         publishSchemes()
         publishNodeChoices()
         publishNodeTypes()
+        observeDisplayNodeInstances()
         observeMonitor()
         // Pulled, not published: reading costs nothing until a frontend asks (docs/architecture/player-api.md#統計).
         player.provideStatistics { [weak self] in self?.currentStatistics ?? PlayerStatistics() }
@@ -132,7 +136,7 @@ public final class PlayerSession {
             video: pipeline?.video?.statistics(output: displayPlan.map { PlayerStatistics.Output($0, toneMapper: binding?.toneMapper) })
         )
         pipeline?.video?.frameGraphStatistics(into: &current)
-        if current.video != nil, let binding { current.nodes += binding.nodeStatuses }
+        if current.video != nil, let binding { current.nodes += binding.nodeStatuses + displayNodeInstances.statuses }
         return current
     }
 
@@ -221,6 +225,8 @@ public final class PlayerSession {
         let pending = loads.finish(ticket)
         hold(built, binding: binding, request: request)
         for event in pending { handle(event, from: ticket) }
+        // The instances of `render.display-nodes` may have been made since the binding took them.
+        updateDisplayNodes()
         if store.revision != revision {
             componentsChanged()
         } else if player.value(of: .renderFrameNodes) != built.video?.frameGraphSetup.entries {
@@ -577,7 +583,7 @@ extension PlayerSession {
     private func bindDisplay(_ pipeline: MediaPipeline, route: DisplayRoute?, ticket: LoadCoordinator.Ticket) async throws -> DisplayBinding? {
         guard let route, let video = pipeline.videoStream else { return nil }
         loads.bind(ticket, pipeline)
-        let nodes = store.renderNodes
+        let nodes = offeredDisplayNodes
         let (options, pacing) = (DisplayOptions(player, nodes: nodes), PacingOptions(player))
         return try await display.bind(video, route: route, nodes: nodes, options: options, pacing: pacing) { !isShutDown && loads.isCurrent(ticket) }
     }
@@ -586,13 +592,6 @@ extension PlayerSession {
     func recompileDisplay() {
         guard let binding else { return }
         binding.recompile(options: DisplayOptions(player, nodes: binding.nodes))
-    }
-
-    /// Recompiles when a property `binding`'s nodes read changes (`NodeDescriptor.properties`).
-    func observeNodeProperties() {
-        nodePropertyObservers = DisplayNodes.propertyNames(of: binding?.nodes ?? []).map { name in
-            player.observe(property: name) { [weak self] _ in self?.recompileDisplay() }
-        }
     }
 }
 

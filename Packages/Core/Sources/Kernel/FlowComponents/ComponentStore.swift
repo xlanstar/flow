@@ -10,6 +10,16 @@ public struct RegistrationOwner: Sendable, Hashable {
     }
 }
 
+/// A registered component (`ComponentStore.registrations(_:)`).
+public struct Registration<Value> {
+    public var value: Value
+    public var owner: RegistrationOwner
+    /// Unique to this registration: registering the same value again gives another.
+    public var number: Int
+}
+
+extension Registration: Sendable where Value: Sendable {}
+
 /// All registered implementations, ordered by owner preference (docs/architecture/engine.md#解碼策略).
 ///
 /// Read by `FlowEngine` when choosing components; written through owner-scoped `ComponentRegistrar`s so a module's
@@ -117,12 +127,20 @@ public final class ComponentStore {
     /// What is registered as `type`, e.g. `(any DemuxerFactory).self`, in preference order: by the owner's place in
     /// `owners`, then by registration order.
     public func components<Value>(_ type: Value.Type) -> [Value] {
+        entries(of: type).compactMap { $0.value as? Value }
+    }
+
+    /// `components(_:)` with who registered each and when.
+    public func registrations<Value>(_ type: Value.Type) -> [Registration<Value>] {
+        entries(of: type).compactMap { entry in (entry.value as? Value).map { Registration(value: $0, owner: entry.owner, number: entry.sequence) } }
+    }
+
+    private func entries(of type: Any.Type) -> [Entry] {
         let key = ObjectIdentifier(type)
         let unlisted = owners.count
         return entries
             .filter { $0.type == key }
             .sorted { (ranks[$0.owner] ?? unlisted, $0.sequence) < (ranks[$1.owner] ?? unlisted, $1.sequence) }
-            .compactMap { $0.value as? Value }
     }
 
     public var mediaSourceFactories: [any MediaSourceFactory] { components((any MediaSourceFactory).self) }
@@ -136,7 +154,7 @@ public final class ComponentStore {
     public var nodeRuntimes: [any NodeRuntime] { components((any NodeRuntime).self) }
     /// Modules' nodes, in preference order (docs/architecture/rendering.md#runtime-介面).
     public var renderNodes: [any RenderNode] { components((any RenderNode).self) }
-    /// Node types for `render.frame-nodes`, in preference order.
+    /// Node types for `render.frame-nodes` and `render.display-nodes`, in preference order.
     public var nodeTypes: [any NodeType] { components((any NodeType).self) }
 
     /// Registered `DisplayRuntime`s, in order.

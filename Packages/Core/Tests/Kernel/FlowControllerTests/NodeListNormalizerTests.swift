@@ -3,9 +3,11 @@ import FlowPlayerAPI
 import Foundation
 import Testing
 
-/// `render.frame-nodes` normalizes by the types `render.node-types` lists when it is written.
+/// `render.frame-nodes` and `render.display-nodes` normalize by the types `render.node-types` lists when written.
 @MainActor
-struct FrameNodeNormalizerTests {
+struct NodeListNormalizerTests {
+    nonisolated static let lists: [PropertyKey<[PropertyObject]>] = [.renderFrameNodes, .renderDisplayNodes]
+
     static let blur = PlayerNodeType(
         id: "blur",
         title: "Blur",
@@ -22,30 +24,33 @@ struct FrameNodeNormalizerTests {
         get throws { try #require(player.properties.first { $0.name == PropertyKey<[PropertyObject]>.renderFrameNodes.name }) }
     }
 
-    @Test func isSavableAndStartsEmpty() throws {
-        #expect(try descriptor.isSavable)
-        #expect(player.value(of: .renderFrameNodes).isEmpty)
+    @Test(arguments: lists)
+    func isSavableAndStartsEmpty(list: PropertyKey<[PropertyObject]>) throws {
+        #expect(try #require(player.properties.first { $0.name == list.name }).isSavable)
+        #expect(player.value(of: list).isEmpty)
         #expect(throws: PropertyError.readOnly("render.node-types")) { try player.set(.renderNodeTypes, to: [Self.blur]) }
     }
 
-    @Test func normalizesParametersOfRegisteredTypes() throws {
+    @Test(arguments: lists)
+    func normalizesParametersOfRegisteredTypes(list: PropertyKey<[PropertyObject]>) throws {
         player.publish(.renderNodeTypes, [Self.blur])
-        try player.set(.renderFrameNodes, to: [["type": .string("blur"), "radius": .double(9.4), "mode": .int(1), "note": .bool(true)]])
-        #expect(player.value(of: .renderFrameNodes) == [
+        try player.set(list, to: [["type": .string("blur"), "radius": .double(9.4), "mode": .int(1), "note": .bool(true)]])
+        #expect(player.value(of: list) == [
             ["type": .string("blur"), "radius": .int(8), "mode": .string("fast"), "note": .bool(true), "bypass": .bool(false)],
         ])
     }
 
     /// An entry of a type no module offers, e.g. of a disabled module, stays as it is but for `bypass`, until a module
     /// registers the type.
-    @Test func keepsEntriesOfOtherTypes() {
+    @Test(arguments: lists)
+    func keepsEntriesOfOtherTypes(list: PropertyKey<[PropertyObject]>) {
         let entry: PropertyObject = ["type": .string("blur"), "radius": .string("x"), "bypass": .bool(true)]
         let other: PropertyObject = ["type": .string("other"), "x": .int(1)]
-        #expect(player.replaceUserSettings(["render.frame-nodes": .array([.object(entry), .object(other)])]).isEmpty)
-        #expect(player.value(of: .renderFrameNodes) == [entry, ["type": .string("other"), "x": .int(1), "bypass": .bool(false)]])
+        #expect(player.replaceUserSettings([list.name: .array([.object(entry), .object(other)])]).isEmpty)
+        #expect(player.value(of: list) == [entry, ["type": .string("other"), "x": .int(1), "bypass": .bool(false)]])
         player.publish(.renderNodeTypes, [Self.blur])
-        #expect(player.value(of: .renderFrameNodes).first == ["type": .string("blur"), "radius": .int(2), "bypass": .bool(true), "mode": .string("fast")])
-        #expect(player.value(of: .renderFrameNodes).last?["x"] == .int(1))
+        #expect(player.value(of: list).first == ["type": .string("blur"), "radius": .int(2), "bypass": .bool(true), "mode": .string("fast")])
+        #expect(player.value(of: list).last?["x"] == .int(1))
     }
 
     @Test(arguments: [

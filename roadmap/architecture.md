@@ -251,16 +251,9 @@ flowchart LR
 
 現況（`NodeType`、`NodeParameter`、清單、正規化、編譯與檔案參數）見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)。
 
-節點模型重構（步驟見[實作計畫](implementation-plan.md#下一步建議順序)）：使用者 shader 只是來源不同的節點類型，與模組的 Display 類型進同一份清單，核心契約不留其專屬欄位。
+節點模型重構（步驟見[實作計畫](implementation-plan.md#下一步建議順序)）：使用者 shader 只是來源不同的節點類型，與模組的 Display 類型進同一份清單 `render.display-nodes`，核心契約不留其專屬欄位。
 
-- **類型與實例**：`NodeType.graph` 決定實例進哪張圖（見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)）。實例是清單的一項 `{type, bypass, …參數}`：Frame 在 `render.frame-nodes`，Display 在 `render.display-nodes`（可保存），兩者共用項目格式與正規化，Display 清單中 Frame 的類型在編譯時略過。兩份清單對應兩張圖的順序語意（[ADR 4](../docs/architecture.md#架構決策)），且 `FramePlan.Node` 依項目索引比較，合為一份時加入 Display 實例會重建 Frame Graph。
-- **固定節點**：模組直接註冊、沒有實例參數的節點保留，用於獨占 hook 的候選（`render.scale` 等的選項）與以 Property 控制的常駐效果（`render.sharpen`）：單選是選單，清單的實例也不能以 `input.conf`、`cycle` 指定。實例的節點掛在 `scale`、`tonemap`、`dither` 時略過。
-- **順序**：Frame 依清單。Display 依 hook；同一 hook 內先固定節點（偏好順序），再依 `render.display-nodes` 的順序排實例，同一實例的節點依 `make` 回傳的順序；核心以實例的索引排序，不經 descriptor（取代 `NodeDescriptor.userOrder`）。
-- **建立**：Display 實例由核心在清單或類型改變時於背景（GCD，`make` 可阻塞）`make`，完成後連同固定節點交給 `DisplayBinding.setNodes`，期間舊節點照常；一次一個建置。`bypass` 的實例保留節點、不交給 plan，一組節點換新只通知一次。`make` 失敗與類型不存在同 Frame 清單，列在 `PlayerStatistics.nodes`。
-- **沿用**：依序（1）同一次註冊（核心為每次註冊編號，重新註冊即不同）、參數相同的前一次實例，依清單順序各取第一個未用者，排序不重建；（2）其餘項目若前一次同一索引的實例為同一次註冊且未被取用，問 `update`；（3）否則 `make`。
-- **參數變更**：Display 節點以 `NodeContext.arguments`（實例的參數，固定節點為空）在 `configure` 讀取。`NodeType.update(_ nodes:with arguments:) -> Bool`（預設 `false`；main actor、不阻塞）：參數改變時依「沿用」的順序問它，`true` 即沿用節點、descriptor 不變。Display 的 `update` 只回答節點能否經 `configure` 收新參數，不改 `encode` 讀的東西，隨後以新參數重新編譯，同節點讀的 Property 改變（見[SDK 與工具](#sdk-與工具)的每 plan 狀態）；Frame 見 [Frame Graph](#frame-graph) 的參數變更。不另設「即時」旗標。
-- **身分與統計**：實例即清單索引；`PlayerStatistics.NodeStatus` 的 `entry` 指所在清單、`type` 為實例的類型（固定節點皆為 `nil`）。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點識別而非 id 對應；逾時 bypass 以實例為單位合計各 pass，只在該實例或固定節點讀的值改變時清除。移除 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
-- **紋理名稱**：`savedTexture` 與 `bindings` 的非 hook 名稱依範圍解析：實例的節點為該實例，固定節點為其模組；綁定先找同範圍、再找全域最後存下者（相容 mpv 跨檔案的 `//!BIND`）。descriptor 與 ABI 不變。
+- **移除**：使用者 shader 改為類型後（見 [GLSL 與使用者 Shader](#glsl-與使用者-shader)），排序、統計與逾時 bypass 只依實例，移除 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
 - **遷移**：`FlowPlayer` 在套用設定檔前，把 `render.user-shaders` 的每個名稱改寫為 `render.display-nodes` 的一項（類型 `user-shader.<名稱>`，參數取 `render.user-shader-opts` 中該檔 `//!PARAM` 有的，`ENUM` 的索引轉為名稱；解析失敗的檔案不帶參數），刪除兩個舊鍵、不留別名；連結時寫到指向的檔案。讀不到、有語法錯誤或寫不進時不改檔，下次啟動再試。
 - **覆寫匯入的檔案**：VapourSynth 腳本的匯入取代與編輯不重建使用中的段（見 [VapourSynth](../docs/architecture/modules.md#vapoursynth)）。要重建須補兩項：節點的身分含原始碼的版本（`FramePlan.Node` 只比較 entry、參數與 descriptor），與檔案內容改變時觸發重新編譯（`nodeFilesChanged` 只更新 `render.node-types`，名稱不變時值相同、不通知）。
 
@@ -350,7 +343,6 @@ flowchart LR
 
 現況（各 hook 的排序、單選、綁定、平面、規格與縮放光域）見 [Hook Points](../docs/architecture/rendering.md#hook-points)，紋理命名空間（`BIND`、`SAVE`）見[紋理表](../docs/architecture/rendering.md#紋理表)，以下為其餘：
 
-- **實例的排序**：同一 hook 內的實例依 `render.display-nodes`，獨占 hook 不收實例（見[節點類型與參數](#節點類型與參數)）。
 - **RGB 來源**：`plane(rgb)`（同 mpv 只有 RGB 來源觸發）的節點讀合併的 R'G'B'；目前與 `plane`、`plane-scaled`、`native` 的節點一併略過。
 - **縮放器分方向**：`render.scale` 同時用於升頻與降頻；mpv 另有 `dscale`（預設 hermite，降頻不振鈴），需要時加 `render.dscale`。
 - **座標**：另加 mpv `NAME_rot`。
@@ -520,7 +512,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 ### Command／Property 系統
 
-- **Property**：另有 `render.display-nodes`（取代 `render.user-shaders`、`render.user-shader-opts`，見[節點類型與參數](#節點類型與參數)）、`video.params.colorspace`、`render.governor`、`render.gpu-budget`、`video.aspect`、`audio.delay`、`display.refresh-rate`／`display.max-refresh-rate`（唯讀）；唯讀 `video.params`。
+- **Property**：`render.user-shaders`、`render.user-shader-opts` 併入 `render.display-nodes`（見[節點類型與參數](#節點類型與參數)）；另有 `video.params.colorspace`、`render.governor`、`render.gpu-budget`、`video.aspect`、`audio.delay`、`display.refresh-rate`／`display.max-refresh-rate`（唯讀）；唯讀 `video.params`。
 - **Command**：另有 `node.enable`、`screenshot`、`sub.add`。
 - 對接：
   - App Intents／捷徑／AppleScript → 包裝常用 Command。

@@ -154,9 +154,10 @@ public struct PlayerStatistics: Sendable {
     public enum NodePosition: Sendable, Equatable {
         /// In the Frame Graph, made from `render.frame-nodes` entry `entry`.
         case frame(entry: Int)
-        /// In the Display Graph at `hook` (`Hook.description`, e.g. `main`); `entry` is the user shader's index in
-        /// `render.user-shaders`, `nil` for a module's node.
-        case display(hook: String, entry: Int?)
+        /// In the Display Graph at `hook` (`Hook.description`, e.g. `main`), `nil` for an entry left out before it made
+        /// nodes; `entry` is the index in `render.display-nodes` of the instance it was made for (in
+        /// `render.user-shaders` for a user shader's node), `nil` for a node a module registers itself.
+        case display(hook: String?, entry: Int?)
     }
 
     /// A node of the current media's graphs, and where it runs.
@@ -164,6 +165,8 @@ public struct PlayerStatistics: Sendable {
         /// `NodeDescriptor.id`; for an entry left out before it made nodes, its `type`.
         public var id: String
         public var position: NodePosition
+        /// The `NodeType` id of the instance it was made for; `nil` for a node a module registers itself.
+        public var type: String?
         /// Index in `frameSegments` of the segment it runs in, or was bypassed in; `nil` if left out otherwise or in
         /// the Display Graph.
         public var segment: Int?
@@ -189,6 +192,7 @@ public struct PlayerStatistics: Sendable {
         public init(
             id: String,
             position: NodePosition,
+            type: String? = nil,
             segment: Int? = nil,
             pass: Int? = nil,
             skippedReason: String? = nil,
@@ -200,6 +204,7 @@ public struct PlayerStatistics: Sendable {
         ) {
             self.id = id
             self.position = position
+            self.type = type
             self.segment = segment
             self.pass = pass
             self.skippedReason = skippedReason
@@ -228,7 +233,8 @@ public struct PlayerStatistics: Sendable {
     /// Frames the Frame Graph output ahead of the display, waiting in the frame queue; 0 without a Frame Graph.
     public var prereadFrames: Int
     /// The nodes of `render.frame-nodes` in its order, then those offered to the Display Graph in the order they run
-    /// (by hook, a module's before the user's), and where they run or why not; empty without video.
+    /// (by hook, a module's before the instances' of `render.display-nodes`), then the entries of `render.display-nodes`
+    /// left out before they made nodes, and where they run or why not; empty without video.
     public var nodes: [NodeStatus]
 
     public init(

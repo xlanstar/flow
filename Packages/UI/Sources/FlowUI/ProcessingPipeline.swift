@@ -95,8 +95,10 @@ struct ProcessingPipeline: Equatable {
                     frameNodes[entry].skipReason = reason
                     skippedEntries.append(SkippedEntry(entry: entry, id: node.id, reason: reason, isUserBypass: isBypassed(entry)))
                 }
-            case .display(let hook, _):
+            case .display(let hook?, _):
                 addDisplayNode(node, at: hook)
+            case .display(nil, _):
+                break
             }
         }
     }

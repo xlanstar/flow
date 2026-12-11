@@ -133,6 +133,19 @@ struct ComponentStoreTests {
         #expect(store.nodeTypes.map(\.id) == ["second"])
     }
 
+    /// What makes a Display instance again: a type registered again is another registration.
+    @Test func registrationsTellWhoAndWhen() throws {
+        let alpha = RegistrationOwner(id: "alpha")
+        let registrar = store.makeRegistrar(owner: alpha)
+        let type = StubNodeType(id: "blur")
+        try registrar.register(type)
+        let first = try #require(store.registrations((any NodeType).self).first)
+        #expect(first.owner == alpha && first.value.id == "blur")
+        try registrar.unregister(type)
+        try registrar.register(type)
+        #expect(store.registrations((any NodeType).self).map(\.number) != [first.number])
+    }
+
     @Test func frameRuntimesRegisterAsRuntimes() throws {
         try store.makeRegistrar(owner: RegistrationOwner(id: "frame")).register(StubFrameRuntime())
         #expect(store.frameRuntimes.map(\.id) == [RuntimeID("frame")])

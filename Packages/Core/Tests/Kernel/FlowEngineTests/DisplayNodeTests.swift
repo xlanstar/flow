@@ -118,8 +118,8 @@ struct DisplayNodeTests {
     }
 
     /// PIPE-09: a user shader whose passes together ran past the time a frame shows (here 30 fps: 33.3 ms) in each of the
-    /// latest timed frames is bypassed with all its passes while playback goes on; the reason shows until the values
-    /// nodes read change.
+    /// latest timed frames is bypassed with all its passes while playback goes on; a value only another node reads does
+    /// not retry it.
     @Test func slowNodesAreBypassed() async throws {
         let strength = PropertyKey<Double>("test.strength")
         let harness = Harness(media: Self.outlastingMedia, nodes: [
@@ -159,8 +159,8 @@ struct DisplayNodeTests {
 
         harness.runtime.passTimes.withLock { $0 = [] }
         try harness.player.set(strength, to: 0.7)
-        #expect(harness.session.displayPlan.map(Self.nodeIDs) == ["slow.glsl#0@main", "slow.glsl#1@main", "module"])
-        #expect(harness.player.statistics.nodes.allSatisfy { $0.bypassReason == nil })
+        #expect(harness.session.displayPlan.map(Self.nodeIDs) == ["module"])
+        #expect(harness.player.statistics.nodes.map(\.bypassReason) == [reason, reason, nil])
         await harness.session.shutdown()
     }
 

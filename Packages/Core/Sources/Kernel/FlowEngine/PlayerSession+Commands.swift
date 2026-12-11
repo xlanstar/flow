@@ -64,6 +64,7 @@ extension PlayerSession {
             player.observe(.renderDither) { [weak self] _ in self?.recompileDisplay() },
             player.observe(.renderFrameNodes) { [weak self] _ in self?.frameNodesChanged() },
             player.observe(.renderNodeTypes) { [weak self] _ in self?.frameNodesChanged() },
+            player.observe(.renderDisplayNodes) { [weak self] _ in self?.displayNodeEntriesChanged() },
         ] + [PropertyKey<Int>.videoBrightness, .videoContrast, .videoSaturation, .videoGamma].map { key in
             player.observe(key) { [weak self] _ in self?.recompileDisplay() }
         }

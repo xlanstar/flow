@@ -6,9 +6,9 @@ import FlowPlayerAPI
 
 extension PropertyDescriptor {
     /// Built-in catalog; the controller registers it, so typed keys and names agree on every rule. `render.frame-nodes`
-    /// normalizes through `frameNodes`.
-    static func builtins(frameNodes: FrameNodeNormalizer) -> [PropertyDescriptor] {
-        playbackAndDisplay + frameGraph(frameNodes) + subtitlesAndWindow
+    /// and `render.display-nodes` normalize through `nodeLists`.
+    static func builtins(nodeLists: NodeListNormalizer) -> [PropertyDescriptor] {
+        playbackAndDisplay + nodeListProperties(nodeLists) + subtitlesAndWindow
     }
 
     private static let playbackAndDisplay: [PropertyDescriptor] = [
@@ -187,21 +187,29 @@ extension PropertyDescriptor {
         ),
     ]
 
-    private static func frameGraph(_ frameNodes: FrameNodeNormalizer) -> [PropertyDescriptor] {
+    private static func nodeListProperties(_ normalizer: NodeListNormalizer) -> [PropertyDescriptor] {
         [
             PropertyDescriptor(
                 .renderFrameNodes,
                 default: [],
                 savable: true,
                 summary: "Frame Graph nodes in order, objects {type, bypass, ...parameters}: type an id of render.node-types; bad parameters take defaults.",
-                normalize: { frameNodes.normalize($0)?.nodes },
-                invalidParts: { frameNodes.normalize($0)?.invalidParts ?? [] }
+                normalize: { normalizer.normalize($0)?.nodes },
+                invalidParts: { normalizer.normalize($0)?.invalidParts ?? [] }
+            ),
+            PropertyDescriptor(
+                .renderDisplayNodes,
+                default: [],
+                savable: true,
+                summary: "Display Graph nodes, objects {type, bypass, ...parameters} as in render.frame-nodes; in this order within a hook.",
+                normalize: { normalizer.normalize($0)?.nodes },
+                invalidParts: { normalizer.normalize($0)?.invalidParts ?? [] }
             ),
             PropertyDescriptor(
                 .renderNodeTypes,
                 default: [],
                 readOnly: true,
-                summary: "Node types modules offer for render.frame-nodes: id, title, runtime, and parameters (name, title, kind, default)."
+                summary: "Node types for render.frame-nodes and render.display-nodes: id, title, runtime, graph, and parameters (name, title, kind, default)."
             ),
         ]
     }

@@ -349,19 +349,22 @@ extension PlayerTools {
         ]
     }
 
-    /// `position` is the graph, with the entry of its list (`null` for a module's Display Graph node) and the hook.
+    /// `position` is the graph, with the entry of its list (`null` for a module's Display Graph node) and the hook
+    /// (`null` in the Frame Graph and for an entry left out before it made nodes).
     fileprivate static func json(_ node: PlayerStatistics.NodeStatus) -> JSONValue {
         let entry: Int?
         let hook: String?
+        let isFrame: Bool
         switch node.position {
         case .frame(let index):
-            (entry, hook) = (index, nil)
+            (entry, hook, isFrame) = (index, nil, true)
         case .display(let name, let index):
-            (entry, hook) = (index, name)
+            (entry, hook, isFrame) = (index, name, false)
         }
         return [
             "id": .string(node.id),
-            "position": .string(hook == nil ? "frame" : "display"),
+            "position": .string(isFrame ? "frame" : "display"),
+            "type": node.type.map(JSONValue.string) ?? .null,
             "entry": entry.map(number) ?? .null,
             "hook": hook.map(JSONValue.string) ?? .null,
             "segment": node.segment.map(number) ?? .null,

@@ -80,9 +80,9 @@ struct SupportedStepsTests {
         ])
         input.options.scaleLight = .gamma
         #expect(try compiled.plan == DisplayNodeTests.compile([StubNode.scaler()], input: input).plan)
-        #expect(compiled.skipped == [
-            SkippedNode(id: "linear", reason: "the runtime has no \(missing)"),
-            SkippedNode(id: "sigmoid", reason: "the runtime has no \(missing)"),
+        #expect(compiled.skipped.map(\.description) == [
+            "linear: the runtime has no \(missing)",
+            "sigmoid: the runtime has no \(missing)",
         ])
     }
 
@@ -95,7 +95,7 @@ struct SupportedStepsTests {
         let compiled = try Self.compile(ToneMapTests.input(toneMapper: .bt2390), without: Self.without(missing), nodes: [hable])
         #expect(compiled.toneMapper == "system")
         #expect(try compiled.plan == ToneMapTests.compile(ToneMapTests.input(toneMapper: .system)).plan)
-        #expect(compiled.skipped == [SkippedNode(id: "hable", reason: "the runtime has no \(missing)")])
+        #expect(compiled.skipped.map(\.description) == ["hable: the runtime has no \(missing)"])
     }
 
     @Test("Where the compositor cannot tone map either, the plan is rejected", arguments: [DisplayStep.Kind.linearize, .toneMap, .encode])

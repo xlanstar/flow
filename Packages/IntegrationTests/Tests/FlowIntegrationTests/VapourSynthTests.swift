@@ -103,7 +103,7 @@ final class VapourSynthTests {
         #expect(statistics.frameSegments.count == 1)
         #expect(segment.runtime == "vapoursynth" && segment.nodes == ["vapoursynth.script"] && segment.bypassReason == nil)
         #expect(segment.outputFrames >= 60 && segment.time > 0)
-        #expect(statistics.nodes == [PlayerStatistics.NodeStatus(id: "vapoursynth.script", position: .frame(entry: 0), segment: 0)])
+        #expect(statistics.nodes == [PlayerStatistics.NodeStatus(id: "vapoursynth.script", position: .frame(entry: 0), type: "vapoursynth.script", segment: 0)])
         #expect(try #require(harness.outputs.last).audiblePulls.load(ordering: .relaxed) > 10, "Audio plays along")
         await harness.session.shutdown()
     }

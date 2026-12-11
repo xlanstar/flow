@@ -52,7 +52,8 @@ struct FrameGraphTests {
         #expect(session.activeComponents.videoDecoder == "videotoolbox")
         #expect(await harness.wait { session.state == .playing && harness.position > 0.3 })
         #expect(harness.player.statistics.frameSegments.map(\.runtime) == ["mock-frame"])
-        #expect(harness.player.statistics.nodes == [PlayerStatistics.NodeStatus(id: "mock.passthrough", position: .frame(entry: 0), segment: 0)])
+        let passthrough = PlayerStatistics.NodeStatus(id: "mock.passthrough", position: .frame(entry: 0), type: "mock.passthrough", segment: 0)
+        #expect(harness.player.statistics.nodes == [passthrough])
 
         try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 1), mode: .exact))
         let seek = harness.runtime.renders.lastGeneration.load(ordering: .relaxed) + 1

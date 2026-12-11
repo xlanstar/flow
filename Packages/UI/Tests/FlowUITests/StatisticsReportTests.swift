@@ -198,7 +198,7 @@ struct StatisticsReportTests {
     }
 
     /// A segment that retimes shows its output rate; entries left out show why; Display Graph nodes show their pass, and
-    /// user shaders left out, such as one whose hook never fires, why; modules' nodes left out do not show.
+    /// user shaders and entries left out, such as one whose hook never fires, why; modules' nodes left out do not show.
     @Test(arguments: ["en_US_POSIX", "zh-Hant"])
     func retimingSkippedEntriesAndDisplayNodes(locale: String) {
         var statistics = Self.statistics()
@@ -213,6 +213,7 @@ struct StatisticsReportTests {
             PlayerStatistics.NodeStatus(id: "sharpen", position: .display(hook: "main", entry: nil), pass: 1),
             PlayerStatistics.NodeStatus(id: "lanczos", position: .display(hook: "scale", entry: nil), skippedReason: "render.scale is not lanczos"),
             PlayerStatistics.NodeStatus(id: "a.glsl#0@main", position: .display(hook: "linear", entry: 0), skippedReason: "linear is not available"),
+            PlayerStatistics.NodeStatus(id: "blur", position: .display(hook: nil, entry: 1), type: "blur", skippedReason: "no node type blur"),
         ]
         let report = StatisticsReport(statistics, baseline: PlayerStatistics(), previous: PlayerStatistics(), locale: Locale(identifier: locale))
         let english = locale == "en_US_POSIX"
@@ -226,6 +227,7 @@ struct StatisticsReportTests {
         #expect(Self.rows(report, "Display Graph") == [
             english ? "main: sharpen · pass 2" : "main: sharpen · 第 2 個 pass",
             english ? "linear: a.glsl#0@main · skipped: linear is not available" : "linear: a.glsl#0@main · 已略過：linear is not available",
+            english ? "blur: skipped: no node type blur" : "blur: 已略過：no node type blur",
         ])
     }
 

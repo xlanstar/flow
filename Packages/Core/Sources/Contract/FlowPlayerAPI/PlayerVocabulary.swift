@@ -126,10 +126,14 @@ extension PropertyKey where Value == [PropertyObject] {
     /// Frame Graph nodes in order, each `{type, bypass, …arguments}`: `type` an id of `render.node-types`, the rest its
     /// parameters. Entries of a type not registered stay, as do keys no parameter takes.
     public static var renderFrameNodes: Self { Self("render.frame-nodes") }
+    /// Display Graph nodes, each `{type, bypass, …arguments}` as in `render.frame-nodes`; within a hook they run in this
+    /// order, after the nodes modules register themselves (docs/architecture/rendering.md#節點類型與參數).
+    public static var renderDisplayNodes: Self { Self("render.display-nodes") }
 }
 
 extension PropertyKey where Value == [PlayerNodeType] {
-    /// The node types modules offer, what `render.frame-nodes` entries name; updated as modules start and stop.
+    /// The node types modules offer, what `render.frame-nodes` and `render.display-nodes` entries name; updated as
+    /// modules start and stop.
     public static var renderNodeTypes: Self { Self("render.node-types") }
 }
 

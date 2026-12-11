@@ -31,9 +31,9 @@ struct TextureNamespaceTests {
             StubNode("later", at: .main, bindings: [.scaled]),
         ])
         #expect(try compiled.plan == DisplayGraph.compile(DisplayNodeTests.input()).plan)
-        #expect(compiled.skipped == [
-            SkippedNode(id: "binder", reason: "binds FOO, which is not available"),
-            SkippedNode(id: "later", reason: "binds SCALED, which is not available"),
+        #expect(compiled.skipped.map(\.description) == [
+            "binder: binds FOO, which is not available",
+            "later: binds SCALED, which is not available",
         ])
     }
 
@@ -53,6 +53,36 @@ struct TextureNamespaceTests {
         #expect(plan.passes[2].input == .main)
         #expect(plan.passes[3].reads == [.scaled, Self.edges])
         #expect(plan.lifetime(of: Self.edges) == 1...3)
+    }
+
+    @Test("A node binds what its own instance or owner saved under a name, else what any node saved last")
+    func savedTexturesResolveInScope() throws {
+        func saver(_ id: String, _ size: Int) -> StubNode {
+            StubNode(id, at: .main, savedTexture: Self.edges) { _, _ in
+                NodeSpec(texture: TextureSpec(size: PixelSize(width: size, height: size), pixelFormat: .rgba16Float))
+            }
+        }
+        func binder(_ id: String, expecting size: Int) -> StubNode {
+            StubNode(id, at: .scaled, bindings: [Self.edges]) { input, context in
+                guard context.bindings[Self.edges]?.texture.size.width == size else { throw StubNode.Failure() }
+                return input
+            }
+        }
+        func instance(_ entry: Int) -> DisplayNodes.Instance {
+            DisplayNodes.Instance(entry: entry, type: "shader")
+        }
+        let compiled = try DisplayGraph.compile(DisplayNodeTests.input(), nodes: DisplayNodes(runtime: StubNode.runtime, offered: [
+            DisplayNodes.Node(saver("module-saver", 16), owner: "module"),
+            DisplayNodes.Node(binder("module-binder", expecting: 16), owner: "module"),
+            DisplayNodes.Node(binder("other-binder", expecting: 64), owner: "other"),
+            DisplayNodes.Node(saver("first-saver", 32), instance: instance(0)),
+            DisplayNodes.Node(binder("first-binder", expecting: 32), instance: instance(0)),
+            DisplayNodes.Node(saver("second-saver", 64), instance: instance(1)),
+            DisplayNodes.Node(binder("second-binder", expecting: 64), instance: instance(1)),
+            DisplayNodes.Node(binder("third-binder", expecting: 64), instance: instance(2)),
+        ]))
+        #expect(compiled.skipped.isEmpty, "\(compiled.skipped)")
+        #expect(compiled.nodes.count == 8)
     }
 
     @Test("A node that does not read its input counts no read of it and ends its lifetime at the last pass that does")

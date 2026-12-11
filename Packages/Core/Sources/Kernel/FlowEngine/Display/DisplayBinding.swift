@@ -48,8 +48,8 @@ final class DisplayBinding {
     var plan: DisplayPlan? { compiler.plan }
     /// What tone maps the current plan's HDR (`DisplayGraph.Compiled.toneMapper`).
     var toneMapper: String? { compiler.toneMapper }
-    /// Modules' nodes, as registered when the media loaded or last `setNodes`.
-    var nodes: [any RenderNode] { compiler.nodes }
+    /// The nodes offered, as when the media loaded or last `setNodes`.
+    var nodes: [DisplayNodes.Node] { compiler.nodes }
     /// `PlayerStatistics.nodes` of the Display Graph: each offered node's pass in the current plan, or why it is left
     /// out (`DisplayGraph.Compiled.skipped`).
     var nodeStatuses: [PlayerStatistics.NodeStatus] { compiler.nodeStatuses }
@@ -75,7 +75,7 @@ final class DisplayBinding {
     init(
         video: VideoStream,
         route: DisplayRoute,
-        nodes: [any RenderNode],
+        nodes: [DisplayNodes.Node],
         renderThread: RenderThread,
         latency: PresentationLatencyEstimator,
         pacing: PacingOptions
@@ -159,10 +159,10 @@ final class DisplayBinding {
     }
 
     /// Display target or `options` changed: recompiles, and updates the pacing if it changed. A failure keeps the current
-    /// pipeline.
-    func recompile(options: DisplayOptions) {
+    /// pipeline. `redraw`: nodes took other values, e.g. arguments.
+    func recompile(options: DisplayOptions, redraw: Bool = false) {
         // Nodes write what they read in `encode`, so an unchanged plan draws the paused frame again with new values.
-        let nodeValuesChanged = options.nodeProperties != compiler.options.nodeProperties
+        let nodeValuesChanged = redraw || options.nodeProperties != compiler.options.nodeProperties
         compiler.options = options
         updatePacing()
         rebuild(overlays: compiler.overlays)
@@ -171,12 +171,14 @@ final class DisplayBinding {
         if plan?.followsHeadroom == true { activate() }
     }
 
-    /// Modules registered or removed nodes: compiles with `nodes` and `options`, which hold the properties they read,
-    /// building a pipeline even for an unchanged plan if the nodes differ. Returns whether they did.
-    func setNodes(_ nodes: [any RenderNode], options: DisplayOptions) -> Bool {
-        guard compiler.setNodes(nodes) else { return false }
-        recompile(options: options)
-        return true
+    /// Modules registered or removed nodes, or the instances of `render.display-nodes` changed: compiles with `nodes`
+    /// and `options`, which hold the properties they read, building a pipeline even for an unchanged plan if the nodes
+    /// differ. Returns whether they did, by identity.
+    func setNodes(_ nodes: [DisplayNodes.Node], options: DisplayOptions) -> Bool {
+        let change = compiler.setNodes(nodes)
+        guard change != .none else { return false }
+        recompile(options: options, redraw: change == .arguments)
+        return change == .nodes
     }
 
     /// The video decoder changed (docs/architecture/engine.md#解碼策略): compiles for its frames, unless only their

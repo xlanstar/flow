@@ -382,16 +382,21 @@ extension FramePlan {
     /// `PlayerStatistics.nodes` of `entries`, `render.frame-nodes`: each kept node in the `frameSegments` row
     /// `row(segment)` gives, and each entry or node left out with why, in entry order.
     func nodeStatuses(entries: [PropertyObject], row: (Int) -> Int?) -> [PlayerStatistics.NodeStatus] {
+        func type(of entry: Int) -> String? {
+            if entries.indices.contains(entry), case .string(let type) = entries[entry]["type"] { type } else { nil }
+        }
         var statuses: [(entry: Int, status: PlayerStatistics.NodeStatus)] = []
         for (index, segment) in segments.enumerated() {
             for node in segment.nodes {
-                let status = PlayerStatistics.NodeStatus(id: node.node.descriptor.id, position: .frame(entry: node.entry), segment: row(index))
+                let status = PlayerStatistics.NodeStatus(
+                    id: node.node.descriptor.id, position: .frame(entry: node.entry), type: type(of: node.entry), segment: row(index)
+                )
                 statuses.append((node.entry, status))
             }
         }
         for skip in skipped {
-            let type = if entries.indices.contains(skip.entry), case .string(let type) = entries[skip.entry]["type"] { type } else { "" }
-            let status = PlayerStatistics.NodeStatus(id: type, position: .frame(entry: skip.entry), skippedReason: skip.reason)
+            let type = type(of: skip.entry)
+            let status = PlayerStatistics.NodeStatus(id: type ?? "", position: .frame(entry: skip.entry), type: type, skippedReason: skip.reason)
             statuses.append((skip.entry, status))
         }
         // Stable: a kept node before an entry's left-out ones.

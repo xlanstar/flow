@@ -440,6 +440,8 @@ public final class MockShaderNode: ShaderNode {
     public let runtime: RuntimeID
     /// `NodeContext.properties` of each `configure`.
     public let configured = Mutex<[[String: PropertyValue]]>([])
+    /// `NodeContext.arguments` of each `configure`.
+    public let configuredArguments = Mutex<[[String: PropertyValue]]>([])
 
     /// `userOrder`, `userShader`: as a user shader's node (`NodeDescriptor.userOrder`, `NodeDescriptor.userShader`).
     public init(
@@ -448,6 +450,8 @@ public final class MockShaderNode: ShaderNode {
         runtime: RuntimeID = RuntimeID("mock-runtime"),
         properties: [String] = [],
         isSampler: Bool = false,
+        bindings: [DisplayTextureName] = [],
+        savedTexture: DisplayTextureName? = nil,
         userOrder: Int? = nil,
         userShader: String? = nil
     ) {
@@ -456,6 +460,8 @@ public final class MockShaderNode: ShaderNode {
             placement: .display(hook),
             isSampler: isSampler,
             properties: properties,
+            bindings: bindings,
+            savedTexture: savedTexture,
             userOrder: userOrder,
             userShader: userShader
         )
@@ -464,6 +470,7 @@ public final class MockShaderNode: ShaderNode {
 
     public func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         configured.withLock { $0.append(context.properties) }
+        configuredArguments.withLock { $0.append(context.arguments) }
         if let name = descriptor.properties.first, (context.properties[name].flatMap(Double.init(propertyValue:)) ?? 0) == 0 {
             throw Off()
         }
@@ -472,4 +479,58 @@ public final class MockShaderNode: ShaderNode {
     }
 
     public func setQuality(_ level: Int) {}
+}
+
+/// A Display node type whose entries make a `MockShaderNode` of the type's id at each of `hooks`, in order; it records
+/// each `make` and `update`, and `update` answers `updates`.
+public final class MockDisplayNodeType: NodeType {
+    public let id: String
+    public let title: LocalizedStringResource
+    public let runtime: RuntimeID
+    public let parameters: [NodeParameter]
+    public let hooks: [Hook]
+    public let updates: Bool
+    public let failsToMake: Bool
+    /// Holds each `make` until opened.
+    public let gate: MockGate?
+    /// The arguments of each `make` that began, and the nodes of each that returned.
+    public let makes = Mutex<[[String: PropertyValue]]>([])
+    public let made = Mutex<[[MockShaderNode]]>([])
+    /// The arguments of each `update`.
+    public let updated = Mutex<[[String: PropertyValue]]>([])
+
+    public init(
+        _ id: String,
+        at hooks: [Hook] = [.main],
+        runtime: RuntimeID = RuntimeID("mock-runtime"),
+        parameters: [NodeParameter] = [],
+        updates: Bool = false,
+        failsToMake: Bool = false,
+        gate: MockGate? = nil
+    ) {
+        self.id = id
+        title = LocalizedStringResource(stringLiteral: id)
+        self.runtime = runtime
+        self.parameters = parameters
+        self.hooks = hooks
+        self.updates = updates
+        self.failsToMake = failsToMake
+        self.gate = gate
+    }
+
+    public var graph: NodeGraph { .display }
+
+    public func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        makes.withLock { $0.append(arguments) }
+        gate?.pass()
+        if failsToMake { throw MockError(description: "\(id) cannot make nodes") }
+        let nodes = hooks.map { MockShaderNode(id, at: $0, runtime: runtime) }
+        made.withLock { $0.append(nodes) }
+        return nodes
+    }
+
+    @MainActor public func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool {
+        updated.withLock { $0.append(arguments) }
+        return updates
+    }
 }

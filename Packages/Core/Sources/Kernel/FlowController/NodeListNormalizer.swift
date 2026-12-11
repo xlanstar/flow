@@ -1,9 +1,9 @@
 import FlowPlayerAPI
 import Synchronization
 
-/// Normalizes `render.frame-nodes` by the types `render.node-types` lists, as the controller last stored them. A class
-/// behind a lock because the property's descriptor holds it in `@Sendable` closures.
-final class FrameNodeNormalizer: Sendable {
+/// Normalizes `render.frame-nodes` and `render.display-nodes` by the types `render.node-types` lists, as the controller
+/// last stored them. A class behind a lock because the properties' descriptors hold it in `@Sendable` closures.
+final class NodeListNormalizer: Sendable {
     private let types = Mutex<[PlayerNodeType]>([])
 
     func update(_ types: [PlayerNodeType]) {

@@ -2,6 +2,7 @@
 import FlowGraph
 import FlowMedia
 import FlowModuleAPI
+import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
 import Synchronization
@@ -23,7 +24,7 @@ struct DisplayCompilerTests {
         let presenter = try MockPresenterFactory().make(PresentationSurface(NSObject()), client: Client())
         return try DisplayCompiler(
             source: StreamSpec(video: video, pixelFormat: .nv12),
-            nodes: nodes,
+            nodes: nodes.map { DisplayNodes.Node($0) },
             runtime: runtime,
             connection: runtime.connect(presenter)
         )
@@ -129,16 +130,39 @@ struct DisplayCompilerTests {
         let runtime = MockDisplayRuntime()
         let compiler = try Self.compiler(runtime, nodes: [MockShaderNode("invert")])
         let first = try #require(Self.built(compiler.compile(for: Self.target, overlays: false)))
-        #expect(!compiler.setNodes(compiler.nodes))
+        #expect(compiler.setNodes(compiler.nodes) == .none)
 
-        #expect(compiler.setNodes([MockShaderNode("invert")]))
+        #expect(compiler.setNodes([DisplayNodes.Node(MockShaderNode("invert"))]) == .nodes)
         let made = try #require(Self.built(compiler.compile(for: Self.target, overlays: false)))
         #expect(made.plan == first.plan)
         #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
         #expect(Self.pipelinesMade(runtime) == 2)
 
-        #expect(compiler.setNodes([]))
+        #expect(compiler.setNodes([]) == .nodes)
         #expect(try Self.built(compiler.compile(for: Self.target, overlays: false))?.plan.passes.count == 1)
+    }
+
+    /// The same nodes of other entries or arguments make no pipeline for an unchanged plan; the same plan with its nodes
+    /// in another order does.
+    @Test func instancesChangeThePipelineOnlyWithItsNodes() throws {
+        let runtime = MockDisplayRuntime()
+        let (first, second) = (MockShaderNode("shader"), MockShaderNode("shader"))
+        func offer(_ node: MockShaderNode, _ entry: Int, _ arguments: [String: PropertyValue] = [:]) -> DisplayNodes.Node {
+            DisplayNodes.Node(node, instance: DisplayNodes.Instance(entry: entry, type: "shader", arguments: arguments))
+        }
+        let compiler = try Self.compiler(runtime)
+        #expect(compiler.setNodes([offer(first, 0), offer(second, 1)]) == .nodes)
+        let made = try #require(Self.built(compiler.compile(for: Self.target, overlays: false)))
+        #expect(compiler.setNodes([offer(first, 1), offer(second, 2)]) == .instances)
+        #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
+        #expect(compiler.nodeStatuses.map(\.position) == [.display(hook: "main", entry: 1), .display(hook: "main", entry: 2)])
+        #expect(compiler.setNodes([offer(first, 1, ["x": .int(1)]), offer(second, 2)]) == .arguments)
+        #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
+        #expect(first.configuredArguments.withLock { $0.last } == ["x": .int(1)])
+
+        #expect(compiler.setNodes([offer(second, 1), offer(first, 2)]) == .nodes)
+        #expect(try Self.built(compiler.compile(for: Self.target, overlays: false))?.plan == made.plan)
+        #expect(Self.pipelinesMade(runtime) == 2)
     }
 
     @Test func rejectedOverlaysFallBackWithoutAPipeline() throws {

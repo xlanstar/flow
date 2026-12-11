@@ -38,15 +38,16 @@ public final class PlayerController: PlayerBackend, SettingsSink {
         assert(defaults.invalidLines.isEmpty, "Invalid default bindings on lines \(defaults.invalidLines)")
         builtinBindings = defaults.bindings
         catalog = InputCatalog(bindings: defaults.bindings, commands: CommandDescriptor.builtins)
-        let frameNodes = FrameNodeNormalizer()
-        for descriptor in PropertyDescriptor.builtins(frameNodes: frameNodes) {
+        let nodeLists = NodeListNormalizer()
+        for descriptor in PropertyDescriptor.builtins(nodeLists: nodeLists) {
             let registered = store.register(descriptor)
             precondition(registered, "Property \(descriptor.name) registered twice")
         }
         nodeTypesObserver = store.observe(.renderNodeTypes) { [store] types in
-            frameNodes.update(types)
+            nodeLists.update(types)
             // Entries stored before a module registered their type take its parameters now.
             store.slot(for: .renderFrameNodes)?.renormalize()
+            store.slot(for: .renderDisplayNodes)?.renormalize()
         }
         // Property operations need no engine, so the controller handles them.
         register(.set) { [unowned self] in try set($0) }

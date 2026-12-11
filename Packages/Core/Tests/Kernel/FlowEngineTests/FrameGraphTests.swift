@@ -393,10 +393,10 @@ struct FrameGraphTests {
         #expect(times.first.map { $0 >= 45 * 2_000_000 } == true, "\(times)")
         #expect(times.last.map { $0 < times[0] / 2 } == true, "Its input's time excluded: \(times)")
         #expect(statistics.nodes == [
-            PlayerStatistics.NodeStatus(id: "slow", position: .frame(entry: 0), segment: 0),
-            PlayerStatistics.NodeStatus(id: "fast", position: .frame(entry: 1), skippedReason: "bypassed"),
-            PlayerStatistics.NodeStatus(id: "missing", position: .frame(entry: 2), skippedReason: "no node type missing"),
-            PlayerStatistics.NodeStatus(id: "fast", position: .frame(entry: 3), segment: 1),
+            PlayerStatistics.NodeStatus(id: "slow", position: .frame(entry: 0), type: "slow", segment: 0),
+            PlayerStatistics.NodeStatus(id: "fast", position: .frame(entry: 1), type: "fast", skippedReason: "bypassed"),
+            PlayerStatistics.NodeStatus(id: "missing", position: .frame(entry: 2), type: "missing", skippedReason: "no node type missing"),
+            PlayerStatistics.NodeStatus(id: "fast", position: .frame(entry: 3), type: "fast", segment: 1),
         ])
         await harness.session.shutdown()
         #expect(harness.player.statistics.frameSegments.isEmpty && harness.player.statistics.nodes.isEmpty)

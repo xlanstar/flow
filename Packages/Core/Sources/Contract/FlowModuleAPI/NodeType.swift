@@ -1,9 +1,9 @@
 public import FlowPlayerAPI
 public import Foundation
 
-/// A kind of node users add to `render.frame-nodes`, each entry an instance with its own arguments, e.g. a VapourSynth
-/// script; registered with `ComponentRegistry.register(_:)` and listed in `render.node-types`. Nodes a module offers
-/// without arguments (scalers, sharpening) register as `RenderNode`s instead.
+/// A kind of node users add to `render.frame-nodes` or `render.display-nodes` (by `graph`), each entry an instance with
+/// its own arguments, e.g. a VapourSynth script; registered with `ComponentRegistry.register(_:)` and listed in
+/// `render.node-types`. Nodes a module offers without arguments (scalers, sharpening) register as `RenderNode`s instead.
 public protocol NodeType: Sendable {
     /// What entries name in `type`, e.g. `vapoursynth.script`; unique among registered types.
     var id: String { get }

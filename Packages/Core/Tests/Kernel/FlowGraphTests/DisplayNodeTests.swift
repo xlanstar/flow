@@ -153,7 +153,7 @@ struct DisplayNodeTests {
     func frameNodeIsLeftOut() throws {
         let compiled = try Self.compile([StubNode("filter", placement: .frame), StubNode("invert", at: .main)])
         #expect(compiled.nodes.map(\.descriptor.id) == ["invert"])
-        #expect(compiled.skipped == [SkippedNode(id: "filter", reason: "placed in the Frame Graph")])
+        #expect(compiled.skipped.map(\.description) == ["filter: placed in the Frame Graph"])
     }
 
     @Test("A main node cuts the built-in pass before and after it")
@@ -203,9 +203,9 @@ struct DisplayNodeTests {
             StubNode("empty", at: .main, scratch: empty),
             StubNode("sampler", at: .main, isSampler: true, scratch: scratch),
         ]).skipped
-        #expect(skipped == [
-            SkippedNode(id: "empty", reason: "empty scratch texture"),
-            SkippedNode(id: "sampler", reason: "a sampler has no scratch textures"),
+        #expect(skipped.map(\.description) == [
+            "empty: empty scratch texture",
+            "sampler: a sampler has no scratch textures",
         ])
     }
 
@@ -234,6 +234,27 @@ struct DisplayNodeTests {
             StubNode("first-again", at: .main, userOrder: 0),
         ]).plan
         #expect(Self.nodeIDs(plan) == ["module", "first", "first-again", "second"])
+    }
+
+    @Test("At a hook instances run after the others, in list order, each with its arguments; bypassed or at an exclusive hook, left out")
+    func ordersInstancesAfterTheOthers() throws {
+        let instance = StubNode("instance", at: .main) { input, context in
+            guard context.arguments == ["radius": .int(2)] else { throw StubNode.Failure() }
+            return input
+        }
+        func offer(_ node: StubNode, _ entry: Int, bypass: Bool = false) -> DisplayNodes.Node {
+            DisplayNodes.Node(node, instance: DisplayNodes.Instance(entry: entry, type: node.descriptor.id, arguments: ["radius": .int(2)], isBypassed: bypass))
+        }
+        let compiled = try DisplayGraph.compile(Self.input(), nodes: DisplayNodes(runtime: StubNode.runtime, offered: [
+            offer(StubNode("later", at: .main), 3),
+            offer(instance, 1),
+            offer(StubNode("bypassed", at: .main), 2, bypass: true),
+            offer(StubNode("scaler", at: .scale), 0),
+            DisplayNodes.Node(StubNode("user", at: .main, userOrder: 0)),
+            DisplayNodes.Node(StubNode("module", at: .main)),
+        ]))
+        #expect(Self.nodeIDs(compiled.plan) == ["module", "user", "instance", "later"])
+        #expect(compiled.skipped.map(\.description) == ["bypassed: bypassed", "scaler: render.scale chooses the node at scale"])
     }
 
     @Test("Pre-kernel and post-kernel nodes wrap the scaler in its light; post-kernel at the output size")
@@ -518,7 +539,7 @@ struct DisplayNodeTests {
             nodes: [sharpen, other],
             properties: ["render.sharpen": .double(0.5), "video.gamma": .int(0)]
         )
-        #expect(DisplayNodes.propertyNames(of: offered.nodes) == ["render.sharpen"])
+        #expect(DisplayNodes.propertyNames(of: offered.nodes.map(\.node)) == ["render.sharpen"])
         let compiled = try DisplayGraph.compile(Self.input(), nodes: offered)
         #expect(Self.nodeIDs(compiled.plan) == ["other", "sharpen"])
     }

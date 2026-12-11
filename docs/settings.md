@@ -15,7 +15,7 @@
 }
 ```
 
-- **格式**：JSON，另允許 `//`、`/* */` 註解與結尾逗號。鍵為 Property 名稱，只有一層，值為數字、布林、字串、字串陣列、物件（`render.user-shader-opts`）或物件陣列（`render.frame-nodes`，一行一個物件）。
+- **格式**：JSON，另允許 `//`、`/* */` 註解與結尾逗號。鍵為 Property 名稱，只有一層，值為數字、布林、字串、字串陣列、物件（`render.user-shader-opts`）或物件陣列（`render.frame-nodes`、`render.display-nodes`，一行一個物件）。
 - **鍵**：
 
     | 鍵 | 型別 | 預設 | 說明 |
@@ -39,6 +39,7 @@
     | `render.dither` | 字串 | `"auto"` | Dither：`auto`、`no`、`ordered` 或 `render.ditherers` 的 id，見 [`properties.md`](properties.md#渲染) |
     | `render.tonemap` | 字串 | `"auto"` | HDR tone mapping：`auto`、`system`、`bt2390` 或 `render.tonemappers` 的 id，見 [`properties.md`](properties.md#渲染) |
     | `render.frame-nodes` | 物件陣列 | `[]` | Frame Graph 的節點，每項為 `{"type": …, "bypass": false, …參數}`，`type` 為 `render.node-types` 的 id；參數不合類型時改用預設值，見 [`properties.md`](properties.md#渲染) |
+    | `render.display-nodes` | 物件陣列 | `[]` | Display Graph 的節點，格式同 `render.frame-nodes` |
     | `sub.scale` | 數字 | `1` | 字幕字級倍率，0.1–10 |
     | `sub.pos` | 整數 | `100` | 字幕位置，0（影片頂端）–100（原始位置） |
     | `window.keep-aspect` | 布林 | `false` | 視窗維持影片長寬比，見 [`properties.md`](properties.md#視窗) |

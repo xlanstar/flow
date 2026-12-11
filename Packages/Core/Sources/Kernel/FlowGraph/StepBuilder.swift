@@ -20,8 +20,10 @@ struct StepBuilder {
     private(set) var cuts = Set<Int>()
     /// What steps read and write apart from the picture, by index into `entries`.
     private(set) var references = [Int: StepReferences]()
-    /// What later nodes bind by name.
+    /// What later nodes bind by name: each hook's picture, and what a node saved last under a name.
     private var namespace = [DisplayTextureName: Picture]()
+    /// What nodes saved under names other than a hook's, by scope, latest last; a node binds its scope's first.
+    private var scoped = [(scope: TextureScope, name: DisplayTextureName, picture: Picture)]()
 
     /// At most 12 built-in steps and 11 hooks.
     private static let builtInCapacity = 23
@@ -162,8 +164,10 @@ struct StepBuilder {
     private mutating func bindNext(at hook: Hook, input: NodeSpec, space: NodeColorSpace?) -> NodeScheduler.BoundNode? {
         // Every hook asks, so a plan without nodes returns here.
         guard scheduler.pendingCount > 0 else { return nil }
-        let namespace = namespace
-        return scheduler.bindNext(at: hook, input: input, space: space) { namespace[$0] }
+        let (namespace, scoped) = (namespace, scoped)
+        return scheduler.bindNext(at: hook, input: input, space: space) { name, scope in
+            scoped.last { $0.scope == scope && $0.name == name }?.picture ?? namespace[name]
+        }
     }
 
     /// Appends `node`, reading `input` (`nil`: the picture), writing the picture or `output`; a saving node writes its
@@ -181,7 +185,10 @@ struct StepBuilder {
         let references = StepReferences(input: input, bindings: node.bindings, output: node.savedTexture ?? output, scratch: node.scratch)
         append(step, references: references.isEmpty ? nil : references)
         if let saved = node.savedTexture {
-            namespace[saved] = Picture(ref: .step(entries.count - 1), spec: node.output)
+            let picture = Picture(ref: .step(entries.count - 1), spec: node.output)
+            namespace[saved] = picture
+            // A hook's name binds the hook's latest picture, which a saved texture must not shadow.
+            if !Hook.allCases.contains(where: { $0.boundTexture == saved }) { scoped.append((node.scope, saved, picture)) }
         }
     }
 }

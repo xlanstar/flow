@@ -15,9 +15,9 @@ struct DisplayOptions: Equatable {
 @MainActor
 extension DisplayOptions {
     /// The current values of `player`'s properties, with those `nodes` read.
-    init(_ player: any PlayerAPI, nodes: [any RenderNode] = []) {
+    init(_ player: any PlayerAPI, nodes: [DisplayNodes.Node] = []) {
         render = RenderOptions(player)
-        for name in DisplayNodes.propertyNames(of: nodes) {
+        for name in DisplayNodes.propertyNames(of: nodes.map(\.node)) {
             nodeProperties[name] = player.value(ofProperty: name)
         }
     }
@@ -71,11 +71,16 @@ final class DisplayCompiler {
     /// The frames plans are compiled for.
     private(set) var source: StreamSpec
     var options = DisplayOptions() {
-        // The values nodes read changed: a bypassed node may run in time now.
-        didSet { if options.nodeProperties != oldValue.nodeProperties { bypassed = [:] } }
+        // A bypassed node reading a value that changed may run in time now.
+        didSet {
+            let (new, old) = (options.nodeProperties, oldValue.nodeProperties)
+            guard new != old, !bypassed.isEmpty else { return }
+            let changed = Set(new.keys).union(old.keys).filter { new[$0] != old[$0] }
+            retry(nodes.filter { $0.node.descriptor.properties.contains(where: changed.contains) })
+        }
     }
-    /// Modules' nodes, as registered when the media loaded or last `setNodes`.
-    private(set) var nodes: [any RenderNode]
+    /// The nodes offered, as when the media loaded or last `setNodes`.
+    private(set) var nodes: [DisplayNodes.Node]
     let runtime: any DisplayRuntime
     /// `runtime.supportedSteps`, which plans stay within.
     private let supportedSteps: SupportedSteps
@@ -86,7 +91,7 @@ final class DisplayCompiler {
     /// Offered nodes the current plan leaves out and why, e.g. one at a hook the picture never reaches; for statistics.
     private(set) var skippedNodes: [SkippedNode] = []
     /// `nodes` when the current plan was built, and those it runs, which `DisplayStep.Node.index` points into.
-    private var plannedNodes: (offered: [any RenderNode], bound: [any ShaderNode]) = ([], [])
+    private var plannedNodes: (offered: [DisplayNodes.Node], bound: [any ShaderNode]) = ([], [])
     /// Plans blend overlays: the last compile that did not throw built or prepares a candidate with them.
     private(set) var overlays = false
 
@@ -99,13 +104,24 @@ final class DisplayCompiler {
     private var overlaysBeforePreparation: Bool?
     /// `setNodes` changed them since the current pipeline: its plan may equal a new one but run other nodes.
     private var nodesChanged = false
-    /// Offered nodes plans leave out because their pass ran too long, and why (`bypassSlowNodes`); until `setNodes` or
-    /// the values they read change.
+    /// Offered nodes plans leave out because their pass ran too long, and why (`bypassSlowNodes`); until they are
+    /// replaced, or the values they read or their arguments change.
     private var bypassed: [ObjectIdentifier: String] = [:]
+
+    /// What `setNodes` changed.
+    enum NodesChange {
+        case none
+        /// Other nodes, or the same in another order.
+        case nodes
+        /// The same nodes, of other entries or bypass.
+        case instances
+        /// The same nodes, some of other arguments: they take them in `configure`.
+        case arguments
+    }
 
     init(
         source: StreamSpec,
-        nodes: [any RenderNode],
+        nodes: [DisplayNodes.Node],
         runtime: any DisplayRuntime,
         connection: any DisplayConnection
     ) {
@@ -162,43 +178,51 @@ final class DisplayCompiler {
         return changesPlans
     }
 
-    /// Compiles with `nodes` from now on; returns whether they differ from the current ones, by identity, so the next
-    /// compile builds a pipeline even for an unchanged plan.
-    func setNodes(_ nodes: [any RenderNode]) -> Bool {
-        guard nodes.count != self.nodes.count || zip(nodes, self.nodes).contains(where: { $0 !== $1 }) else { return false }
+    /// Compiles with `nodes` from now on; returns what changed. Other nodes, by identity, have the next compile build a
+    /// pipeline even for an unchanged plan.
+    func setNodes(_ nodes: [DisplayNodes.Node]) -> NodesChange {
+        let sameNodes = nodes.count == self.nodes.count && !zip(nodes, self.nodes).contains { $0.node !== $1.node }
+        guard !sameNodes || nodes.map(\.instance) != self.nodes.map(\.instance) else { return .none }
+        let reargued = nodes.filter { offer in
+            self.nodes.first { $0.node === offer.node }.map { $0.instance?.arguments != offer.instance?.arguments } ?? false
+        }
+        // Before the nodes go, so no new node takes the identity of one bypassed.
+        let kept = Set(nodes.map { ObjectIdentifier($0.node) })
+        bypassed = bypassed.filter { kept.contains($0.key) }
         self.nodes = nodes
+        retry(reargued)
+        if sameNodes { return reargued.isEmpty ? .instances : .arguments }
         nodesChanged = true
-        bypassed = [:]
         // Prepared for the nodes before: the runtime prepares the new ones.
         prepared = []
-        return true
+        return .nodes
     }
 
     /// Bypasses each module's node whose pass ran longer than `limit` nanoseconds in every one of the latest frames the
-    /// runtime timed (`DisplayPassTime.recentMinimum`), and each user shader whose passes in the plan together did, with
-    /// all its nodes, which depend on one another (docs/architecture/rendering.md#編譯). Returns whether it bypassed
-    /// any: the next compile builds without them.
+    /// runtime timed (`DisplayPassTime.recentMinimum`), and each instance or user shader whose passes in the plan
+    /// together did, with all its nodes, which depend on one another (docs/architecture/rendering.md#編譯). Returns
+    /// whether it bypassed any: the next compile builds without them.
     func bypassSlowNodes(limit: UInt64) -> Bool {
         // The current plan's times are of nodes since replaced, or of one just bypassed: wait for the next pipeline.
         guard let plan, !nodesChanged else { return false }
         let times = connection.passTimes(for: plan)
         guard times.count == plan.passes.count else { return false }
         var slow: [(node: any RenderNode, reason: String)] = []
-        var shaders: [UserShaderTime] = []
+        var groups: [GroupTime] = []
         for (index, pass) in plan.passes.enumerated() {
             guard let node = Self.node(of: pass), plannedNodes.bound.indices.contains(node) else { continue }
             let bound = plannedNodes.bound[node]
-            guard bypassed[ObjectIdentifier(bound)] == nil else { continue }
+            guard bypassed[ObjectIdentifier(bound)] == nil, let offer = plannedNodes.offered.first(where: { $0.node === bound }) else { continue }
             let time = times[index]
-            if let name = bound.descriptor.userShader {
-                let shader = shaders.firstIndex { $0.name == name } ?? shaders.endIndex
-                if shader == shaders.endIndex { shaders.append(UserShaderTime(name: name, first: bound)) }
-                shaders[shader].add(time)
+            if let (group, name) = Self.group(of: offer) {
+                let found = groups.firstIndex { $0.group == group } ?? groups.endIndex
+                if found == groups.endIndex { groups.append(GroupTime(group: group, name: name, first: bound)) }
+                groups[found].add(time)
             } else if time.recentMinimum > limit {
                 slow.append((bound, Self.slowReason(bound.descriptor.id, time.recentMinimum, limit: limit)))
             }
         }
-        slow += shaders.compactMap { shader in shader.slowReason(limit: limit).map { (shader.first, $0) } }
+        slow += groups.compactMap { group in group.slowReason(limit: limit).map { (group.first, $0) } }
         for (node, reason) in slow {
             bypass(node, reason: reason)
         }
@@ -207,19 +231,43 @@ final class DisplayCompiler {
         return true
     }
 
-    /// Leaves `node` out of plans, with the other nodes of its user shader.
-    private func bypass(_ node: any RenderNode, reason: String) {
-        FlowLog.graph.publish(.error, "display node bypassed: \(reason)")
-        let shader = node.descriptor.userShader
-        for other in nodes where other === node || (shader != nil && other.descriptor.userShader == shader) {
-            bypassed[ObjectIdentifier(other)] = reason
+    /// Nodes bypassed and retried together.
+    private enum BypassGroup: Equatable {
+        case instance(Int)
+        case userShader(String)
+    }
+
+    /// The group of `offer` and its name in reasons; `nil` for a module's node, bypassed alone.
+    private static func group(of offer: DisplayNodes.Node) -> (BypassGroup, name: String)? {
+        if let instance = offer.instance { return (.instance(instance.entry), instance.type) }
+        return offer.node.descriptor.userShader.map { (.userShader($0), $0) }
+    }
+
+    /// The nodes of `offers`, with the others of their groups, may run in time now: plans offer them again.
+    private func retry(_ offers: [DisplayNodes.Node]) {
+        guard !bypassed.isEmpty, !offers.isEmpty else { return }
+        let groups = offers.compactMap { Self.group(of: $0)?.0 }
+        for offer in nodes {
+            let isRetried = offers.contains { $0.node === offer.node } || Self.group(of: offer).map { groups.contains($0.0) } == true
+            if isRetried { bypassed[ObjectIdentifier(offer.node)] = nil }
         }
     }
 
-    /// A user shader's passes in the current plan (`bypassSlowNodes`). One may spread its time over passes each within
-    /// the limit; their minimums need not fall in the same frame, so their sum is a lower bound of its time in each of
-    /// the latest frames.
-    private struct UserShaderTime {
+    /// Leaves `node` out of plans, with the other nodes of its group.
+    private func bypass(_ node: any RenderNode, reason: String) {
+        FlowLog.graph.publish(.error, "display node bypassed: \(reason)")
+        let group = nodes.first { $0.node === node }.flatMap { Self.group(of: $0)?.0 }
+        for offer in nodes where offer.node === node || group != nil && Self.group(of: offer)?.0 == group {
+            bypassed[ObjectIdentifier(offer.node)] = reason
+        }
+    }
+
+    /// The passes of an instance or a user shader in the current plan (`bypassSlowNodes`). One may spread its time over
+    /// passes each within the limit; their minimums need not fall in the same frame, so their sum is a lower bound of its
+    /// time in each of the latest frames.
+    private struct GroupTime {
+        let group: BypassGroup
+        /// The instance's type or the user shader's name.
         let name: String
         /// Its first node in the plan, named in the reason of a single pass.
         let first: any ShaderNode
@@ -286,9 +334,13 @@ final class DisplayCompiler {
     /// `input` does not compile (the target has no size yet) or its plan is the current one.
     /// - Throws: `DisplayGraphError.unsupportedStep` if the plan needs a step the runtime lacks.
     private func makePipeline(for input: DisplayGraphInput) throws -> Compilation {
-        let running = bypassed.isEmpty ? nodes : nodes.filter { bypassed[ObjectIdentifier($0)] == nil }
-        let offered = running.isEmpty ? nil : DisplayNodes(runtime: runtime.id, nodes: running, properties: options.nodeProperties)
-        guard let compiled = try compile(input, nodes: offered), nodesChanged || compiled.plan != plan else {
+        let running = bypassed.isEmpty ? nodes : nodes.filter { bypassed[ObjectIdentifier($0.node)] == nil }
+        let offered = running.isEmpty ? nil : DisplayNodes(runtime: runtime.id, offered: running, properties: options.nodeProperties)
+        guard let compiled = try compile(input, nodes: offered) else { return .unchanged }
+        guard !isCurrent(compiled) else {
+            // The current pipeline runs it: what changed is which entries its nodes are of, or why others are left out.
+            plannedNodes.offered = nodes
+            skippedNodes = compiled.skipped
             return .unchanged
         }
         for node in compiled.skipped {
@@ -298,10 +350,17 @@ final class DisplayCompiler {
             return try build(compiled)
         } catch where !compiled.nodes.isEmpty {
             FlowLog.graph.failure(.error, "display pipeline with nodes failed", error)
-            guard var plain = try compile(input), nodesChanged || plain.plan != plan else { return .unchanged }
-            plain.skipped = compiled.nodes.map { SkippedNode(id: $0.descriptor.id, reason: "pipeline failed: \(error)") } + compiled.skipped
+            guard var plain = try compile(input), !isCurrent(plain) else { return .unchanged }
+            plain.skipped = compiled.nodes.map { SkippedNode($0, reason: "pipeline failed: \(error)") } + compiled.skipped
             return try build(plain)
         }
+    }
+
+    /// Whether the current pipeline runs `compiled`: the same plan with the same nodes, by identity, in the same order.
+    private func isCurrent(_ compiled: DisplayGraph.Compiled) -> Bool {
+        let bound = plannedNodes.bound
+        return !nodesChanged && compiled.plan == plan && compiled.nodes.count == bound.count
+            && !zip(compiled.nodes, bound).contains { $0 !== $1 }
     }
 
     /// `input`'s plan; `nil` if it does not compile otherwise (the target has no size yet).
@@ -341,12 +400,14 @@ final class DisplayCompiler {
         }
         let times = connection.passTimes(for: plan)
         var skipped = skippedNodes
-        var statuses: [(order: (hook: Hook, entry: Int), status: PlayerStatistics.NodeStatus)] = []
-        for node in plannedNodes.offered {
+        var statuses: [(order: StatusOrder, status: PlayerStatistics.NodeStatus)] = []
+        for offer in plannedNodes.offered {
+            let node = offer.node
             guard case .display(let hook) = node.descriptor.placement else { continue }
-            let id = node.descriptor.id
-            let entry = node.descriptor.userOrder
-            var status = PlayerStatistics.NodeStatus(id: id, position: .display(hook: hook.description, entry: entry))
+            let userOrder = node.descriptor.userOrder
+            let entry = offer.instance?.entry ?? userOrder
+            var status = PlayerStatistics.NodeStatus(id: node.descriptor.id, position: .display(hook: hook.description, entry: entry))
+            status.type = offer.instance?.type
             status.userShader = node.descriptor.userShader
             if let reason = bypassed[ObjectIdentifier(node)] {
                 status.bypassReason = reason
@@ -358,15 +419,25 @@ final class DisplayCompiler {
                     status.gpuTime = times[pass].time
                 }
                 if let pass, case .fused = plan.passes[pass] { status.sharesPass = true }
-            } else if let index = skipped.firstIndex(where: { $0.id == id }) {
+            } else if let index = skipped.firstIndex(where: { $0.node == ObjectIdentifier(node) }) {
                 status.skippedReason = skipped.remove(at: index).reason
             }
-            statuses.append(((hook, entry ?? -1), status))
+            let rank = offer.instance != nil ? 2 : userOrder != nil ? 1 : 0
+            statuses.append((StatusOrder(hook: hook, rank: rank, entry: entry ?? 0), status))
         }
-        // As `NodeScheduler` orders them: by hook, then a module's before the user's in their order.
+        // As `NodeScheduler` orders them: by hook, then modules' nodes, the user shaders', and the instances' in order.
         return statuses.enumerated().sorted { lhs, rhs in
-            (lhs.element.order.hook, lhs.element.order.entry, lhs.offset) < (rhs.element.order.hook, rhs.element.order.entry, rhs.offset)
+            let (left, right) = (lhs.element.order, rhs.element.order)
+            return (left.hook, left.rank, left.entry, lhs.offset) < (right.hook, right.rank, right.entry, rhs.offset)
         }.map(\.element.status)
+    }
+
+    /// Where `nodeStatuses` lists a node, as `NodeScheduler` orders them.
+    private struct StatusOrder {
+        var hook: Hook
+        /// Modules' nodes (0), the user shaders' (1), the instances' (2).
+        var rank: Int
+        var entry: Int
     }
 
     /// `compiled`'s pipeline, made only once the runtime has prepared it.

@@ -1,5 +1,6 @@
 import FlowComponents
 import FlowDiagnostics
+import FlowGraph
 import FlowMedia
 import FlowModuleAPI
 
@@ -122,7 +123,7 @@ final class DisplayOutput {
         return accepting.first { $0.id.rawValue == id }
     }
 
-    /// Binds `video` to `route`'s presenter, with modules' `nodes` in the Display Graph, and starts vsync paced by
+    /// Binds `video` to `route`'s presenter, with `nodes` in the Display Graph, and starts vsync paced by
     /// `pacing`. `unbind()` the result before its media is released.
     /// - Parameter isCurrent: Whether the load still wants the display, asked after each wait for the runtime.
     /// - Throws: If the runtime cannot build a pipeline for the plan, or after `shutdown()`; `CancellationError` if
@@ -131,7 +132,7 @@ final class DisplayOutput {
     func bind(
         _ video: VideoStream,
         route: DisplayRoute,
-        nodes: [any RenderNode],
+        nodes: [DisplayNodes.Node],
         options: DisplayOptions,
         pacing: PacingOptions,
         isCurrent: () -> Bool

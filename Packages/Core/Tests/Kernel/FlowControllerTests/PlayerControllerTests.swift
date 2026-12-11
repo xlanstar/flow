@@ -55,7 +55,7 @@ struct PlayerControllerTests {
             "playback.schemes", "playback.paused", "playback.rate", "audio.volume", "audio.mute", "audio.normalize", "audio.passthrough",
             "video.rotate", "video.brightness", "video.contrast", "video.saturation", "video.gamma", "video.sync", "video.display-size",
             "render.scale", "render.scale-light", "render.scalers", "render.tonemap", "render.tonemappers", "render.dither",
-            "render.ditherers", "render.frame-nodes", "render.node-types", "sub.track", "sub.delay", "sub.scale", "sub.pos",
+            "render.ditherers", "render.frame-nodes", "render.display-nodes", "render.node-types", "sub.track", "sub.delay", "sub.scale", "sub.pos",
             "window.thumbnails",
         ])
         #expect(player.properties.filter(\.isReadOnly).map(\.name) == [
@@ -67,7 +67,7 @@ struct PlayerControllerTests {
         #expect(player.properties.filter(\.isSavable).map(\.name) == [
             "playback.rate", "audio.volume", "audio.mute", "audio.normalize", "audio.passthrough", "video.rotate", "video.brightness",
             "video.contrast", "video.saturation", "video.gamma", "video.sync", "render.scale", "render.scale-light", "render.tonemap", "render.dither",
-            "render.frame-nodes", "sub.scale", "sub.pos",
+            "render.frame-nodes", "render.display-nodes", "sub.scale", "sub.pos",
             "window.thumbnails",
         ])
         #expect(player.properties.map(\.type) == [
@@ -75,14 +75,14 @@ struct PlayerControllerTests {
             .array(.string), .bool, .double, .double, .bool, .bool, .bool, .int, .int, .int, .int, .int,
             .choice(VideoSync.allCases.map(\.rawValue)), .optional(.size), .string,
             .choice(ScaleLight.allCases.map(\.rawValue)), .array(.string), .string, .array(.string), .string, .array(.string),
-            .array(.object), .array(.nodeType), .optional(.int), .double, .double, .int, .bool,
+            .array(.object), .array(.object), .array(.nodeType), .optional(.int), .double, .double, .int, .bool,
         ])
         #expect(player.properties.map(\.defaultValue.propertyValue) == [
             .string("idle"), .null, .null, .time(.zero), .null, .bool(false), .array([]), .array([]), .bool(false), .double(1), .double(100),
             .bool(false), .bool(false),
             .bool(false), .int(0), .int(0), .int(0), .int(0), .int(0), .string("display-resample"), .null, .string("bilinear"), .string("auto"), .array([]),
             .string("auto"),
-            .array([]), .string("auto"), .array([]), .array([]), .array([]), .null, .double(0),
+            .array([]), .string("auto"), .array([]), .array([]), .array([]), .array([]), .null, .double(0),
             .double(1), .int(100), .bool(true),
         ])
     }

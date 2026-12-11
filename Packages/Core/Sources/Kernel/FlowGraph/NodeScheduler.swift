@@ -4,16 +4,57 @@ public import FlowPlayerAPI
 
 /// Modules' nodes offered to the Display Graph, for the runtime that will run the plan.
 public struct DisplayNodes: Sendable {
+    /// An offered node and where it comes from.
+    public struct Node: Sendable {
+        public var node: any RenderNode
+        /// The entry of `render.display-nodes` its `NodeType` made it for; `nil` for a node a module registers itself.
+        public var instance: Instance?
+        /// Who registered a node without `instance`, e.g. its module's id: the scope of the textures it saves
+        /// (docs/architecture/rendering.md#紋理表).
+        public var owner: String?
+
+        public init(_ node: any RenderNode, instance: Instance? = nil, owner: String? = nil) {
+            self.node = node
+            self.instance = instance
+            self.owner = owner
+        }
+    }
+
+    /// An entry of `render.display-nodes`.
+    public struct Instance: Sendable, Equatable {
+        /// Its index in the list.
+        public var entry: Int
+        /// Its `NodeType` id.
+        public var type: String
+        /// What `make` or `update` got, for `NodeContext.arguments`.
+        public var arguments: [String: PropertyValue]
+        /// The user bypassed it: its nodes are left out.
+        public var isBypassed: Bool
+
+        public init(entry: Int, type: String, arguments: [String: PropertyValue] = [:], isBypassed: Bool = false) {
+            self.entry = entry
+            self.type = type
+            self.arguments = arguments
+            self.isBypassed = isBypassed
+        }
+    }
+
     /// The `DisplayRuntime` of the presenter; nodes of other runtimes are left out.
     public var runtime: RuntimeID
-    /// In preference order: within a hook they run in this order, and the first takes an exclusive hook.
-    public var nodes: [any RenderNode]
+    /// Nodes modules register themselves in preference order, within a hook running in this order with the first
+    /// taking an exclusive hook; then the instances' in list order.
+    public var nodes: [Node]
     /// Values of the properties the nodes read (`NodeDescriptor.properties`); a name not registered is missing.
     public var properties: [String: PropertyValue]
 
+    /// `nodes` of no instance or owner.
     public init(runtime: RuntimeID, nodes: [any RenderNode], properties: [String: PropertyValue] = [:]) {
+        self.init(runtime: runtime, offered: nodes.map { Node($0) }, properties: properties)
+    }
+
+    public init(runtime: RuntimeID, offered: [Node], properties: [String: PropertyValue] = [:]) {
         self.runtime = runtime
-        self.nodes = nodes
+        nodes = offered
         self.properties = properties
     }
 
@@ -34,13 +75,24 @@ public struct SkippedNode: Sendable, Hashable, CustomStringConvertible {
     public var id: String
     /// Short English phrase for logs.
     public var reason: String
+    /// The node, telling apart nodes of one id, e.g. of two instances of a type.
+    public var node: ObjectIdentifier
 
-    public init(id: String, reason: String) {
-        self.id = id
+    public init(_ node: any RenderNode, reason: String) {
+        id = node.descriptor.id
         self.reason = reason
+        self.node = ObjectIdentifier(node)
     }
 
     public var description: String { "\(id): \(reason)" }
+}
+
+/// Where the names a node saves and binds resolve first (docs/architecture/rendering.md#紋理表).
+enum TextureScope: Equatable {
+    /// An entry of `render.display-nodes`.
+    case instance(Int)
+    /// What a node of no instance shares with the others its owner registered.
+    case owner(String?)
 }
 
 /// Binds offered nodes at the hooks `StepBuilder` reaches (docs/architecture/rendering.md#hook-points): orders them by
@@ -55,6 +107,7 @@ struct NodeScheduler {
         var bindings: [PictureRef]
         /// `NodeDescriptor.savedTexture`.
         var savedTexture: DisplayTextureName?
+        var scope: TextureScope
         /// `NodeTextures.scratch`.
         var scratch: [ScratchTexture]
     }
@@ -65,8 +118,21 @@ struct NodeScheduler {
         var spec: NodeSpec
     }
 
+    /// A node still to place.
+    private struct Pending {
+        var node: any ShaderNode
+        var hook: Hook
+        /// `NodeContext.arguments`.
+        var arguments: [String: PropertyValue] = [:]
+        var scope: TextureScope
+        /// Within a hook: modules' nodes (0) in preference order, the user shaders' (1), then the instances' (2), each by
+        /// `order`.
+        var rank = 0
+        var order = 0
+    }
+
     /// Nodes still to place, in hook order, then preference order.
-    private var pending: [any ShaderNode] = []
+    private var pending: [Pending] = []
     /// What `DisplayStep.Node.index` points into.
     private(set) var bound: [any ShaderNode] = []
     private(set) var skipped: [SkippedNode] = []
@@ -94,21 +160,37 @@ struct NodeScheduler {
         self.options = options
         self.toneMapPeaks = toneMapPeaks
         guard let offered else { return }
-        var pending: [any ShaderNode] = []
-        for node in offered.nodes {
-            if node.runtime != offered.runtime {
-                skipped.append(SkippedNode(id: node.descriptor.id, reason: "runs on \(node.runtime), not \(offered.runtime)"))
-            } else if node.displayHook == nil {
-                skipped.append(SkippedNode(id: node.descriptor.id, reason: "placed in the Frame Graph"))
-            } else if let node = node as? any ShaderNode {
-                pending.append(node)
+        var pending: [Pending] = []
+        for offer in offered.nodes {
+            let node = offer.node
+            func skip(_ reason: String) {
+                skipped.append(SkippedNode(node, reason: reason))
+            }
+            if offer.instance?.isBypassed == true {
+                skip("bypassed")
+            } else if node.runtime != offered.runtime {
+                skip("runs on \(node.runtime), not \(offered.runtime)")
+            } else if let hook = node.displayHook, let shader = node as? any ShaderNode {
+                if let instance = offer.instance {
+                    // A single choice is a menu of fixed nodes, not a list (docs/architecture/rendering.md#hook-points).
+                    if let choice = options.choice(at: hook) {
+                        skip("\(choice.property) chooses the node at \(hook)")
+                    } else {
+                        let entry = instance.entry
+                        pending.append(Pending(node: shader, hook: hook, arguments: instance.arguments, scope: .instance(entry), rank: 2, order: entry))
+                    }
+                } else {
+                    let userOrder = node.descriptor.userOrder
+                    pending.append(Pending(node: shader, hook: hook, scope: .owner(offer.owner), rank: userOrder == nil ? 0 : 1, order: userOrder ?? 0))
+                }
             } else {
-                skipped.append(SkippedNode(id: node.descriptor.id, reason: "not a shader node"))
+                skip(node.displayHook == nil ? "placed in the Frame Graph" : "not a shader node")
             }
         }
-        // Stable: within a hook, modules' nodes in preference order, then the user's in their order.
+        // Stable: equal nodes keep the offered order.
         self.pending = pending.enumerated().sorted { lhs, rhs in
-            (lhs.element.hook, lhs.element.userRank, lhs.offset) < (rhs.element.hook, rhs.element.userRank, rhs.offset)
+            let (left, right) = (lhs.element, rhs.element)
+            return (left.hook, left.rank, left.order, lhs.offset) < (right.hook, right.rank, right.order, rhs.offset)
         }.map(\.element)
     }
 
@@ -120,21 +202,21 @@ struct NodeScheduler {
     /// Whether a node at `.scale` may take the hook; it may still fail to bind.
     var offersScaler: Bool {
         guard let choice = options.choice(at: .scale) else { return false }
-        return pending.contains { $0.hook == .scale && choice.candidates.contains($0.descriptor.id) }
+        return pending.contains { $0.hook == .scale && choice.candidates.contains($0.node.descriptor.id) }
     }
 
     /// Leaves out every node at `hook`, which has nothing to do, e.g. `scale` at 1:1.
     mutating func leaveOut(_ hook: Hook, reason: String) {
-        while let node = take(hook) {
-            skipped.append(SkippedNode(id: node.descriptor.id, reason: reason))
+        while let next = take(hook) {
+            skipped.append(SkippedNode(next.node, reason: reason))
         }
     }
 
     /// Leaves out every node at `hook` before any hook is reached: one the plan never reaches, whose reason `finish` would
     /// not tell.
     mutating func leaveOut(every hook: Hook, reason: String) {
-        for node in pending where node.hook == hook {
-            skipped.append(SkippedNode(id: node.descriptor.id, reason: reason))
+        for next in pending where next.hook == hook {
+            skipped.append(SkippedNode(next.node, reason: reason))
         }
         pending.removeAll { $0.hook == hook }
     }
@@ -147,43 +229,44 @@ struct NodeScheduler {
     /// Whether a node still to place, at `hook` or after it, binds `name`; at an exclusive hook, only one the choice
     /// lets take it.
     func binds(_ name: DisplayTextureName, after hook: Hook) -> Bool {
-        pending.contains { node in
-            let descriptor = node.descriptor
-            guard node.hook >= hook, descriptor.bindings.contains(name) else { return false }
-            return options.choice(at: node.hook)?.candidates.contains(descriptor.id) ?? true
+        pending.contains { next in
+            let descriptor = next.node.descriptor
+            guard next.hook >= hook, descriptor.bindings.contains(name) else { return false }
+            return options.choice(at: next.hook)?.candidates.contains(descriptor.id) ?? true
         }
     }
 
     /// The next node at `hook` that binds, reading `input` in `space` (`nil`: one no node names, e.g. sigmoid light),
-    /// with the textures `resolve` finds for its bindings; `nil` when none is left.
+    /// with the textures `resolve` finds for its bindings in its scope; `nil` when none is left.
     mutating func bindNext(
         at hook: Hook,
         input: NodeSpec,
         space: NodeColorSpace?,
-        resolve: (DisplayTextureName) -> BindableTexture?
+        resolve: (DisplayTextureName, TextureScope) -> BindableTexture?
     ) -> BoundNode? {
         // Every hook asks, so a plan without nodes returns here.
         guard !pending.isEmpty else { return nil }
         let choice = options.choice(at: hook)
-        while let node = take(hook) {
-            let id = node.descriptor.id
+        while let next = take(hook) {
+            let node = next.node
+            let descriptor = node.descriptor
+            let id = descriptor.id
             if let choice, !choice.candidates.contains(id) {
-                skipped.append(SkippedNode(id: id, reason: "\(choice.property) is not \(id)"))
+                skipped.append(SkippedNode(node, reason: "\(choice.property) is not \(id)"))
                 continue
             }
-            let descriptor = node.descriptor
             var bindings: [DisplayTextureName: NodeSpec] = [:]
             var refs: [PictureRef] = []
             for name in descriptor.bindings {
-                guard let texture = resolve(name) else { break }
+                guard let texture = resolve(name, next.scope) else { break }
                 bindings[name] = texture.spec
                 refs.append(texture.ref)
             }
             if refs.count < descriptor.bindings.count {
-                skipped.append(SkippedNode(id: id, reason: "binds \(descriptor.bindings[refs.count]), which is not available"))
+                skipped.append(SkippedNode(node, reason: "binds \(descriptor.bindings[refs.count]), which is not available"))
                 continue
             }
-            guard let textures = configure(node, at: hook, input: input, space: space, bindings: bindings) else { continue }
+            guard let textures = configure(next, input: input, space: space, bindings: bindings) else { continue }
             if hook.isExclusive { drop(hook, takenBy: id) }
             let step = DisplayStep.Node(
                 index: bound.count,
@@ -197,6 +280,7 @@ struct NodeScheduler {
                 output: textures.output,
                 bindings: refs,
                 savedTexture: descriptor.savedTexture,
+                scope: next.scope,
                 scratch: textures.scratch
             )
         }
@@ -205,17 +289,17 @@ struct NodeScheduler {
 
     /// Leaves out the nodes no hook reached, e.g. `tonemap` while the compositor tone maps.
     mutating func finish() {
-        for node in pending {
-            skipped.append(SkippedNode(id: node.descriptor.id, reason: "\(node.hook) is not available"))
+        for next in pending {
+            skipped.append(SkippedNode(next.node, reason: "\(next.hook) is not available"))
         }
         pending.removeAll()
     }
 
     /// Next pending node at `hook`.
-    private mutating func take(_ hook: Hook) -> (any ShaderNode)? {
+    private mutating func take(_ hook: Hook) -> Pending? {
         // Hooks come in order, so earlier ones were never available.
         while let first = pending.first, first.hook < hook {
-            skipped.append(SkippedNode(id: first.descriptor.id, reason: "\(first.hook) is not available"))
+            skipped.append(SkippedNode(first.node, reason: "\(first.hook) is not available"))
             pending.removeFirst()
         }
         guard let first = pending.first, first.hook == hook else { return nil }
@@ -224,8 +308,8 @@ struct NodeScheduler {
     }
 
     private mutating func drop(_ hook: Hook, takenBy id: String) {
-        while let node = take(hook) {
-            skipped.append(SkippedNode(id: node.descriptor.id, reason: "\(hook) is taken by \(id)"))
+        while let next = take(hook) {
+            skipped.append(SkippedNode(next.node, reason: "\(hook) is taken by \(id)"))
         }
     }
 
@@ -243,17 +327,17 @@ struct NodeScheduler {
         return saved.decodedPlane == nil ? nil : "saves as decoded plane \(saved)"
     }
 
-    /// What `node` writes, if it binds at `hook` (docs/architecture/rendering.md#hook-points).
+    /// What `next` writes, if it binds at its hook (docs/architecture/rendering.md#hook-points).
     private mutating func configure(
-        _ node: any ShaderNode,
-        at hook: Hook,
+        _ next: Pending,
         input: NodeSpec,
         space: NodeColorSpace?,
         bindings: [DisplayTextureName: NodeSpec]
     ) -> NodeTextures? {
+        let (node, hook) = (next.node, next.hook)
         let descriptor = node.descriptor
         func skip(_ reason: String) -> NodeTextures? {
-            skipped.append(SkippedNode(id: descriptor.id, reason: reason))
+            skipped.append(SkippedNode(node, reason: reason))
             return nil
         }
         if let problem = Self.problem(descriptor, at: hook, space: space) { return skip(problem) }
@@ -267,7 +351,8 @@ struct NodeScheduler {
                 properties: values,
                 sourcePeak: peaks?.source,
                 targetPeak: peaks?.target,
-                bindings: bindings
+                bindings: bindings,
+                arguments: next.arguments
             ))
         } catch {
             return skip("configure failed: \(error)")
@@ -300,16 +385,5 @@ extension RenderNode {
         case .frame: nil
         case .display(let hook): hook
         }
-    }
-
-    /// `displayHook` of a node `NodeScheduler` keeps: it leaves out the others.
-    fileprivate var hook: Hook {
-        guard let displayHook else { preconditionFailure("\(descriptor.id) is not a Display Graph node") }
-        return displayHook
-    }
-
-    /// Orders it within its hook: a module's node before the user's.
-    fileprivate var userRank: Int {
-        descriptor.userOrder ?? -1
     }
 }

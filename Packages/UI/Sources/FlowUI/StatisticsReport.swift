@@ -193,8 +193,8 @@ struct StatisticsReport: Equatable {
         }
 
         /// One row per Display Graph node that runs, by hook: its id, pass, and its pass's GPU time per frame since the
-        /// last read; the nodes the player bypassed, and the user shaders left out, such as one whose hook the picture
-        /// never reaches, with why. Modules' nodes left out, such as scalers not picked, are not shown.
+        /// last read; the nodes the player bypassed, and the user shaders and instances left out, such as one whose hook
+        /// the picture never reaches, with why. Modules' nodes left out, such as scalers not picked, are not shown.
         mutating func displayNodes(_ statistics: PlayerStatistics, previous: PlayerStatistics) {
             var started = false
             for node in statistics.nodes {
@@ -204,6 +204,11 @@ struct StatisticsReport: Equatable {
                 if !started {
                     section("Display Graph")
                     started = true
+                }
+                guard let hook else {
+                    // An entry left out before it made nodes, as in the Frame Graph.
+                    row(verbatim: node.id, localized("skipped: \(brief(node.skippedReason ?? ""))"))
+                    continue
                 }
                 if let pass = node.pass {
                     var value = "\(node.id) · \(node.sharesPass ? localized("pass \(pass + 1) with built-in steps") : localized("pass \(pass + 1)"))"

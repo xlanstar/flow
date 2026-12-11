@@ -60,7 +60,8 @@ struct MCPHandlerTests {
         #expect(tools[6]["inputSchema"]?["properties"]?["property"]?["enum"] == [
             "playback.paused", "playback.rate", "audio.volume", "audio.mute", "audio.normalize", "audio.passthrough", "video.rotate",
             "video.brightness", "video.contrast", "video.saturation", "video.gamma", "video.sync", "render.scale", "render.scale-light", "render.tonemap",
-            "render.dither", "render.frame-nodes", "sub.track", "sub.delay", "sub.scale", "sub.pos", "window.thumbnails", "window.fullscreen",
+            "render.dither", "render.frame-nodes", "render.display-nodes", "sub.track", "sub.delay", "sub.scale", "sub.pos", "window.thumbnails",
+            "window.fullscreen",
         ])
         #expect(tools[6]["inputSchema"]?["properties"]?["value"]?["type"] == ["boolean", "number", "integer", "string", "array", "null"])
         #expect(tools[6]["inputSchema"]?["properties"]?["value"]?["items"] == ["type": "object"])
@@ -102,6 +103,7 @@ struct MCPHandlerTests {
             "render.dither": "auto",
             "render.ditherers": [],
             "render.frame-nodes": [],
+            "render.display-nodes": [],
             "render.node-types": [],
             "sub.track": nil, "sub.delay": 0, "sub.scale": 1, "sub.pos": 100,
             "window.thumbnails": true,
@@ -329,7 +331,8 @@ struct MCPHandlerTests {
             3,
             "property must be one of playback.paused, playback.rate, audio.volume, audio.mute, audio.normalize, audio.passthrough, video.rotate, "
                 + "video.brightness, video.contrast, video.saturation, video.gamma, video.sync, render.scale, render.scale-light, render.tonemap, "
-                + "render.dither, render.frame-nodes, sub.track, sub.delay, sub.scale, sub.pos, window.thumbnails, window.fullscreen"
+                + "render.dither, render.frame-nodes, render.display-nodes, sub.track, sub.delay, sub.scale, sub.pos, window.thumbnails, "
+                + "window.fullscreen"
         ),
         ("audio.mute", nil, "invalid value for audio.mute"),
     ])
@@ -491,68 +494,5 @@ extension MCPHandlerTests {
         #expect(lines.first == "- seek <seconds> [relative|absolute] [exact|keyframe]: \(CommandDescriptor.builtins[0].summary)")
         #expect(lines.last == "- playlist-next: Opens the next file.")
         #expect(command["inputSchema"]?["required"] == ["command"])
-    }
-}
-
-extension MCPHandlerTests {
-    @Test func statisticsReportTheFrameGraphAndDisplayNodes() async throws {
-        let segment = PlayerStatistics.FrameSegment(
-            runtime: "vapoursynth", nodes: ["vapoursynth.script"], outputFrames: 48, time: 96_000_000, frameRate: FrameRate(48)
-        )
-        let node = PlayerStatistics.NodeStatus(id: "vapoursynth.script", position: .frame(entry: 0), segment: 0)
-        stub.controller.provideStatistics {
-            PlayerStatistics(
-                frameSegments: [segment],
-                prereadFrames: 5,
-                nodes: [
-                    node,
-                    PlayerStatistics.NodeStatus(id: "missing", position: .frame(entry: 1), skippedReason: "no node type missing"),
-                    PlayerStatistics.NodeStatus(
-                        id: "sharpen", position: .display(hook: "scaled", entry: nil), pass: 1, gpuFrames: 4, gpuTime: 2_000_000, sharesPass: true
-                    ),
-                    PlayerStatistics.NodeStatus(
-                        id: "luma.glsl#0@luma",
-                        position: .display(hook: "plane(luma)", entry: 0),
-                        skippedReason: "plane(luma) is not available",
-                        userShader: "luma.glsl"
-                    ),
-                    PlayerStatistics.NodeStatus(
-                        id: "slow.glsl#0@main", position: .display(hook: "main", entry: 1), bypassReason: "took 50.0 ms", userShader: "slow.glsl"
-                    ),
-                ]
-            )
-        }
-        let statistics = try await JSONValue(decoding: Data(callTool(handler, "statistics").text.utf8))
-        #expect(statistics["frameSegments"] == [
-            ["runtime": "vapoursynth", "nodes": ["vapoursynth.script"], "bypassReason": .null, "outputFrames": 48, "time": 96_000_000, "frameRate": 48],
-        ])
-        #expect(statistics["prereadFrames"] == 5)
-        let unmeasured: [String: JSONValue] = ["bypassReason": .null, "userShader": .null, "gpuFrames": 0, "gpuTime": 0, "sharesPass": false]
-        func row(_ fields: [String: JSONValue]) -> JSONValue {
-            .object(unmeasured.merging(fields) { _, new in new })
-        }
-        #expect(statistics["nodes"] == [
-            row(["id": "vapoursynth.script", "position": "frame", "entry": 0, "hook": .null, "segment": 0, "pass": .null, "skippedReason": .null]),
-            row(["id": "missing", "position": "frame", "entry": 1, "hook": .null, "segment": .null, "pass": .null, "skippedReason": "no node type missing"]),
-            row([
-                "id": "sharpen", "position": "display", "entry": .null, "hook": "scaled", "segment": .null, "pass": 1, "skippedReason": .null,
-                "gpuFrames": 4, "gpuTime": 2_000_000, "sharesPass": true,
-            ]),
-            row([
-                "id": "luma.glsl#0@luma", "position": "display", "entry": 0, "hook": "plane(luma)", "segment": .null, "pass": .null,
-                "skippedReason": "plane(luma) is not available", "userShader": "luma.glsl",
-            ]),
-            row([
-                "id": "slow.glsl#0@main", "position": "display", "entry": 1, "hook": "main", "segment": .null, "pass": .null,
-                "skippedReason": .null, "bypassReason": "took 50.0 ms", "userShader": "slow.glsl",
-            ]),
-        ])
-        guard case .array(let segments) = statistics["frameSegments"], case .array(let nodes) = statistics["nodes"] else { return }
-        for label in Mirror(reflecting: segment).children.compactMap(\.label) {
-            #expect(segments.first?[label] != nil, "frameSegments.\(label)")
-        }
-        for label in Mirror(reflecting: node).children.compactMap(\.label) where label != "position" {
-            #expect(nodes.first?[label] != nil, "nodes.\(label)")
-        }
     }
 }

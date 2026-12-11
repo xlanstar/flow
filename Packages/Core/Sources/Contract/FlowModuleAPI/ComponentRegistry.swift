@@ -21,7 +21,7 @@ public protocol ComponentRegistry {
     /// Removes `node`, by identity, if this module registered it, e.g. to replace the nodes of a user's list; media
     /// already playing recompiles without it.
     func unregister(_ node: any RenderNode) throws(RegistrationError)
-    /// Node types users add to `render.frame-nodes`; throws `.duplicate` if one with the same `id` is registered, and
+    /// Node types users add to `render.frame-nodes` or `render.display-nodes`, by `graph`; throws `.duplicate` if one with the same `id` is registered, and
     /// stops on invalid parameters (`NodeType.parameterProblem`).
     func register(_ type: any NodeType) throws(RegistrationError)
     /// Removes the node type with `type.id` if this module registered it, e.g. once its file is removed.

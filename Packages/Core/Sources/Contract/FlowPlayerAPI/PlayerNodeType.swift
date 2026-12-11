@@ -6,15 +6,15 @@ public enum NodeGraph: String, Sendable, Hashable {
     case display
 }
 
-/// A node type modules offer, listed in `render.node-types`: what a `render.frame-nodes` entry names in `type`; each
-/// entry is an instance with its own arguments.
+/// A node type modules offer, listed in `render.node-types`: what a `render.frame-nodes` or `render.display-nodes` entry
+/// names in `type`; each entry is an instance with its own arguments.
 public struct PlayerNodeType: Sendable, Equatable {
     /// An entry's `type`, e.g. `vapoursynth.script`.
     public var id: String
     public var title: LocalizedStringResource
     /// The `RuntimeID` of its nodes, e.g. `vapoursynth`.
     public var runtime: String
-    /// The graph its instances run in; the Frame Graph skips an entry of a `.display` type.
+    /// The graph its instances run in; an entry in the other graph's list is left out.
     public var graph: NodeGraph
     /// Keys of its entries besides `type` and `bypass`, in order.
     public var parameters: [NodeParameter]
@@ -63,7 +63,7 @@ public struct PlayerNodeType: Sendable, Equatable {
     }
 }
 
-/// A parameter of a node type: a key of its `render.frame-nodes` entries, which the editor shows as a control.
+/// A parameter of a node type: a key of its entries, which the editor shows as a control.
 public struct NodeParameter: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
         /// Clamped to the range; `isInteger` rounds to an integer.
