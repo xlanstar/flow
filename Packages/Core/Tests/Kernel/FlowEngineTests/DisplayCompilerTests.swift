@@ -165,6 +165,21 @@ struct DisplayCompilerTests {
         #expect(Self.pipelinesMade(runtime) == 2)
     }
 
+    /// Two instances of one type left out in another order than offered keep their own reasons (matched by identity).
+    @Test func skippedInstancesKeepTheirReasons() throws {
+        let runtime = MockDisplayRuntime()
+        // Reads a property not set, so its `configure` throws after the bypassed one was left out.
+        let (failing, bypassed) = (MockShaderNode("shader", properties: ["test.off"]), MockShaderNode("shader"))
+        let compiler = try Self.compiler(runtime)
+        _ = compiler.setNodes([
+            DisplayNodes.Node(failing, instance: DisplayNodes.Instance(entry: 0, type: "shader", arguments: [:])),
+            DisplayNodes.Node(bypassed, instance: DisplayNodes.Instance(entry: 1, type: "shader", arguments: [:], isBypassed: true)),
+        ])
+        _ = try compiler.compile(for: Self.target, overlays: false)
+        let reasons = compiler.nodeStatuses.map(\.skippedReason)
+        #expect(reasons.count == 2 && reasons[0] != nil && reasons[0] != "bypassed" && reasons[1] == "bypassed")
+    }
+
     @Test func rejectedOverlaysFallBackWithoutAPipeline() throws {
         let runtime = MockDisplayRuntime(rejectsOverlays: true)
         let compiler = try Self.compiler(runtime)

@@ -49,6 +49,7 @@ struct DisplayNodeInstanceTests {
             .display(hook: "main", entry: nil), .display(hook: "main", entry: 0), .display(hook: "main", entry: 1), .display(hook: "scaled", entry: 0),
         ])
         #expect(Self.displayStatuses(harness).map(\.type) == [nil, "b", "a", "b"])
+        #expect(!a.madeOnMainThread.load(ordering: .relaxed) && !b.madeOnMainThread.load(ordering: .relaxed), "Made off the main actor")
         await harness.session.shutdown()
     }
 
@@ -104,11 +105,14 @@ struct DisplayNodeInstanceTests {
     func entriesLeftOut() async throws {
         let harness = Harness(
             nodes: [MockShaderNode("module", at: .main)],
-            nodeTypes: [MockDisplayNodeType("failing", failsToMake: true), MockNodeType("frame"), MockDisplayNodeType("scaler", at: [.scale])]
+            nodeTypes: [
+                MockDisplayNodeType("failing", failsToMake: true), MockNodeType("frame"), MockDisplayNodeType("scaler", at: [.scale]),
+                MockNodeType("misplaced", graph: .display),
+            ]
         )
-        try Self.set(harness, [Self.entry("missing"), Self.entry("frame"), Self.entry("failing"), Self.entry("scaler")])
+        try Self.set(harness, [Self.entry("missing"), Self.entry("frame"), Self.entry("failing"), Self.entry("scaler"), Self.entry("misplaced")])
         try await harness.start(paused: true)
-        #expect(await harness.wait { Self.displayStatuses(harness).count == 5 })
+        #expect(await harness.wait { Self.displayStatuses(harness).count == 6 })
         #expect(Self.displayStatuses(harness) == [
             PlayerStatistics.NodeStatus(id: "module", position: .display(hook: "main", entry: nil), pass: 1),
             PlayerStatistics.NodeStatus(
@@ -121,8 +125,53 @@ struct DisplayNodeInstanceTests {
             PlayerStatistics.NodeStatus(
                 id: "failing", position: .display(hook: nil, entry: 2), type: "failing", skippedReason: "failing cannot make nodes"
             ),
+            PlayerStatistics.NodeStatus(
+                id: "misplaced", position: .display(hook: nil, entry: 4), type: "misplaced",
+                skippedReason: "misplaced made a node placed in the Frame Graph"
+            ),
         ])
         #expect(harness.player.value(of: .renderScalers).isEmpty, "Not a choice of render.scale")
+        await harness.session.shutdown()
+    }
+
+    @Test("A type registered after its entries makes them; registered again, it makes them again")
+    func registeredTypesMakeTheirEntries() async throws {
+        let harness = Harness()
+        try Self.set(harness, [Self.entry("a")])
+        try await harness.start(paused: true)
+        #expect(await harness.wait { Self.displayStatuses(harness).map(\.skippedReason) == ["no node type a"] })
+
+        let owner = RegistrationOwner(id: "shaders")
+        harness.store.add(owner)
+        let registrar = harness.store.makeRegistrar(owner: owner)
+        let first = MockDisplayNodeType("a")
+        try registrar.register(first)
+        #expect(await harness.wait { Self.nodeIDs(harness) == ["a"] })
+
+        let second = MockDisplayNodeType("a")
+        try registrar.unregister(first)
+        try registrar.register(second)
+        #expect(await harness.wait {
+            let made = second.made.withLock { $0.first?.first }
+            return made != nil && harness.session.binding?.nodes.first?.node === made
+        })
+        #expect(first.makes.withLock(\.count) == 1 && second.makes.withLock(\.count) == 1)
+        await harness.session.shutdown()
+    }
+
+    @Test("An entry whose make failed makes no more when other components change")
+    func failedEntryWaitsForItsInputs() async throws {
+        let failing = MockDisplayNodeType("failing", failsToMake: true)
+        let harness = Harness(nodeTypes: [failing])
+        try Self.set(harness, [Self.entry("failing")])
+        try await harness.start(paused: true)
+        #expect(await harness.wait { Self.displayStatuses(harness).map(\.skippedReason) == ["failing cannot make nodes"] })
+
+        let owner = RegistrationOwner(id: "other")
+        harness.store.add(owner)
+        try harness.store.makeRegistrar(owner: owner).register(MockShaderNode("other", at: .main))
+        #expect(await harness.wait { Self.nodeIDs(harness) == ["other"] })
+        #expect(failing.makes.withLock(\.count) == 1)
         await harness.session.shutdown()
     }
 

@@ -59,17 +59,21 @@ final class DisplayNodeInstances {
     /// The entries of the last build.
     private var made: [Made] = []
     private var latest = Inputs()
+    /// What the last finished build read: the same again, as on other components' changes, builds nothing, so an
+    /// entry whose `make` failed does not make again.
+    private var finished: Inputs?
     /// The build making nodes off the main actor, and what it read; one at a time.
     private var building: (inputs: Inputs, superseded: Superseded)?
 
-    /// `render.display-nodes` or the registered node types changed: builds again, reusing what it made before; a build
-    /// in progress stops and starts again after it.
+    /// `render.display-nodes` or the registered node types may have changed: builds again, reusing what it made before;
+    /// a build in progress stops and starts again after it.
     func update(entries: [PropertyObject], types: [Registration<any NodeType>]) {
         latest = Inputs(entries: entries, types: types)
         if let building {
             if !building.inputs.matches(latest) { building.superseded.set() }
             return
         }
+        if let finished, finished.matches(latest) { return }
         build()
     }
 
@@ -80,7 +84,7 @@ final class DisplayNodeInstances {
         for (index, slot) in slots.enumerated() {
             if case .make(let made, let type) = slot { work.append(Work(slot: index, type: type, arguments: made.instance.arguments)) }
         }
-        guard !work.isEmpty else { return finish(slots) }
+        guard !work.isEmpty else { return finish(slots, of: inputs) }
         let superseded = Superseded()
         building = (inputs, superseded)
         let handoff = work
@@ -108,7 +112,7 @@ final class DisplayNodeInstances {
                         slots[item.slot] = .skipped(type: made.instance.type, reason: failure.reason)
                     }
                 }
-                finish(slots)
+                finish(slots, of: inputs)
             }
             // Superseded, even by a change back to what it read, or newer than it.
             if outcomes == nil || !inputs.matches(latest) { build() }
@@ -129,7 +133,12 @@ final class DisplayNodeInstances {
     private nonisolated static func make(_ type: any NodeType, _ arguments: [String: PropertyValue]) -> Result<[any RenderNode], NodesNotMade> {
         do {
             let nodes = try type.make(arguments)
-            return nodes.isEmpty ? .failure(NodesNotMade(reason: "\(type.id) made no nodes")) : .success(nodes)
+            if nodes.isEmpty { return .failure(NodesNotMade(reason: "\(type.id) made no nodes")) }
+            // Statistics list a Display entry's nodes only at a hook.
+            if nodes.contains(where: { $0.descriptor.placement == .frame }) {
+                return .failure(NodesNotMade(reason: "\(type.id) made a node placed in the Frame Graph"))
+            }
+            return .success(nodes)
         } catch {
             return .failure(NodesNotMade(reason: String(describing: error)))
         }
@@ -180,7 +189,8 @@ final class DisplayNodeInstances {
         return slots
     }
 
-    private func finish(_ slots: [Slot]) {
+    private func finish(_ slots: [Slot], of inputs: Inputs) {
+        finished = inputs
         var made: [Made] = []
         var statuses: [PlayerStatistics.NodeStatus] = []
         for (entry, slot) in slots.enumerated() {

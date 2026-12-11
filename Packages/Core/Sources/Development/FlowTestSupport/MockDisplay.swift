@@ -496,6 +496,8 @@ public final class MockDisplayNodeType: NodeType {
     /// The arguments of each `make` that began, and the nodes of each that returned.
     public let makes = Mutex<[[String: PropertyValue]]>([])
     public let made = Mutex<[[MockShaderNode]]>([])
+    /// Whether any `make` ran on the main thread, which the contract forbids.
+    public let madeOnMainThread = Atomic(false)
     /// The arguments of each `update`.
     public let updated = Mutex<[[String: PropertyValue]]>([])
 
@@ -522,6 +524,7 @@ public final class MockDisplayNodeType: NodeType {
 
     public func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         makes.withLock { $0.append(arguments) }
+        if Thread.isMainThread { madeOnMainThread.store(true, ordering: .relaxed) }
         gate?.pass()
         if failsToMake { throw MockError(description: "\(id) cannot make nodes") }
         let nodes = hooks.map { MockShaderNode(id, at: $0, runtime: runtime) }
