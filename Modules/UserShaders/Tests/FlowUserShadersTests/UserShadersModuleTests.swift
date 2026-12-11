@@ -162,6 +162,36 @@ final class UserShadersModuleTests {
         #expect(module.failures["missing.glsl"] == "missing.glsl is not imported")
     }
 
+    @Test("A repeated HOOK registers its pass once; clearing the list removes it", .requiresMetal4)
+    func repeatedHook() async throws {
+        _ = try module.importShader(from: file("twice.glsl", "//!HOOK MAIN\n\(Self.passThrough)"))
+        try player.set(.renderUserShaders, to: ["twice.glsl"])
+        await module.settle()
+        #expect(nodes.map(\.descriptor.id) == ["twice.glsl#0@MAIN"])
+        #expect(module.failures.isEmpty)
+
+        try player.set(.renderUserShaders, to: [])
+        await module.settle()
+        #expect(registrar.renderNodes.isEmpty)
+    }
+
+    @Test("A shader with a node id another node holds is left out whole; the others run", .requiresMetal4)
+    func heldNodeID() async throws {
+        let holder = MockShaderNode("sharpen.metal#0@SCALED")
+        try registrar.register(holder)
+        _ = try module.importShader(from: file("invert.glsl", Self.invert))
+        _ = try module.importShader(from: file("sharpen.metal", Self.sharpen))
+        try player.set(.renderUserShaders, to: ["sharpen.metal", "invert.glsl"])
+        await module.settle()
+        #expect(nodes.map(\.descriptor.id) == ["invert.glsl#0@MAIN"])
+        #expect(module.failures["sharpen.metal"] == "node sharpen.metal#0@SCALED is already registered")
+
+        registrar.unregister(holder)
+        try player.set(.renderUserShaders, to: [])
+        await module.settle()
+        #expect(registrar.renderNodes.isEmpty)
+    }
+
     @Test("Re-importing a file of the same name rebuilds its nodes; removing it leaves it out", .requiresMetal4)
     func reimportAndRemove() async throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))

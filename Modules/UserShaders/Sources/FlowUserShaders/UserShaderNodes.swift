@@ -91,9 +91,6 @@ final class UserShaderNodes {
         building = nil
         shaders = build.shaders
         failures = build.failures
-        for (name, reason) in build.failures.sorted(by: { $0.key < $1.key }) {
-            log.publish(.error, "user shader \(name) left out: \(reason)")
-        }
         // What it compiled, so `update` sees options changed meanwhile for shaders not parsed when it started.
         let names = key?.names ?? []
         key = Key(names: names, values: names.map { build.shaders[$0].map { Self.compiledValues($0, options: build.options) } ?? [:] })
@@ -102,15 +99,32 @@ final class UserShaderNodes {
                 try components.unregister(node)
             }
             registered = []
-            for node in build.nodes {
-                try components.register(node)
-                registered.append(node)
-            }
+            try register(build.nodes)
         } catch {
             // Revoked: the module stopped meanwhile.
             registered = []
         }
+        for (name, reason) in failures.sorted(by: { $0.key < $1.key }) {
+            log.publish(.error, "user shader \(name) left out: \(reason)")
+        }
         update()
+    }
+
+    /// Registers `nodes`, leaving out whole a shader with a node id another node holds.
+    private func register(_ nodes: [UserShaderNode]) throws(RegistrationError) {
+        for node in nodes {
+            guard let name = node.descriptor.userShader, failures[name] == nil else { continue }
+            do {
+                try components.register(node)
+                registered.append(node)
+            } catch .duplicate(let id) {
+                failures[name] = "node \(id) is already registered"
+                for added in registered where added.descriptor.userShader == name {
+                    try components.unregister(added)
+                }
+                registered.removeAll { $0.descriptor.userShader == name }
+            }
+        }
     }
 
     /// Off the main actor: parses, translates, and compiles every pass of `names`, each shader at its place.
@@ -153,7 +167,8 @@ final class UserShaderNodes {
         }
         var places: [(pass: Int, context: UserShaderPassContext)] = []
         for (index, pass) in shader.passes.enumerated() {
-            for stage in pass.hooks {
+            // A repeated HOOK would make a second node of the same id, which the host rejects.
+            for (offset, stage) in pass.hooks.enumerated() where !pass.hooks[..<offset].contains(stage) {
                 // A hook Flow lacks never fires, as mpv's for a texture the source lacks.
                 guard UserShaderStage.hook(stage) != nil else {
                     log.publish(.info, "user shader \(name) hooks \(stage), which never fires")

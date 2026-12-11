@@ -35,6 +35,21 @@ private final class StubShaderNode: ShaderNode {
     }
 }
 
+private final class StubNodeAndType: ShaderNode, NodeType {
+    let descriptor: NodeDescriptor
+    let runtime = RuntimeID("display")
+    var id: String { descriptor.id }
+    var title: LocalizedStringResource { LocalizedStringResource(stringLiteral: id) }
+    let parameters: [NodeParameter] = []
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] { [] }
+    func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { NodeTextures(output: input) }
+    func setQuality(_ level: Int) {}
+
+    init(_ id: String) {
+        descriptor = NodeDescriptor(id: id, placement: .display(.main))
+    }
+}
+
 /// Node types, nodes, and Frame Graph runtimes register like other components (docs/architecture/modules.md#module-api).
 @MainActor
 struct ComponentStoreTests {
@@ -102,6 +117,20 @@ struct ComponentStoreTests {
 
         store.removeAll(ownedBy: alpha)
         #expect(throws: RegistrationError.revoked) { try registrar.unregister(second) }
+    }
+
+    /// One value registered both as a node and as a type: each `unregister` removes only its own kind.
+    @Test func unregisterRemovesOnlyItsKind() throws {
+        let registrar = store.makeRegistrar(owner: RegistrationOwner(id: "alpha"))
+        let first = StubNodeAndType("first"), second = StubNodeAndType("second")
+        for value in [first, second] {
+            try registrar.register(value as any NodeType)
+            try registrar.register(value as any RenderNode)
+        }
+        try registrar.unregister(first as any NodeType)
+        try registrar.unregister(second as any RenderNode)
+        #expect(store.renderNodes.map(\.descriptor.id) == ["first"])
+        #expect(store.nodeTypes.map(\.id) == ["second"])
     }
 
     @Test func frameRuntimesRegisterAsRuntimes() throws {
