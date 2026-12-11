@@ -12,7 +12,7 @@
 // Defines: TEST_NO_SUBTITLE_USE leaves subtitle.decoder out of FlowModule.uses; TEST_ACTIVATE_FAILS makes activate
 // fail, TEST_ACTIVATE_CRASHES crash, and TEST_ACTIVATE_HANGS never return; TEST_LOADING_RECORD, a quoted path, counts
 // in "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
-// TEST_NODE also uses the capabilities of nodes and node types and registers the nodes and the type; with
+// TEST_NODE also uses the capabilities of nodes and node types and registers the nodes and the types; with
 // TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out, and with
 // TEST_NO_SAMPLER all but the sampler, which adds one, and whose function the library lacks with
 // TEST_SAMPLER_NO_FUNCTION; with
@@ -901,7 +901,8 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
         FLOW_STR("x-unknown-to-flow"),
 #ifdef TEST_NODE
         FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4), FLOW_STR(FLOW_CAP_DISPLAY_NODE_STATE),
-        FLOW_STR(FLOW_CAP_DISPLAY_SAMPLER_METAL4), FLOW_STR(FLOW_CAP_NODE_TYPE),
+        FLOW_STR(FLOW_CAP_DISPLAY_SAMPLER_METAL4), FLOW_STR(FLOW_CAP_NODE_TYPE), FLOW_STR(FLOW_CAP_FRAME_NODE),
+        FLOW_STR(FLOW_CAP_FRAME_NODE_METAL4),
 #endif
     };
     count(COUNTER_ENTRY);

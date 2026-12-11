@@ -28,6 +28,11 @@
       "uses": ["node.type"],
       "registered": { "node.type": [] },
       "counters": { "register_inversion": "FLOW_ERROR_INCOMPATIBLE", "inversion_destroy": 1 }
+    },
+    {
+      "do": "check",
+      "uses": ["frame.node"],
+      "counters": { "register_frame_inversion": "FLOW_ERROR_INCOMPATIBLE", "frame_inversion_destroy": 1 }
     }
   ]
 }

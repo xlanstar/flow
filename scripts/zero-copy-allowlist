@@ -6,3 +6,4 @@ Modules/Dav1d/Sources/FlowDav1d/PicturePool.swift  # dav1d writes each frame onc
 Modules/VapourSynth/Sources/FlowVapourSynth/PlaneCopy.swift  # VapourSynth allocates its own frames and cannot use outside memory; each end of a segment copies once (input into a VSFrame, output into the pool's IOSurface).
 Modules/UserShaders/Sources/FlowUserShaders/UserShaderTextures.swift  # a shader's constant //!TEXTURE data from its file is uploaded once per build, never frames.
 Modules/External/Sources/FlowModuleConformance/NodePassRunner.swift  # the conformance runner, a tool the app does not link, fills a test texture and reads back what a node drew, once per scenario.
+Modules/External/Sources/FlowModuleConformance/FrameSegmentRunner.swift  # the conformance runner, a tool the app does not link, fills a test frame and reads back what the nodes wrote, once per scenario.

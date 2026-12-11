@@ -4,24 +4,26 @@ import FlowPlayerAPI
 import Foundation
 import Synchronization
 
-/// The module's FlowNodeType as a Display `NodeType`: `make` wraps each node the module adds to its FlowNodeSink as
-/// `register_display_node` does.
+/// The module's FlowNodeType as a `NodeType`: `make` wraps each node the module adds to its FlowNodeSink, a Display Graph
+/// node as `register_display_node` does.
 // @unchecked Sendable: immutable; the ABI lets the module's functions run on the threads it names.
 final class NativeNodeType: NodeType, @unchecked Sendable {
     let id: String
     let title: LocalizedStringResource
     let parameters: [NodeParameter]
+    let graph: NodeGraph
     private let type: ModuleObject<FlowNodeType>
     /// What every node id starts with: the module's id and a dot.
     private let idPrefix: String
     /// Why `display.node` cannot be used, if it cannot.
     private let displayRefusal: String?
     private let capabilities: DisplayNodeCapabilities
+    /// Why `frame.node.metal4` cannot be used, if it cannot.
+    private let frameMetal4Refusal: String?
     private let releases: MainThreadRelease
     private let lifetime: ModuleLifetime
 
     var runtime: RuntimeID { RuntimeID(FLOW_RUNTIME_METAL4) }
-    var graph: NodeGraph { .display }
 
     /// Reads `type` as `register_node_type` received it, with the capabilities of `registry`.
     @MainActor
@@ -29,9 +31,13 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         let vtable = type.vtable
         guard vtable.make != nil else { throw .missingFunction("FlowNodeType.make") }
         switch vtable.graph {
-        case FLOW_NODE_GRAPH_DISPLAY: break
-        case FLOW_NODE_GRAPH_FRAME: throw .incompatible("Flow lacks Frame Graph node types")
-        default: throw .invalid("graph \(vtable.graph)")
+        case FLOW_NODE_GRAPH_DISPLAY:
+            graph = .display
+        case FLOW_NODE_GRAPH_FRAME:
+            if let refusal = registry.refusal(of: FLOW_CAP_FRAME_NODE) { throw .incompatible(refusal) }
+            graph = .frame
+        default:
+            throw .invalid("graph \(vtable.graph)")
         }
         let title = vtable.title.string
         guard !title.isEmpty else { throw .invalid("no title") }
@@ -43,6 +49,7 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         idPrefix = registry.idPrefix
         displayRefusal = registry.refusal(of: FLOW_CAP_DISPLAY_NODE)
         capabilities = DisplayNodeCapabilities(registry)
+        frameMetal4Refusal = registry.refusal(of: FLOW_CAP_FRAME_NODE_METAL4)
         releases = registry.releases
         lifetime = registry.lifetime.takeUnretainedValue()
         // Here rather than in the registry, whose check stops Flow: it guards built-in types.
@@ -56,7 +63,14 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         var flow = FlowNodeSink.empty()
         flow.ctx = Unmanaged.passUnretained(sink).toOpaque()
         flow.add_display_node = { ctx, id, node, error in
-            NativeRegistry.report(into: error, Sink.add(ctx, id, node))
+            NativeRegistry.report(into: error, Sink.add(ctx, id, node, graph: .display) { sink, id, node throws(NativeModuleError) in
+                try sink.type.wrap(id: id, node, arguments: sink.arguments)
+            })
+        }
+        flow.add_frame_node = { ctx, id, node, error in
+            NativeRegistry.report(into: error, Sink.add(ctx, id, node, graph: .frame) { sink, id, node throws(NativeModuleError) in
+                try sink.type.wrap(id: id, node)
+            })
         }
         let (code, message) = withExtendedLifetime(sink) {
             withFlowStr(json) { json in withModuleError { vtable.make?(vtable.ctx, json, &flow, $0) ?? FLOW_ERROR_FAILED } }
@@ -89,6 +103,18 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         }
     }
 
+    /// As `wrap(id:_:arguments:)`, for a Frame Graph node; only a Frame Graph type gets here, so `frame.node` is used.
+    private func wrap(id: String, _ vtable: FlowFrameNode) throws(NativeModuleError) -> any RenderNode {
+        if let problem = NativeRegistry.idProblem(id, prefix: idPrefix) { throw .invalid(problem) }
+        let node = ModuleObject(vtable, lifetime: lifetime, maker: type)
+        do {
+            return try NativeFrameNode.make(id: id, node: node, metal4Refusal: frameMetal4Refusal, releases: releases)
+        } catch {
+            node.disown()
+            throw error
+        }
+    }
+
     /// `arguments` as the JSON object `make` and `update` take.
     private static func json(_ arguments: [String: PropertyValue]) throws(NativeModuleError) -> String {
         let object = arguments.mapValues(\.jsonObject)
@@ -111,18 +137,37 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
             self.arguments = arguments
         }
 
-        static func add(_ ctx: UnsafeMutableRawPointer?, _ id: FlowStr, _ node: UnsafePointer<FlowDisplayNode>?) -> (code: Int32, message: String?) {
+        /// `add_display_node` and `add_frame_node`: `wrap` makes the node, of `graph`, which must be the type's.
+        static func add<VTable: ModuleVTable>(
+            _ ctx: UnsafeMutableRawPointer?,
+            _ id: FlowStr,
+            _ node: UnsafePointer<VTable>?,
+            graph: NodeGraph,
+            wrap: (Sink, String, VTable) throws(NativeModuleError) -> any RenderNode
+        ) -> (code: Int32, message: String?) {
             guard let ctx, let node else { return (FLOW_ERROR_FAILED, "NULL argument") }
             if let problem = NativeRegistry.unsetSize(node) { return (FLOW_ERROR_FAILED, problem) }
             let sink = Unmanaged<Sink>.fromOpaque(ctx).takeUnretainedValue()
+            guard graph == sink.type.graph else { return (FLOW_ERROR_FAILED, NodeGraph.mismatch(node: graph, type: sink.type.graph)) }
             do {
-                let wrapped = try sink.type.wrap(id: id.string, FlowDisplayNode(reading: node), arguments: sink.arguments)
+                let wrapped = try wrap(sink, id.string, VTable(reading: node))
                 sink.nodes.withLock { $0.append(wrapped) }
                 return (FLOW_OK, nil)
             } catch {
                 return NativeRegistry.failure(error)
             }
         }
+    }
+}
+
+extension NodeGraph {
+    /// Why a type of the graph `type` cannot add a node of `node`.
+    static func mismatch(node: Self, type: Self) -> String {
+        "a \(node.name) node for a node type of the \(type.name)"
+    }
+
+    private var name: String {
+        self == .frame ? "Frame Graph" : "Display Graph"
     }
 }
 

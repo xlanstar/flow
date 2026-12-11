@@ -2,6 +2,7 @@
 
 use crate::abi::{AbiStruct, bytes, drop_context, flow_str, guard, into_context, report, slice};
 use crate::error::ModuleError;
+use crate::frame::Metal4FilterNode;
 use crate::host::ModuleHost;
 use crate::media::PixelSize;
 use crate::node_type::{NodeParameter, typed_arguments};
@@ -360,10 +361,12 @@ impl<'a> Metal4SamplerPass<'a> {
     }
 }
 
-/// A node `NodeType::make` returns for an entry: a node of Flow's Metal 4 runtime, or a sampler.
+/// A node `NodeType::make` returns for an entry: of the Display Graph, a node of Flow's Metal 4 runtime or a sampler; of
+/// the Frame Graph, a filter node.
 pub enum EntryNode {
     Shader(Box<dyn Metal4ShaderNode>),
     Sampler(Box<dyn Metal4SamplerNode>),
+    Filter(Box<dyn Metal4FilterNode>),
 }
 
 impl EntryNode {
@@ -373,6 +376,10 @@ impl EntryNode {
 
     pub fn sampler(node: impl Metal4SamplerNode) -> Self {
         Self::Sampler(Box::new(node))
+    }
+
+    pub fn filter(node: impl Metal4FilterNode) -> Self {
+        Self::Filter(Box::new(node))
     }
 }
 

@@ -211,6 +211,83 @@ impl NodeType for InversionType {
     }
 }
 
+// MARK: frame-inversion
+
+/// flow_invert on each plane of a frame.
+pub(crate) struct FrameInvertNode {
+    host: ModuleHost,
+    kernel: Metal4ComputeKernel,
+}
+
+impl Drop for FrameInvertNode {
+    fn drop(&mut self) {
+        count_drop();
+    }
+}
+
+impl FilterNode for FrameInvertNode {
+    fn id(&self) -> &str {
+        "com.example.rust.frame-invert"
+    }
+}
+
+impl Metal4FilterNode for FrameInvertNode {
+    fn pixel_formats(&self) -> Vec<VideoPixelFormat> {
+        vec![VideoPixelFormat::NV12, VideoPixelFormat::P010]
+    }
+
+    fn prepare(&self, input: &StreamSpec, device: &ProtocolObject<dyn MTLDevice>) -> Result<StreamSpec, ModuleError> {
+        count("frame_invert_prepare");
+        self.kernel.prepare(device, || self.host.make_shader_library(device, Some("Invert")))?;
+        Ok(*input)
+    }
+
+    fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4FramePass<'_>) {
+        count("frame_invert_encode");
+        for (input, output) in pass.input.iter().zip(pass.output) {
+            self.kernel.dispatch(encoder, output, |table| {
+                table.set_texture(input, 0);
+                table.set_texture(output, 1);
+            });
+        }
+    }
+}
+
+/// Makes one frame-invert; counts its drop in "frame_inversion_destroy".
+pub(crate) struct FrameInversionType {
+    pub(crate) host: ModuleHost,
+}
+
+impl Drop for FrameInversionType {
+    fn drop(&mut self) {
+        count("frame_inversion_destroy");
+    }
+}
+
+impl NodeType for FrameInversionType {
+    fn id(&self) -> &str {
+        "com.example.rust.frame-inversion"
+    }
+
+    fn title(&self) -> &str {
+        "Frame Inversion"
+    }
+
+    fn graph(&self) -> NodeGraph {
+        NodeGraph::Frame
+    }
+
+    fn parameters(&self) -> Vec<NodeParameter> {
+        Vec::new()
+    }
+
+    fn make(&self, _arguments: &NodeArguments) -> Result<Vec<EntryNode>, ModuleError> {
+        count("frame_inversion_make");
+        let kernel = Metal4ComputeKernel::new("flow_invert", 2, 0);
+        Ok(vec![EntryNode::filter(FrameInvertNode { host: self.host, kernel })])
+    }
+}
+
 // MARK: probe
 
 /// Records what Flow passes; `encode` must not allocate, as on the Render thread. Fractions are stored × 1000.

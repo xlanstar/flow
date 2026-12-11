@@ -204,6 +204,8 @@ private final class ScenarioSession {
             try update(step)
         case .render:
             try render(step)
+        case .filter:
+            try await filter(step)
         case .prepare:
             try await prepareNodes()
         case .encode:
@@ -316,7 +318,8 @@ private final class ScenarioSession {
 
     private func encodeNodes() async throws {
         let nodes = try await allNodes()
-        guard !nodes.isEmpty else { return }
+        let frameTypes = (registrar?.nodeTypes ?? []).filter { $0.graph == .frame }
+        guard !nodes.isEmpty || !frameTypes.isEmpty else { return }
         let runner: NodePassRunner
         do {
             runner = try NodePassRunner()
@@ -332,6 +335,13 @@ private final class ScenarioSession {
                 try runner.encodeFrame(node, hook: hook, countsAllocations: countsAllocations)
             } catch {
                 throw ScenarioFailure("\(node.descriptor.id): \(error)")
+            }
+        }
+        for type in frameTypes {
+            do {
+                _ = try await FrameSegmentRunner.run(Self.make(type, [:]), input: [0.5, 0.5, 0.5])
+            } catch {
+                throw ScenarioFailure("\(type.id): \(error)")
             }
         }
     }
@@ -473,6 +483,21 @@ extension ScenarioSession {
         let updated = made.type.update(made.nodes, with: Self.normalize(step.arguments?.mapValues(\.value) ?? [:], of: made.type))
         if let expected = step.result, expected.value != (updated ? 1 : 0) {
             throw ScenarioFailure("update returned \(updated), expected \(expected.value)")
+        }
+    }
+
+    func filter(_ step: ScenarioStep) async throws {
+        guard let made, made.type.graph == .frame else { throw ScenarioFailure("filter needs a make of a Frame Graph type before") }
+        guard let input = step.input else { throw ScenarioFailure("filter needs an input") }
+        let output: [Float]
+        do {
+            output = try await FrameSegmentRunner.run(made.nodes, input: input).values
+        } catch NodePassRunner.RunnerError.noMetal4 {
+            throw SkippedStep(reason: "no Metal 4 GPU")
+        }
+        guard let expected = step.output else { return }
+        if output.count != expected.count || zip(output, expected).contains(where: { abs($0 - $1) > 2.0 / 255 }) {
+            throw ScenarioFailure("output \(output), expected \(expected)")
         }
     }
 

@@ -32,11 +32,15 @@ public struct Capability: RawRepresentable, Sendable, Hashable, ExpressibleByStr
     /// Kinds of nodes users add to a list, each entry with its own arguments: `ComponentRegistry.register(_: some
     /// NodeType)`.
     public static let nodeType = Capability(rawValue: FLOW_CAP_NODE_TYPE)
+    /// Node types of the Frame Graph (`NodeGraph.frame`) and their `FilterNode`s; each runtime's nodes need its
+    /// capability too, such as `.frameNodeMetal4`.
+    public static let frameNode = Capability(rawValue: FLOW_CAP_FRAME_NODE)
+    public static let frameNodeMetal4 = Capability(rawValue: FLOW_CAP_FRAME_NODE_METAL4)
 
     /// Every capability of this SDK's ABI.
     public static let all: Set<Capability> = [
         .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitleDecoder, .displayNode, .displayNodeMetal4,
-        .displayNodeState, .displaySamplerMetal4, .vocabularyProperty, .nodeType,
+        .displayNodeState, .displaySamplerMetal4, .vocabularyProperty, .nodeType, .frameNode, .frameNodeMetal4,
     ]
 }
 

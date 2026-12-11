@@ -35,6 +35,7 @@ public struct HostSupport: Sendable {
             capabilities: [
                 "media.source", "media.demuxer", "video.decoder", "audio.decoder", "subtitle.decoder", "display.node",
                 "display.node.metal4", "display.node.state", "display.sampler.metal4", "vocabulary.property", "node.type",
+                "frame.node", "frame.node.metal4",
             ]
         )
     }

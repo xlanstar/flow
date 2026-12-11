@@ -121,16 +121,62 @@ final class SampleInversionType: NodeType, @unchecked Sendable {
         host.count("inversion_destroy")
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         host.count("inversion_make")
         let passes = Int(arguments["passes"]?.double ?? 0)
         host.record("inversion_passes", passes)
         return (0..<passes).map { _ in SampleInvertNode(host: host, id: id) }
     }
 
-    func update(_ nodes: [any ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
+    func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool {
         host.count("inversion_update")
         return nodes.count == Int(arguments["passes"]?.double ?? 0)
+    }
+}
+
+/// flow_invert on each plane of a frame.
+final class SampleFrameInvertNode: SampleNode, Metal4FilterNode, @unchecked Sendable {
+    let id = "\(sampleModuleID).frame-invert"
+    let pixelFormats: [VideoPixelFormat] = [.nv12, .p010]
+    private let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
+
+    func prepare(input: StreamSpec, device: any MTLDevice) throws -> StreamSpec {
+        host.count("frame_invert_prepare")
+        try kernel.prepare(device: device, library: host.makeShaderLibrary(device: device))
+        return input
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass) {
+        host.count("frame_invert_encode")
+        for plane in 0..<pass.output.count {
+            kernel.dispatch(encoder, size: pass.output[plane]) { table in
+                table.setTexture(pass.input[plane].gpuResourceID, index: 0)
+                table.setTexture(pass.output[plane].gpuResourceID, index: 1)
+            }
+        }
+    }
+}
+
+/// Makes one frame-invert; logs its release as "frame_inversion_destroy".
+final class SampleFrameInversionType: NodeType, @unchecked Sendable {
+    // @unchecked Sendable: immutable.
+    let id = "\(sampleModuleID).frame-inversion"
+    let title = "Frame Inversion"
+    let graph = NodeGraph.frame
+    let parameters: [NodeParameter] = []
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        host.count("frame_inversion_destroy")
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        host.count("frame_inversion_make")
+        return [SampleFrameInvertNode(host: host)]
     }
 }
 

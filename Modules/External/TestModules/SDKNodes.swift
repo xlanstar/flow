@@ -131,16 +131,67 @@ final class SDKInversionType: NodeType, @unchecked Sendable {
         count("inversion_destroy")
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         count("inversion_make")
         let passes = Int(arguments["passes"]?.double ?? 0)
         store("inversion_passes", Int64(passes))
         return (0..<passes).map { _ in SDKInvertNode(host: host, id: id) }
     }
 
-    func update(_ nodes: [any ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
+    func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool {
         count("inversion_update")
         return nodes.count == Int(arguments["passes"]?.double ?? 0)
+    }
+}
+
+/// flow_invert on each plane of a frame.
+final class SDKFrameInvertNode: CountedNode, Metal4FilterNode, @unchecked Sendable {
+    let id = "\(moduleID).frame-invert"
+    let pixelFormats: [VideoPixelFormat] = [.nv12, .p010]
+    let host: ModuleHost
+    private let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    func prepare(input: StreamSpec, device: any MTLDevice) throws -> StreamSpec {
+        count("frame_invert_prepare")
+        try kernel.prepare(device: device, library: host.makeShaderLibrary(device: device))
+        return input
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass) {
+        count("frame_invert_encode")
+        for plane in 0..<pass.output.count {
+            kernel.dispatch(encoder, size: pass.output[plane]) { table in
+                table.setTexture(pass.input[plane].gpuResourceID, index: 0)
+                table.setTexture(pass.output[plane].gpuResourceID, index: 1)
+            }
+        }
+    }
+}
+
+/// Makes one frame-invert; counts its release in "frame_inversion_destroy".
+final class SDKFrameInversionType: NodeType, @unchecked Sendable {
+    // @unchecked Sendable: immutable.
+    let id = "\(moduleID).frame-inversion"
+    let title = "Frame Inversion"
+    let graph = NodeGraph.frame
+    let parameters: [NodeParameter] = []
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        count("frame_inversion_destroy")
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        count("frame_inversion_make")
+        return [SDKFrameInvertNode(host: host)]
     }
 }
 

@@ -30,7 +30,7 @@ pub use decoders::{
     TestSubtitleDecoderFactory, TestVideoDecoder, TestVideoDecoderFactory,
 };
 pub use media::{TestDemuxer, TestDemuxerFactory, TestMediaSource, TestMediaSourceFactory};
-pub use node::{TestDisplayNode, TestNodeType};
+pub use node::{TestDisplayNode, TestFilterNode, TestNodeType};
 
 use crate::abi::{AbiStruct, bytes, flow_str, slice, string};
 use crate::error::{ErrorCode, ModuleError};

@@ -4,39 +4,45 @@ public import FlowModuleSDK
 import Foundation
 import Synchronization
 
-/// A `FlowNodeType` the module registered, read and checked as Flow reads it; its nodes are `TestDisplayNode`s.
+/// A `FlowNodeType` the module registered, read and checked as Flow reads it; its nodes are `TestDisplayNode`s, or
+/// `TestFilterNode`s for the Frame Graph.
 // @unchecked Sendable: immutable; the ABI lets the type's functions run on the threads it names.
 public final class TestNodeType: @unchecked Sendable {
     public let id: String
     public let title: String
+    public let graph: NodeGraph
     /// What Flow read from `parameters`' JSON.
     public let parameters: [NodeParameter]
     private let type: ModuleObject<FlowNodeType>
     /// What every node id starts with: the module's id and a dot.
     private let idPrefix: String
-    /// Why `display.node`, `display.node.metal4`, or `display.sampler.metal4` cannot be used, if it cannot.
+    /// Why `display.node`, `display.node.metal4`, `display.sampler.metal4`, or `frame.node.metal4` cannot be used, if it
+    /// cannot.
     private let displayRefusal: ModuleError?
     private let metal4Refusal: ModuleError?
     private let samplerRefusal: ModuleError?
+    private let frameMetal4Refusal: ModuleError?
     private let usesState: Bool
     private let lifetime: ModuleLifetime
 
-    /// Reads `vtable`'s strings, valid only during registration.
+    /// Reads `vtable`'s strings, valid only during registration; `refusal` is why a capability cannot be used, if it
+    /// cannot.
     init(
         id: String,
         vtable: FlowNodeType,
         idPrefix: String,
-        displayRefusal: ModuleError?,
-        metal4Refusal: ModuleError?,
-        samplerRefusal: ModuleError?,
-        usesState: Bool,
+        refusal: (Capability) -> ModuleError?,
         lifetime: ModuleLifetime
     ) throws(ModuleError) {
         try require([("make", vtable.make != nil)], in: "FlowNodeType")
         switch vtable.graph {
-        case FLOW_NODE_GRAPH_DISPLAY: break
-        case FLOW_NODE_GRAPH_FRAME: throw ModuleError(.incompatible, "Flow lacks Frame Graph node types")
-        default: throw ModuleError(.failed, "graph \(vtable.graph)")
+        case FLOW_NODE_GRAPH_DISPLAY:
+            graph = .display
+        case FLOW_NODE_GRAPH_FRAME:
+            if let frameRefusal = refusal(.frameNode) { throw frameRefusal }
+            graph = .frame
+        default:
+            throw ModuleError(.failed, "graph \(vtable.graph)")
         }
         let title = vtable.title.string
         guard !title.isEmpty else { throw ModuleError(.failed, "no title") }
@@ -47,10 +53,11 @@ public final class TestNodeType: @unchecked Sendable {
         self.parameters = parameters
         type = ModuleObject(vtable, lifetime: lifetime)
         self.idPrefix = idPrefix
-        self.displayRefusal = displayRefusal
-        self.metal4Refusal = metal4Refusal
-        self.samplerRefusal = samplerRefusal
-        self.usesState = usesState
+        displayRefusal = refusal(.displayNode)
+        metal4Refusal = refusal(.displayNodeMetal4)
+        samplerRefusal = refusal(.displaySamplerMetal4)
+        frameMetal4Refusal = refusal(.frameNodeMetal4)
+        usesState = refusal(.displayNodeState) == nil
         self.lifetime = lifetime
     }
 
@@ -63,10 +70,21 @@ public final class TestNodeType: @unchecked Sendable {
     }
 
     /// Makes an entry's nodes as Flow does: with `arguments` normalized, on a thread other than the main one, which this
-    /// waits for.
+    /// waits for. For a type of the Display Graph.
     public func make(_ arguments: [String: PropertyValue] = [:]) throws(ModuleError) -> [TestDisplayNode] {
+        guard graph == .display else { throw ModuleError(.failed, "\(id) is of the Frame Graph: call makeFilterNodes") }
+        return try makeOffMain(arguments).display
+    }
+
+    /// As `make`, for a type of the Frame Graph.
+    public func makeFilterNodes(_ arguments: [String: PropertyValue] = [:]) throws(ModuleError) -> [TestFilterNode] {
+        guard graph == .frame else { throw ModuleError(.failed, "\(id) is of the Display Graph: call make") }
+        return try makeOffMain(arguments).frame
+    }
+
+    private func makeOffMain(_ arguments: [String: PropertyValue]) throws(ModuleError) -> MadeNodes {
         let arguments = normalize(arguments)
-        let result = Mutex<Result<[TestDisplayNode], ModuleError>?>(nil)
+        let result = Mutex<Result<MadeNodes, ModuleError>?>(nil)
         let done = DispatchSemaphore(value: 0)
         Thread { [self] in
             result.withLock { $0 = Result { () throws(ModuleError) in try makeHere(arguments) } }
@@ -92,19 +110,20 @@ public final class TestNodeType: @unchecked Sendable {
         return updated
     }
 
-    private func makeHere(_ arguments: [String: PropertyValue]) throws(ModuleError) -> [TestDisplayNode] {
+    private func makeHere(_ arguments: [String: PropertyValue]) throws(ModuleError) -> MadeNodes {
         let sink = Sink(type: self, arguments: arguments)
         var flow = FlowNodeSink.empty()
         flow.ctx = Unmanaged.passUnretained(sink).toOpaque()
         flow.add_display_node = { ctx, id, node, failure in
-            // swiftlint:disable:next force_unwrapping - This sink's address.
-            let sink = Unmanaged<Sink>.fromOpaque(ctx!).takeUnretainedValue()
-            do throws(ModuleError) {
-                try sink.add(id: id.string, node)
-                return FLOW_OK
-            } catch {
-                HostState.set(failure, error.message)
-                return error.code.rawValue
+            Sink.report(failure) { () throws(ModuleError) in
+                // swiftlint:disable:next force_unwrapping - This sink's address.
+                try Unmanaged<Sink>.fromOpaque(ctx!).takeUnretainedValue().add(id: id.string, node)
+            }
+        }
+        flow.add_frame_node = { ctx, id, node, failure in
+            Sink.report(failure) { () throws(ModuleError) in
+                // swiftlint:disable:next force_unwrapping - This sink's address.
+                try Unmanaged<Sink>.fromOpaque(ctx!).takeUnretainedValue().add(id: id.string, node)
             }
         }
         let json = arguments.argumentsJSON
@@ -124,24 +143,60 @@ public final class TestNodeType: @unchecked Sendable {
     private final class Sink: @unchecked Sendable {
         let type: TestNodeType
         let arguments: [String: PropertyValue]
-        let nodes = Mutex<[TestDisplayNode]>([])
+        let nodes = Mutex(MadeNodes())
 
         init(type: TestNodeType, arguments: [String: PropertyValue]) {
             self.type = type
             self.arguments = arguments
         }
 
-        /// As Flow's sink: the node's capabilities and id, then what `register_display_node` checks.
-        func add(id: String, _ node: UnsafePointer<FlowDisplayNode>?) throws(ModuleError) {
+        /// `add`'s code, with its message in `failure`.
+        static func report(_ failure: UnsafeMutablePointer<FlowError>?, _ add: () throws(ModuleError) -> Void) -> Int32 {
+            do throws(ModuleError) {
+                try add()
+                return FLOW_OK
+            } catch {
+                HostState.set(failure, error.message)
+                return error.code.rawValue
+            }
+        }
+
+        /// As Flow's sink: the node's size and graph.
+        private func check<VTable>(_ node: UnsafePointer<VTable>?, graph: NodeGraph) throws(ModuleError) -> UnsafePointer<VTable> {
             guard let node else { throw ModuleError(.failed, "NULL argument") }
             let size = UnsafeRawPointer(node).load(as: UInt32.self)
             guard size > 2 * MemoryLayout<UnsafeRawPointer>.size else {
-                throw ModuleError(.failed, "FlowDisplayNode.size is \(size); set it to sizeof(FlowDisplayNode)")
+                let name = String(String(describing: VTable.self).prefix { $0 != "_" })
+                throw ModuleError(.failed, "\(name).size is \(size); set it to sizeof(\(name))")
             }
-            if let refusal = type.displayRefusal { throw refusal }
+            guard graph == type.graph else {
+                let name = { (graph: NodeGraph) in graph == .frame ? "Frame Graph" : "Display Graph" }
+                throw ModuleError(.failed, "a \(name(graph)) node for a node type of the \(name(type.graph))")
+            }
+            return node
+        }
+
+        private func check(id: String) throws(ModuleError) {
             guard id.hasPrefix(type.idPrefix), id.count > type.idPrefix.count else {
                 throw ModuleError(.failed, "component id \"\(id)\" must start with \"\(type.idPrefix)\" (the manifest's id and a dot)")
             }
+        }
+
+        /// A Frame Graph node, as Flow reads one.
+        func add(id: String, _ node: UnsafePointer<FlowFrameNode>?) throws(ModuleError) {
+            let node = try check(node, graph: .frame)
+            try check(id: id)
+            let made = try TestFilterNode(
+                id: id, vtable: FlowFrameNode(reading: node), metal4Refusal: type.frameMetal4Refusal, lifetime: type.lifetime, maker: type.type
+            )
+            nodes.withLock { $0.frame.append(made) }
+        }
+
+        /// As Flow's sink: the node's capabilities and id, then what `register_display_node` checks.
+        func add(id: String, _ node: UnsafePointer<FlowDisplayNode>?) throws(ModuleError) {
+            let node = try check(node, graph: .display)
+            if let refusal = type.displayRefusal { throw refusal }
+            try check(id: id)
             let made = try TestDisplayNode(
                 id: id,
                 vtable: FlowDisplayNode(reading: node),
@@ -152,7 +207,13 @@ public final class TestNodeType: @unchecked Sendable {
                 maker: type.type,
                 arguments: arguments
             )
-            nodes.withLock { $0.append(made) }
+            nodes.withLock { $0.display.append(made) }
         }
     }
+}
+
+/// The nodes of one `make`.
+private struct MadeNodes {
+    var display: [TestDisplayNode] = []
+    var frame: [TestFilterNode] = []
 }

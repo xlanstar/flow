@@ -1,8 +1,8 @@
 public import Metal
 import Synchronization
 
-/// One compute function of a `Metal4ShaderNode` with its pipeline state and argument table: made by `prepare` and
-/// dispatched in `encode` without allocating.
+/// One compute function of a `Metal4ShaderNode` or `Metal4FilterNode` with its pipeline state and argument table: made
+/// by `prepare` and dispatched in `encode` without allocating.
 ///
 /// ```swift
 /// let kernel = Metal4ComputeKernel(function: "invert", textures: 2)

@@ -421,7 +421,7 @@ extension Metal4NodeTexture {
 }
 
 /// One command buffer on a queue of its own, as Flow's for a frame.
-private struct GPUPass {
+struct GPUPass {
     /// Bytes of uniforms Flow gives a node.
     static let uniformLength = 256
 

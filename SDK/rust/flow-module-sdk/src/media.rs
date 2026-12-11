@@ -687,7 +687,6 @@ impl FlowAttachmentStorage {
 // MARK: From a module, for testing::TestHost
 
 impl ColorInfo {
-    #[cfg(feature = "testing")]
     pub(crate) fn from_raw(primaries: u8, transfer: u8, matrix: u8, range: u8, chroma_location: u8) -> Self {
         Self {
             primaries,

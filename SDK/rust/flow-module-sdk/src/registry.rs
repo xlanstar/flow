@@ -90,8 +90,8 @@ impl ComponentRegistry {
         })
     }
 
-    /// Needs `Capability::NODE_TYPE`. Fails with `ErrorCode::FAILED` if Flow refuses its parameters, e.g. two of one
-    /// name, and with `ErrorCode::DUPLICATE` if a type of the id is registered.
+    /// Needs `Capability::NODE_TYPE`, and `FRAME_NODE` for `NodeGraph::Frame`. Fails with `ErrorCode::FAILED` if Flow
+    /// refuses its parameters, e.g. two of one name, and with `ErrorCode::DUPLICATE` if a type of the id is registered.
     pub fn register_node_type(&self, node_type: impl NodeType) -> Result<(), ModuleError> {
         let (id, title, parameters) = (node_type.id().to_owned(), node_type.title().to_owned(), node_type.parameters());
         let parameters = parameters_json(&parameters);
@@ -171,6 +171,7 @@ component_vtables!(
     FlowAudioDecoderFactory,
     FlowSubtitleDecoderFactory,
     FlowDisplayNode,
+    FlowFrameNode,
     FlowNodeType,
     FlowMediaSource,
     FlowDemuxer,

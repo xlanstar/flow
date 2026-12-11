@@ -401,9 +401,9 @@ flowchart LR
 
 ##### 節點
 
-隨節點模型重構（見[節點類型與參數](#節點類型與參數)）做；`NodeType`、`FlowNodeSink` 與 sampler 見[外部模組](../docs/architecture/modules.md#外部模組)。各以新的 capability 追加，新 struct 從 `_r1` 起，`FlowComponentRegistry` 每次在結尾追加函式即修訂號加一；Swift 與 Rust SDK 各加對應的協定、bridge 與 `TestHost`，conformance 各加情境。
+`NodeType`、`FlowNodeSink`、sampler 與 Frame Graph 的節點見[外部模組](../docs/architecture/modules.md#外部模組)。
 
-- **Frame Graph 的節點**（`frame.node`、`frame.node.metal4`）：只由 graph 為 frame 的類型經 `add_frame_node`（`FlowNodeSink` 結尾追加，graph 不符即錯誤；雙方列出 `frame.node` 才接受 `FLOW_NODE_GRAPH_FRAME`，此前回 `FLOW_ERROR_INCOMPATIBLE`）交出 `FlowFrameNode`；`metal4` 的介面 `FlowMetal4FilterNode` 同 `Metal4FilterNode`：接受的排列、`prepare`（背景、可阻塞，收輸入的 `FlowStreamSpec`：尺寸、排列、色彩與幀率，回傳輸出的）、`encode`（Frame Graph 的 task，一次一幀，不阻塞；`FlowMetal4FramePass` 帶輸入與輸出平面的紋理）與 `residency_set`。與內建的節點同一段：IOSurface（zero-copy）、command buffer、commit 與以 feedback 非同步等 GPU 完成皆由段負責，模組不 commit、不等待；pass 在堆疊組成，Flow 端每幀不配置。
+- **Frame Graph 節點的品質**：`FlowFrameNode` 沒有 `set_quality`（Flow 目前不對節點呼叫 `setQuality`，Frame 節點也沒有 descriptor 宣告品質層級）；需要時以新的 capability 連同 `quality_levels` 追加。
 
 ##### Display
 

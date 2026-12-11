@@ -14,6 +14,8 @@ pub const FLOW_CAP_DISPLAY_NODE_STATE: &::core::ffi::CStr = c"display.node.state
 pub const FLOW_CAP_DISPLAY_SAMPLER_METAL4: &::core::ffi::CStr = c"display.sampler.metal4";
 pub const FLOW_CAP_VOCABULARY_PROPERTY: &::core::ffi::CStr = c"vocabulary.property";
 pub const FLOW_CAP_NODE_TYPE: &::core::ffi::CStr = c"node.type";
+pub const FLOW_CAP_FRAME_NODE: &::core::ffi::CStr = c"frame.node";
+pub const FLOW_CAP_FRAME_NODE_METAL4: &::core::ffi::CStr = c"frame.node.metal4";
 pub const FLOW_OK: i32 = 0;
 pub const FLOW_END_OF_STREAM: i32 = 1;
 pub const FLOW_ERROR_FAILED: i32 = -1;
@@ -2351,8 +2353,213 @@ const _: () = {
 };
 pub type FlowMetal4Sampler = FlowMetal4Sampler_r1;
 #[repr(C)]
+#[derive(Debug, Default, Copy, Clone)]
+pub struct FlowStreamSpec_r1 {
+    pub size: u32,
+    pub width: i32,
+    pub height: i32,
+    pub pixel_format: u32,
+    pub frame_rate_numerator: i32,
+    pub frame_rate_denominator: i32,
+    pub color_primaries: u8,
+    pub color_transfer: u8,
+    pub color_matrix: u8,
+    pub color_range: u8,
+    pub chroma_location: u8,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of FlowStreamSpec_r1"][::core::mem::size_of::<FlowStreamSpec_r1>() - 32usize];
+    [
+        "Alignment of FlowStreamSpec_r1",
+    ][::core::mem::align_of::<FlowStreamSpec_r1>() - 4usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::size",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, size) - 0usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::width",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, width) - 4usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::height",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, height) - 8usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::pixel_format",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, pixel_format) - 12usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::frame_rate_numerator",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, frame_rate_numerator) - 16usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::frame_rate_denominator",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, frame_rate_denominator) - 20usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::color_primaries",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, color_primaries) - 24usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::color_transfer",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, color_transfer) - 25usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::color_matrix",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, color_matrix) - 26usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::color_range",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, color_range) - 27usize];
+    [
+        "Offset of field: FlowStreamSpec_r1::chroma_location",
+    ][::core::mem::offset_of!(FlowStreamSpec_r1, chroma_location) - 28usize];
+};
+pub type FlowStreamSpec = FlowStreamSpec_r1;
+#[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowNodeSink_r1 {
+pub struct FlowFrameNode_r1 {
+    pub size: u32,
+    pub ctx: *mut ::core::ffi::c_void,
+    pub runtime: FlowStr,
+    pub runtime_interface: *const ::core::ffi::c_void,
+    pub destroy: ::core::option::Option<
+        unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
+    >,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of FlowFrameNode_r1"][::core::mem::size_of::<FlowFrameNode_r1>() - 48usize];
+    [
+        "Alignment of FlowFrameNode_r1",
+    ][::core::mem::align_of::<FlowFrameNode_r1>() - 8usize];
+    [
+        "Offset of field: FlowFrameNode_r1::size",
+    ][::core::mem::offset_of!(FlowFrameNode_r1, size) - 0usize];
+    [
+        "Offset of field: FlowFrameNode_r1::ctx",
+    ][::core::mem::offset_of!(FlowFrameNode_r1, ctx) - 8usize];
+    [
+        "Offset of field: FlowFrameNode_r1::runtime",
+    ][::core::mem::offset_of!(FlowFrameNode_r1, runtime) - 16usize];
+    [
+        "Offset of field: FlowFrameNode_r1::runtime_interface",
+    ][::core::mem::offset_of!(FlowFrameNode_r1, runtime_interface) - 32usize];
+    [
+        "Offset of field: FlowFrameNode_r1::destroy",
+    ][::core::mem::offset_of!(FlowFrameNode_r1, destroy) - 40usize];
+};
+impl Default for FlowFrameNode_r1 {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type FlowFrameNode = FlowFrameNode_r1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FlowMetal4FramePass_r1 {
+    pub size: u32,
+    pub input: *const FlowMTLTexture,
+    pub input_count: u32,
+    pub output: *const FlowMTLTexture,
+    pub output_count: u32,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of FlowMetal4FramePass_r1",
+    ][::core::mem::size_of::<FlowMetal4FramePass_r1>() - 40usize];
+    [
+        "Alignment of FlowMetal4FramePass_r1",
+    ][::core::mem::align_of::<FlowMetal4FramePass_r1>() - 8usize];
+    [
+        "Offset of field: FlowMetal4FramePass_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4FramePass_r1, size) - 0usize];
+    [
+        "Offset of field: FlowMetal4FramePass_r1::input",
+    ][::core::mem::offset_of!(FlowMetal4FramePass_r1, input) - 8usize];
+    [
+        "Offset of field: FlowMetal4FramePass_r1::input_count",
+    ][::core::mem::offset_of!(FlowMetal4FramePass_r1, input_count) - 16usize];
+    [
+        "Offset of field: FlowMetal4FramePass_r1::output",
+    ][::core::mem::offset_of!(FlowMetal4FramePass_r1, output) - 24usize];
+    [
+        "Offset of field: FlowMetal4FramePass_r1::output_count",
+    ][::core::mem::offset_of!(FlowMetal4FramePass_r1, output_count) - 32usize];
+};
+impl Default for FlowMetal4FramePass_r1 {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type FlowMetal4FramePass = FlowMetal4FramePass_r1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FlowMetal4FilterNode_r1 {
+    pub size: u32,
+    pub pixel_formats: *const u32,
+    pub pixel_format_count: u32,
+    pub prepare: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            input: *const FlowStreamSpec,
+            device: FlowMTLDevice,
+            output: *mut FlowStreamSpec,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
+    pub encode: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            encoder: FlowMTL4ComputeCommandEncoder,
+            pass: *const FlowMetal4FramePass,
+        ),
+    >,
+    pub residency_set: ::core::option::Option<
+        unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void) -> FlowMTLResidencySet,
+    >,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    [
+        "Size of FlowMetal4FilterNode_r1",
+    ][::core::mem::size_of::<FlowMetal4FilterNode_r1>() - 48usize];
+    [
+        "Alignment of FlowMetal4FilterNode_r1",
+    ][::core::mem::align_of::<FlowMetal4FilterNode_r1>() - 8usize];
+    [
+        "Offset of field: FlowMetal4FilterNode_r1::size",
+    ][::core::mem::offset_of!(FlowMetal4FilterNode_r1, size) - 0usize];
+    [
+        "Offset of field: FlowMetal4FilterNode_r1::pixel_formats",
+    ][::core::mem::offset_of!(FlowMetal4FilterNode_r1, pixel_formats) - 8usize];
+    [
+        "Offset of field: FlowMetal4FilterNode_r1::pixel_format_count",
+    ][::core::mem::offset_of!(FlowMetal4FilterNode_r1, pixel_format_count) - 16usize];
+    [
+        "Offset of field: FlowMetal4FilterNode_r1::prepare",
+    ][::core::mem::offset_of!(FlowMetal4FilterNode_r1, prepare) - 24usize];
+    [
+        "Offset of field: FlowMetal4FilterNode_r1::encode",
+    ][::core::mem::offset_of!(FlowMetal4FilterNode_r1, encode) - 32usize];
+    [
+        "Offset of field: FlowMetal4FilterNode_r1::residency_set",
+    ][::core::mem::offset_of!(FlowMetal4FilterNode_r1, residency_set) - 40usize];
+};
+impl Default for FlowMetal4FilterNode_r1 {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type FlowMetal4FilterNode = FlowMetal4FilterNode_r1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FlowNodeSink_r2 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub add_display_node: ::core::option::Option<
@@ -2363,24 +2570,35 @@ pub struct FlowNodeSink_r1 {
             error: *mut FlowError,
         ) -> i32,
     >,
+    pub add_frame_node: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            id: FlowStr,
+            node: *const FlowFrameNode,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
-    ["Size of FlowNodeSink_r1"][::core::mem::size_of::<FlowNodeSink_r1>() - 24usize];
+    ["Size of FlowNodeSink_r2"][::core::mem::size_of::<FlowNodeSink_r2>() - 32usize];
     [
-        "Alignment of FlowNodeSink_r1",
-    ][::core::mem::align_of::<FlowNodeSink_r1>() - 8usize];
+        "Alignment of FlowNodeSink_r2",
+    ][::core::mem::align_of::<FlowNodeSink_r2>() - 8usize];
     [
-        "Offset of field: FlowNodeSink_r1::size",
-    ][::core::mem::offset_of!(FlowNodeSink_r1, size) - 0usize];
+        "Offset of field: FlowNodeSink_r2::size",
+    ][::core::mem::offset_of!(FlowNodeSink_r2, size) - 0usize];
     [
-        "Offset of field: FlowNodeSink_r1::ctx",
-    ][::core::mem::offset_of!(FlowNodeSink_r1, ctx) - 8usize];
+        "Offset of field: FlowNodeSink_r2::ctx",
+    ][::core::mem::offset_of!(FlowNodeSink_r2, ctx) - 8usize];
     [
-        "Offset of field: FlowNodeSink_r1::add_display_node",
-    ][::core::mem::offset_of!(FlowNodeSink_r1, add_display_node) - 16usize];
+        "Offset of field: FlowNodeSink_r2::add_display_node",
+    ][::core::mem::offset_of!(FlowNodeSink_r2, add_display_node) - 16usize];
+    [
+        "Offset of field: FlowNodeSink_r2::add_frame_node",
+    ][::core::mem::offset_of!(FlowNodeSink_r2, add_frame_node) - 24usize];
 };
-impl Default for FlowNodeSink_r1 {
+impl Default for FlowNodeSink_r2 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2389,7 +2607,7 @@ impl Default for FlowNodeSink_r1 {
         }
     }
 }
-pub type FlowNodeSink = FlowNodeSink_r1;
+pub type FlowNodeSink = FlowNodeSink_r2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowNodeType_r1 {

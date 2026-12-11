@@ -110,6 +110,7 @@ struct HelloSource: MediaSource {
 | `.subtitleDecoder` | `SubtitleDecoderFactory` → `SubtitleDecoder` | 依 `support` 選用；事件寫入 `SubtitleEventSink` |
 | `.displayNode`、`.displayNodeMetal4` | `Metal4ShaderNode` | 見 [Display Graph 節點](#display-graph-節點) |
 | `.displayNode`、`.displaySamplerMetal4` | `Metal4SamplerNode` | 見 [Sampler](#sampler) |
+| `.nodeType`（Frame Graph 另需 `.frameNode`、`.frameNodeMetal4`） | `NodeType` | 見[節點類型](#節點類型) |
 
 - `init` 的 `Package.swift` 以 `moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_<id>"]` 把 SDK 改名（id 的 `.` 改為 `_`、`-` 改為 `__`）：每個 Swift 模組都帶一份 SDK，名稱相同時 Flow 載入多個模組會有同名的 ObjC 類別，啟用也較慢。原始碼仍 `import FlowModuleSDK`；不是 `init` 建立的專案自行補上，id 改了不必跟著改。
 - 入口在主執行緒以 `init(host:)` 建立模組；要拒絕載入（如缺少需要的 capability，可查 `host.capabilities`）就拋 `ModuleError(.incompatible, …)`。
@@ -515,10 +516,11 @@ final class TintNode: Metal4SamplerNode {
 
 固定節點（上述）以模組自己的 Property 控制；要讓使用者把節點加進清單、每一項帶自己的參數（同一類型可加多次），改註冊節點類型（capability `node.type`）：
 
-- **類型**：`id`（同元件 id）、`title`（英文）與 `parameters`（數值、布林或選項，各有名稱、標題與預設值；數值需有範圍，超出時取最近的值，`type` 與 `bypass` 為保留名稱）。類型出現在 `render.node-types`，`render.display-nodes` 的項目以 `type` 指名它。
-- **`make`**：在主執行緒以外呼叫，可阻塞（如編譯），可能同時多個；收到該項目正規化後的參數，依序回傳在 hook 內執行的節點或 sampler（id 可在項目間重複）。失敗即略過該項目，原因列在統計。Flow 不再使用該項目的節點時（如移除項目）在主執行緒釋放它們。
-- **`update`**：參數改變時在主執行緒呼叫，不可阻塞，回答 `make` 交出的節點能否沿用；沿用的節點在 `configure` 的 `context.arguments` 收到新參數，否則 Flow 重新 `make`。預設不沿用。
-- **寫法**：Swift 實作 `NodeType`，`make` 回傳 `[any ShaderNode]`（各為 `Metal4ShaderNode` 或 `Metal4SamplerNode`），以 `components.register(_:)` 註冊；Rust 實作 `NodeType`，`make` 回傳 `EntryNode`（`EntryNode::shader(node)` 或 `EntryNode::sampler(node)`），以 `components.register_node_type` 註冊；C 為 `FlowNodeType` 與 `register_node_type`，`make` 經 `FlowNodeSink.add_display_node` 交出節點（見 `flow_module.h`）。測試時 `TestHost` 的 `nodeType(_:)`／`node_type` 同 Flow 檢查參數，`make` 在另一個執行緒執行。
+- **類型**：`id`（同元件 id）、`title`（英文）、`graph` 與 `parameters`（數值、布林或選項，各有名稱、標題與預設值；數值需有範圍，超出時取最近的值，`type` 與 `bypass` 為保留名稱）。類型出現在 `render.node-types`；`graph` 為 Display（預設）時 `render.display-nodes`、為 Frame 時 `render.frame-nodes` 的項目以 `type` 指名它。
+- **`make`**：在主執行緒以外呼叫，可阻塞（如編譯），可能同時多個；收到該項目正規化後的參數，依序回傳節點（id 可在項目間重複）：Display 為在 hook 內執行的節點或 sampler，Frame 為 Frame Graph 節點。失敗即略過該項目，原因列在統計。Flow 不再使用該項目的節點時（如移除項目）在主執行緒釋放它們；Frame 的項目在每次建置 Frame Graph 時（如開啟檔案）重新 `make`。
+- **`update`**：只用於 Display。參數改變時在主執行緒呼叫，不可阻塞，回答 `make` 交出的節點能否沿用；沿用的節點在 `configure` 的 `context.arguments` 收到新參數，否則 Flow 重新 `make`。預設不沿用。
+- **Frame Graph 節點**：`Metal4FilterNode`，每個輸入幀一個同時間的輸出幀，與 Flow 內建的節點同在一段：Flow 直接讀幀的平面（zero-copy）、提供輸出，並負責 commit 與等 GPU。`pixelFormats` 為可讀的排列（第一個節點的即 decoder 可輸出者）；`prepare(input:device:)` 在背景、每段一次，建 pipeline 並回傳輸出的 `StreamSpec`（尺寸、排列、色彩可變，幀率不可）；`encode` 每幀一次、不可阻塞，讀 `pass.input` 的平面、寫滿 `pass.output` 的每個平面（平面 `i` 為 `r8Unorm`、`rg8Unorm`、`r16Unorm` 或 `rg16Unorm`，樣本同排列的儲存方式）。C 的 `prepare` 收到的輸出已填成輸入，只改不同處。
+- **寫法**：Swift 實作 `NodeType`（Frame 另設 `graph` 為 `.frame`），`make` 回傳 `[any RenderNode]`（Display 為 `Metal4ShaderNode` 或 `Metal4SamplerNode`，Frame 為 `Metal4FilterNode`），以 `components.register(_:)` 註冊；Rust 實作 `NodeType`（Frame 的 `graph` 回傳 `NodeGraph::Frame`），`make` 回傳 `EntryNode`（`EntryNode::shader`、`sampler` 或 `filter`），以 `components.register_node_type` 註冊；C 為 `FlowNodeType` 與 `register_node_type`，`make` 經 `FlowNodeSink.add_display_node` 或 `add_frame_node` 交出節點（見 `flow_module.h`）。圖不符的節點被拒。測試時 `TestHost` 的 `nodeType(_:)`／`node_type` 同 Flow 檢查參數，`make`（Frame 為 `makeFilterNodes`／`make_filter_nodes`）在另一個執行緒執行；Swift 的 `TestFilterNode.run` 以 IOSurface-backed 的 `CVPixelBuffer` 在 GPU 上跑一幀。
 
 ```swift
 struct Passes: NodeType {
@@ -529,7 +531,7 @@ struct Passes: NodeType {
         [NodeParameter(name: "count", title: "Count", kind: .number(1...3, isInteger: true), defaultValue: .int(1))]
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         (0..<Int(arguments["count"]?.double ?? 1)).map { _ in InvertNode(host: host) }
     }
 }
@@ -650,7 +652,7 @@ flow-module test     # 或 flow-module test <檔案>
 | `activate` | 載入並啟用，Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊；停用後再啟用註冊相同的元件 |
 | `destroy` | 解除安裝後 Flow 放開一切，模組的 `destroy` 執行（模組未殘留自己的 `FlowRef`） |
 | `nodes` | 各 Metal 4 節點與 sampler 以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗 |
-| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
+| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體；各 Frame Graph 類型以預設參數 `make` 的節點在 Flow 的段跑一幀 |
 | `requires` | manifest 的 `requires` 有 Flow 缺少的 capability 時不載入 |
 
 - `activate` 失敗時，之後需要啟用的項目標為 `skip: activate failed`；模組不使用某 capability 時略過相關項目，沒有 Metal 4 GPU 時略過節點的項目。

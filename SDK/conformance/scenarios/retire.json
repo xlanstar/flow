@@ -15,6 +15,7 @@
       "counters": { "node_destroy": 4, "node_destroy_off_main": 0 }
     },
     { "do": "check", "uses": ["node.type"], "counters": { "inversion_destroy": 1 } },
+    { "do": "check", "uses": ["frame.node"], "counters": { "frame_inversion_destroy": 1 } },
     {
       "do": "activate",
       "error": "retired until Flow restarts",

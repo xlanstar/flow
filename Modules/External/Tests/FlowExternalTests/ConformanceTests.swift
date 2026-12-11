@@ -34,9 +34,9 @@ struct ConformanceTests {
         #expect(try Scenario.all(in: checkout).map(\.name) == scenarios.map(\.name))
     }
 
-    /// SyntheticModule.c without nodes: the scenarios of display.node.metal4 and node.type are skipped.
+    /// SyntheticModule.c without nodes: the scenarios of display.node.metal4, node.type, and frame.node are skipped.
     @Test(arguments: specNames) func cModule(_ name: String) async throws {
-        try await expectConformance(name, of: TestModule(), skipping: ["node-pass", "node-type"])
+        try await expectConformance(name, of: TestModule(), skipping: ["node-pass", "node-type", "frame-node", "frame-node-incompatible"])
     }
 
     @Test(arguments: generalNames) func cModuleGeneral(_ name: String) async throws {

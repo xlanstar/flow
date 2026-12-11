@@ -570,14 +570,70 @@
         {"name": "residency_set", "offset": 24}
       ]
     },
-    "FlowNodeSink": {
-      "tag": "FlowNodeSink_r1",
-      "size": 24,
+    "FlowStreamSpec": {
+      "tag": "FlowStreamSpec_r1",
+      "size": 32,
+      "alignment": 4,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "width", "offset": 4},
+        {"name": "height", "offset": 8},
+        {"name": "pixel_format", "offset": 12},
+        {"name": "frame_rate_numerator", "offset": 16},
+        {"name": "frame_rate_denominator", "offset": 20},
+        {"name": "color_primaries", "offset": 24},
+        {"name": "color_transfer", "offset": 25},
+        {"name": "color_matrix", "offset": 26},
+        {"name": "color_range", "offset": 27},
+        {"name": "chroma_location", "offset": 28}
+      ]
+    },
+    "FlowFrameNode": {
+      "tag": "FlowFrameNode_r1",
+      "size": 48,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
         {"name": "ctx", "offset": 8},
-        {"name": "add_display_node", "offset": 16}
+        {"name": "runtime", "offset": 16},
+        {"name": "runtime_interface", "offset": 32},
+        {"name": "destroy", "offset": 40}
+      ]
+    },
+    "FlowMetal4FramePass": {
+      "tag": "FlowMetal4FramePass_r1",
+      "size": 40,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "input", "offset": 8},
+        {"name": "input_count", "offset": 16},
+        {"name": "output", "offset": 24},
+        {"name": "output_count", "offset": 32}
+      ]
+    },
+    "FlowMetal4FilterNode": {
+      "tag": "FlowMetal4FilterNode_r1",
+      "size": 48,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "pixel_formats", "offset": 8},
+        {"name": "pixel_format_count", "offset": 16},
+        {"name": "prepare", "offset": 24},
+        {"name": "encode", "offset": 32},
+        {"name": "residency_set", "offset": 40}
+      ]
+    },
+    "FlowNodeSink": {
+      "tag": "FlowNodeSink_r2",
+      "size": 32,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "add_display_node", "offset": 16},
+        {"name": "add_frame_node", "offset": 24}
       ]
     },
     "FlowNodeType": {

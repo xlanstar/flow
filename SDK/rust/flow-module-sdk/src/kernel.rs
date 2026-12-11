@@ -8,8 +8,8 @@ use objc2_metal::{
 };
 use std::sync::OnceLock;
 
-/// One compute function of a `Metal4ShaderNode` with its pipeline state and argument table: made by `prepare` and
-/// dispatched in `encode` without allocating.
+/// One compute function of a `Metal4ShaderNode` or `Metal4FilterNode` with its pipeline state and argument table: made
+/// by `prepare` and dispatched in `encode` without allocating.
 ///
 /// ```no_run
 /// # use flow_module_sdk::*;

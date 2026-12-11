@@ -3,6 +3,7 @@
 
 use crate::abi::{AbiStruct, bytes, drop_context, guard, into_context, report, slice};
 use crate::error::{ErrorCode, ModuleError};
+use crate::frame::pass_filter_node;
 use crate::host::ModuleHost;
 use crate::node::{EntryNode, PropertyValue, ShaderNode, made_node, pass_display_node, pass_sampler_node};
 use flow_module_sdk_sys::*;
@@ -41,25 +42,52 @@ pub enum NodeParameterKind {
 /// The values of an entry, by parameter name.
 pub type NodeArguments = BTreeMap<String, PropertyValue>;
 
-/// A kind of node users add to `render.display-nodes`, each entry an instance with its own arguments, e.g. a shader with
-/// its settings (`ComponentRegistry::register_node_type`, capability `NODE_TYPE`; its nodes need `DISPLAY_NODE` and
-/// `DISPLAY_NODE_METAL4`, its samplers `DISPLAY_SAMPLER_METAL4`). Flow lists it in `render.node-types`; its entries' nodes run within their hook in the order
-/// of the list. Its methods take `&self`, as Flow may call several at once.
+/// The graph a node type's entries run in, and the list users add them to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NodeGraph {
+    /// `render.frame-nodes`: `EntryNode::Filter`s, before decoded frames are queued.
+    Frame,
+    /// `render.display-nodes`: `EntryNode::Shader`s and `Sampler`s, within their hook.
+    Display,
+}
+
+impl NodeGraph {
+    /// Its name in Flow's messages.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Frame => "Frame Graph",
+            Self::Display => "Display Graph",
+        }
+    }
+}
+
+/// A kind of node users add to `render.display-nodes` or `render.frame-nodes` by its `graph`, each entry an instance
+/// with its own arguments, e.g. a shader with its settings (`ComponentRegistry::register_node_type`, capability
+/// `NODE_TYPE`; its nodes need `DISPLAY_NODE` and `DISPLAY_NODE_METAL4`, its samplers `DISPLAY_SAMPLER_METAL4`, its
+/// filter nodes `FRAME_NODE` and `FRAME_NODE_METAL4`). Flow lists it in `render.node-types`; its entries' nodes run in
+/// the order of the list, within their hook in the Display Graph. Its methods take `&self`, as Flow may call several at
+/// once.
 pub trait NodeType: Send + Sync + 'static {
     /// What entries name in `type`: the module's id, a dot, and a name (`ModuleHost::component_id`).
     fn id(&self) -> &str;
     /// English, shown where users add entries.
     fn title(&self) -> &str;
+    /// The graph its entries run in; `NodeGraph::Display` by default.
+    fn graph(&self) -> NodeGraph {
+        NodeGraph::Display
+    }
     /// Keys of its entries besides `type` and `bypass`, in order.
     fn parameters(&self) -> Vec<NodeParameter>;
     /// Any thread but the main one, possibly several at once; may block, e.g. to compile. The nodes of an entry from
-    /// its `arguments` (one per parameter, normalized by `parameters`), in the order they run within a hook; their ids
-    /// start with the module's id and a dot, and entries may share them. Fail to leave the entry out; Flow's statistics
-    /// show why. Flow drops the nodes once it no longer uses the entry's, e.g. once it is removed.
+    /// its `arguments` (one per parameter, normalized by `parameters`), in the order they run: for `NodeGraph::Display`
+    /// shaders or samplers, run within their hook, for `NodeGraph::Frame` filters. Their ids start with the module's id
+    /// and a dot, and entries may share them. Fail to leave the entry out; Flow's statistics show why. Flow drops the
+    /// nodes once it no longer uses the entry's, e.g. once it is removed, and makes a Frame Graph entry again each time
+    /// it builds the graph, e.g. for each file it opens.
     fn make(&self, arguments: &NodeArguments) -> Result<Vec<EntryNode>, ModuleError>;
-    /// Main thread; must not block: whether `nodes`, which `make` returned for an entry, take its changed `arguments`
-    /// instead of being made again; `false` by default. They then receive them in `NodeContext::arguments` and must not
-    /// change what `encode` reads, which an earlier plan may still use.
+    /// `NodeGraph::Display` only. Main thread; must not block: whether `nodes`, which `make` returned for an entry, take
+    /// its changed `arguments` instead of being made again; `false` by default. They then receive them in
+    /// `NodeContext::arguments` and must not change what `encode` reads, which an earlier plan may still use.
     fn update(&self, _nodes: &[&dyn ShaderNode], _arguments: &NodeArguments) -> bool {
         false
     }
@@ -90,21 +118,9 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
                 return Err(ModuleError::failed("no sink"));
             }
             let sink = unsafe { FlowNodeSink::read(sink) };
-            let add = sink
-                .add_display_node
-                .ok_or_else(|| ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot add display nodes"))?;
             let arguments = arguments_from_json(unsafe { bytes(arguments) }, &bridge.parameters)?;
-            let (host, passes_state) = (bridge.host, bridge.passes_state);
             for node in bridge.node_type.make(&arguments)? {
-                let add = |id, node, error| unsafe { add(sink.ctx, id, node, error) };
-                match node {
-                    EntryNode::Shader(node) => {
-                        pass_display_node(node, host, passes_state, bridge.parameters.clone(), add)
-                    }
-                    EntryNode::Sampler(node) => {
-                        pass_sampler_node(node, host, passes_state, bridge.parameters.clone(), add)
-                    }
-                }?;
+                bridge.pass(node, &sink)?;
             }
             Ok(FLOW_OK)
         })
@@ -124,14 +140,47 @@ pub(crate) fn node_type_vtable<T: NodeType>(node_type: T, host: ModuleHost, pass
             u8::from(bridge.node_type.update(&nodes, &arguments))
         })
     }
-    let parameters = node_type.parameters();
+    let (parameters, graph) = (node_type.parameters(), node_type.graph());
     FlowNodeType {
         ctx: into_context(NodeTypeBridge { node_type, host, passes_state, parameters }),
-        graph: FLOW_NODE_GRAPH_DISPLAY,
+        graph: if graph == NodeGraph::Frame { FLOW_NODE_GRAPH_FRAME } else { FLOW_NODE_GRAPH_DISPLAY },
         make: Some(make::<T>),
-        update: Some(update::<T>),
+        // Flow asks only Display Graph types.
+        update: if graph == NodeGraph::Display { Some(update::<T>) } else { None },
         destroy: Some(drop_context::<NodeTypeBridge<T>>),
         ..FlowNodeType::empty()
+    }
+}
+
+impl<T: NodeType> NodeTypeBridge<T> {
+    /// Adds `node` of an entry to `sink`, if of the type's graph, with Flow's message otherwise.
+    fn pass(&self, node: EntryNode, sink: &FlowNodeSink) -> Result<(), ModuleError> {
+        let incompatible = |what| ModuleError::new(ErrorCode::INCOMPATIBLE, format!("Flow cannot add {what} nodes"));
+        let (graph, host, passes_state) = (self.node_type.graph(), self.host, self.passes_state);
+        let node_graph = if matches!(node, EntryNode::Filter(_)) { NodeGraph::Frame } else { NodeGraph::Display };
+        if node_graph != graph {
+            return Err(ModuleError::failed(format!(
+                "a {} node for a node type of the {}",
+                node_graph.name(),
+                graph.name()
+            )));
+        }
+        let display = || sink.add_display_node.ok_or_else(|| incompatible("display"));
+        let add_display = |add: unsafe extern "C" fn(_, _, _, _) -> _| {
+            move |id, node, error| unsafe { add(sink.ctx, id, node, error) }
+        };
+        match node {
+            EntryNode::Shader(node) => {
+                pass_display_node(node, host, passes_state, self.parameters.clone(), add_display(display()?))
+            }
+            EntryNode::Sampler(node) => {
+                pass_sampler_node(node, host, passes_state, self.parameters.clone(), add_display(display()?))
+            }
+            EntryNode::Filter(node) => {
+                let add = sink.add_frame_node.ok_or_else(|| incompatible("frame"))?;
+                pass_filter_node(node, host, |id, node, error| unsafe { add(sink.ctx, id, node, error) })
+            }
+        }
     }
 }
 

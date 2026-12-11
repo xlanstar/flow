@@ -67,6 +67,7 @@ final class SampleModule: FlowModule {
         registered("subtitle") { try components.register(SampleSubtitleDecoderFactory()) }
         registered("strength") { try components.register(sampleStrength) }
         registered("inversion") { try components.register(SampleInversionType(host: host)) }
+        registered("frame_inversion") { try components.register(SampleFrameInversionType(host: host)) }
         registered("invert") { try components.register(SampleInvertNode(host: host)) }
         registered("probe") { try components.register(SampleProbeNode(host: host)) }
         registered("sampler") { try components.register(SampleSamplerNode(host: host)) }

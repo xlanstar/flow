@@ -239,10 +239,14 @@ public struct NodeContext: Sendable, Hashable {
     }
 }
 
+/// A node a module gives Flow: a `ShaderNode` of the Display Graph or a `FilterNode` of the Frame Graph, run by the
+/// runtime its protocol names.
+public protocol RenderNode: AnyObject, Sendable {}
+
 /// A Display Graph node: one pass of GPU work at its hook, run by the runtime its protocol names. A pass of several
 /// dispatches is one node, its intermediate textures scratch textures; nodes at other hooks share textures by
 /// `savedTexture` and `bindings`.
-public protocol ShaderNode: AnyObject, Sendable {
+public protocol ShaderNode: RenderNode {
     /// Read once, at registration.
     var descriptor: NodeDescriptor { get }
     /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node for an earlier plan:

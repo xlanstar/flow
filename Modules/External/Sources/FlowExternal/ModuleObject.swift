@@ -13,6 +13,7 @@ extension FlowVideoDecoderFactory: ModuleVTable {}
 extension FlowAudioDecoderFactory: ModuleVTable {}
 extension FlowSubtitleDecoderFactory: ModuleVTable {}
 extension FlowDisplayNode: ModuleVTable {}
+extension FlowFrameNode: ModuleVTable {}
 extension FlowNodeType: ModuleVTable {}
 
 /// A factory the module registered. `destroy` runs when the last holder lets go, so after every call returned; the

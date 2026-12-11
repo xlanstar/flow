@@ -1,7 +1,7 @@
 //! Rust SDK of Flow's third-party modules: traits over `flow_module.h` (re-exported raw as `sys`), named after the Swift
 //! SDK's (`FlowModuleSDK`). A module implements `FlowModule`, exports it with `flow_module!`, and registers factories of
-//! media sources, demuxers, and video, audio, and subtitle decoders, Display Graph nodes and node types, and properties in
-//! `FlowModule::activate`.
+//! media sources, demuxers, and video, audio, and subtitle decoders, Display Graph nodes, node types of either graph, and
+//! properties in `FlowModule::activate`.
 //!
 //! - Threads: each trait method keeps the thread rules of the function it bridges, which its bounds reflect: factories,
 //!   media sources, and nodes are `Send + Sync`, and the objects factories make `Send`, each called on one thread at a
@@ -42,6 +42,7 @@ mod abi;
 mod audio;
 mod demuxer;
 mod error;
+mod frame;
 mod host;
 mod kernel;
 mod media;
@@ -62,6 +63,7 @@ pub use audio::{AudioDecoder, AudioDecoderFactory, PcmSink};
 pub use demuxer::{Canceller, Demuxer, DemuxerFactory};
 pub use error::{ErrorCode, ModuleError};
 pub use flow_module_sdk_sys as sys;
+pub use frame::{FilterNode, Metal4FilterNode, Metal4FramePass, StreamSpec};
 pub use host::{Capability, HostReference, LogLevel, ModuleHost, SharedBytes};
 pub use kernel::{Metal4ComputeKernel, Metal4KernelTable, Metal4NodeObject, ThreadSafeMetal};
 pub use media::{
@@ -75,7 +77,7 @@ pub use node::{
     Metal4SamplerNode, Metal4SamplerPass, Metal4ShaderNode, NodeColorSpace, NodeContext, NodeDescriptor, NodeSpec,
     NodeTextures, PropertyValue, ScratchFormat, ScratchTexture, ShaderNode, VideoPlane,
 };
-pub use node_type::{NodeArguments, NodeParameter, NodeParameterKind, NodeType};
+pub use node_type::{NodeArguments, NodeGraph, NodeParameter, NodeParameterKind, NodeType};
 pub use packet::{Packet, SampleTrim};
 pub use property::{PropertyDescriptor, PropertyKind};
 pub use registry::ComponentRegistry;

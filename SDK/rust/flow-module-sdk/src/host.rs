@@ -41,6 +41,11 @@ impl Capability {
     pub const VOCABULARY_PROPERTY: Self = capability(FLOW_CAP_VOCABULARY_PROPERTY);
     /// Kinds of nodes users add to a list, each entry with its own arguments: `ComponentRegistry::register_node_type`.
     pub const NODE_TYPE: Self = capability(FLOW_CAP_NODE_TYPE);
+    /// Node types of the Frame Graph (`NodeGraph::Frame`) and their `FilterNode`s; each runtime has its own capability
+    /// besides.
+    pub const FRAME_NODE: Self = capability(FLOW_CAP_FRAME_NODE);
+    /// Frame Graph nodes run by Flow's Metal 4 runtime (`Metal4FilterNode`).
+    pub const FRAME_NODE_METAL4: Self = capability(FLOW_CAP_FRAME_NODE_METAL4);
 
     /// Every capability above: the default of `FlowModule::USES`.
     pub const ALL: &'static [Self] = &[
@@ -55,6 +60,8 @@ impl Capability {
         Self::DISPLAY_SAMPLER_METAL4,
         Self::VOCABULARY_PROPERTY,
         Self::NODE_TYPE,
+        Self::FRAME_NODE,
+        Self::FRAME_NODE_METAL4,
     ];
 }
 

@@ -36,6 +36,7 @@
     },
     { "do": "check", "uses": ["display.sampler.metal4"], "counters": { "register_sampler": "FLOW_ERROR_FAILED" } },
     { "do": "check", "uses": ["vocabulary.property"], "counters": { "register_strength": "FLOW_ERROR_FAILED" } },
-    { "do": "check", "uses": ["node.type"], "counters": { "register_inversion": "FLOW_ERROR_FAILED" } }
+    { "do": "check", "uses": ["node.type"], "counters": { "register_inversion": "FLOW_ERROR_FAILED" } },
+    { "do": "check", "uses": ["frame.node"], "counters": { "register_frame_inversion": "FLOW_ERROR_FAILED" } }
   ]
 }

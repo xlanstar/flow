@@ -1,0 +1,13 @@
+{
+  "summary": "Registering a Frame Graph node type while Flow lacks frame.node fails with FLOW_ERROR_INCOMPATIBLE, and Flow keeps none.",
+  "spec": true,
+  "uses": ["node.type", "frame.node"],
+  "without": ["frame.node"],
+  "steps": [
+    { "do": "activate", "registered": { "node.type": ["inversion"] } },
+    {
+      "do": "check",
+      "counters": { "register_frame_inversion": "FLOW_ERROR_INCOMPATIBLE", "frame_inversion_destroy": 1 }
+    }
+  ]
+}

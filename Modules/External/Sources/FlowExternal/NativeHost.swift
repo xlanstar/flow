@@ -13,7 +13,8 @@ package final class NativeHost: Sendable {
     package static let capabilities: Set<String> = [
         FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
         FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4, FLOW_CAP_DISPLAY_NODE_STATE,
-        FLOW_CAP_DISPLAY_SAMPLER_METAL4, FLOW_CAP_VOCABULARY_PROPERTY, FLOW_CAP_NODE_TYPE,
+        FLOW_CAP_DISPLAY_SAMPLER_METAL4, FLOW_CAP_VOCABULARY_PROPERTY, FLOW_CAP_NODE_TYPE, FLOW_CAP_FRAME_NODE,
+        FLOW_CAP_FRAME_NODE_METAL4,
     ]
 
     let moduleID: String
@@ -26,7 +27,7 @@ package final class NativeHost: Sendable {
     private let storage = Mutex<(storage: (any ModuleStorage)?, path: FlowStr)>((nil, FlowStr()))
     /// Each reference the module makes holds it; the host's own count goes when `LoadedImage` retires the image.
     let lifetime = Unmanaged.passRetained(ModuleLifetime())
-    /// Where the module's display nodes go once Flow lets go of them.
+    /// Where the module's nodes go once Flow lets go of them.
     let releases = MainThreadRelease()
     /// The bundle's `Contents/Resources/`; empty if it has none.
     // Written only in init; never freed.

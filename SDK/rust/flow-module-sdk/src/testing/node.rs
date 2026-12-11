@@ -1,11 +1,12 @@
 use super::{Component, Components, ModuleLifetime, ModuleObject, Registration, Shared, checked, set_error};
 use crate::abi::{AbiStruct, flow_str, slice, string};
 use crate::error::{ErrorCode, ModuleError};
+use crate::frame::StreamSpec;
 use crate::host::Capability;
-use crate::media::PixelSize;
+use crate::media::{PixelSize, VideoPixelFormat};
 use crate::node::{NodeContext, NodeDescriptor, NodeSpec, NodeTextures, ScratchFormat, ScratchTexture};
 use crate::node_type::{
-    NodeArguments, NodeParameter, arguments_json, normalize, parameters_from_json, parameters_problem,
+    NodeArguments, NodeGraph, NodeParameter, arguments_json, normalize, parameters_from_json, parameters_problem,
 };
 use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
@@ -175,11 +176,12 @@ impl TestDisplayNode {
     }
 }
 
-/// Why `DISPLAY_NODE_METAL4` or `DISPLAY_SAMPLER_METAL4` cannot be used, if it cannot.
+/// Why `DISPLAY_NODE_METAL4`, `DISPLAY_SAMPLER_METAL4`, or `FRAME_NODE_METAL4` cannot be used, if it cannot.
 #[derive(Clone)]
 struct Refusals {
     metal4: Option<ModuleError>,
     sampler: Option<ModuleError>,
+    frame_metal4: Option<ModuleError>,
 }
 
 impl Refusals {
@@ -187,7 +189,84 @@ impl Refusals {
         Self {
             metal4: shared.refusal(Capability::DISPLAY_NODE_METAL4),
             sampler: shared.refusal(Capability::DISPLAY_SAMPLER_METAL4),
+            frame_metal4: shared.refusal(Capability::FRAME_NODE_METAL4),
         }
+    }
+}
+
+/// A `FlowFrameNode` of runtime `metal4` a node type of the Frame Graph made, read as Flow reads it. Its `encode` is not
+/// run here; `flow-module test` runs it through Flow's segment on the GPU.
+pub struct TestFilterNode {
+    pub id: String,
+    /// What Flow read from `pixel_formats`.
+    pub pixel_formats: Vec<VideoPixelFormat>,
+    node: Arc<ModuleObject<FlowFrameNode>>,
+    filter: FlowMetal4FilterNode,
+}
+
+// `filter` is a copy of the module's function pointers, callable on the threads the ABI names.
+unsafe impl Send for TestFilterNode {}
+unsafe impl Sync for TestFilterNode {}
+
+impl TestFilterNode {
+    /// Reads the runtime interface, valid only during `add_frame_node`; `maker` is the type that made it, dropped after
+    /// its `destroy`.
+    fn read(
+        id: String,
+        vtable: FlowFrameNode,
+        lifetime: Arc<ModuleLifetime>,
+        maker: Arc<dyn Any + Send + Sync>,
+        refusals: &Refusals,
+    ) -> Result<Self, ModuleError> {
+        let runtime = unsafe { string(vtable.runtime) };
+        if runtime != FLOW_RUNTIME_METAL4.to_str().unwrap_or_default() {
+            return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, format!("runtime {runtime} is unknown")));
+        }
+        if let Some(refusal) = &refusals.frame_metal4 {
+            return Err(refusal.clone());
+        }
+        if vtable.runtime_interface.is_null() {
+            return Err(ModuleError::failed("FlowFrameNode.runtime_interface is NULL"));
+        }
+        let filter = unsafe { FlowMetal4FilterNode::read(vtable.runtime_interface.cast()) };
+        let pixel_formats: Vec<VideoPixelFormat> = unsafe { slice(filter.pixel_formats, filter.pixel_format_count) }
+            .iter()
+            .copied()
+            .map(VideoPixelFormat)
+            .collect();
+        if pixel_formats.is_empty() {
+            return Err(ModuleError::failed("FlowMetal4FilterNode.pixel_formats has no layout Flow knows"));
+        }
+        let node = Arc::new(ModuleObject { vtable, lifetime, _maker: Some(maker) });
+        Ok(Self { id, pixel_formats, node, filter })
+    }
+
+    /// As Flow's segment does once: `output` starts as `input`; fails, as the segment, for a layout the node does not
+    /// read or a changed frame rate.
+    pub fn prepare(
+        &self,
+        input: &StreamSpec,
+        device: &ProtocolObject<dyn MTLDevice>,
+    ) -> Result<StreamSpec, ModuleError> {
+        if !self.pixel_formats.contains(&input.pixel_format) {
+            return Err(ModuleError::failed(format!("{} does not read {}", self.id, input.pixel_format.0)));
+        }
+        let prepare = self.filter.prepare.expect("the SDK sets prepare");
+        let flow_input = input.flow(FlowStreamSpec::empty());
+        let mut output = flow_input;
+        let device = ptr::from_ref(device).cast_mut().cast();
+        checked(|error| unsafe { prepare(self.node.vtable.ctx, &flow_input, device, &mut output, error) })?;
+        let spec = StreamSpec::from_flow(&output);
+        if spec.frame_rate != input.frame_rate {
+            return Err(ModuleError::failed(format!("{} changes the frame rate", self.id)));
+        }
+        Ok(spec)
+    }
+
+    /// The node's own resources, after `prepare`.
+    pub fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
+        let set = self.filter.residency_set.map(|set| unsafe { set(self.node.vtable.ctx) })?;
+        unsafe { set.cast::<ProtocolObject<dyn MTLResidencySet>>().as_ref() }
     }
 }
 
@@ -212,10 +291,12 @@ impl Drop for TestNodeState {
     }
 }
 
-/// A `FlowNodeType` the module registered, read and checked as Flow reads it; its nodes are `TestDisplayNode`s.
+/// A `FlowNodeType` the module registered, read and checked as Flow reads it; its nodes are `TestDisplayNode`s, or
+/// `TestFilterNode`s for the Frame Graph.
 pub struct TestNodeType {
     pub id: String,
     pub title: String,
+    pub graph: NodeGraph,
     /// What Flow read from `parameters`' JSON.
     pub parameters: Vec<NodeParameter>,
     node_type: Arc<ModuleObject<FlowNodeType>>,
@@ -244,13 +325,16 @@ impl Component for TestNodeType {
         if vtable.make.is_none() {
             return Err(ModuleError::failed("FlowNodeType.make is missing"));
         }
-        match vtable.graph {
-            FLOW_NODE_GRAPH_DISPLAY => {}
+        let graph = match vtable.graph {
+            FLOW_NODE_GRAPH_DISPLAY => NodeGraph::Display,
             FLOW_NODE_GRAPH_FRAME => {
-                return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow lacks Frame Graph node types"));
+                if let Some(refusal) = shared.refusal(Capability::FRAME_NODE) {
+                    return Err(refusal);
+                }
+                NodeGraph::Frame
             }
             graph => return Err(ModuleError::failed(format!("graph {graph}"))),
-        }
+        };
         let title = unsafe { string(vtable.title) };
         if title.is_empty() {
             return Err(ModuleError::failed("no title"));
@@ -267,6 +351,7 @@ impl Component for TestNodeType {
             node_type: ModuleObject::new(vtable, lifetime),
             id,
             title,
+            graph,
             parameters,
         })
     }
@@ -289,8 +374,24 @@ impl TestNodeType {
             .collect()
     }
 
-    /// Makes an entry's nodes as Flow does: with `arguments` normalized, on another thread, which this waits for.
+    /// Makes an entry's nodes as Flow does: with `arguments` normalized, on another thread, which this waits for. For a
+    /// type of the Display Graph.
     pub fn make(&self, arguments: &NodeArguments) -> Result<Vec<TestDisplayNode>, ModuleError> {
+        if self.graph != NodeGraph::Display {
+            return Err(ModuleError::failed(format!("{} is of the Frame Graph: call make_filter_nodes", self.id)));
+        }
+        Ok(self.make_off_main(arguments)?.display)
+    }
+
+    /// As `make`, for a type of the Frame Graph.
+    pub fn make_filter_nodes(&self, arguments: &NodeArguments) -> Result<Vec<TestFilterNode>, ModuleError> {
+        if self.graph != NodeGraph::Frame {
+            return Err(ModuleError::failed(format!("{} is of the Display Graph: call make", self.id)));
+        }
+        Ok(self.make_off_main(arguments)?.frame)
+    }
+
+    fn make_off_main(&self, arguments: &NodeArguments) -> Result<Made, ModuleError> {
         let arguments = self.normalize(arguments);
         std::thread::scope(|scope| scope.spawn(|| self.make_here(&arguments)).join())
             .unwrap_or_else(|_| Err(ModuleError::failed("make panicked")))
@@ -305,11 +406,12 @@ impl TestNodeType {
         unsafe { update(self.node_type.vtable.ctx, contexts.as_ptr(), contexts.len() as u32, flow_str(&json)) != 0 }
     }
 
-    fn make_here(&self, arguments: &NodeArguments) -> Result<Vec<TestDisplayNode>, ModuleError> {
-        let sink = Sink { node_type: self, nodes: Mutex::new(Vec::new()) };
+    fn make_here(&self, arguments: &NodeArguments) -> Result<Made, ModuleError> {
+        let sink = Sink { node_type: self, nodes: Mutex::default() };
         let flow = FlowNodeSink {
             ctx: ptr::from_ref(&sink).cast_mut().cast(),
             add_display_node: Some(add_display_node),
+            add_frame_node: Some(add_frame_node),
             ..FlowNodeSink::empty()
         };
         let make = self.node_type.vtable.make.expect("checked at registration");
@@ -320,40 +422,88 @@ impl TestNodeType {
     }
 }
 
+/// The nodes of one `make`.
+#[derive(Default)]
+struct Made {
+    display: Vec<TestDisplayNode>,
+    frame: Vec<TestFilterNode>,
+}
+
 /// The FlowNodeSink of one `make`.
 struct Sink<'a> {
     node_type: &'a TestNodeType,
-    nodes: Mutex<Vec<TestDisplayNode>>,
+    nodes: Mutex<Made>,
 }
 
 impl Sink<'_> {
-    /// As Flow's sink: the node's capabilities and id, then what `register_display_node` checks.
-    fn add(&self, id: String, node: *const FlowDisplayNode) -> Result<(), ModuleError> {
+    /// As Flow's sink: the node's size and graph.
+    fn check<V>(&self, node: *const V, name: &str, graph: NodeGraph) -> Result<(), ModuleError> {
         if node.is_null() {
             return Err(ModuleError::failed("NULL argument"));
         }
         let size = unsafe { node.cast::<u32>().read() } as usize;
         if size <= 2 * size_of::<usize>() {
+            return Err(ModuleError::failed(format!("{name}.size is {size}; set it to sizeof({name})")));
+        }
+        let own = self.node_type.graph;
+        if graph != own {
+            let graph_name = |graph| if graph == NodeGraph::Frame { "Frame Graph" } else { "Display Graph" };
             return Err(ModuleError::failed(format!(
-                "FlowDisplayNode.size is {size}; set it to sizeof(FlowDisplayNode)"
+                "a {} node for a node type of the {}",
+                graph_name(graph),
+                graph_name(own)
             )));
         }
-        let node_type = self.node_type;
-        if let Some(refusal) = &node_type.display_refusal {
-            return Err(refusal.clone());
-        }
-        let prefix = &node_type.id_prefix;
+        Ok(())
+    }
+
+    fn check_id(&self, id: &str) -> Result<(), ModuleError> {
+        let prefix = &self.node_type.id_prefix;
         if !id.starts_with(prefix.as_str()) || id.len() == prefix.len() {
             return Err(ModuleError::failed(format!(
                 "component id \"{id}\" must start with \"{prefix}\" (the manifest's id and a dot)"
             )));
         }
+        Ok(())
+    }
+
+    /// As Flow's sink: the node's capabilities and id, then what `register_display_node` checks.
+    fn add(&self, id: String, node: *const FlowDisplayNode) -> Result<(), ModuleError> {
+        self.check(node, "FlowDisplayNode", NodeGraph::Display)?;
+        let node_type = self.node_type;
+        if let Some(refusal) = &node_type.display_refusal {
+            return Err(refusal.clone());
+        }
+        self.check_id(&id)?;
         let vtable = unsafe { FlowDisplayNode::read(node) };
         let maker: Arc<dyn Any + Send + Sync> = node_type.node_type.clone();
         let lifetime = node_type.node_type.lifetime.clone();
         let made = TestDisplayNode::read(id, vtable, lifetime, node_type.uses_state, Some(maker), &node_type.refusals)?;
-        self.nodes.lock().unwrap_or_else(PoisonError::into_inner).push(made);
+        self.nodes.lock().unwrap_or_else(PoisonError::into_inner).display.push(made);
         Ok(())
+    }
+
+    /// A Frame Graph node, as Flow reads one.
+    fn add_frame(&self, id: String, node: *const FlowFrameNode) -> Result<(), ModuleError> {
+        self.check(node, "FlowFrameNode", NodeGraph::Frame)?;
+        self.check_id(&id)?;
+        let node_type = self.node_type;
+        let vtable = unsafe { FlowFrameNode::read(node) };
+        let lifetime = node_type.node_type.lifetime.clone();
+        let made = TestFilterNode::read(id, vtable, lifetime, node_type.node_type.clone(), &node_type.refusals)?;
+        self.nodes.lock().unwrap_or_else(PoisonError::into_inner).frame.push(made);
+        Ok(())
+    }
+}
+
+/// `add`'s result as the sink returns it.
+fn sink_result(error: *mut FlowError, result: Result<(), ModuleError>) -> i32 {
+    match result {
+        Ok(()) => FLOW_OK,
+        Err(failure) => {
+            set_error(error, &failure.message);
+            failure.code.0
+        }
     }
 }
 
@@ -364,11 +514,15 @@ unsafe extern "C" fn add_display_node(
     error: *mut FlowError,
 ) -> i32 {
     let sink = unsafe { &*ctx.cast::<Sink<'_>>() };
-    match sink.add(unsafe { string(id) }, node) {
-        Ok(()) => FLOW_OK,
-        Err(failure) => {
-            set_error(error, &failure.message);
-            failure.code.0
-        }
-    }
+    sink_result(error, sink.add(unsafe { string(id) }, node))
+}
+
+unsafe extern "C" fn add_frame_node(
+    ctx: *mut c_void,
+    id: FlowStr,
+    node: *const FlowFrameNode,
+    error: *mut FlowError,
+) -> i32 {
+    let sink = unsafe { &*ctx.cast::<Sink<'_>>() };
+    sink_result(error, sink.add_frame(unsafe { string(id) }, node))
 }

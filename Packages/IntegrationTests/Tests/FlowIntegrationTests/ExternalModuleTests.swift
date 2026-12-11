@@ -180,6 +180,18 @@ struct ExternalModuleTests {
         await player.session.shutdown()
     }
 
+    /// An entry of the module's Frame Graph type runs the node its `make` adds in Flow's Metal 4 segment.
+    @Test(.requiresMetal4) func frameNodeTypeEntryRunsInASegment() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true)
+        let player = try await OffscreenNodePlayer(module: module, enabled: true)
+        let type = "com.example.synthetic.frame-inversion"
+        try player.harness.player.set(.renderFrameNodes, to: [["type": .string(type)]])
+        let running = PlayerStatistics.NodeStatus(id: "com.example.synthetic.frame-invert", position: .frame(entry: 0), type: type, segment: 0)
+        #expect(await player.harness.wait { player.nodes.contains(running) })
+        #expect(player.harness.player.statistics.frameSegments.map(\.runtime) == ["metal4"])
+        await player.session.shutdown()
+    }
+
     /// The module's sampler at `scaled` is linked into the display pass as the fetch of the pass after `scale`: with the
     /// module's `invert` at `main` it inverts the picture back to the plain one.
     @Test(.requiresMetal4) func samplerRunsInTheDisplayPass() async throws {

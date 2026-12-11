@@ -41,7 +41,7 @@ struct Scenario: Decodable {
     /// Whether it runs nodes on the GPU: a process's first GPU work, even a 4 KB blit, holds ~170 MB of Metal's driver
     /// memory, ~55 MB more with shader validation, so the runner runs one such scenario at a time.
     var runsOnGPU: Bool {
-        steps.contains { $0.do == .render || $0.do == .encode }
+        steps.contains { $0.do == .render || $0.do == .filter || $0.do == .encode }
     }
 
     struct ManifestChange: Decodable {
@@ -93,12 +93,15 @@ struct ScenarioStep: Decodable {
         case update
         /// Configures, prepares, and encodes `node`, registered or of the last `make`, on a 4 × 4 texture of `input`.
         case render
+        /// Runs the nodes of the last `make`, of a Frame Graph type, through Flow's Metal 4 segment on a 4 × 4 frame of
+        /// its first node's first layout, whose samples are `input`.
+        case filter
         /// Configures every Metal 4 node, registered or made by each node type with its defaults, at its hook for a
         /// 64 × 64 input scaled to 128 × 128, and prepares it.
         case prepare
         /// As `prepare`, then encodes a frame of each node without bindings through Flow's adapter: no GPU error, every
         /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode in the
-        /// same encoder.
+        /// same encoder. Then runs a frame through the nodes each Frame Graph type makes with its defaults, as `filter`.
         case encode
         /// Deactivates and retires the module, lets go of everything Flow holds, and waits for `FlowModule.destroy`.
         case retire
@@ -115,7 +118,8 @@ struct ScenarioStep: Decodable {
     var arguments: [String: ArgumentValue]?
     /// `make`: the ids of the nodes made, after `{id}.`.
     var nodes: [String]?
-    /// RGBA of `render`'s input, and of every pixel it draws.
+    /// RGBA of `render`'s input, and of every pixel it draws; for `filter`, Y′, Cb, and Cr of every sample, normalized as
+    /// the layout stores them, and their mean in the output.
     var input: [Float]?
     var output: [Float]?
     /// The action fails with this description.

@@ -18,6 +18,7 @@
 | `video`、`audio`、`subtitle` | 影像、音訊、字幕 decoder |
 | `strength` | Property（`vocabulary.property`）：double，預設 40，0–100，可保存，summary「Strength of the example's nodes, 0 ... 100 (clamped).」 |
 | `inversion` | 節點類型（`node.type`），見[節點](#節點) |
+| `frame-inversion` | Frame Graph 的節點類型（`node.type`、`frame.node`），見[節點](#節點) |
 | `invert`、`probe`、`sampler`、`broken` | Display Graph 節點（`metal4`；`sampler` 為 sampler，`display.sampler.metal4`） |
 
 ## 媒體
@@ -61,6 +62,8 @@
 
 節點類型 `inversion`：title「Inversion」，Display，參數 `passes`（integer，1–3，預設 1）與 `label`（choice `a`、`b`，預設 `a`）；`make` 交出 `passes` 個同 `invert` 的節點（id `<id>.inversion`），`update` 在節點數等於新的 `passes` 時沿用。
 
+節點類型 `frame-inversion`：title「Frame Inversion」，Frame，無參數；`make` 交出一個 Frame Graph 節點 `<id>.frame-invert`（`frame.node.metal4`）：排列依序為 NV12、P010；prepare：以 `flow_invert` 建 pipeline（同 `invert`，換 device 失敗），輸出同輸入；encode：每個平面一次 dispatch。
+
 ## 觀測
 
 dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，改以 info log 記錄測試所需者（計數為名稱，值與文字為「名稱 值」）。
@@ -77,13 +80,13 @@ dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，�
 | `entry`、`activate`、`deactivate` | 呼叫次數 |
 | `host_capabilities` | Flow 的 capability 數 |
 | `register_<名稱>` | 該元件、Property 或節點類型註冊的結果（`FLOW_OK` 或錯誤碼） |
-| `factory_destroy`、`source_destroy`、`demuxer_destroy`、`video_destroy`、`audio_destroy`、`subtitle_destroy`、`node_destroy`、`inversion_destroy`、`module_destroy` | destroy 次數 |
+| `factory_destroy`、`source_destroy`、`demuxer_destroy`、`video_destroy`、`audio_destroy`、`subtitle_destroy`、`node_destroy`（含 Frame Graph 節點）、`inversion_destroy`、`frame_inversion_destroy`、`module_destroy` | destroy 次數 |
 | `node_destroy_off_main` | 不在主執行緒的節點 destroy |
 | `used_after_destroy` | `FlowModule.destroy` 之後的呼叫（含再次 destroy） |
 | `packet_release`、`source_cancel`、`demuxer_cancel`、`enabled_tracks`、`video_flush`、`background` | 次數（`background` 為背景 make） |
 | `held_frames` | 最後一次 video make 的 `held_frames` |
 | `opened`、`open_failed` | 見 `test://opener` |
-| `invert_prepare`、`invert_encode`、`sampler_prepare`、`sampler_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update` | 呼叫次數 |
+| `invert_prepare`、`invert_encode`、`sampler_prepare`、`sampler_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update`、`frame_inversion_make`、`frame_invert_prepare`、`frame_invert_encode` | 呼叫次數 |
 | `inversion_passes` | 最後一次 `make` 的 `passes` |
 | `probe_quality` | 最後的 `set_quality` |
 | `probe_spec_width`、`probe_spec_height`、`probe_spec_format`、`probe_spec_offset_y` | 最後一次 configure 的輸入（format 為 `FLOW_DISPLAY_FORMAT_*`） |

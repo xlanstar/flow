@@ -93,6 +93,10 @@ extern "C" {
 /// FlowComponentRegistry.register_node_type, FlowNodeType, FlowNodeSink: kinds of nodes users add to a list, each entry
 /// with its own arguments.
 #define FLOW_CAP_NODE_TYPE "node.type"
+/// FLOW_NODE_GRAPH_FRAME, FlowNodeSink.add_frame_node, FlowFrameNode, FlowStreamSpec: Frame Graph nodes of node types.
+#define FLOW_CAP_FRAME_NODE "frame.node"
+/// FlowMetal4FilterNode, FlowMetal4FramePass: Frame Graph nodes whose runtime is FLOW_RUNTIME_METAL4.
+#define FLOW_CAP_FRAME_NODE_METAL4 "frame.node.metal4"
 
 // MARK: Values
 
@@ -892,16 +896,88 @@ typedef struct FlowMetal4Sampler_r1 {
     FlowMTLResidencySet (*residency_set)(void *ctx);
 } FlowMetal4Sampler;
 
+// MARK: Frame Graph nodes
+
+/// The frames of a stream, which a Frame Graph node reads or writes.
+typedef struct FlowStreamSpec_r1 {
+    uint32_t size;
+    /// In stored orientation.
+    int32_t width;
+    int32_t height;
+    /// FLOW_PIXEL_FORMAT_*.
+    uint32_t pixel_format;
+    /// Nominal frames per second; 0/0 if unknown or variable.
+    int32_t frame_rate_numerator;
+    int32_t frame_rate_denominator;
+    /// As in FlowVideoFormat.
+    uint8_t color_primaries;
+    uint8_t color_transfer;
+    uint8_t color_matrix;
+    uint8_t color_range;
+    uint8_t chroma_location;
+} FlowStreamSpec;
+
+/// A Frame Graph node (docs/architecture/rendering.md#frame-graph), which a node type of FLOW_NODE_GRAPH_FRAME adds
+/// with FlowNodeSink.add_frame_node (FLOW_CAP_FRAME_NODE): one output frame per input frame, of the same time. Flow
+/// copies it, and its runtime interface. `destroy` runs once, on the main thread, after the segment that ran it was
+/// released and the GPU finished every frame it encoded.
+typedef struct FlowFrameNode_r1 {
+    uint32_t size;
+    void *ctx;
+    /// The runtime that runs it, e.g. FLOW_RUNTIME_METAL4.
+    FlowStr runtime;
+    /// The runtime's interface, called with `ctx`: for FLOW_RUNTIME_METAL4 a FlowMetal4FilterNode. Read during the call.
+    const void *runtime_interface;
+    void (*destroy)(void *ctx);
+} FlowFrameNode;
+
+/// One frame of a FlowMetal4FilterNode: the plane textures of its input and output, plane `i` of the layout's in order,
+/// of MTLPixelFormat R8Unorm, RG8Unorm, R16Unorm, or RG16Unorm by its components and bytes per sample (samples as the
+/// layout stores them, e.g. P010's in the high bits).
+typedef struct FlowMetal4FramePass_r1 {
+    uint32_t size;
+    /// The segment's input frame, or the node before's output, of the spec `prepare` got.
+    const FlowMTLTexture *input;
+    uint32_t input_count;
+    /// Of the spec `prepare` returned.
+    const FlowMTLTexture *output;
+    uint32_t output_count;
+} FlowMetal4FramePass;
+
+/// What FlowFrameNode.runtime_interface points to for FLOW_RUNTIME_METAL4 (FLOW_CAP_FRAME_NODE_METAL4), called with the
+/// FlowFrameNode's ctx. Consecutive nodes of FLOW_RUNTIME_METAL4, Flow's own too, run in one segment, which reads the
+/// frames in place, writes the last node's output into IOSurfaces of its pool, and commits and waits for the GPU itself.
+typedef struct FlowMetal4FilterNode_r1 {
+    uint32_t size;
+    /// FLOW_PIXEL_FORMAT_* it reads, preferred first; the segment's first node's are what the decoder may output.
+    /// Read once, when the node is added.
+    const uint32_t *pixel_formats;
+    uint32_t pixel_format_count;
+    /// Any thread but the main one, possibly concurrently; may block; once per segment. Compiles its pipeline states on
+    /// `device` and writes the spec of its output for `input`, whose layout is in `pixel_formats`, into `output`: it
+    /// starts as `input`, so change only what differs. Any size, layout, and color; not the frame rate. Fail to leave the
+    /// segment out.
+    int32_t (*prepare)(void *ctx, const FlowStreamSpec *input, FlowMTLDevice device, FlowStreamSpec *output,
+                       FlowError *error);
+    /// Frame Graph task, once per frame, one frame at a time; must not block. Sets its own pipeline states and argument
+    /// tables on `encoder` and dispatches, reading `pass->input` and writing every plane of `pass->output`. Flow orders
+    /// it after the node before; its own dispatches that depend on each other need barriers of their own.
+    void (*encode)(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4FramePass *pass);
+    /// As FlowMetal4Node.residency_set, after a successful `prepare`: made resident for each frame. NULL if none.
+    FlowMTLResidencySet (*residency_set)(void *ctx);
+} FlowMetal4FilterNode;
+
 // MARK: Node types
 
-/// FlowNodeType.graph: the graph its entries run in, and the list users add them to. Flow refuses
-/// FLOW_NODE_GRAPH_FRAME (render.frame-nodes) with FLOW_ERROR_INCOMPATIBLE while it lacks Frame Graph nodes.
+/// FlowNodeType.graph: the graph its entries run in, and the list users add them to. FLOW_NODE_GRAPH_FRAME
+/// (render.frame-nodes) needs FLOW_CAP_FRAME_NODE, else FLOW_ERROR_INCOMPATIBLE.
 #define FLOW_NODE_GRAPH_FRAME 0
 /// render.display-nodes.
 #define FLOW_NODE_GRAPH_DISPLAY 1
 
-/// From Flow: where FlowNodeType.make adds the nodes of an entry. Valid only during that `make`.
-typedef struct FlowNodeSink_r1 {
+/// From Flow: where FlowNodeType.make adds the nodes of an entry, those of the type's graph. Valid only during that
+/// `make`.
+typedef struct FlowNodeSink_r2 {
     uint32_t size;
     void *ctx;
     /// A Display Graph node, as FlowComponentRegistry.register_display_node takes one (with its capabilities), under `id`:
@@ -909,10 +985,13 @@ typedef struct FlowNodeSink_r1 {
     /// interface; on an error the module keeps the node. Its `destroy` runs on the main thread once Flow no longer uses
     /// the entry's nodes, e.g. the entry was removed or made again, as for a registered node after `deactivate`.
     int32_t (*add_display_node)(void *ctx, FlowStr id, const FlowDisplayNode *node, FlowError *error);
+    /// FLOW_CAP_FRAME_NODE, and the runtime's capability (FLOW_CAP_FRAME_NODE_METAL4): a Frame Graph node under `id`, as
+    /// in `add_display_node`. Entries of the Frame Graph run their nodes in the list's order.
+    int32_t (*add_frame_node)(void *ctx, FlowStr id, const FlowFrameNode *node, FlowError *error);
 } FlowNodeSink;
 
-/// A kind of node users add to render.display-nodes (docs/architecture/rendering.md#節點類型與參數), each entry an
-/// instance with its own arguments, e.g. a shader with its settings; registered with
+/// A kind of node users add to render.display-nodes or render.frame-nodes (docs/architecture/rendering.md#節點類型與參數),
+/// each entry an instance with its own arguments, e.g. a shader with its settings; registered with
 /// FlowComponentRegistry.register_node_type (FLOW_CAP_NODE_TYPE) and listed in render.node-types. Its nodes run on
 /// FLOW_RUNTIME_METAL4. `title`, `graph`, and `parameters` are read once at registration.
 ///
@@ -931,13 +1010,14 @@ typedef struct FlowNodeType_r1 {
     int32_t graph;
     FlowStr parameters;
     /// Any thread but the main one, possibly several at once; may block, e.g. to compile: adds the nodes of an entry with
-    /// `arguments` to `sink`, in the order they run within a hook. Fail to leave the entry out; Flow's statistics show
-    /// the message.
+    /// `arguments` to `sink`, in the order they run (within a hook for the Display Graph). Fail to leave the entry out;
+    /// Flow's statistics show the message. Flow makes a Frame Graph entry again each time it builds the graph, e.g. for
+    /// each file it opens.
     int32_t (*make)(void *ctx, FlowStr arguments, const FlowNodeSink *sink, FlowError *error);
-    /// Main thread; must not block: 1 if `nodes` (the ctx of each node `make` added for an entry, in order) take the
-    /// entry's changed `arguments` instead of a new `make`. They then receive them in FlowDisplayNode.configure's context
-    /// and must not change what `encode` reads, which an earlier plan may still use. 0 to make the entry again; NULL if
-    /// always.
+    /// Display Graph only. Main thread; must not block: 1 if `nodes` (the ctx of each node `make` added for an entry, in
+    /// order) take the entry's changed `arguments` instead of a new `make`. They then receive them in
+    /// FlowDisplayNode.configure's context and must not change what `encode` reads, which an earlier plan may still use.
+    /// 0 to make the entry again; NULL if always.
     uint8_t (*update)(void *ctx, void *const *nodes, uint32_t count, FlowStr arguments);
     void (*destroy)(void *ctx);
 } FlowNodeType;

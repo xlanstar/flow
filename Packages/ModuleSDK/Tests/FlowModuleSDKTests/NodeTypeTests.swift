@@ -32,7 +32,7 @@ final class RecordingType: NodeType, @unchecked Sendable {
         self.parameters = parameters
     }
 
-    func make(_ arguments: [String: PropertyValue]) throws -> [any ShaderNode] {
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         made.withLock { $0 = (pthread_main_np() != 0, arguments) }
         return switch arguments["kind"] {
         case .string("sampler"): [Sampler(id: id)]

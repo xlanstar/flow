@@ -1,0 +1,20 @@
+{
+  "summary": "Flow makes entries of the module's Frame Graph node type through its adapter, off the main thread, and runs their node in its Metal 4 segment: frame-invert inverts every sample on the GPU, and Flow destroys it on the main thread.",
+  "spec": true,
+  "uses": ["node.type", "frame.node", "frame.node.metal4"],
+  "steps": [
+    { "do": "activate", "registered": { "node.type": ["inversion", "frame-inversion"] } },
+    { "do": "make", "type": "frame-inversion", "nodes": ["frame-invert"], "counters": { "frame_inversion_make": 1 } },
+    {
+      "do": "filter",
+      "input": [0.25, 0.5, 0.75],
+      "output": [0.75, 0.5, 0.25],
+      "counters": { "frame_invert_prepare": 1, "frame_invert_encode": 1 }
+    },
+    {
+      "do": "retire",
+      "destroyed": true,
+      "counters": { "frame_inversion_destroy": 1, "node_destroy_off_main": 0, "used_after_destroy": 0 }
+    }
+  ]
+}

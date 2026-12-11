@@ -21,7 +21,7 @@ final class NativeRegistry {
     let vtable: UnsafeMutablePointer<FlowComponentRegistry>
     /// Each factory registered holds it.
     let lifetime: Unmanaged<ModuleLifetime>
-    /// Releases display nodes on the main thread.
+    /// Releases nodes on the main thread.
     let releases: MainThreadRelease
     /// Each registration refused once its arguments were read, as `<id>: <reason>`; for the conformance runner.
     private(set) var refusals: [String] = []

@@ -59,6 +59,11 @@ enum {
     COUNTER_REGISTER_SAMPLER,
     COUNTER_SAMPLER_PREPARE,
     COUNTER_SAMPLER_ENCODE,
+    COUNTER_REGISTER_FRAME_INVERSION,
+    COUNTER_FRAME_INVERSION_MAKE,
+    COUNTER_FRAME_INVERSION_DESTROY,
+    COUNTER_FRAME_INVERT_PREPARE,
+    COUNTER_FRAME_INVERT_ENCODE,
     COUNTER_COUNT
 };
 
@@ -72,6 +77,8 @@ static const char *const counter_names[COUNTER_COUNT] = {
     "probe_frame_info_length", "probe_frame", "probe_scratch", "probe_state", "probe_states",
     "probe_state_release_off_main", "probe_states_at_destroy", "register_inversion", "inversion_make", "inversion_passes",
     "inversion_update", "inversion_destroy", "register_sampler", "sampler_prepare", "sampler_encode",
+    "register_frame_inversion", "frame_inversion_make", "frame_inversion_destroy", "frame_invert_prepare",
+    "frame_invert_encode",
 };
 
 static _Atomic int64_t counters[COUNTER_COUNT];
@@ -127,6 +134,8 @@ static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
 static id<MTLDevice> invert_device;
 static id<MTLComputePipelineState> invert_state;
 static id<MTL4ArgumentTable> invert_table;
+/// frame-invert's, as it may encode while invert does.
+static id<MTL4ArgumentTable> frame_invert_table;
 
 static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures,
                                 FlowError *error) {
@@ -149,18 +158,18 @@ static int32_t make_invert(id<MTLDevice> device, FlowError *error) {
         MTL4ArgumentTableDescriptor *descriptor = [[MTL4ArgumentTableDescriptor alloc] init];
         descriptor.maxTextureBindCount = 2;
         id<MTL4ArgumentTable> table = [device newArgumentTableWithDescriptor:descriptor error:&failure];
-        if (!state || !table) return fail(error, "cannot make flow_invert");
+        id<MTL4ArgumentTable> frame_table = [device newArgumentTableWithDescriptor:descriptor error:&failure];
+        if (!state || !table || !frame_table) return fail(error, "cannot make flow_invert");
         invert_device = device;
         invert_state = state;
         invert_table = table;
+        frame_invert_table = frame_table;
         return FLOW_OK;
     }
 }
 
-static int32_t invert_prepare(void *ctx, FlowMTLDevice device, FlowError *error) {
-    (void)ctx;
-    synthetic_check_alive();
-    count(COUNTER_INVERT_PREPARE);
+/// flow_invert's pipeline for `device`, made once, for invert and frame-invert.
+static int32_t prepare_invert(FlowMTLDevice device, FlowError *error) {
     os_unfair_lock_lock(&lock);
     int32_t result = FLOW_OK;
     if (!invert_state) {
@@ -170,6 +179,13 @@ static int32_t invert_prepare(void *ctx, FlowMTLDevice device, FlowError *error)
     }
     os_unfair_lock_unlock(&lock);
     return result;
+}
+
+static int32_t invert_prepare(void *ctx, FlowMTLDevice device, FlowError *error) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_INVERT_PREPARE);
+    return prepare_invert(device, error);
 }
 
 static void invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass) {
@@ -481,6 +497,67 @@ static const FlowNodeType inversion_type = {
     inversion_update,
     inversion_destroy,
 };
+
+// MARK: frame-inversion
+
+/// Its output is its input's spec, as Flow fills `output`.
+static int32_t frame_invert_prepare(void *ctx, const FlowStreamSpec *input, FlowMTLDevice device, FlowStreamSpec *output,
+                                    FlowError *error) {
+    (void)ctx;
+    (void)input;
+    (void)output;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_INVERT_PREPARE);
+    return prepare_invert(device, error);
+}
+
+/// flow_invert on each plane; planes are independent, so no dispatch waits for another.
+static void frame_invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4FramePass *pass) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_INVERT_ENCODE);
+    NSUInteger width = invert_state.threadExecutionWidth;
+    NSUInteger height = invert_state.maxTotalThreadsPerThreadgroup / width / 2;
+    for (uint32_t plane = 0; plane < pass->output_count && plane < pass->input_count; plane++) {
+        [frame_invert_table setTexture:pass->input[plane].gpuResourceID atIndex:0];
+        [frame_invert_table setTexture:pass->output[plane].gpuResourceID atIndex:1];
+        [encoder setComputePipelineState:invert_state];
+        [encoder setArgumentTable:frame_invert_table];
+        [encoder dispatchThreads:MTLSizeMake(pass->output[plane].width, pass->output[plane].height, 1)
+            threadsPerThreadgroup:MTLSizeMake(width, height > 0 ? height : 1, 1)];
+    }
+}
+
+static const uint32_t frame_invert_formats[] = {FLOW_PIXEL_FORMAT_NV12, FLOW_PIXEL_FORMAT_P010};
+
+static const FlowMetal4FilterNode frame_invert_metal4 = {
+    sizeof(FlowMetal4FilterNode), frame_invert_formats, 2, frame_invert_prepare, frame_invert_encode, NULL,
+};
+
+static const FlowFrameNode frame_invert_node = {
+    sizeof(FlowFrameNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), &frame_invert_metal4, node_destroy,
+};
+
+static int32_t frame_inversion_make(void *ctx, FlowStr arguments, const FlowNodeSink *sink, FlowError *error) {
+    (void)ctx;
+    (void)arguments;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_INVERSION_MAKE);
+    int32_t result = sink->add_frame_node(sink->ctx, FLOW_STR("com.example.synthetic.frame-invert"), &frame_invert_node, error);
+    if (result != FLOW_OK) frame_invert_node.destroy(frame_invert_node.ctx);
+    return result;
+}
+
+static void frame_inversion_destroy(void *ctx) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_INVERSION_DESTROY);
+}
+
+static const FlowNodeType frame_inversion_type = {
+    sizeof(FlowNodeType), NULL, FLOW_STR("Frame Inversion"), FLOW_NODE_GRAPH_FRAME, FLOW_STR(""), frame_inversion_make,
+    NULL,                 frame_inversion_destroy,
+};
 #endif
 
 // MARK: Registration
@@ -531,6 +608,14 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
         if (result != FLOW_OK) {
             synthetic_registration_failed(error.message);
             inversion_destroy(NULL);
+        }
+        host->error_clear(host->ctx, &error);
+        info.id = FLOW_STR("com.example.synthetic.frame-inversion");
+        result = registry->register_node_type(registry->ctx, &info, &frame_inversion_type, &error);
+        store(COUNTER_REGISTER_FRAME_INVERSION, result);
+        if (result != FLOW_OK) {
+            synthetic_registration_failed(error.message);
+            frame_inversion_destroy(NULL);
         }
         host->error_clear(host->ctx, &error);
     }

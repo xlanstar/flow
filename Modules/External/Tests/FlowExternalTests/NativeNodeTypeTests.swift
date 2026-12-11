@@ -139,7 +139,6 @@ struct NativeNodeTypeTests {
 
     /// The module keeps a type Flow refused: Flow does not destroy it.
     @Test(arguments: [
-        (FLOW_NODE_GRAPH_FRAME, "R", "", FLOW_ERROR_INCOMPATIBLE, "Flow lacks Frame Graph node types"),
         (7, "R", "", FLOW_ERROR_FAILED, "graph 7"),
         (FLOW_NODE_GRAPH_DISPLAY, "", "", FLOW_ERROR_FAILED, "no title"),
         (FLOW_NODE_GRAPH_DISPLAY, "R", "{}", FLOW_ERROR_FAILED, "parameters: not a JSON array"),
