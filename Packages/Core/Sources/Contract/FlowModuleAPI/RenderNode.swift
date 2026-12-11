@@ -15,8 +15,9 @@ public protocol RenderNode: AnyObject, Sendable {
 /// A Display Graph node that runs GPU work its runtime encodes synchronously, without blocking; its runtime casts it to
 /// its own node protocol. Runs alone in its pass, unless a sampler (`NodeDescriptor.isSampler`).
 public protocol ShaderNode: RenderNode {
-    /// Control plane, whenever the graph compiles. The output for `input`, and the scratch textures its pass uses:
-    /// `FlowGraph` plans textures from them. Throw to leave the node out of this plan.
+    /// Control plane, whenever the graph compiles. The output for `input`, the scratch textures its pass uses, which
+    /// `FlowGraph` plans textures from, and the node's state for this plan, which its runtime gives each `encode`.
+    /// Throw to leave the node out of this plan.
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
 }
 
@@ -238,17 +239,30 @@ public struct NodeSpec: Sendable, Equatable {
     }
 }
 
-/// What a node's pass writes (`ShaderNode.configure`).
+/// What a node's pass writes, and what it reads for one plan (`ShaderNode.configure`).
 public struct NodeTextures: Sendable, Equatable {
     public var output: NodeSpec
     /// Textures of the node's own within its pass, e.g. between its dispatches; none for a sampler.
     public var scratch: [ScratchTexture]
+    /// What `encode` reads in this plan, e.g. values from `NodeContext`; `nil` for none. The runtime gives it to every
+    /// `encode` of the pipeline it builds for the plan and releases it once the GPU finished that pipeline's frames, so
+    /// the pipeline of another plan never reads it (docs/architecture/rendering.md#hook-points).
+    public var state: (any NodeState)?
 
-    public init(output: NodeSpec, scratch: [ScratchTexture] = []) {
+    public init(output: NodeSpec, scratch: [ScratchTexture] = [], state: (any NodeState)? = nil) {
         self.output = output
         self.scratch = scratch
+        self.state = state
+    }
+
+    /// The same state by identity.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.output == rhs.output && lhs.scratch == rhs.scratch && lhs.state === rhs.state
     }
 }
+
+/// A node's state for one plan (`NodeTextures.state`); an object, so `encode` reads it without copying.
+public typealias NodeState = AnyObject & Sendable
 
 /// A texture the runtime makes for a node's pass alone (docs/architecture/rendering.md#紋理表): its memory may hold other
 /// textures outside the pass, so its contents are undefined when the pass starts.

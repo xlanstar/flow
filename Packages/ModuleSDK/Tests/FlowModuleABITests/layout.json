@@ -473,15 +473,17 @@
       ]
     },
     "FlowNodeTextures": {
-      "tag": "FlowNodeTextures_r1",
-      "size": 32,
+      "tag": "FlowNodeTextures_r2",
+      "size": 48,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
         {"name": "output", "offset": 8},
         {"name": "scratch", "offset": 16},
         {"name": "scratch_capacity", "offset": 24},
-        {"name": "scratch_count", "offset": 28}
+        {"name": "scratch_count", "offset": 28},
+        {"name": "state", "offset": 32},
+        {"name": "state_release", "offset": 40}
       ]
     },
     "FlowDisplayNode": {
@@ -512,8 +514,8 @@
       ]
     },
     "FlowMetal4NodePass": {
-      "tag": "FlowMetal4NodePass_r1",
-      "size": 128,
+      "tag": "FlowMetal4NodePass_r2",
+      "size": 136,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
@@ -531,7 +533,8 @@
         {"name": "frame_info", "offset": 96},
         {"name": "frame_info_length", "offset": 104},
         {"name": "scratch", "offset": 112},
-        {"name": "scratch_count", "offset": 120}
+        {"name": "scratch_count", "offset": 120},
+        {"name": "state", "offset": 128}
       ]
     },
     "FlowMetal4Node": {

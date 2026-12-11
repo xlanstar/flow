@@ -104,8 +104,9 @@ struct DisplayEncoder {
         let output: Texture
         /// Its uniform region in each frame (`uniformRegion`); `sampler`'s is the next.
         let uniforms: Int
-        /// The sampler node that fetches its input.
+        /// The sampler node that fetches its input, and its state for the plan.
         let sampler: (any Metal4SamplerNode)?
+        let samplerState: (any NodeState)?
 
         init(
             program: DisplayProgram,
@@ -116,7 +117,8 @@ struct DisplayEncoder {
             planeAlignment: PlaneAlignment?,
             output: Texture,
             uniforms: Int,
-            sampler: (any Metal4SamplerNode)?
+            sampler: (any Metal4SamplerNode)?,
+            samplerState: (any NodeState)?
         ) {
             self.program = program
             self.kernel = kernel
@@ -127,11 +129,14 @@ struct DisplayEncoder {
             self.output = output
             self.uniforms = uniforms
             self.sampler = sampler
+            self.samplerState = samplerState
         }
     }
 
     private struct ShaderNodePass {
         let node: any Metal4ShaderNode
+        /// `Metal4NodePass.state`.
+        let state: (any NodeState)?
         let input: Texture
         /// `DisplayTexture.transform` of the input.
         let inputTransform: TextureTransform
@@ -177,15 +182,16 @@ struct DisplayEncoder {
 
     /// Off the Render thread; `pool`'s caller's thread. Pipeline states come from `context`'s cache, compiled now on
     /// first use unless prepared (`kernels(of:nodes:)`, docs/architecture/rendering.md#displayruntime). `nodes`: what
-    /// `DisplayStep.Node.index` points into, each prepared on `context`'s device; `pool`: the memory a multi-pass plan
-    /// draws with, shared with the caller's other encoders.
-    init(_ plan: DisplayPlan, context: Metal4Context, nodes: [any ShaderNode] = [], pool: PassMemoryPool) throws(MetalError) {
+    /// `DisplayStep.Node.index` points into, each prepared on `context`'s device, and `states` their
+    /// `NodeTextures.state` (empty for none); `pool`: the memory a multi-pass plan draws with, shared with the caller's
+    /// other encoders.
+    init(_ plan: DisplayPlan, context: Metal4Context, nodes: [any ShaderNode] = [], states: [(any NodeState)?] = [], pool: PassMemoryPool) throws(MetalError) {
         // The plan invariants (docs/architecture/rendering.md#plan-不變式) hold; only what this runtime cannot run throws.
         precondition(plan.passes.last?.output == .target, "The last pass writes the target")
         precondition(plan.passes.count > 1 || !plan.writesOutput, "Only a plan of more than one pass writes OUTPUT")
         // Every presenter of this runtime must be able to show the output.
         _ = try LayerFormat(plan.output.color)
-        var builder = try PassBuilder(plan: plan, context: context, nodes: nodes)
+        var builder = try PassBuilder(plan: plan, context: context, nodes: nodes, states: states)
         var passes: [Pass] = []
         for (pass, writesOutput) in Self.passes(of: plan) {
             try passes.append(builder.make(pass, writesOutput: writesOutput))
@@ -206,7 +212,7 @@ struct DisplayEncoder {
         blendsOverlays = passes.contains { pass in
             if case .kernel(let kernel) = pass { kernel.overlayKernel != nil } else { false }
         }
-        let resources = try pool.resources(for: plan, uniformRegions: builder.uniformRegions, nodes: builder.nodes)
+        let resources = try pool.resources(for: plan, uniformRegions: builder.uniformRegions, nodes: builder.nodes, states: states)
         func placeBarriers(_ passes: [(pass: DisplayPass, writesOutput: Bool)]) -> [Bool] {
             guard let resources else { return passes.map { _ in false } }
             return Self.barriers(passes.map { Self.access(of: $0.pass, writesOutput: $0.writesOutput, in: plan, resources: resources) })
@@ -215,11 +221,6 @@ struct DisplayEncoder {
         redrawBarriers = placeBarriers(Self.redrawPasses(of: plan))
         self.resources = resources
         frameInfo = NodeFrameInfo(plan)
-    }
-
-    /// The next `encode` runs every pass: values the nodes read changed.
-    mutating func invalidateKeptOutput() {
-        keptFrame = nil
     }
 
     /// Whether a frame whose picture is already in the kept `OUTPUT` can run only `redrawPasses`.
@@ -346,7 +347,7 @@ struct DisplayEncoder {
         table.setTexture(output.gpuResourceID, index: Int(FLOW_TEXTURE_TARGET))
         if let sampler = pass.sampler {
             let samplerRegion = uniformRegion(pass.uniforms + 1, bindings: bindings)
-            sampler.encode(uniforms: samplerRegion.contents, headroom: frame.headroom)
+            sampler.encode(uniforms: samplerRegion.contents, headroom: frame.headroom, state: pass.samplerState)
             table.setAddress(samplerRegion.address, index: Int(FLOW_BUFFER_SAMPLER))
         }
         if program.writesOutput, let kept = resources?.keptOutput {
@@ -386,6 +387,7 @@ struct DisplayEncoder {
             inputMultiplier: pass.inputMultiplier,
             bindings: Metal4NodeBindings(pass.bindings, source: frame.source, resources: resources),
             scratch: resources?.scratch[pass.index] ?? [],
+            state: pass.state,
             frameInfo: frame.info
         ))
     }
@@ -433,12 +435,15 @@ extension DisplayEncoder {
         let context: Metal4Context
         /// What `DisplayStep.Node.index` points into, prepared.
         let nodes: [RunnableNode]
+        /// Their `NodeTextures.state`.
+        let states: [(any NodeState)?]
         private(set) var uniformRegions = 0
 
-        init(plan: DisplayPlan, context: Metal4Context, nodes: [any ShaderNode]) throws(MetalError) {
+        init(plan: DisplayPlan, context: Metal4Context, nodes: [any ShaderNode], states: [(any NodeState)?]) throws(MetalError) {
             self.plan = plan
             self.context = context
             self.nodes = try DisplayEncoder.runnable(nodes, context: context)
+            self.states = states.isEmpty ? nodes.map { _ in nil } : states
         }
 
         mutating func make(_ pass: DisplayPass, writesOutput: Bool) throws(MetalError) -> Pass {
@@ -460,6 +465,7 @@ extension DisplayEncoder {
             }
             return ShaderNodePass(
                 node: node,
+                state: states[index],
                 input: DisplayEncoder.texture(pass.input, in: plan),
                 inputTransform: DisplayEncoder.transform(of: pass.input, in: plan),
                 inputMultiplier: multiplier(pass.input),
@@ -496,7 +502,8 @@ extension DisplayEncoder {
                 planeAlignment: PlaneAlignment(pass.fetch, in: plan),
                 output: DisplayEncoder.texture(pass.output, in: plan),
                 uniforms: uniforms,
-                sampler: kernels.sampler
+                sampler: kernels.sampler,
+                samplerState: kernels.program.sampler.flatMap { states[$0] }
             )
         }
     }

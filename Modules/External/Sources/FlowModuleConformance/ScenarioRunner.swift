@@ -260,12 +260,12 @@ private final class ScenarioSession {
         }
         let size = PixelSize(width: 4, height: 4)
         let spec = NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float))
-        _ = try node.configure(input: spec, context: NodeContext(hook: .main, scaledSize: size))
+        let textures = try node.configure(input: spec, context: NodeContext(hook: .main, scaledSize: size))
         try node.prepare(device: runner.device)
         let source = try runner.texture(width: 4, height: 4) { _, _ in input }
         let target = try runner.texture(width: 4, height: 4)
         try runner.run(textures: [source, target]) { encoder in
-            node.encode(encoder, pass: runner.pass(input: source, output: target))
+            node.encode(encoder, pass: runner.pass(input: source, output: target, state: textures.state))
         }
         guard let expected = step.output.flatMap(Self.color) else { return }
         let drawn = runner.pixels(of: target)

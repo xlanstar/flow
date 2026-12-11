@@ -28,9 +28,9 @@ final class Metal4DisplayConnection: DisplayConnection, @unchecked Sendable {
         self.context = context
     }
 
-    /// `nodes` must be `Metal4ShaderNode`s; each is prepared on this device.
-    func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode]) throws -> any DisplayPipeline {
-        let pipeline = try Metal4DisplayPipeline(plan: plan, nodes: nodes, connection: self)
+    /// `nodes` must be `Metal4ShaderNode`s; each is prepared on this device. `states` empty for none.
+    func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode], states: [(any NodeState)?] = []) throws -> any DisplayPipeline {
+        let pipeline = try Metal4DisplayPipeline(plan: plan, nodes: nodes, states: states, connection: self)
         lastPipeline.withLock { $0 = (plan, pipeline.passTimer) }
         return pipeline
     }

@@ -220,6 +220,7 @@ impl ShaderNode for ProbeNode {
                 },
                 ScratchTexture { size, format: ScratchFormat::Rgba32Float },
             ],
+            state: None,
         })
     }
 

@@ -96,7 +96,14 @@ enum MultiPassPlans {
 /// An `InvertNode` that records each frame's `Metal4NodePass`.
 final class RecordingNode: Metal4ShaderNode, @unchecked Sendable {
     private let node: InvertNode
-    private(set) var passes: [(transform: TextureTransform, uniforms: UInt64)] = []
+    private(set) var passes: [Pass] = []
+
+    /// What one `encode` got.
+    struct Pass {
+        var transform: TextureTransform
+        var uniforms: UInt64
+        var state: ObjectIdentifier?
+    }
     var descriptor: NodeDescriptor { node.descriptor }
     var runtime: RuntimeID { node.runtime }
 
@@ -109,7 +116,7 @@ final class RecordingNode: Metal4ShaderNode, @unchecked Sendable {
     func prepare(device: any MTLDevice) throws { try node.prepare(device: device) }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
-        passes.append((pass.inputTransform, pass.uniformAddress))
+        passes.append(Pass(transform: pass.inputTransform, uniforms: pass.uniformAddress, state: pass.state.map(ObjectIdentifier.init)))
         node.encode(encoder, pass: pass)
     }
 }
@@ -153,6 +160,8 @@ final class SourceSampler: Metal4SamplerNode, @unchecked Sendable {
     let descriptor: NodeDescriptor
     private let body: String
     private let uniforms: SIMD4<Float>
+    /// The state of each `encode`.
+    private(set) var states: [ObjectIdentifier?] = []
 
     /// `id` keys the pipeline cache, so differs with `body`.
     init(_ id: String, at hook: Hook = .scale, body: String, uniforms: SIMD4<Float> = .zero) {
@@ -179,10 +188,14 @@ final class SourceSampler: Metal4SamplerNode, @unchecked Sendable {
         return function
     }
 
-    func encode(uniforms: UnsafeMutableRawPointer, headroom: Double) {
+    func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?) {
+        states.append(state.map(ObjectIdentifier.init))
         uniforms.storeBytes(of: self.uniforms, as: SIMD4<Float>.self)
     }
 }
+
+/// A `NodeTextures.state`.
+final class TestNodeState: NodeState {}
 
 /// A node of another runtime.
 final class ForeignNode: ShaderNode {
@@ -486,24 +499,42 @@ extension Metal4Tests {
             #expect(readPixel(harness.presenter, x: 20, y: 12).isClose(to: RGB(red: unclamped, green: unclamped, blue: unclamped), tolerance: 1))
         }
 
-        @Test("Frames hold the plan's resources until the GPU finishes them")
+        @Test("Frames hold the plan's resources and its nodes' states until the GPU finishes them")
         func framesHoldResources() throws {
             let buffer = try makePixelBuffer(.nv12, range: .limited, size: Self.size) { _, _ in Self.color }
             let plan = MultiPassPlans.main(makePlan(source: Self.size, format: .nv12, color: .bt709, output: Self.size), nodes: 1)
             let runtime = try Metal4DisplayRuntime(context: requireContext())
             let presenter = OffscreenPresenter(size: plan.output.size, pixelFormat: plan.output.pixelFormat)
             let connection = try connect(runtime, presenter)
-            var pipeline: (any DisplayPipeline)? = try connection.makePipeline(plan, nodes: Self.nodes(1))
+            var pipeline: (any DisplayPipeline)? = try connection.makePipeline(plan, nodes: Self.nodes(1), states: [TestNodeState()])
             weak let resources = (pipeline as? Metal4DisplayPipeline)?.encoder.resources
-            #expect(resources != nil)
+            weak let state = resources?.states.first.flatMap(\.self)
+            #expect(resources != nil && state != nil)
             pipeline?.render(makeFrame(buffer, color: .bt709), overlay: nil, for: vsync())
             // As on the Render thread: the pipeline goes while its frame may still be on the GPU.
             pipeline = nil
-            #expect(resources != nil, "The frame's slot holds them")
+            #expect(resources != nil && state != nil, "The frame's slot holds them")
             connection.submitter.waitUntilIdle()
             // Acquiring a slot releases the finished ones.
             if let slot = connection.submitter.acquireSlot() { connection.submitter.abandon(slot) }
-            #expect(resources == nil)
+            #expect(resources == nil && state == nil)
+        }
+
+        @Test("Each node pass and sampler fetch encodes with its node's state for the plan")
+        func nodeStates() throws {
+            let source = PixelSize(width: 16, height: 16)
+            let buffer = try makePixelBuffer(.nv12, range: .limited, size: source) { _, _ in Self.color }
+            let base = makePlan(source: source, format: .nv12, color: .bt709, output: Self.size)
+            let node = try RecordingNode(InvertNode(id: "invert", hook: .main, context: requireContext()))
+            let state = TestNodeState()
+            let harness = try Harness(MultiPassPlans.main(base, nodes: 1), nodes: [node], states: [state])
+            Self.render(harness, buffer)
+            #expect(node.passes.map(\.state) == [ObjectIdentifier(state)])
+
+            let sampler = SourceSampler("state", at: .scaled, body: "return u;", uniforms: SIMD4(repeating: 1))
+            let sampled = try Harness(MultiPassPlans.scaledSampler(base), nodes: [sampler], states: [state])
+            Self.render(sampled, buffer)
+            #expect(sampler.states == [ObjectIdentifier(state)])
         }
     }
 }

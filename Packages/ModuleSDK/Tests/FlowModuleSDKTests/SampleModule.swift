@@ -510,7 +510,11 @@ final class SampleProbeNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
         host.record("probe_spec_offset_y", Int((input.offset.y * 1000).rounded()))
         let output = NodeSpec(size: PixelSize(width: input.size.width * 2, height: input.size.height), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5))
         let quarter = PixelSize(width: input.size.width / 4, height: input.size.height / 4)
-        return NodeTextures(output: output, scratch: [ScratchTexture(size: quarter, format: .r16Float), ScratchTexture(size: input.size, format: .rgba32Float)])
+        return NodeTextures(
+            output: output,
+            scratch: [ScratchTexture(size: quarter, format: .r16Float), ScratchTexture(size: input.size, format: .rgba32Float)],
+            state: SampleProbeState(width: input.size.width)
+        )
     }
 
     func setQuality(_ level: Int) {
@@ -530,12 +534,22 @@ final class SampleProbeNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
         host.record("probe_scratch", pass.scratch.count * 1000 + (last < 0 ? 0 : pass.scratch[last].width))
         host.record("probe_uniforms", pass.uniformLength)
         host.record("probe_headroom", Int((pass.headroom * 1000).rounded()))
+        host.record("probe_state", (pass.state as? SampleProbeState)?.width ?? -1)
         pass.storeFrameInfo()
         // FlowFrameInfo.frame, after the float4 size and float2 textureOffset.
         host.record("probe_frame", pass.uniforms.load(fromByteOffset: 24, as: UInt32.self))
     }
 
     var residencySet: (any MTLResidencySet)? { residency.value?.set }
+}
+
+/// The probe's state for a plan: its input's width.
+final class SampleProbeState: Sendable {
+    let width: Int
+
+    init(width: Int) {
+        self.width = width
+    }
 }
 
 /// A residency set, which Metal lets any thread use.

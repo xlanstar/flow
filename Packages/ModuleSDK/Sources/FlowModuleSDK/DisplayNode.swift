@@ -121,17 +121,35 @@ public struct NodeSpec: Sendable, Hashable {
     }
 }
 
-/// What a node's pass writes (`ShaderNode.configure`).
+/// What a node's pass writes, and what it reads in one plan (`ShaderNode.configure`).
 public struct NodeTextures: Sendable, Hashable {
     public var output: NodeSpec
     /// Textures Flow makes for the pass alone, e.g. between its dispatches (`Metal4NodePass.scratch`).
     public var scratch: [ScratchTexture]
+    /// What `encode` reads in this plan (`Metal4NodePass.state`), e.g. values from `NodeContext`; `nil` for none. Flow
+    /// releases it on the main thread once the GPU finished the plan's frames. Needs `.displayNodeState`.
+    public var state: (any NodeState)?
 
-    public init(output: NodeSpec, scratch: [ScratchTexture] = []) {
+    public init(output: NodeSpec, scratch: [ScratchTexture] = [], state: (any NodeState)? = nil) {
         self.output = output
         self.scratch = scratch
+        self.state = state
+    }
+
+    /// The same state by identity.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.output == rhs.output && lhs.scratch == rhs.scratch && lhs.state === rhs.state
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(output)
+        hasher.combine(scratch)
+        hasher.combine(state.map(ObjectIdentifier.init))
     }
 }
+
+/// A node's state for one plan (`NodeTextures.state`); an object, so `encode` reads it without copying.
+public typealias NodeState = AnyObject & Sendable
 
 /// A texture of a node's own within its pass: private, shader read and write. Its memory holds other textures outside
 /// the pass, so its contents are undefined when the pass starts.
@@ -222,10 +240,11 @@ public struct NodeContext: Sendable, Hashable {
 public protocol ShaderNode: AnyObject, Sendable {
     /// Read once, at registration.
     var descriptor: NodeDescriptor { get }
-    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
-    /// `input`, e.g. twice its size to upscale (from `scale` on, only `scaledSize`), and the scratch textures its pass
-    /// uses. Throw to leave the node out of this plan, e.g. when `context.scaledSize` needs no upscaling; check here what
-    /// needs no device, such as the shader library in `ModuleHost.resourcesDirectory()`.
+    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node for an earlier plan:
+    /// the output for `input`, e.g. twice its size to upscale (from `scale` on, only `scaledSize`), the scratch textures
+    /// its pass uses, and in `state` what `encode` reads in this plan, rather than in the node the plans share. Throw to
+    /// leave the node out of this plan, e.g. when `context.scaledSize` needs no upscaling; check here what needs no
+    /// device, such as the shader library in `ModuleHost.resourcesDirectory()`.
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
     /// Render thread, between two frames: the level to run at, 0 the highest, below `descriptor.qualityLevels`; levels
     /// keep the output. Must not block or allocate.
@@ -248,7 +267,7 @@ public protocol Metal4ShaderNode: ShaderNode {
     /// pass after those that write what it reads, or read or write what it writes, among the plan's textures and its
     /// scratch textures; other passes may run meanwhile, so a resource of its own that several of its dispatches write
     /// needs a barrier of its own, as does a dispatch that reads what an earlier one wrote. `configure` may run meanwhile
-    /// on the main thread.
+    /// on the main thread, for another plan: read this plan's values from `pass.state`.
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass)
     /// Main thread, after `prepare`: buffers and textures of its own the GPU uses, made resident for each frame that
     /// runs the node; valid until the node is released. `nil` if none.
@@ -337,6 +356,8 @@ public struct Metal4NodePass {
     public let uniformLength: Int
     /// The display's EDR headroom: a `tonemap` node without `NodeContext.targetPeak` maps to it times SDR white.
     public let headroom: Double
+    /// `NodeTextures.state` of the plan this pass is of; `nil` for none, or without `.displayNodeState`.
+    public let state: (any NodeState)?
     /// Flow's FlowFrameInfo, and its length.
     private let frameInfo: UnsafeRawPointer?
     private let givenFrameInfoLength: Int
@@ -355,6 +376,7 @@ public struct Metal4NodePass {
         uniformAddress = pass.uniform_address
         uniformLength = Int(pass.uniform_length)
         headroom = pass.headroom
+        state = pass.state.map { NodeStateBox.state(at: $0) }
         frameInfo = pass.frame_info
         givenFrameInfoLength = pass.frame_info == nil ? 0 : Int(pass.frame_info_length)
     }
@@ -466,9 +488,33 @@ extension ScratchTexture {
     }
 }
 
+/// `NodeTextures.state` as FlowNodeTextures.state: retained until Flow's `state_release`.
+package final class NodeStateBox {
+    let state: any NodeState
+
+    private init(_ state: any NodeState) {
+        self.state = state
+    }
+
+    /// A retained box of `state`, and the function that releases it.
+    package static func retain(_ state: any NodeState)
+        -> (UnsafeMutableRawPointer, @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void) {
+        (Unmanaged.passRetained(NodeStateBox(state)).toOpaque(), { _, box in
+            guard let box else { return }
+            Unmanaged<NodeStateBox>.fromOpaque(box).release()
+        })
+    }
+
+    /// The state in the box at `pointer`, which Flow holds; allocates nothing.
+    package static func state(at pointer: UnsafeMutableRawPointer) -> any NodeState {
+        Unmanaged<NodeStateBox>.fromOpaque(pointer).takeUnretainedValue().state
+    }
+}
+
 extension NodeTextures {
-    /// Fills `textures` as configure does; throws for more scratch textures than it has room for.
-    package func write(to textures: UnsafeMutablePointer<FlowNodeTextures>) throws(ModuleError) {
+    /// Fills `textures` as configure does, `state` too if `passesState`; throws for more scratch textures than it has
+    /// room for.
+    package func write(to textures: UnsafeMutablePointer<FlowNodeTextures>, passesState: Bool) throws(ModuleError) {
         var flow = FlowNodeTextures(reading: textures)
         guard scratch.count <= Int(flow.scratch_capacity) else {
             throw ModuleError(.failed, "\(scratch.count) scratch textures, Flow takes \(flow.scratch_capacity)")
@@ -480,6 +526,11 @@ extension NodeTextures {
             texture.abi.write(to: slot)
         }
         flow.scratch_count = UInt32(scratch.count)
+        // Last, after every check: Flow releases the state only once configure succeeds.
+        let room = MemoryLayout<FlowNodeTextures>.offset(of: \.state_release).map { $0 + MemoryLayout<UnsafeRawPointer>.size } ?? .max
+        if passesState, let state, Int(textures.pointee.size) >= room {
+            (flow.state, flow.state_release) = NodeStateBox.retain(state)
+        }
         flow.write(to: textures)
     }
 

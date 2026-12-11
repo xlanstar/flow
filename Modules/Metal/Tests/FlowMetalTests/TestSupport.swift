@@ -307,12 +307,12 @@ struct Harness {
     var submitter: FrameSubmitter { connection.submitter }
 
     /// `drawable`: the presenter's size, `plan.output.size` by default; another is a drawable of another plan.
-    init(_ plan: DisplayPlan, nodes: [any ShaderNode] = [], drawable: PixelSize? = nil) throws {
+    init(_ plan: DisplayPlan, nodes: [any ShaderNode] = [], states: [(any NodeState)?] = [], drawable: PixelSize? = nil) throws {
         let context = try requireContext()
         runtime = Metal4DisplayRuntime(context: context)
         presenter = OffscreenPresenter(size: drawable ?? plan.output.size, pixelFormat: plan.output.pixelFormat)
         connection = try connect(runtime, presenter)
-        let made = try connection.makePipeline(plan, nodes: nodes)
+        let made = try connection.makePipeline(plan, nodes: nodes, states: states)
         guard let pipeline = made as? Metal4DisplayPipeline else { throw TestError.wrongPipeline }
         self.pipeline = pipeline
     }

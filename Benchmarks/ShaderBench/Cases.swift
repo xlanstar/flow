@@ -11,6 +11,7 @@ import Foundation
 struct BuiltCase {
     var plan: DisplayPlan
     var nodes: [any ShaderNode]
+    var states: [(any NodeState)?]
     var frame: VideoFrame
     var overlay: OverlayFrame?
 }
@@ -70,7 +71,7 @@ struct BenchCase {
             rect: PixelRect(x: output.width / 6, y: output.height * 5 / 6, width: output.width * 2 / 3, height: output.height * 2 / 15),
             target: OverlayTarget(size: compiled.plan.output.size, video: compiled.plan.geometry.destination)
         ) : nil
-        return BuiltCase(plan: compiled.plan, nodes: compiled.nodes, frame: frame, overlay: overlayFrame)
+        return BuiltCase(plan: compiled.plan, nodes: compiled.nodes, states: compiled.states, frame: frame, overlay: overlayFrame)
     }
 
     static let all: [BenchCase] = {

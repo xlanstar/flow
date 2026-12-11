@@ -58,7 +58,8 @@ final class NodePassRunner {
         return pixels
     }
 
-    /// A pass from `input` to `output`, with `bindings`, `scratch`, and this frame's `FlowFrameInfo.frame`.
+    /// A pass from `input` to `output`, with `bindings`, `scratch`, the node's `state` for the plan, and this frame's
+    /// `FlowFrameInfo.frame`.
     func pass(
         input: any MTLTexture,
         output: any MTLTexture,
@@ -67,11 +68,12 @@ final class NodePassRunner {
         headroom: Double = 1,
         bindings: Metal4NodeBindings = Metal4NodeBindings(),
         scratch: [any MTLTexture] = [],
+        state: (any NodeState)? = nil,
         frame: UInt32 = 0
     ) -> Metal4NodePass {
         Metal4NodePass(
             input: input, inputTransform: inputTransform, output: output, uniforms: uniforms.contents(), uniformAddress: uniforms.gpuAddress,
-            headroom: headroom, inputMultiplier: inputMultiplier, bindings: bindings, scratch: scratch, frame: frame
+            headroom: headroom, inputMultiplier: inputMultiplier, bindings: bindings, scratch: scratch, state: state, frame: frame
         )
     }
 
@@ -130,7 +132,7 @@ final class NodePassRunner {
             guard let texture = device.makeTexture(descriptor: descriptor) else { throw RunnerError.texture }
             return texture
         }
-        let pass = pass(input: input, output: output, scratch: scratch)
+        let pass = pass(input: input, output: output, scratch: scratch, state: textures.state)
 
         var encoder = try begin(textures: [input, output] + scratch, residencySet: node.residencySet)
         node.encode(encoder, pass: pass)

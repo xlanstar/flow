@@ -44,7 +44,12 @@ final class PassMemoryPool {
 
     /// `plan`'s textures and uniform regions in the pool's memory, reused or made anew; `nil` for one pass, which
     /// needs none and releases the memory. `uniformRegions` per frame; `nodes` as `DisplayResources.nodes`.
-    func resources(for plan: DisplayPlan, uniformRegions: Int, nodes: [RunnableNode]) throws(MetalError) -> DisplayResources? {
+    func resources(
+        for plan: DisplayPlan,
+        uniformRegions: Int,
+        nodes: [RunnableNode],
+        states: [(any NodeState)?]
+    ) throws(MetalError) -> DisplayResources? {
         guard plan.passes.count > 1 else {
             memory = nil
             return nil
@@ -66,7 +71,7 @@ final class PassMemoryPool {
         } else {
             try PassMemory(heap: heap, uniforms: uniforms, framesInFlight: framesInFlight, device: device)
         }
-        let resources = try DisplayResources(plan, layout: layout, memory: memory, nodes: nodes)
+        let resources = try DisplayResources(plan, layout: layout, memory: memory, nodes: nodes, states: states)
         self.memory = memory
         return resources
     }
@@ -106,7 +111,8 @@ final class PassMemoryPool {
 /// (`DisplayPlan.writesOutput`) beside them for every pass.
 ///
 /// Each frame that uses it holds it (`FrameSlot.resources`) until the GPU finishes, so a pipeline released on the
-/// Render thread never frees memory the GPU still reads. Holds the plan's nodes for the same reason.
+/// Render thread never frees memory the GPU still reads. Holds the plan's nodes and their states for the same reason; a
+/// plan of one pass has neither but samplers, whose states the GPU never reads.
 // @unchecked Sendable: immutable after init.
 final class DisplayResources: @unchecked Sendable {
     /// `DisplayPlan.textures`, in order.
@@ -116,6 +122,7 @@ final class DisplayResources: @unchecked Sendable {
     let keptOutput: (any MTLTexture)?
     let memory: PassMemory
     let nodes: [RunnableNode]
+    let states: [(any NodeState)?]
     /// The nodes' own sets, which each frame marks resident on its command buffer: a node may leave a plan and come
     /// back in a later one, so unlike `memory` they cannot be retired from the queue for good.
     let nodeResidencySets: [any MTLResidencySet]
@@ -177,7 +184,7 @@ final class DisplayResources: @unchecked Sendable {
         }
     }
 
-    init(_ plan: DisplayPlan, layout: Layout, memory: PassMemory, nodes: [RunnableNode]) throws(MetalError) {
+    init(_ plan: DisplayPlan, layout: Layout, memory: PassMemory, nodes: [RunnableNode], states: [(any NodeState)?]) throws(MetalError) {
         let tableCount = plan.textures.count
         var textures: [any MTLTexture] = []
         for (index, descriptor) in layout.descriptors.enumerated() {
@@ -202,6 +209,7 @@ final class DisplayResources: @unchecked Sendable {
         self.scratch = scratch
         self.memory = memory
         self.nodes = nodes
+        self.states = states
         nodeResidencySets = nodes.compactMap(\.residencySet)
         heapBytes = layout.heapBytes
         textureBytes = layout.textureBytes

@@ -15,10 +15,18 @@ public final class TestDisplayNode: @unchecked Sendable {
     public let descriptor: NodeDescriptor
     private let node: ModuleObject<FlowDisplayNode>
     private let metal4: FlowMetal4Node
+    /// Both sides list `display.node.state`.
+    private let usesState: Bool
 
     /// Reads `vtable`'s strings and runtime interface, valid only during registration.
     /// - Parameter metal4Refusal: Why `display.node.metal4` cannot be registered, if it cannot.
-    init(id: String, vtable: FlowDisplayNode, metal4Refusal: ModuleError?, lifetime: ModuleLifetime) throws(ModuleError) {
+    init(
+        id: String,
+        vtable: FlowDisplayNode,
+        metal4Refusal: ModuleError?,
+        usesState: Bool,
+        lifetime: ModuleLifetime
+    ) throws(ModuleError) {
         let descriptor = try NodeDescriptor(id: id, json: vtable.descriptor.string)
         let runtime = vtable.runtime.string
         guard runtime == FLOW_RUNTIME_METAL4 else { throw ModuleError(.incompatible, "runtime \(runtime) is unknown") }
@@ -33,6 +41,7 @@ public final class TestDisplayNode: @unchecked Sendable {
         self.descriptor = descriptor
         node = ModuleObject(vtable, lifetime: lifetime)
         self.metal4 = metal4
+        self.usesState = usesState
     }
 
     deinit {
@@ -44,7 +53,8 @@ public final class TestDisplayNode: @unchecked Sendable {
     /// Room for scratch textures Flow gives configure.
     private static let scratchCapacity = 32
 
-    /// As Flow does when the graph compiles, on the main thread.
+    /// As Flow does when the graph compiles, on the main thread. The module's `FlowNodeTextures.state` is in `state`, for
+    /// `run`; its `state_release` runs on the main thread once that goes.
     public func configure(input: NodeSpec, context: NodeContext) throws(ModuleError) -> NodeTextures {
         let vtable = node.vtable
         var spec = input.abi
@@ -62,7 +72,11 @@ public final class TestDisplayNode: @unchecked Sendable {
                     try checked { error in
                         withFlowStr(context.abiJSON) { vtable.configure?(vtable.ctx, &spec, $0, &textures, error) ?? FLOW_ERROR_FAILED }
                     }
-                    return try NodeTextures(textures)
+                    // Taken before anything can throw: Flow owns it once configure succeeds.
+                    let state = usesState ? textures.state.map { TestNodeState($0, release: textures.state_release, node: node) } : nil
+                    var configured = try NodeTextures(textures)
+                    configured.state = state
+                    return configured
                 }
             }
         }
@@ -224,6 +238,7 @@ public final class TestDisplayNode: @unchecked Sendable {
             try scratch.append(gpu.texture(texture))
         }
         let resident = [input.texture, target] + bindings.map(\.texture) + scratch
+        let state = (textures.state as? TestNodeState)?.pointer
         try gpu.run(resident: resident, residencySet: residencySet, commits: commits) { encoder in
             let abiBindings = bindings.map(\.abi)
             let abiScratch: [(any MTLTexture)?] = scratch
@@ -248,6 +263,7 @@ public final class TestDisplayNode: @unchecked Sendable {
                             pass.frame_info_length = UInt32(frameInfo.count)
                             pass.scratch = abiScratch.baseAddress
                             pass.scratch_count = UInt32(abiScratch.count)
+                            pass.state = state
                             let ctx = node.vtable.ctx
                             let encode = metal4.encode
                             body { encode?(ctx, encoder, &pass) }
@@ -334,5 +350,49 @@ private struct GPUPass {
         queue.commit([commandBuffer])
         queue.signalEvent(event, value: 1)
         guard event.wait(untilSignaledValue: 1, timeoutMS: 10_000) else { throw ModuleError(.failed, "the GPU timed out") }
+    }
+}
+
+/// A FlowNodeTextures.state the module returned, as `NodeTextures.state`: as in Flow, its `state_release` runs on the
+/// main thread once it goes, before the node's `destroy`.
+// @unchecked Sendable: immutable; the module's state is passed only to its node's functions.
+final class TestNodeState: @unchecked Sendable {
+    let pointer: UnsafeMutableRawPointer
+    private let release: Release?
+
+    init(
+        _ pointer: UnsafeMutableRawPointer,
+        release: (@convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void)?,
+        node: ModuleObject<FlowDisplayNode>
+    ) {
+        self.pointer = pointer
+        self.release = release.map { Release(function: $0, state: pointer, node: node) }
+    }
+
+    deinit {
+        guard let release else { return }
+        if pthread_main_np() != 0 { release.run() } else { DispatchQueue.main.async { release.run() } }
+    }
+
+    /// Holds the node until `run`, so its `destroy` comes after.
+    // @unchecked Sendable: `run` is called once, on the main thread.
+    private final class Release: @unchecked Sendable {
+        let function: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void
+        let state: UnsafeMutableRawPointer
+        let node: ModuleObject<FlowDisplayNode>
+
+        init(
+            function: @escaping @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void,
+            state: UnsafeMutableRawPointer,
+            node: ModuleObject<FlowDisplayNode>
+        ) {
+            self.function = function
+            self.state = state
+            self.node = node
+        }
+
+        func run() {
+            function(node.vtable.ctx, state)
+        }
     }
 }

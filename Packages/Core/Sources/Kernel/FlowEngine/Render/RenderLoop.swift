@@ -174,13 +174,6 @@ import Synchronization
         activate()
     }
 
-    /// Render thread. Draws the current frame again on the next vsync with every pass: values the plan's nodes read
-    /// changed, which an output the pipeline kept does not show.
-    func redrawAllPasses() {
-        pipeline?.invalidateKeptOutput()
-        requestRedraw()
-    }
-
     // MARK: Vsync
 
     public func vsync(_ timing: VSyncTiming) {

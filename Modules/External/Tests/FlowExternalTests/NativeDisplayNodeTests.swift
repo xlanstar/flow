@@ -191,8 +191,10 @@ struct NativeDisplayNodeTests {
             scratch: [
                 ScratchTexture(size: PixelSize(width: 160, height: 90), format: .r16Float),
                 ScratchTexture(size: PixelSize(width: 640, height: 360), format: .rgba32Float),
-            ]
+            ],
+            state: textures.state
         ))
+        #expect(textures.state is NativeNodeState)
         #expect(fixture.counter("probe_spec_width") == 640)
         #expect(fixture.counter("probe_spec_height") == 360)
         #expect(fixture.counter("probe_spec_format") == Int64(FLOW_DISPLAY_FORMAT_BGR10A2))
@@ -275,6 +277,36 @@ struct NativeDisplayNodeTests {
         #expect(fixture.counter("invert_encode") == 1)
     }
 
+    /// Each configure's state goes to the passes of its plan, whatever configured since; once Flow lets go of it,
+    /// `state_release` runs on the main thread.
+    @Test(.requiresMetal4) func statesFollowTheirPlan() async throws {
+        let (fixture, registrar) = try await Self.activate()
+        let probe = try #require(registrar.node("com.example.synthetic.probe") as? any Metal4ShaderNode)
+        func configure(width: Int) throws -> NodeTextures {
+            let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: width, height: 4), pixelFormat: .rgba16Float))
+            return try probe.configure(input: input, context: NodeContext(hook: .scaled, scaledSize: input.texture.size))
+        }
+        var first: NodeTextures? = try configure(width: 8)
+        let second = try configure(width: 16)
+        #expect(fixture.counter("probe_states") == 2)
+        let runner = try NodePassRunner()
+        let texture = try runner.texture(width: 1, height: 1)
+        let encoder = try runner.begin(textures: [texture])
+        for (textures, width) in [(first, 8), (second, 16), (nil, -1)] {
+            probe.encode(encoder, pass: runner.pass(input: texture, output: texture, state: textures?.state))
+            #expect(fixture.counter("probe_state") == Int64(width))
+        }
+        try runner.end(encoder, commits: false)
+
+        first = nil
+        #expect(fixture.counter("probe_states") == 2, "Released on the main thread, after this turn")
+        while fixture.counter("probe_states") > 1 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(fixture.counter("probe_state_release_off_main") == 0)
+        withExtendedLifetime(second) {}
+    }
+
     // MARK: Release
 
     /// The Render thread may let go of a node last: its `destroy`, and the module's after it, still run on the main
@@ -295,6 +327,8 @@ struct NativeDisplayNodeTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(fixture.counter("node_destroy_off_main") == 0)
+        #expect(fixture.counter("probe_states") == 0 && fixture.counter("probe_states_at_destroy") == 0)
+        #expect(fixture.counter("probe_state_release_off_main") == 0)
         #expect(fixture.counter("module_destroy") == 1)
         #expect(fixture.counter("used_after_destroy") == 0)
     }

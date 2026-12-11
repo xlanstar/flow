@@ -23,10 +23,13 @@ public struct Capability: RawRepresentable, Sendable, Hashable, ExpressibleByStr
     /// Display Graph nodes; each runtime's nodes need its capability too, such as `.displayNodeMetal4`.
     public static let displayNode = Capability(rawValue: FLOW_CAP_DISPLAY_NODE)
     public static let displayNodeMetal4 = Capability(rawValue: FLOW_CAP_DISPLAY_NODE_METAL4)
+    /// A node's state for each plan: `NodeTextures.state`, read in `Metal4NodePass.state`.
+    public static let displayNodeState = Capability(rawValue: FLOW_CAP_DISPLAY_NODE_STATE)
 
     /// Every capability of this SDK's ABI.
     public static let all: Set<Capability> = [
         .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitleDecoder, .displayNode, .displayNodeMetal4,
+        .displayNodeState,
     ]
 }
 

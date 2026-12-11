@@ -50,10 +50,10 @@ fn bindings() -> Vec<Layout> {
     FlowSubtitleDecoderFactory { size, ctx, support, make, destroy }
     FlowNodeSpec { size, width, height, pixel_format, offset_x, offset_y }
     FlowScratchTexture { size, width, height, format }
-    FlowNodeTextures { size, output, scratch, scratch_capacity, scratch_count }
+    FlowNodeTextures { size, output, scratch, scratch_capacity, scratch_count, state, state_release }
     FlowDisplayNode { size, ctx, runtime, descriptor, configure, set_quality, runtime_interface, destroy }
     FlowMetal4NodeTexture { size, texture, offset_x, offset_y, multiplier }
-    FlowMetal4NodePass { size, input, input_offset_x, input_offset_y, input_multiplier, bindings, binding_count, output, uniforms, uniform_address, uniform_length, headroom, frame_info, frame_info_length, scratch, scratch_count }
+    FlowMetal4NodePass { size, input, input_offset_x, input_offset_y, input_multiplier, bindings, binding_count, output, uniforms, uniform_address, uniform_length, headroom, frame_info, frame_info_length, scratch, scratch_count, state }
     FlowMetal4Node { size, prepare, encode, residency_set }
     FlowComponentInfo { size, id, schemes, scheme_count }
     FlowComponentRegistry { size, ctx, register_media_source, register_demuxer, register_video_decoder, register_audio_decoder, register_subtitle_decoder, register_display_node }

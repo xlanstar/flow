@@ -36,8 +36,9 @@ public protocol Metal4SamplerNode: ShaderNode {
     /// Throw to fail the pipeline.
     func prepare(device: any MTLDevice) throws -> MTL4FunctionDescriptor
     /// Render thread, once per frame; must not block or allocate. Writes the function's `uniforms`,
-    /// `Metal4NodePass.uniformLength` bytes the GPU reads only for this frame; `headroom` as `Metal4NodePass.headroom`.
-    func encode(uniforms: UnsafeMutableRawPointer, headroom: Double)
+    /// `Metal4NodePass.uniformLength` bytes the GPU reads only for this frame; `headroom` and `state` as
+    /// `Metal4NodePass.headroom` and `Metal4NodePass.state`.
+    func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?)
     /// Buffers and textures of its own the GPU reads, made resident for each frame that runs it; `nil` if none.
     var residencySet: (any MTLResidencySet)? { get }
 }
@@ -45,7 +46,7 @@ public protocol Metal4SamplerNode: ShaderNode {
 extension Metal4SamplerNode {
     public var runtime: RuntimeID { Metal4DisplayRuntime.runtimeID }
     public var residencySet: (any MTLResidencySet)? { nil }
-    public func encode(uniforms: UnsafeMutableRawPointer, headroom: Double) {}
+    public func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?) {}
 
     /// Keys the pipelines that link its function.
     var samplerKey: String { "\(String(reflecting: type(of: self)))/\(descriptor.id)" }
@@ -78,6 +79,8 @@ public struct Metal4NodePass {
     /// The display's current EDR headroom (`VSyncTiming.headroom`): a `tonemap` node without `NodeContext.targetPeak`
     /// maps to it times SDR white.
     public let headroom: Double
+    /// The node's `NodeTextures.state` for the plan this pass is of.
+    public let state: (any NodeState)?
     /// This frame's `FlowFrameInfo` (`Shaders/Include/Flow/ShaderABI.h`).
     let frameInfo: FlowFrameInfo
 
@@ -96,11 +99,12 @@ public struct Metal4NodePass {
         inputMultiplier: Float = 1,
         bindings: Metal4NodeBindings = Metal4NodeBindings(),
         scratch: [any MTLTexture] = [],
+        state: (any NodeState)? = nil,
         frame: UInt32 = 0
     ) {
         self.init(
             input: input, inputTransform: inputTransform, output: output, uniforms: uniforms, uniformAddress: uniformAddress,
-            headroom: headroom, inputMultiplier: inputMultiplier, bindings: bindings, scratch: scratch,
+            headroom: headroom, inputMultiplier: inputMultiplier, bindings: bindings, scratch: scratch, state: state,
             frameInfo: FlowFrameInfo(size: .zero, textureOffset: .zero, frame: frame, random: 0, transfer: FLOW_TRANSFER_SDR)
         )
     }
@@ -115,6 +119,7 @@ public struct Metal4NodePass {
         inputMultiplier: Float,
         bindings: Metal4NodeBindings,
         scratch: [any MTLTexture] = [],
+        state: (any NodeState)?,
         frameInfo: FlowFrameInfo
     ) {
         self.input = input
@@ -126,6 +131,7 @@ public struct Metal4NodePass {
         self.inputMultiplier = inputMultiplier
         self.bindings = bindings
         self.scratch = scratch
+        self.state = state
         self.frameInfo = frameInfo
     }
 

@@ -465,7 +465,7 @@ public enum DisplayStep {
 
     /// A module's node in the plan: a `NodePass`, or a sampler fetching a `FusedPass`.
     public struct Node: Sendable, Equatable {
-        /// Into the `nodes` given to `DisplayConnection.makePipeline(_:nodes:)`.
+        /// Into the `nodes` given to `DisplayConnection.makePipeline(_:nodes:states:)`.
         public var index: Int
         /// `NodeDescriptor.id` of that node.
         public var id: String

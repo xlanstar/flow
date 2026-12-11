@@ -106,7 +106,7 @@ public final class ScalerNode: Metal4SamplerNode, @unchecked Sendable {
         return try shaders.function("effects_scale", constants: constants, on: device)
     }
 
-    public func encode(uniforms pointer: UnsafeMutableRawPointer, headroom: Double) {
+    public func encode(uniforms pointer: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?) {
         pointer.storeBytes(of: uniforms, as: ScaleUniforms.self)
     }
 

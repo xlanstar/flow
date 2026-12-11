@@ -13,7 +13,8 @@ use flow_module_sdk::*;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 const MODULE_ID: &str = "com.example.test";
 
@@ -32,7 +33,19 @@ fn probe_descriptor(id: String) -> NodeDescriptor {
 /// What the probe's `configure` last received.
 static CONFIGURED: Mutex<Option<(NodeSpec, NodeContext)>> = Mutex::new(None);
 
-/// Twice its input's width, and the context's `scratch` count of scratch textures.
+/// The probe's states dropped.
+static STATES_DROPPED: AtomicUsize = AtomicUsize::new(0);
+
+/// The probe's state for a plan.
+struct ProbeState;
+
+impl Drop for ProbeState {
+    fn drop(&mut self) {
+        STATES_DROPPED.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Twice its input's width, the context's `scratch` count of scratch textures, and a `ProbeState`.
 struct Probe(ModuleHost, String);
 
 impl ShaderNode for Probe {
@@ -47,6 +60,7 @@ impl ShaderNode for Probe {
         Ok(NodeTextures {
             output: NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.25, -0.5] },
             scratch: vec![ScratchTexture { size: input.size, format: ScratchFormat::Rg32Float }; scratch],
+            state: Some(Arc::new(ProbeState)),
         })
     }
 
@@ -179,7 +193,12 @@ fn configure_passes_the_context_and_reads_the_textures() {
     let output =
         NodeSpec { size: size(1280, 360), pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.25, -0.5] };
     let scratch = ScratchTexture { size: size(640, 360), format: ScratchFormat::Rg32Float };
-    assert_eq!(textures, NodeTextures { output, scratch: vec![scratch; 2] });
+    assert!(textures.state.is_some(), "The module's state, as Flow holds it");
+    assert_eq!(textures, NodeTextures { output, scratch: vec![scratch; 2], state: textures.state.clone() });
+    // Flow's `state_release` drops it once Flow lets go of it.
+    let dropped = STATES_DROPPED.load(Ordering::Relaxed);
+    drop(textures);
+    assert_eq!(STATES_DROPPED.load(Ordering::Relaxed), dropped + 1);
 
     let mut many = context;
     many.properties.insert("scratch".into(), PropertyValue::Int(33));

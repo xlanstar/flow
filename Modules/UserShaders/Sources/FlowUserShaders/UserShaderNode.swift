@@ -3,13 +3,12 @@ import FlowMetal
 import FlowModuleAPI
 import FlowPlayerAPI
 import Metal
-import Synchronization
 
 /// One pass of a user shader at one of its `//!HOOK`s, alone in its pass (docs/architecture/modules.md#usershaders):
 /// `.glsl` and `.metal` alike, compiled when its type makes it. `configure` evaluates `//!WIDTH`, `//!HEIGHT`, and
-/// `//!WHEN` and keeps the uniform parameters of its instance's arguments, which `encode` writes each frame with the
-/// frame constants and each binding's shift and multiplier.
-// @unchecked Sendable: immutable but for atomics; Metal objects are used from one encoder at a time.
+/// `//!WHEN` and puts the uniform parameters of its instance's arguments in the plan's `State`, which `encode` writes
+/// each frame with the frame constants and each binding's shift and multiplier.
+// @unchecked Sendable: immutable; Metal objects are used from one encoder at a time.
 final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     /// Where a binding's texture comes from.
     enum Source: Equatable {
@@ -26,6 +25,17 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     /// Why `configure` leaves the node out.
     struct Skip: Error, CustomStringConvertible {
         let description: String
+    }
+
+    /// What `encode` writes in one plan.
+    final class State: NodeState {
+        /// The uniform parameters' values as the shader reads them (`Float` or 32-bit integer bits), in
+        /// `program.layout.parameters` order.
+        let parameterBits: [UInt32]
+
+        init(parameterBits: [UInt32]) {
+            self.parameterBits = parameterBits
+        }
     }
 
     let descriptor: NodeDescriptor
@@ -50,8 +60,8 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     let compiledValues: [String: Double]
     /// The uniform parameters in `program.layout.parameters` order.
     private let uniformParameters: [UserShaderParameter]
-    /// Their values as the shader reads them (`Float` or 32-bit integer bits), from the last `configure`.
-    private let parameterBits: UnsafeMutablePointer<Atomic<UInt32>>
+    /// Their defaults, as `State.parameterBits`, for a pass without a state.
+    private let defaultBits: [UInt32]
 
     /// `id`: unique among the instance's nodes; `resources`: the shader's, on `state`'s device.
     init(
@@ -90,10 +100,7 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         deviceID = state.device.registryID
         (table, sampler) = try Self.makeTable(for: program, device: state.device)
         uniformParameters = program.layout.parameters.compactMap { name in shader.parameters.first { $0.name == name } }
-        parameterBits = .allocate(capacity: uniformParameters.count)
-        for (index, parameter) in uniformParameters.enumerated() {
-            (parameterBits + index).initialize(to: Atomic(Self.bits(parameter.defaultValue, of: parameter.type)))
-        }
+        defaultBits = uniformParameters.map { Self.bits($0.defaultValue, of: $0.type) }
     }
 
     /// Where a pass's bindings come from: the input, the graph, or the shader's own resources.
@@ -175,11 +182,6 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         return (table, sampler)
     }
 
-    deinit {
-        parameterBits.deinitialize(count: uniformParameters.count)
-        parameterBits.deallocate()
-    }
-
     func setQuality(_ level: Int) {}
 
     var residencySet: (any MTLResidencySet)? { resources.residencySet }
@@ -209,13 +211,14 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
         case _ where descriptor.savedTexture != nil, .align: SIMD2<Double>.zero
         case .fixed(let x, let y): input.transform.offset - SIMD2(x / Double(size.width), y / Double(size.height))
         }
-        for (index, parameter) in uniformParameters.enumerated() {
-            parameterBits[index].store(Self.bits(values[parameter.name] ?? parameter.defaultValue, of: parameter.type), ordering: .relaxed)
-        }
-        return NodeTextures(output: NodeSpec(
-            texture: TextureSpec(size: PixelSize(width: size.width, height: size.height), pixelFormat: .rgba16Float),
-            transform: TextureTransform(offset: offset)
-        ))
+        let bits = uniformParameters.map { Self.bits(values[$0.name] ?? $0.defaultValue, of: $0.type) }
+        return NodeTextures(
+            output: NodeSpec(
+                texture: TextureSpec(size: PixelSize(width: size.width, height: size.height), pixelFormat: .rgba16Float),
+                transform: TextureTransform(offset: offset)
+            ),
+            state: State(parameterBits: bits)
+        )
     }
 
     /// Its pipeline state belongs to the device it was compiled on.
@@ -255,8 +258,9 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
             table.setTexture(texture.gpuResourceID, index: slot.texture)
             if let samplerIndex = slot.sampler { table.setSamplerState(sampler.gpuResourceID, index: samplerIndex) }
         }
-        for index in uniformParameters.indices {
-            uniforms.storeBytes(of: parameterBits[index].load(ordering: .relaxed), toByteOffset: layout.parameterOffset(index), as: UInt32.self)
+        let bits = (pass.state as? State)?.parameterBits ?? defaultBits
+        for index in bits.indices {
+            uniforms.storeBytes(of: bits[index], toByteOffset: layout.parameterOffset(index), as: UInt32.self)
         }
         if let buffer = program.uniformBuffer { table.setAddress(pass.uniformAddress, index: buffer) }
         let output = pass.output

@@ -97,7 +97,7 @@ private final class RenderFixture {
             let runtime = try Metal4DisplayRuntime()
             let presenter = OffscreenPresenter(size: plan.output.size, pixelFormat: plan.output.pixelFormat)
             let connection = try runtime.connect(presenter)
-            target = try .offscreen(runtime, presenter, connection, connection.makePipeline(plan, nodes: compiled.nodes))
+            target = try .offscreen(runtime, presenter, connection, connection.makePipeline(plan, nodes: compiled.nodes, states: compiled.states))
         }
         let overlayTarget = OverlayTarget(size: plan.output.size, video: plan.geometry.destination)
         self.overlay = overlay ? OverlayFrame(

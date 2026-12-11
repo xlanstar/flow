@@ -80,7 +80,8 @@ final class ShaderRunner {
             scaledSize: size,
             bindings: Dictionary(uniqueKeysWithValues: node.descriptor.bindings.map { ($0, luma) })
         )
-        let output = try node.configure(input: spec, context: context).output.texture.size
+        let configured = try node.configure(input: spec, context: context)
+        let output = configured.output.texture.size
         let target = try texture(width: output.width, height: output.height)
         try node.prepare(device: device)
         let entries = node.descriptor.bindings.map { _ in
@@ -95,6 +96,7 @@ final class ShaderRunner {
             headroom: 1,
             inputMultiplier: 1,
             bindings: Metal4NodeBindings(entries, source: source, resources: nil),
+            state: configured.state,
             frameInfo: frameInfo
         )
         guard let residency = try? device.makeResidencySet(descriptor: MTLResidencySetDescriptor()) else { throw RunnerError.texture }

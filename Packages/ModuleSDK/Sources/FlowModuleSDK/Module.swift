@@ -69,10 +69,12 @@ private final class ModuleBridge {
     let host: ModuleHost
     /// `FlowModule.uses`: valid while the module is loaded, so never freed, like the image.
     let uses: (list: UnsafePointer<FlowStr>?, count: Int)
+    let capabilities: Set<Capability>
 
     init(_ module: any FlowModule, uses: Set<Capability>, host: ModuleHost) {
         self.module = module
         self.host = host
+        capabilities = uses
         let arena = ABIArena()
         self.uses = (arena.copy(uses.map { arena.str($0.rawValue) }), uses.count)
         _ = Unmanaged.passRetained(arena)
@@ -90,7 +92,8 @@ private final class ModuleBridge {
                 let bridge = contextObject(ctx, as: ModuleBridge.self)
                 guard let registry else { return bridge.host.fail(failure, ModuleError(.failed, "no registry")) }
                 do {
-                    try bridge.module.activate(ComponentRegistry(FlowComponentRegistry(reading: registry), host: bridge.host))
+                    let components = ComponentRegistry(FlowComponentRegistry(reading: registry), host: bridge.host, uses: bridge.capabilities)
+                    try bridge.module.activate(components)
                     return FLOW_OK
                 } catch {
                     return bridge.host.fail(failure, error)

@@ -63,18 +63,21 @@ final class DisplayCompiler {
         /// Nothing to build: the target has no size, or the plan is the current one.
         case unchanged
         case built(PlannedPipeline)
-        /// The runtime must prepare this candidate first (`DisplayRuntime.preparePipeline`); nothing was made and the
-        /// current plan stays. Compile again after `didPrepare`.
+        /// The runtime must prepare this candidate, without its nodes' states, first (`DisplayRuntime.preparePipeline`);
+        /// nothing was made and the current plan stays. Compile again after `didPrepare`.
         case needsPreparation(DisplayGraph.Compiled)
     }
 
     /// The frames plans are compiled for.
     private(set) var source: StreamSpec
     var options = DisplayOptions() {
-        // A bypassed node reading a value that changed may run in time now.
         didSet {
             let (new, old) = (options.nodeProperties, oldValue.nodeProperties)
-            guard new != old, !bypassed.isEmpty else { return }
+            guard new != old else { return }
+            // Nodes configure with the new values: their states for the plan change.
+            pipelineIsOutdated = true
+            // A bypassed node reading a value that changed may run in time now.
+            guard !bypassed.isEmpty else { return }
             let changed = Set(new.keys).union(old.keys).filter { new[$0] != old[$0] }
             retry(nodes.filter { $0.node.descriptor.properties.contains(where: changed.contains) })
         }
@@ -102,8 +105,9 @@ final class DisplayCompiler {
     /// `overlays` when the first candidate since then needed preparation; restored if every candidate is then
     /// rejected, as `overlays` stays when they are rejected at once.
     private var overlaysBeforePreparation: Bool?
-    /// `setNodes` changed them since the current pipeline: its plan may equal a new one but run other nodes.
-    private var nodesChanged = false
+    /// `setNodes` changed them, the values they read, or their arguments since the current pipeline: its plan may equal
+    /// a new one but run other nodes or states (docs/architecture/rendering.md#hook-points).
+    private var pipelineIsOutdated = false
     /// Offered nodes plans leave out because their pass ran too long, and why (`bypassSlowNodes`); until they are
     /// replaced, or the values they read or their arguments change.
     private var bypassed: [ObjectIdentifier: String] = [:]
@@ -156,7 +160,7 @@ final class DisplayCompiler {
         case .built(let made):
             overlaysBeforePreparation = nil
             prepared = []
-            nodesChanged = false
+            pipelineIsOutdated = false
             plan = made.plan
             skippedNodes = made.compiled.skipped
             plannedNodes = (nodes, made.compiled.nodes)
@@ -191,8 +195,9 @@ final class DisplayCompiler {
         bypassed = bypassed.filter { kept.contains($0.key) }
         self.nodes = nodes
         retry(reargued)
-        if sameNodes { return reargued.isEmpty ? .instances : .arguments }
-        nodesChanged = true
+        if sameNodes, reargued.isEmpty { return .instances }
+        pipelineIsOutdated = true
+        if sameNodes { return .arguments }
         // Prepared for the nodes before: the runtime prepares the new ones.
         prepared = []
         return .nodes
@@ -204,7 +209,7 @@ final class DisplayCompiler {
     /// next compile builds without them.
     func bypassSlowNodes(limit: UInt64) -> Bool {
         // The current plan's times are of nodes since replaced, or of one just bypassed: wait for the next pipeline.
-        guard let plan, !nodesChanged else { return false }
+        guard let plan, !pipelineIsOutdated else { return false }
         let times = connection.passTimes(for: plan)
         guard times.count == plan.passes.count else { return false }
         var slow: [(node: any RenderNode, reason: String)] = []
@@ -227,7 +232,7 @@ final class DisplayCompiler {
             bypass(node, reason: reason)
         }
         guard !slow.isEmpty else { return false }
-        nodesChanged = true
+        pipelineIsOutdated = true
         return true
     }
 
@@ -348,7 +353,7 @@ final class DisplayCompiler {
     /// Whether the current pipeline runs `compiled`: the same plan with the same nodes, by identity, in the same order.
     private func isCurrent(_ compiled: DisplayGraph.Compiled) -> Bool {
         let bound = plannedNodes.bound
-        return !nodesChanged && compiled.plan == plan && compiled.nodes.count == bound.count
+        return !pipelineIsOutdated && compiled.plan == plan && compiled.nodes.count == bound.count
             && !zip(compiled.nodes, bound).contains { $0 !== $1 }
     }
 
@@ -422,8 +427,12 @@ final class DisplayCompiler {
     private func build(_ compiled: DisplayGraph.Compiled) throws -> Compilation {
         let plan = compiled.plan
         guard prepared.contains(plan) || runtime.isPipelinePrepared(for: plan, nodes: compiled.nodes) else {
-            return .needsPreparation(compiled)
+            // The compile after the preparation configures again: the states of this one go now.
+            var candidate = compiled
+            candidate.states = []
+            return .needsPreparation(candidate)
         }
-        return try .built(PlannedPipeline(compiled: compiled, pipeline: connection.makePipeline(plan, nodes: compiled.nodes)))
+        let pipeline = try connection.makePipeline(plan, nodes: compiled.nodes, states: compiled.states)
+        return .built(PlannedPipeline(compiled: compiled, pipeline: pipeline))
     }
 }

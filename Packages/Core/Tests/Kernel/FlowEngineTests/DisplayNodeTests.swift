@@ -226,8 +226,8 @@ struct DisplayNodeTests {
         await harness.session.shutdown()
     }
 
-    /// PIPE-04: paused, a value a node reads draws the frame again, though the plan is unchanged; the node writes it in
-    /// `encode`.
+    /// PIPE-04: paused, a value a node reads draws the frame again, though the plan is unchanged: a new pipeline runs
+    /// the node's state for the new value, and the old one's goes with it.
     @Test func nodePropertyRedrawsWhilePaused() async throws {
         let strength = PropertyKey<Double>("test.strength")
         let node = MockShaderNode("sharpen", at: .scaled, properties: [strength.name])
@@ -237,12 +237,14 @@ struct DisplayNodeTests {
         #expect(await harness.wait { harness.session.state == .ready && harness.renders > 0 })
         let plan = harness.session.displayPlan
         try await Task.sleep(for: .milliseconds(100))
-        let renders = harness.renders
+        let (pipelines, renders) = (harness.runtime.plans.withLock(\.count), harness.renders)
 
         try harness.player.set(strength, to: 0.7)
         #expect(harness.session.displayPlan == plan)
+        #expect(harness.runtime.plans.withLock(\.count) == pipelines + 1)
+        #expect(harness.runtime.stateContexts.withLock { $0.last?.first??.properties } == [strength.name: .double(0.7)])
         #expect(await harness.wait { harness.renders > renders })
-        #expect(harness.runtime.renders.keptOutputInvalidations.load(ordering: .relaxed) == 1, "Every pass, not a kept output")
+        #expect(await harness.wait { node.liveStates.load(ordering: .acquiring) == 1 }, "The old pipeline's state released")
         await harness.session.shutdown()
     }
 

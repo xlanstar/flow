@@ -67,14 +67,17 @@ struct DisplayNodeInstanceTests {
         #expect(made.makes.withLock(\.count) == 1 && updated.makes.withLock(\.count) == 1)
 
         let plan = harness.session.displayPlan
-        let invalidations = harness.runtime.renders.keptOutputInvalidations.load(ordering: .relaxed)
+        let (pipelines, renders) = (harness.runtime.plans.withLock(\.count), harness.renders)
         try Self.set(harness, [Self.entry("updated", ["strength": .double(0.75)]), Self.entry("made")])
         #expect(updated.updated.withLock { $0 } == [["strength": .double(0.75)]])
         #expect(updated.makes.withLock(\.count) == 1)
         let node = try #require(updated.made.withLock { $0.first?.first })
         #expect(node.configuredArguments.withLock { $0.last } == ["strength": .double(0.75)])
         #expect(harness.session.displayPlan == plan, "The same nodes")
-        #expect(await harness.wait { harness.runtime.renders.keptOutputInvalidations.load(ordering: .relaxed) == invalidations + 1 }, "Drawn again with them")
+        #expect(harness.runtime.plans.withLock(\.count) == pipelines + 1, "A pipeline of the new states")
+        #expect(harness.runtime.stateContexts.withLock { $0.last?.first??.arguments } == ["strength": .double(0.75)])
+        #expect(await harness.wait { harness.renders > renders }, "Drawn again with them")
+        #expect(await harness.wait { node.liveStates.load(ordering: .acquiring) == 1 }, "The old pipeline's state released")
 
         try Self.set(harness, [Self.entry("updated", ["strength": .double(0.75)]), Self.entry("made", ["strength": .double(1)])])
         #expect(await harness.wait { made.makes.withLock(\.count) == 2 })

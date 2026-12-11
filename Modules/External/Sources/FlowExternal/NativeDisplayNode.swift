@@ -25,9 +25,14 @@ enum NativeDisplayNode {
     /// Scratch textures configure has room for.
     static let scratchCapacity = 32
 
-    /// Wraps `node` for its runtime; `metal4Refusal` is why `display.node.metal4` cannot be registered, if it cannot.
+    /// Wraps `node` for its runtime; `metal4Refusal` is why `display.node.metal4` cannot be registered, if it cannot;
+    /// `usesState`: both sides list `display.node.state`.
     static func make(
-        info: ComponentInfo, node: ModuleObject<FlowDisplayNode>, metal4Refusal: String?, releases: MainThreadRelease
+        info: ComponentInfo,
+        node: ModuleObject<FlowDisplayNode>,
+        metal4Refusal: String?,
+        usesState: Bool,
+        releases: MainThreadRelease
     ) throws(NativeModuleError) -> any RenderNode {
         let vtable = node.vtable
         guard vtable.configure != nil else { throw .missingFunction("FlowDisplayNode.configure") }
@@ -40,7 +45,7 @@ enum NativeDisplayNode {
         let metal4 = FlowMetal4Node(reading: interface.assumingMemoryBound(to: FlowMetal4Node.self))
         guard metal4.prepare != nil else { throw .missingFunction("FlowMetal4Node.prepare") }
         guard metal4.encode != nil else { throw .missingFunction("FlowMetal4Node.encode") }
-        return NativeMetal4ShaderNode(descriptor: descriptor, node: node, metal4: metal4, releases: releases)
+        return NativeMetal4ShaderNode(descriptor: descriptor, node: node, metal4: metal4, usesState: usesState, releases: releases)
     }
 }
 
@@ -49,19 +54,30 @@ enum NativeDisplayNode {
 final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
     let descriptor: NodeDescriptor
     private let vtable: FlowDisplayNode
+    /// The module's node, for its functions.
+    var ctx: UnsafeMutableRawPointer? { vtable.ctx }
     private let metal4: FlowMetal4Node
     /// Holds the node, whose `destroy` must run on the main thread.
     private let node: MainThreadRelease.Entry
     private let releases: MainThreadRelease
+    /// Reads and passes FlowNodeTextures.state: both sides list `display.node.state`.
+    private let usesState: Bool
     /// The first `prepare` failure: the node is not called again, so other nodes stay in the plan.
     private let failure = Mutex<String?>(nil)
 
-    init(descriptor: NodeDescriptor, node: ModuleObject<FlowDisplayNode>, metal4: FlowMetal4Node, releases: MainThreadRelease) {
+    init(
+        descriptor: NodeDescriptor,
+        node: ModuleObject<FlowDisplayNode>,
+        metal4: FlowMetal4Node,
+        usesState: Bool,
+        releases: MainThreadRelease
+    ) {
         self.descriptor = descriptor
         vtable = node.vtable
         self.metal4 = metal4
         self.node = MainThreadRelease.Entry(node)
         self.releases = releases
+        self.usesState = usesState
     }
 
     deinit {
@@ -74,25 +90,29 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
         var spec = FlowNodeSpec(input)
         var output = FlowNodeSpec.empty()
         var scratch = [FlowScratchTexture](repeating: .empty(), count: NativeDisplayNode.scratchCapacity)
-        let (code, message, count) = withUnsafeMutablePointer(to: &output) { output in
+        var textures = FlowNodeTextures.empty()
+        let (code, message) = withUnsafeMutablePointer(to: &output) { output in
             scratch.withUnsafeMutableBufferPointer { scratch in
                 let base = scratch.baseAddress.unsafelyUnwrapped
                 let pointers: [UnsafeMutablePointer<FlowScratchTexture>?] = scratch.indices.map { base + $0 }
                 return pointers.withUnsafeBufferPointer { pointers in
-                    var textures = FlowNodeTextures.empty()
                     textures.output = output
                     textures.scratch = pointers.baseAddress
                     textures.scratch_capacity = UInt32(pointers.count)
-                    let (code, message) = withFlowStr(json) { json in
+                    return withFlowStr(json) { json in
                         withModuleError { vtable.configure?(vtable.ctx, &spec, json, &textures, $0) ?? FLOW_ERROR_FAILED }
                     }
-                    return (code, message, Int(textures.scratch_count))
                 }
             }
         }
         guard code == FLOW_OK else { throw NativeModuleError.failed(code: code, message: message) }
+        // Taken before anything else can fail, so the module's state is released whatever follows.
+        let state = usesState ? textures.state.map { state in
+            NativeNodeState(state, release: textures.state_release, node: self, releases: releases)
+        } : nil
+        let count = Int(textures.scratch_count)
         guard count <= scratch.count else { throw NativeModuleError.invalid("\(count) scratch textures, room for \(scratch.count)") }
-        return try NodeTextures(output: NodeSpec(output), scratch: scratch.prefix(count).map(ScratchTexture.init))
+        return try NodeTextures(output: NodeSpec(output), scratch: scratch.prefix(count).map(ScratchTexture.init), state: state)
     }
 
     func setQuality(_ level: Int) {
@@ -147,6 +167,7 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
                     flow.headroom = pass.headroom
                     flow.frame_info = UnsafeRawPointer(frameInfo)
                     flow.frame_info_length = UInt32(Metal4NodePass.frameInfoLength)
+                    flow.state = (pass.state as? NativeNodeState)?.pointer
                     // An array of Objective-C protocol existentials is an array of object pointers, as C's.
                     pass.scratch.withUnsafeBufferPointer { scratch in
                         scratch.withMemoryRebound(to: (any MTLTexture)?.self) { scratch in
@@ -162,6 +183,55 @@ final class NativeMetal4ShaderNode: Metal4ShaderNode, @unchecked Sendable {
 
     var residencySet: (any MTLResidencySet)? {
         metal4.residency_set?(vtable.ctx)
+    }
+}
+
+/// A FlowNodeTextures.state as `NodeTextures.state`: once the pipelines that hold it and their frames let go of it,
+/// `state_release` runs on the main thread, before the node's `destroy`.
+// @unchecked Sendable: immutable; the module's state is passed only to its node's functions.
+final class NativeNodeState: @unchecked Sendable {
+    /// For FlowMetal4NodePass.state.
+    let pointer: UnsafeMutableRawPointer
+    /// Made at `configure`, on the main thread, so a release on the Render thread or a GPU completion thread allocates
+    /// nothing; `nil` without `state_release`.
+    private let release: MainThreadRelease.Entry?
+    private let releases: MainThreadRelease
+
+    init(
+        _ pointer: UnsafeMutableRawPointer,
+        release: (@convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void)?,
+        node: NativeMetal4ShaderNode,
+        releases: MainThreadRelease
+    ) {
+        self.pointer = pointer
+        self.release = release.map { MainThreadRelease.Entry(Release(release: $0, state: pointer, node: node)) }
+        self.releases = releases
+    }
+
+    deinit {
+        if let release { releases.push(release) }
+    }
+
+    /// Calls `state_release` as the main thread releases it; holds the node until then, so its `destroy` comes after.
+    // @unchecked Sendable: created and released on the main thread; only the release stack moves it in between.
+    private final class Release: @unchecked Sendable {
+        let release: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void
+        let state: UnsafeMutableRawPointer
+        let node: NativeMetal4ShaderNode
+
+        init(
+            release: @escaping @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Void,
+            state: UnsafeMutableRawPointer,
+            node: NativeMetal4ShaderNode
+        ) {
+            self.release = release
+            self.state = state
+            self.node = node
+        }
+
+        deinit {
+            release(node.ctx, state)
+        }
     }
 }
 

@@ -28,8 +28,13 @@ final class Metal4DisplayPipeline: DisplayPipeline, @unchecked Sendable {
     /// Passes encoded for the latest frame (docs/benchmark.md#pass-數).
     private(set) var lastEncodedPassCount = 0
 
-    init(plan: DisplayPlan, nodes: [any ShaderNode] = [], connection: Metal4DisplayConnection) throws(MetalError) {
-        encoder = try DisplayEncoder(plan, context: connection.context, nodes: nodes, pool: connection.passMemory)
+    init(
+        plan: DisplayPlan,
+        nodes: [any ShaderNode] = [],
+        states: [(any NodeState)?] = [],
+        connection: Metal4DisplayConnection
+    ) throws(MetalError) {
+        encoder = try DisplayEncoder(plan, context: connection.context, nodes: nodes, states: states, pool: connection.passMemory)
         surface = connection.surface
         submitter = connection.submitter
         statistics = connection.submitter.statistics
@@ -112,9 +117,5 @@ final class Metal4DisplayPipeline: DisplayPipeline, @unchecked Sendable {
         }
         submitter.commit(slot, drawable: destination.drawable, passes: encoded.passes, redraw: encoded.redraw, feedback: feedback)
         return .committed
-    }
-
-    func invalidateKeptOutput() {
-        encoder.invalidateKeptOutput()
     }
 }

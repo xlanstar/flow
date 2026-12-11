@@ -7,7 +7,8 @@ extension ComponentRegistry {
     public func register(_ node: some Metal4ShaderNode) throws(ModuleError) {
         let descriptor = node.descriptor
         guard descriptor.hook.abiName != nil else { throw ModuleError(.failed, "Flow runs no nodes at the hook of \(descriptor.id)") }
-        var flow = ShaderNodeBridge.vtable(node, host: host)
+        let passesState = uses.contains(.displayNodeState) && host.capabilities.contains(.displayNodeState)
+        var flow = ShaderNodeBridge.vtable(node, host: host, passesState: passesState)
         guard let function = vtable.register_display_node else {
             flow.destroy?(flow.ctx)
             throw ModuleError(.incompatible, "Flow cannot register display nodes")
@@ -32,9 +33,12 @@ extension ComponentRegistry {
 /// A node as the FlowDisplayNode Flow calls; `ctx` holds it until `destroy`.
 class ShaderNodeBridge {
     let host: ModuleHost
+    /// Both sides list `.displayNodeState`.
+    let passesState: Bool
 
-    init(host: ModuleHost) {
+    init(host: ModuleHost, passesState: Bool) {
         self.host = host
+        self.passesState = passesState
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures { preconditionFailure("abstract") }
@@ -45,15 +49,16 @@ class ShaderNodeBridge {
 
     /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
     /// registration.
-    static func vtable(_ node: some Metal4ShaderNode, host: ModuleHost) -> FlowDisplayNode {
+    static func vtable(_ node: some Metal4ShaderNode, host: ModuleHost, passesState: Bool) -> FlowDisplayNode {
         var flow = FlowDisplayNode.empty()
-        flow.ctx = Unmanaged.passRetained(TypedMetal4ShaderNodeBridge(node, host: host) as ShaderNodeBridge).toOpaque()
+        let bridge = TypedMetal4ShaderNodeBridge(node, host: host, passesState: passesState) as ShaderNodeBridge
+        flow.ctx = Unmanaged.passRetained(bridge).toOpaque()
         flow.configure = { ctx, input, context, textures, failure in
             let bridge = contextObject(ctx, as: ShaderNodeBridge.self)
             do {
                 guard let input, let textures else { throw ModuleError(.failed, "no input or textures") }
                 try bridge.configure(input: NodeSpec(FlowNodeSpec(reading: input)), context: NodeContext(json: context.string))
-                    .write(to: textures)
+                    .write(to: textures, passesState: bridge.passesState)
                 return FLOW_OK
             } catch {
                 return bridge.host.fail(failure, error)
@@ -91,9 +96,9 @@ class ShaderNodeBridge {
 private final class TypedMetal4ShaderNodeBridge<Node: Metal4ShaderNode>: ShaderNodeBridge {
     let node: Node
 
-    init(_ node: Node, host: ModuleHost) {
+    init(_ node: Node, host: ModuleHost, passesState: Bool) {
         self.node = node
-        super.init(host: host)
+        super.init(host: host, passesState: passesState)
     }
 
     override func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {

@@ -12,7 +12,7 @@ package final class NativeHost: Sendable {
     /// `FLOW_CAP_*` Flow implements.
     package static let capabilities: Set<String> = [
         FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
-        FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4,
+        FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4, FLOW_CAP_DISPLAY_NODE_STATE,
     ]
 
     let moduleID: String

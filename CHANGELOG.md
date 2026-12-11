@@ -34,6 +34,7 @@
 - Rust 模組 SDK（crate `flow-module-sdk` 0.1.0，與原始綁定 `flow-module-sdk-sys`）：以 trait 實作 media source、demuxer、影像、音訊、字幕 decoder 與 Display Graph 節點（Metal 物件為 `objc2-metal` 的型別，節點所需的 `objc2-metal`、`objc2-foundation` 由 crate re-export），`flow_module!` 匯出入口；callback 中的 panic 讓該呼叫失敗而不越過邊界。Flow 傳給 demuxer 與 decoder 的 source、opener、`FrameSink` 在其釋放後失敗（`REVOKED`）或不做事，`PcmSink` 只借給 `decode` 與 `drain`，不必 `unsafe` 即可安全使用。`flow-module init --lang rust` 的專案改用它
 - `flow-module verify`、`test`、`install` 不給檔案時取專案以 `build` 打包的 `.flowmodule`，`build` 刪除同一模組其他版本的；錯誤只印該指令的用法，`flow-module help <指令>` 印出指令的選項；`build` 在建置前檢查 manifest 的 `abi` 與 `requires`，Cargo 專案的版本須與 manifest 相同
 - Rust 模組 SDK：`USES` 預設為全部 capability，`host.component_id`、`host.make_shader_library`、`Metal4ComputeKernel`、`pass.store_uniform` 同 Swift SDK；feature `testing` 的 `TestHost::new::<MyModule>()` 從 `flowmodule.json` 取模組 id，同 Flow 檢查註冊並驅動各元件，範本的測試改放 `tests/` 並使用它；`Metal4NodeObject` 保存節點自己的 residency set、buffer 與 texture，不必寫 `unsafe`；`NodeContext::new` 供測試呼叫 `configure`；re-export 的 `objc2-metal` 開啟 barrier 所需的 feature
+- 第三方模組的 Display Graph 節點可在 `configure` 回傳此次畫面組成的狀態（`NodeTextures.state`，capability `display.node.state`，C 為 `FlowNodeTextures.state` 與 `state_release`），`encode` 從 `pass.state` 讀取：舊的組成在 GPU 用完前讀到的一律是自己的值，不必以 atomic 存在節點上；Property 改變時以新的狀態重畫
 
 ### Improvement
 

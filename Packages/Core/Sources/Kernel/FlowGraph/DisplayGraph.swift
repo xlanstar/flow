@@ -95,8 +95,10 @@ public enum DisplayGraph {
         public var cost: DisplayCost
         /// Cost of `plan.redrawPasses`; `nil` without them.
         public var redrawCost: DisplayCost?
-        /// For `DisplayConnection.makePipeline(_:nodes:)`: what `DisplayStep.Node.index` points into.
+        /// For `DisplayConnection.makePipeline(_:nodes:states:)`: what `DisplayStep.Node.index` points into.
         public var nodes: [any ShaderNode] = []
+        /// Each of `nodes`' `NodeTextures.state` for this plan, at the same index.
+        public var states: [(any NodeState)?] = []
         /// Offered nodes the plan leaves out, for logs.
         public var skipped: [SkippedNode] = []
         /// What tone maps HDR, for statistics: `system` (the compositor), `bt2390` (the runtime's fallback), or a node
@@ -187,6 +189,7 @@ public enum DisplayGraph {
             cost: cost(of: plan),
             redrawCost: plan.writesOutput ? redrawCost(of: plan) : nil,
             nodes: builder.scheduler.bound,
+            states: builder.scheduler.states,
             skipped: builder.scheduler.skipped,
             toneMapper: route == .compositor ? "system" : toneMapper
         )

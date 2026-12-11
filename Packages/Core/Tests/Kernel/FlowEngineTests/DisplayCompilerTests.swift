@@ -142,8 +142,8 @@ struct DisplayCompilerTests {
         #expect(try Self.built(compiler.compile(for: Self.target, overlays: false))?.plan.passes.count == 1)
     }
 
-    /// The same nodes of other entries or arguments make no pipeline for an unchanged plan; the same plan with its nodes
-    /// in another order does.
+    /// The same nodes of other entries make no pipeline for an unchanged plan; other arguments, which the nodes'
+    /// states hold, or the same plan with its nodes in another order do.
     @Test func instancesChangeThePipelineOnlyWithItsNodes() throws {
         let runtime = MockDisplayRuntime()
         let (first, second) = (MockShaderNode("shader"), MockShaderNode("shader"))
@@ -157,12 +157,49 @@ struct DisplayCompilerTests {
         #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
         #expect(compiler.nodeStatuses.map(\.position) == [.display(hook: "main", entry: 1), .display(hook: "main", entry: 2)])
         #expect(compiler.setNodes([offer(first, 1, ["x": .int(1)]), offer(second, 2)]) == .arguments)
+        #expect(try Self.built(compiler.compile(for: Self.target, overlays: false))?.plan == made.plan)
+        #expect(runtime.stateContexts.withLock { $0.last?.first??.arguments } == ["x": .int(1)])
         #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
-        #expect(first.configuredArguments.withLock { $0.last } == ["x": .int(1)])
 
         #expect(compiler.setNodes([offer(second, 1), offer(first, 2)]) == .nodes)
         #expect(try Self.built(compiler.compile(for: Self.target, overlays: false))?.plan == made.plan)
-        #expect(Self.pipelinesMade(runtime) == 2)
+        #expect(Self.pipelinesMade(runtime) == 3)
+    }
+
+    /// A value a node reads makes a pipeline of its new state for an unchanged plan; the states of a compile that builds
+    /// nothing go at once, so only the pipelines hold any (docs/architecture/rendering.md#hook-points).
+    @Test func valuesNodesReadMakeAPipelineOfTheirStates() throws {
+        let runtime = MockDisplayRuntime()
+        let node = MockShaderNode("sharpen", properties: ["test.strength"])
+        let compiler = try Self.compiler(runtime, nodes: [node])
+        compiler.options.nodeProperties = ["test.strength": .double(0.5)]
+        var pipeline = try #require(Self.built(compiler.compile(for: Self.target, overlays: false))).pipeline
+        #expect(try Self.isUnchanged(compiler.compile(for: Self.target, overlays: false)))
+        #expect(node.liveStates.load(ordering: .relaxed) == 1, "Only the pipeline's")
+
+        compiler.options.nodeProperties = ["test.strength": .double(0.7)]
+        let made = try #require(Self.built(compiler.compile(for: Self.target, overlays: false)))
+        #expect(made.plan == compiler.plan)
+        #expect(runtime.stateContexts.withLock { $0.map { $0.first??.properties } } == [
+            ["test.strength": .double(0.5)], ["test.strength": .double(0.7)],
+        ])
+        pipeline = made.pipeline
+        #expect(node.liveStates.load(ordering: .relaxed) == 1, "The old pipeline's went with it")
+        withExtendedLifetime(pipeline) {}
+    }
+
+    /// A candidate waiting for preparation holds no state: the compile after it configures again.
+    @Test func candidatesToPrepareHoldNoStates() throws {
+        let runtime = MockDisplayRuntime(requiresPreparation: { _ in true })
+        let node = MockShaderNode("invert")
+        let compiler = try Self.compiler(runtime, nodes: [node])
+        let candidate = try #require(Self.candidate(compiler.compile(for: Self.target, overlays: false)))
+        #expect(candidate.nodes.count == 1 && candidate.states.isEmpty)
+        #expect(node.liveStates.load(ordering: .relaxed) == 0)
+        compiler.didPrepare(candidate.plan)
+        let made = try #require(Self.built(compiler.compile(for: Self.target, overlays: false)))
+        #expect(made.compiled.states.count == 1)
+        #expect(node.liveStates.load(ordering: .relaxed) == 1)
     }
 
     /// Two instances of one type left out in another order than offered keep their own reasons (matched by identity).

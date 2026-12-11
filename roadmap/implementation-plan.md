@@ -31,7 +31,7 @@
         2. **核心的 Display 實例**：已完成（見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)）。
         3. **使用者 shader 改為類型**：已完成（見 [UserShaders](../docs/architecture/modules.md#usershaders)、[settings.json](../docs/settings.md#settingsjson)）；`ModuleFileList` 以模組註冊，沒有節點的 Display 項目不論有無影像都列在統計。
         4. **清理**：已完成；排序、統計與逾時 bypass 只依實例，核心契約與 MCP `statistics` 不再有使用者 shader 的專屬欄位。
-        5. **每 plan 的節點狀態**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`UserShaderNode`、`SharpenNode` 與外部 adapter 去掉跨 plan 的 atomic，值改變時 plan 相同也建新 pipeline；ABI（`display.node.plan`）與 Swift、Rust SDK；Micro 與 `DataPlaneAllocationTests` 不退步。
+        5. **每 plan 的節點狀態**：已完成（見 [Hook Points](../docs/architecture/rendering.md#hook-points) 的參數、[外部模組](../docs/architecture/modules.md#外部模組)）；`configure` 回傳 `NodeTextures.state`，值改變時 plan 相同也建新 pipeline，ABI 為 `display.node.state`。
         6. **外部 Property**（`vocabulary.property`）與 SDK。
         7. **外部 `NodeType`**（Display）：`register_node_type`（先檢查參數）、`FlowNodeSink`、`update` 與 SDK。
         8. **外部 sampler**：先做原型驗證（可提前），不可行即停下並重新決定；可行則實作 `Metal4SamplerNode.functionKey`、`FlowMetal4Sampler` 與 SDK。

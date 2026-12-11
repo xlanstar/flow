@@ -7,6 +7,7 @@ use crate::node::{NodeContext, NodeDescriptor, NodeSpec, NodeTextures, ScratchFo
 use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{MTLDevice, MTLResidencySet};
+use std::ffi::c_void;
 use std::ptr;
 use std::sync::Arc;
 
@@ -18,6 +19,8 @@ pub struct TestDisplayNode {
     pub descriptor: NodeDescriptor,
     node: Arc<ModuleObject<FlowDisplayNode>>,
     metal4: FlowMetal4Node,
+    /// Both sides list `DISPLAY_NODE_STATE`.
+    uses_state: bool,
 }
 
 // `metal4` is a copy of the module's function pointers, callable on the threads the ABI names.
@@ -48,7 +51,8 @@ impl Component for TestDisplayNode {
             return Err(ModuleError::failed("FlowDisplayNode.runtime_interface is missing"));
         }
         let metal4 = unsafe { FlowMetal4Node::read(interface) };
-        Ok(Self { id, descriptor, node: ModuleObject::new(vtable, lifetime), metal4 })
+        let uses_state = shared.refusal(Capability::DISPLAY_NODE_STATE).is_none();
+        Ok(Self { id, descriptor, node: ModuleObject::new(vtable, lifetime), metal4, uses_state })
     }
 
     fn list(components: &mut Components) -> &mut Vec<Arc<Self>> {
@@ -60,7 +64,8 @@ impl TestDisplayNode {
     /// Room for scratch textures Flow gives `configure`.
     const SCRATCH_CAPACITY: usize = 32;
 
-    /// As Flow does when the graph compiles.
+    /// As Flow does when the graph compiles. The module's `FlowNodeTextures.state` is in `state`; its `state_release`
+    /// runs when that is dropped.
     pub fn configure(&self, input: &NodeSpec, context: &NodeContext) -> Result<NodeTextures, ModuleError> {
         let vtable = &self.node.vtable;
         let configure = vtable.configure.expect("the SDK sets configure");
@@ -76,6 +81,11 @@ impl TestDisplayNode {
             ..FlowNodeTextures::empty()
         };
         checked(|error| unsafe { configure(vtable.ctx, &spec, flow_str(&json), &mut textures, error) })?;
+        // Taken before anything can fail: Flow owns it once configure succeeds.
+        let state = (self.uses_state && !textures.state.is_null()).then(|| {
+            Arc::new(TestNodeState { state: textures.state, release: textures.state_release, node: self.node.clone() })
+                as crate::node::NodeState
+        });
         let scratch = unsafe { slice(textures.scratch, textures.scratch_count) }.iter().map(
             |texture| -> Result<_, ModuleError> {
                 let texture = unsafe { FlowScratchTexture::read(*texture) };
@@ -84,7 +94,7 @@ impl TestDisplayNode {
                 Ok(ScratchTexture { size: PixelSize { width: texture.width, height: texture.height }, format })
             },
         );
-        Ok(NodeTextures { output: NodeSpec::from_flow(output)?, scratch: scratch.collect::<Result<_, _>>()? })
+        Ok(NodeTextures { output: NodeSpec::from_flow(output)?, scratch: scratch.collect::<Result<_, _>>()?, state })
     }
 
     pub fn set_quality(&self, level: u32) {
@@ -104,5 +114,26 @@ impl TestDisplayNode {
     pub fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
         let set = self.metal4.residency_set.map(|set| unsafe { set(self.node.vtable.ctx) })?;
         unsafe { set.cast::<ProtocolObject<dyn MTLResidencySet>>().as_ref() }
+    }
+}
+
+/// A FlowNodeTextures.state the module returned, as `NodeTextures::state`: as in Flow, its `state_release` runs once it
+/// goes, before the node's `destroy`.
+struct TestNodeState {
+    state: *mut c_void,
+    release: Option<unsafe extern "C" fn(*mut c_void, *mut c_void)>,
+    /// Kept until the release, so the node's `destroy` comes after.
+    node: Arc<ModuleObject<FlowDisplayNode>>,
+}
+
+// The module's state is passed only to its node's functions, on the threads the ABI names.
+unsafe impl Send for TestNodeState {}
+unsafe impl Sync for TestNodeState {}
+
+impl Drop for TestNodeState {
+    fn drop(&mut self) {
+        if let Some(release) = self.release {
+            unsafe { release(self.node.vtable.ctx, self.state) };
+        }
     }
 }

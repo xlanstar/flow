@@ -100,13 +100,16 @@ struct DisplayNodeTests {
     @Test func configureAsksForTheOutputAndScratchTextures() throws {
         let input = NodeSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .bgra8Unorm, offset: SIMD2(0, 0.125))
         let context = NodeContext(hook: .scaled, scaledSize: PixelSize(width: 1280, height: 720))
-        #expect(try node("probe").configure(input: input, context: context) == NodeTextures(
+        let textures = try node("probe").configure(input: input, context: context)
+        #expect(textures == NodeTextures(
             output: NodeSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5)),
             scratch: [
                 ScratchTexture(size: PixelSize(width: 160, height: 90), format: .r16Float),
                 ScratchTexture(size: PixelSize(width: 640, height: 360), format: .rgba32Float),
-            ]
+            ],
+            state: textures.state
         ))
+        #expect(textures.state != nil, "The module's state, as Flow holds it")
         for entry in ["probe_spec_width 640", "probe_spec_height 360", "probe_spec_offset_y 125"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, entry)), "\(entry)")
         }
@@ -156,15 +159,38 @@ struct DisplayNodeTests {
                     flow.scratch = pointers.baseAddress
                     flow.scratch_capacity = UInt32(capacity)
                     guard capacity > 0 else {
-                        #expect(throws: ModuleError(.failed, "2 scratch textures, Flow takes 0")) { try textures.write(to: &flow) }
+                        #expect(throws: ModuleError(.failed, "2 scratch textures, Flow takes 0")) { try textures.write(to: &flow, passesState: true) }
                         return
                     }
-                    try textures.write(to: &flow)
+                    try textures.write(to: &flow, passesState: true)
                     #expect(try NodeTextures(flow) == textures)
                 }
             }
         }
         #expect(ScratchTexture.Format.allCases.allSatisfy { ScratchTexture.Format(abiCode: $0.abiCode) == $0 })
+    }
+
+    /// `state` goes to Flow retained only when both sides list `.displayNodeState`, and `state_release` lets go of it.
+    @Test(arguments: [true, false]) func stateRoundTrips(passesState: Bool) throws {
+        final class State: Sendable {}
+        var state: State? = State()
+        weak let released = state
+        var output = FlowNodeSpec.empty()
+        var flow = FlowNodeTextures.empty()
+        try withUnsafeMutablePointer(to: &output) { output in
+            flow.output = output
+            try NodeTextures(output: NodeSpec(size: PixelSize(width: 1, height: 1), pixelFormat: .bgra8Unorm), state: state)
+                .write(to: &flow, passesState: passesState)
+        }
+        state = nil
+        guard passesState else {
+            #expect(flow.state == nil && flow.state_release == nil && released == nil)
+            return
+        }
+        let pointer = try #require(flow.state)
+        #expect(released != nil && NodeStateBox.state(at: pointer) === released)
+        flow.state_release?(nil, pointer)
+        #expect(released == nil)
     }
 
     @Test func descriptorRoundTrips() throws {
@@ -246,11 +272,24 @@ struct DisplayNodeTests {
         var frameInfo = [UInt8](repeating: 0, count: Metal4NodePass.frameInfoLength)
         frameInfo[24] = 7
         _ = try probe.run(input: Metal4NodeTexture(texture: input), textures: textures, uniforms: uniforms, frameInfo: frameInfo)
-        for entry in ["probe_scratch 2004", "probe_uniforms 256", "probe_frame 7"] {
+        for entry in ["probe_scratch 2004", "probe_uniforms 256", "probe_frame 7", "probe_state 4"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, entry)), "\(entry)")
         }
         #expect(uniforms.contents().load(fromByteOffset: 24, as: UInt8.self) == 7)
         #expect(probe.residencySet != nil)
+    }
+
+    /// A pass reads the state of its own plan's configure, whatever configured since.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func passesReadTheirPlansState() throws {
+        let probe = try node("probe")
+        func configure(width: Int) throws -> NodeTextures {
+            let spec = NodeSpec(size: PixelSize(width: width, height: 4), pixelFormat: .rgba16Float)
+            return try probe.configure(input: spec, context: NodeContext(hook: .scaled, scaledSize: spec.size))
+        }
+        let (first, _) = try (configure(width: 8), configure(width: 16))
+        let input = try texture(width: 4, height: 4, [SIMD4<Float16>](repeating: .zero, count: 16))
+        _ = try probe.run(input: Metal4NodeTexture(texture: input), textures: first)
+        #expect(host.logs.last { $0.message.hasPrefix("probe_state") } == TestHost.LogEntry(.info, "probe_state 8"))
     }
 
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func prepareFailureCarriesTheModulesError() throws {
@@ -345,7 +384,7 @@ enum RawRegistry {
         defer { host.deallocate() }
         host.initialize(to: FlowHost.empty())
         let moduleHost = ModuleHost(borrowing: host)
-        try ComponentRegistry(flow, host: moduleHost).register(make(moduleHost))
+        try ComponentRegistry(flow, host: moduleHost, uses: Capability.all).register(make(moduleHost))
         return hadSetQuality
     }
 }

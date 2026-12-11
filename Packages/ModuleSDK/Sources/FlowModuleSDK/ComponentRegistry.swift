@@ -7,10 +7,13 @@ package import FlowModuleABI
 public struct ComponentRegistry {
     package let vtable: FlowComponentRegistry
     let host: ModuleHost
+    /// The module's `uses`.
+    let uses: Set<Capability>
 
-    package init(_ vtable: FlowComponentRegistry, host: ModuleHost) {
+    package init(_ vtable: FlowComponentRegistry, host: ModuleHost, uses: Set<Capability>) {
         self.vtable = vtable
         self.host = host
+        self.uses = uses
     }
 
     public func register(_ factory: some MediaSourceFactory) throws(ModuleError) {

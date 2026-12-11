@@ -47,12 +47,12 @@ public protocol DisplayRuntime: NodeRuntime {
     /// Control plane, once per pairing with a presenter this runtime accepts. The result owns what drawing into
     /// `presenter` needs (e.g. command queue, texture cache).
     func connect(_ presenter: any Presenter) throws -> any DisplayConnection
-    /// Control plane; must not block. Whether `DisplayConnection.makePipeline(plan, nodes:)` would return without
+    /// Control plane; must not block. Whether `DisplayConnection.makePipeline(plan, nodes:states:)` would return without
     /// building expensive state (pipeline states); the core prepares the plan first when it would not
     /// (docs/architecture/rendering.md#編譯).
     func isPipelinePrepared(for plan: DisplayPlan, nodes: [any ShaderNode]) -> Bool
     /// Off the main actor and the Render thread, possibly alongside `makePipeline` for other plans. Builds and keeps
-    /// what `makePipeline(plan, nodes:)` would build, so that call does not; leaves failures to `makePipeline`, which
+    /// what `makePipeline(plan, nodes:states:)` would build, so that call does not; leaves failures to `makePipeline`, which
     /// throws them.
     func preparePipeline(for plan: DisplayPlan, nodes: [any ShaderNode]) async
 }
@@ -69,11 +69,13 @@ extension DisplayRuntime {
 /// while a pipeline's must not (docs/architecture/engine.md#核心協定).
 public protocol DisplayConnection: AnyObject {
     /// Control plane. Builds a pipeline for `plan`, whose `NodePass`es and sampler fetches run `nodes` (this runtime's
-    /// `ShaderNode`s, by `DisplayStep.Node.index`); the core then applies `plan.output` to the presenter
-    /// (`Presenter.apply`). Called again whenever the plan changes, so cache expensive state (pipeline states) in the
-    /// runtime; for a plan `DisplayRuntime.isPipelinePrepared` reports prepared, build none. `plan` meets the plan
-    /// invariants (docs/architecture/rendering.md#plan-不變式), so throw only for what this runtime cannot run.
-    func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode]) throws -> any DisplayPipeline
+    /// `ShaderNode`s, by `DisplayStep.Node.index`), each `encode` with the node's `NodeTextures.state` at the same index
+    /// of `states`, which the pipeline holds until the GPU finished its frames; the core then applies `plan.output` to
+    /// the presenter (`Presenter.apply`). Called again whenever the plan or those states change, so cache expensive
+    /// state (pipeline states) in the runtime; for a plan `DisplayRuntime.isPipelinePrepared` reports prepared, build
+    /// none. `plan` meets the plan invariants (docs/architecture/rendering.md#plan-不變式), so throw only for what this
+    /// runtime cannot run.
+    func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode], states: [(any NodeState)?]) throws -> any DisplayPipeline
     /// Control plane, after the core released every pipeline made from this connection (the last media drawing into
     /// the presenter unloaded); none is made during the call. Releases what drawing held, such as the frames, the
     /// textures of decoded surfaces, and memory kept for later pipelines, so it goes back; may wait briefly for frames in
@@ -126,16 +128,6 @@ public protocol DisplayPipeline: AnyObject {
     /// `DisplayPlan.Output` (docs/architecture/rendering.md#視窗大小影響縮放的路線).
     @discardableResult
     func render(_ frame: VideoFrame, overlay: OverlayFrame?, for vsync: VSyncTiming) -> RenderResult
-
-    /// Render thread, outside `render`. Values the plan's nodes read changed while the plan did not (`configure` ran with
-    /// new ones): the next `render` runs every pass, even for the frame drawn last, rather than only a new overlay over
-    /// an output it kept (`DisplayPlan.redrawPasses`).
-    func invalidateKeptOutput()
-}
-
-extension DisplayPipeline {
-    /// For a pipeline that keeps no output between calls.
-    public func invalidateKeptOutput() {}
 }
 
 /// What `DisplayPipeline.render` did with a frame.

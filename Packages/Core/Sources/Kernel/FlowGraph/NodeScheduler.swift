@@ -133,6 +133,8 @@ struct NodeScheduler {
     private var pending: [Pending] = []
     /// What `DisplayStep.Node.index` points into.
     private(set) var bound: [any ShaderNode] = []
+    /// `NodeTextures.state` of each of `bound`.
+    private(set) var states: [(any NodeState)?] = []
     private(set) var skipped: [SkippedNode] = []
     /// `NodeContext.scaledSize`.
     let scaledSize: PixelSize
@@ -272,6 +274,7 @@ struct NodeScheduler {
                 readsInput: descriptor.readsInput
             )
             bound.append(node)
+            states.append(textures.state)
             return BoundNode(
                 step: step,
                 output: textures.output,

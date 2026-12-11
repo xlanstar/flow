@@ -50,19 +50,26 @@ final class NodeRunner {
         return texture
     }
 
-    /// Runs `sampler` as the display pass would at 1:1 placement: once per output pixel, at its center.
-    func run(_ sampler: any Metal4SamplerNode, input: any MTLTexture, width: Int, height: Int) throws -> Image {
-        let state = try samplerPipeline(sampler.prepare(device: device))
+    /// Runs `sampler` with `state`, its `NodeTextures.state`, as the display pass would at 1:1 placement: once per
+    /// output pixel, at its center.
+    func run(
+        _ sampler: any Metal4SamplerNode,
+        state: (any NodeState)? = nil,
+        input: any MTLTexture,
+        width: Int,
+        height: Int
+    ) throws -> Image {
+        let pipeline = try samplerPipeline(sampler.prepare(device: device))
         let descriptor = MTL4ArgumentTableDescriptor()
         descriptor.maxTextureBindCount = 2
         descriptor.maxBufferBindCount = 1
         let table = try device.makeArgumentTable(descriptor: descriptor)
-        sampler.encode(uniforms: uniforms.contents(), headroom: 1)
+        sampler.encode(uniforms: uniforms.contents(), headroom: 1, state: state)
         return try run(input: input, width: width, height: height, residency: sampler.residencySet) { encoder, output in
             table.setTexture(input.gpuResourceID, index: 0)
             table.setTexture(output.gpuResourceID, index: 1)
             table.setAddress(uniforms.gpuAddress, index: 0)
-            encoder.setComputePipelineState(state)
+            encoder.setComputePipelineState(pipeline)
             encoder.setArgumentTable(table)
             encoder.dispatchThreads(
                 threadsPerGrid: MTLSize(width: width, height: height, depth: 1),

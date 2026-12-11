@@ -7,9 +7,11 @@ use crate::media::PixelSize;
 use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{MTL4ComputeCommandEncoder, MTLDevice, MTLPixelFormat, MTLResidencySet, MTLTexture};
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::ptr;
+use std::sync::Arc;
 
 /// A plane of the decoded picture, by the kind of samples it holds (mpv `LUMA`, `CHROMA`, `ALPHA`, `RGB`, `XYZ`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -125,18 +127,32 @@ pub struct NodeSpec {
     pub offset: [f64; 2],
 }
 
-/// What a node's pass writes (`ShaderNode::configure`).
-#[derive(Debug, Clone, PartialEq)]
+/// A node's state for one plan (`NodeTextures::state`).
+pub type NodeState = Arc<dyn Any + Send + Sync>;
+
+/// What a node's pass writes, and what it reads in one plan (`ShaderNode::configure`).
+#[derive(Debug, Clone)]
 pub struct NodeTextures {
     pub output: NodeSpec,
     /// Textures Flow makes for the pass alone, e.g. between its dispatches (`Metal4NodePass::scratch`).
     pub scratch: Vec<ScratchTexture>,
+    /// What `encode` reads in this plan (`Metal4NodePass::state`), e.g. values from `NodeContext`; `None` for none. Flow
+    /// drops it on the main thread once the GPU finished the plan's frames. Needs `Capability::DISPLAY_NODE_STATE`.
+    pub state: Option<NodeState>,
 }
 
 impl NodeTextures {
-    /// `output` without scratch textures; `(*input).into()` for an output like the input.
+    /// `output` without scratch textures or state; `(*input).into()` for an output like the input.
     pub fn new(output: NodeSpec) -> Self {
-        Self { output, scratch: Vec::new() }
+        Self { output, scratch: Vec::new(), state: None }
+    }
+}
+
+/// The same state by identity.
+impl PartialEq for NodeTextures {
+    fn eq(&self, other: &Self) -> bool {
+        let address = |state: &Option<NodeState>| state.as_ref().map(|state| Arc::as_ptr(state).cast::<()>());
+        self.output == other.output && self.scratch == other.scratch && address(&self.state) == address(&other.state)
     }
 }
 
@@ -329,6 +345,8 @@ pub struct Metal4NodePass<'a> {
     /// The display's EDR headroom: a `Hook::Tonemap` node without `NodeContext::target_peak` maps to it times SDR
     /// white.
     pub headroom: f64,
+    /// `NodeTextures::state` of the plan this pass is of.
+    state: Option<&'a (dyn Any + Send + Sync)>,
     /// Not public: `store_uniform` may leave padding bytes uninitialized, which safe code must not read.
     uniforms: &'a mut [u8],
     /// This frame's `FlowFrameInfo`, as Flow gave it.
@@ -361,6 +379,12 @@ impl<'a> Metal4NodePass<'a> {
 
     pub fn uniform_length(&self) -> usize {
         self.uniforms.len()
+    }
+
+    /// `NodeTextures::state` of the plan this pass is of, if it is a `T`; `None` without one, or without
+    /// `Capability::DISPLAY_NODE_STATE`. Allocates nothing.
+    pub fn state<T: Any>(&self) -> Option<&'a T> {
+        self.state?.downcast_ref()
     }
 
     /// The uniforms, to read back what was stored.
@@ -414,6 +438,8 @@ impl<'a> Metal4NodePass<'a> {
             uniforms,
             uniform_address: pass.uniform_address,
             headroom: pass.headroom,
+            // Only this SDK's `write` makes a state, a boxed `NodeState`.
+            state: unsafe { pass.state.cast::<NodeState>().as_ref() }.map(|state| &**state),
             frame_info: unsafe { slice(pass.frame_info.cast::<u8>(), pass.frame_info_length) },
         })
     }
@@ -540,11 +566,12 @@ impl NodeSpec {
 }
 
 impl NodeTextures {
-    /// Fills `textures` as configure does; fails for more scratch textures than it has room for.
+    /// Fills `textures` as configure does, `state` too if `passes_state`; fails for more scratch textures than it has
+    /// room for.
     ///
     /// # Safety
     /// `textures` is Flow's, with its `output` and `scratch_capacity` scratch textures.
-    unsafe fn write(&self, textures: *mut FlowNodeTextures) -> Result<(), ModuleError> {
+    unsafe fn write(&self, textures: *mut FlowNodeTextures, passes_state: bool) -> Result<(), ModuleError> {
         let mut flow = unsafe { FlowNodeTextures::read(textures) };
         if self.scratch.len() > flow.scratch_capacity as usize {
             return Err(ModuleError::failed(format!(
@@ -572,6 +599,15 @@ impl NodeTextures {
             unsafe { flow_texture.write(slot) };
         }
         flow.scratch_count = self.scratch.len() as u32;
+        // Last, after every check: Flow releases the state only once configure succeeds.
+        let room = std::mem::offset_of!(FlowNodeTextures, state_release) + size_of::<usize>();
+        if let (true, Some(state)) = (passes_state && flow.size as usize >= room, &self.state) {
+            unsafe extern "C" fn release(_ctx: *mut c_void, state: *mut c_void) {
+                guard((), || drop(unsafe { Box::from_raw(state.cast::<NodeState>()) }));
+            }
+            flow.state = Box::into_raw(Box::new(state.clone())).cast();
+            flow.state_release = Some(release);
+        }
         unsafe { flow.write(textures) };
         Ok(())
     }
@@ -587,6 +623,8 @@ pub(crate) fn metal4_runtime() -> FlowStr {
 struct ShaderNodeBridge<N> {
     node: N,
     host: ModuleHost,
+    /// Both sides list `Capability::DISPLAY_NODE_STATE`.
+    passes_state: bool,
 }
 
 /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
@@ -595,6 +633,7 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
     node: N,
     host: ModuleHost,
     quality_levels: u32,
+    passes_state: bool,
 ) -> FlowDisplayNode {
     unsafe extern "C" fn configure<N: Metal4ShaderNode>(
         ctx: *mut c_void,
@@ -610,7 +649,7 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
             }
             let input = NodeSpec::from_flow(unsafe { FlowNodeSpec::read(input) })?;
             let context = NodeContext::from_json(unsafe { bytes(context) })?;
-            unsafe { bridge.node.configure(&input, &context)?.write(textures) }?;
+            unsafe { bridge.node.configure(&input, &context)?.write(textures, bridge.passes_state) }?;
             Ok(FLOW_OK)
         })
     }
@@ -618,7 +657,7 @@ pub(crate) fn display_node_vtable<N: Metal4ShaderNode>(
         guard((), || unsafe { bridge::<N>(ctx) }.node.set_quality(level.max(0) as u32));
     }
     FlowDisplayNode {
-        ctx: into_context(ShaderNodeBridge { node, host }),
+        ctx: into_context(ShaderNodeBridge { node, host, passes_state }),
         configure: Some(configure::<N>),
         set_quality: if quality_levels > 1 { Some(set_quality::<N>) } else { None },
         destroy: Some(drop_context::<ShaderNodeBridge<N>>),
@@ -694,6 +733,7 @@ mod tests {
         uniforms: Vec<u8>,
         uniform_address: u64,
         headroom: f64,
+        state: Option<i32>,
     }
 
     static SEEN_PASS: Mutex<Option<SeenPass>> = Mutex::new(None);
@@ -702,7 +742,8 @@ mod tests {
         ptr::from_ref(object).cast::<u8>() as usize
     }
 
-    /// Records each pass with its frame info at 0 and a `u32` 7 after it; configures twice its input's width.
+    /// Records each pass with its frame info at 0 and a `u32` 7 after it; configures twice its input's width, with its
+    /// input's width as the state.
     struct Recorder;
 
     impl ShaderNode for Recorder {
@@ -711,7 +752,8 @@ mod tests {
         }
 
         fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
-            Ok(NodeTextures::new(NodeSpec { size: PixelSize { width: input.size.width * 2, ..input.size }, ..*input }))
+            let output = NodeSpec { size: PixelSize { width: input.size.width * 2, ..input.size }, ..*input };
+            Ok(NodeTextures { state: Some(Arc::new(input.size.width)), ..NodeTextures::new(output) })
         }
     }
 
@@ -733,6 +775,7 @@ mod tests {
                 uniforms: pass.uniforms[..Metal4NodePass::FRAME_INFO_LENGTH + 4].to_vec(),
                 uniform_address: pass.uniform_address,
                 headroom: pass.headroom,
+                state: pass.state::<i32>().copied(),
             });
         }
     }
@@ -761,13 +804,13 @@ mod tests {
         assert_eq!(NodeDescriptor::new("n", Hook::PlaneScaled(VideoPlane::Luma)).abi_json(), None);
     }
 
-    /// Flow's FlowNodeTextures with room for `capacity` scratch textures.
+    /// Flow's FlowNodeTextures with room for `capacity` scratch textures; its state and `state_release`.
     fn configure(
         node: &FlowDisplayNode,
         input: FlowNodeSpec,
         context: &str,
         capacity: usize,
-    ) -> Result<(), ModuleError> {
+    ) -> Result<(*mut c_void, Option<unsafe extern "C" fn(*mut c_void, *mut c_void)>), ModuleError> {
         let mut output = FlowNodeSpec::empty();
         let mut scratch = vec![FlowScratchTexture::empty(); capacity];
         let slots: Vec<*mut FlowScratchTexture> = scratch.iter_mut().map(ptr::from_mut).collect();
@@ -780,12 +823,13 @@ mod tests {
         let host = module_host();
         host.check(|error| unsafe {
             node.configure.unwrap()(node.ctx, &input, flow_str(context), &mut textures, error)
-        })
+        })?;
+        Ok((textures.state, textures.state_release))
     }
 
     #[test]
     fn configure_refuses_what_flow_would_not_pass() {
-        let node = display_node_vtable(Recorder, module_host(), 1);
+        let node = display_node_vtable(Recorder, module_host(), 1, false);
         let input = FlowNodeSpec {
             width: 640,
             height: 360,
@@ -793,7 +837,7 @@ mod tests {
             ..FlowNodeSpec::empty()
         };
         let scaled = r#"{"hook": "scaled", "scaledSize": {"width": 1, "height": 1}"#;
-        assert_eq!(configure(&node, input, &format!("{scaled}}}"), 0), Ok(()));
+        assert_eq!(configure(&node, input, &format!("{scaled}}}"), 0), Ok((ptr::null_mut(), None)));
         let failures = [
             (input, r#"{"hook": "nowhere"}"#.to_owned(), "context: hook"),
             (input, format!(r#"{scaled}, "sourcePeak": "high"}}"#), "context: sourcePeak is not a number"),
@@ -808,9 +852,29 @@ mod tests {
         unsafe { node.destroy.unwrap()(node.ctx) };
     }
 
+    /// With both sides listing `DISPLAY_NODE_STATE`, configure passes its state, which `state_release` drops.
+    #[test]
+    fn configure_passes_the_state() {
+        let node = display_node_vtable(Recorder, module_host(), 1, true);
+        let input = FlowNodeSpec {
+            width: 640,
+            height: 360,
+            pixel_format: FLOW_DISPLAY_FORMAT_RGBA16F,
+            ..FlowNodeSpec::empty()
+        };
+        let context = r#"{"hook": "main", "scaledSize": {"width": 1, "height": 1}}"#;
+        let (state, release) = configure(&node, input, context, 0).unwrap();
+        let held = unsafe { &*state.cast::<NodeState>() };
+        assert_eq!(held.downcast_ref::<i32>(), Some(&640));
+        let weak = Arc::downgrade(held);
+        unsafe { release.unwrap()(node.ctx, state) };
+        assert!(weak.upgrade().is_none());
+        unsafe { node.destroy.unwrap()(node.ctx) };
+    }
+
     #[test]
     fn encode_reads_the_pass_and_skips_one_missing_a_texture() {
-        let node = display_node_vtable(Recorder, module_host(), 1);
+        let node = display_node_vtable(Recorder, module_host(), 1, true);
         let metal4 = metal4_vtable::<Recorder>();
         // Stand-ins for Metal objects: the node only takes their addresses.
         let objects = [0u64; 6];
@@ -826,6 +890,7 @@ mod tests {
         let scratch = [object(3), object(4)];
         let mut uniforms = [0xffu8; 256];
         let frame_info: Vec<u8> = (1..=40).collect();
+        let mut state: NodeState = Arc::new(320i32);
         let pass = FlowMetal4NodePass {
             input: object(0),
             input_offset_x: 0.25,
@@ -841,6 +906,7 @@ mod tests {
             frame_info_length: 40,
             scratch: scratch.as_ptr(),
             scratch_count: 2,
+            state: ptr::from_mut(&mut state).cast(),
             ..FlowMetal4NodePass::empty()
         };
         let encoder = object(0);
@@ -858,6 +924,7 @@ mod tests {
             uniforms: stored,
             uniform_address: 0x1000,
             headroom: 4.0,
+            state: Some(320),
         };
         assert_eq!(SEEN_PASS.lock().unwrap().take(), Some(seen));
 

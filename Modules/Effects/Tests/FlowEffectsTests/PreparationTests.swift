@@ -49,7 +49,7 @@ struct PreparationTests {
         #expect(runtime.isPipelinePrepared(for: plan, nodes: [node]))
         let compiled = context.compiledStates.load(ordering: .relaxed)
         let presenter = OffscreenPresenter(size: Self.output, pixelFormat: .bgra8Unorm)
-        _ = try runtime.connect(presenter).makePipeline(plan, nodes: [node])
+        _ = try runtime.connect(presenter).makePipeline(plan, nodes: [node], states: [nil])
         #expect(context.compiledStates.load(ordering: .relaxed) == compiled, "makePipeline compiles nothing")
     }
 }

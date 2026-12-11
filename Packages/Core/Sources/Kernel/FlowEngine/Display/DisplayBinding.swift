@@ -159,25 +159,23 @@ final class DisplayBinding {
     }
 
     /// Display target or `options` changed: recompiles, and updates the pacing if it changed. A failure keeps the current
-    /// pipeline. `redraw`: nodes took other values, e.g. arguments.
-    func recompile(options: DisplayOptions, redraw: Bool = false) {
-        // Nodes write what they read in `encode`, so an unchanged plan draws the paused frame again with new values.
-        let nodeValuesChanged = redraw || options.nodeProperties != compiler.options.nodeProperties
+    /// pipeline. Values nodes read that changed build a new pipeline even for an unchanged plan, which draws the paused
+    /// frame again.
+    func recompile(options: DisplayOptions) {
         compiler.options = options
         updatePacing()
         rebuild(overlays: compiler.overlays)
-        if nodeValuesChanged { renderThread.perform { [loop] in loop.redrawAllPasses() } }
         // The current headroom may have changed while vsync is stopped (paused).
         if plan?.followsHeadroom == true { activate() }
     }
 
     /// Modules registered or removed nodes, or the instances of `render.display-nodes` changed: compiles with `nodes`
     /// and `options`, which hold the properties they read, building a pipeline even for an unchanged plan if the nodes
-    /// differ. Returns whether they did, by identity.
+    /// or their arguments differ. Returns whether the nodes did, by identity.
     func setNodes(_ nodes: [DisplayNodes.Node], options: DisplayOptions) -> Bool {
         let change = compiler.setNodes(nodes)
         guard change != .none else { return false }
-        recompile(options: options, redraw: change == .arguments)
+        recompile(options: options)
         return change == .nodes
     }
 

@@ -33,6 +33,8 @@ impl Capability {
     pub const DISPLAY_NODE: Self = capability(FLOW_CAP_DISPLAY_NODE);
     /// Nodes run by Flow's Metal 4 runtime (`Metal4ShaderNode`).
     pub const DISPLAY_NODE_METAL4: Self = capability(FLOW_CAP_DISPLAY_NODE_METAL4);
+    /// A node's state for each plan: `NodeTextures::state`, read with `Metal4NodePass::state`.
+    pub const DISPLAY_NODE_STATE: Self = capability(FLOW_CAP_DISPLAY_NODE_STATE);
 
     /// Every capability above: the default of `FlowModule::USES`.
     pub const ALL: &'static [Self] = &[
@@ -43,6 +45,7 @@ impl Capability {
         Self::SUBTITLE_DECODER,
         Self::DISPLAY_NODE,
         Self::DISPLAY_NODE_METAL4,
+        Self::DISPLAY_NODE_STATE,
     ];
 }
 

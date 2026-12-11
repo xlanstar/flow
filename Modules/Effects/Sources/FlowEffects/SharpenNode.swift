@@ -2,7 +2,6 @@ public import FlowMetal
 public import FlowModuleAPI
 import FlowPlayerAPI
 public import Metal
-import Synchronization
 
 /// A `scaled` sampler: contrast-adaptive sharpening by `render.sharpen` (docs/architecture/modules.md#effects); left out
 /// at 0, so the plan is the one without it.
@@ -14,10 +13,17 @@ public final class SharpenNode: Metal4SamplerNode, Sendable {
         properties: [PropertyKey<Int>.renderSharpen.name]
     )
     private let shaders: EffectsShaders
-    /// `Float` bits of the lobe for `encode`; the strength changes without a new plan.
-    private let peak = Atomic<UInt32>(0)
 
     struct Off: Error {}
+
+    /// The lobe of the strength a plan configured.
+    final class State: NodeState {
+        let peak: Float
+
+        init(peak: Float) {
+            self.peak = peak
+        }
+    }
 
     init(shaders: EffectsShaders) {
         self.shaders = shaders
@@ -37,8 +43,7 @@ public final class SharpenNode: Metal4SamplerNode, Sendable {
     public func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
         let strength = context.properties[PropertyKey<Int>.renderSharpen.name].flatMap(Int.init(propertyValue:)) ?? 0
         guard strength > 0 else { throw Off() }
-        peak.store(Self.peak(strength: min(strength, 100)).bitPattern, ordering: .relaxed)
-        return NodeTextures(output: input)
+        return NodeTextures(output: input, state: State(peak: Self.peak(strength: min(strength, 100))))
     }
 
     public func setQuality(_ level: Int) {}
@@ -47,8 +52,8 @@ public final class SharpenNode: Metal4SamplerNode, Sendable {
         try shaders.function("effects_sharpen", on: device)
     }
 
-    public func encode(uniforms: UnsafeMutableRawPointer, headroom: Double) {
-        let lobe = Float(bitPattern: peak.load(ordering: .relaxed))
+    public func encode(uniforms: UnsafeMutableRawPointer, headroom: Double, state: (any NodeState)?) {
+        let lobe = (state as? State)?.peak ?? 0
         uniforms.storeBytes(of: SharpenUniforms(peak: SIMD4(lobe, 0, 0, 0)), as: SharpenUniforms.self)
     }
 }

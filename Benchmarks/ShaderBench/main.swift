@@ -162,7 +162,9 @@ func pad(_ string: String, _ width: Int) -> String {
 /// GPU time of `item` and its target after one frame.
 func measure(_ item: BenchCase, options: Options) throws -> (Result, Target) {
     let built = try item.build()
-    let probe = try ShaderProbe(built.plan, nodes: built.nodes, frame: built.frame, overlay: built.overlay, redraws: item.redraw)
+    let probe = try ShaderProbe(
+        built.plan, nodes: built.nodes, states: built.states, frame: built.frame, overlay: built.overlay, redraws: item.redraw
+    )
     let start = ContinuousClock.now
     var perFrame = try probe.run(frames: 1)
     var samples: [Double] = []

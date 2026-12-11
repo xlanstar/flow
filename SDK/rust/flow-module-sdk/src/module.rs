@@ -80,7 +80,7 @@ fn module_vtable<M: FlowModule>(module: M, host: ModuleHost) -> flow_module_sdk_
             if registry.is_null() {
                 return Err(ModuleError::failed("no registry"));
             }
-            bridge.module.activate(&unsafe { ComponentRegistry::new(registry, bridge.host) })?;
+            bridge.module.activate(&unsafe { ComponentRegistry::new(registry, bridge.host, M::USES) })?;
             Ok(FLOW_OK)
         })
     }

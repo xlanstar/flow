@@ -2,6 +2,7 @@
 import FlowMedia
 import FlowModuleAPI
 import FlowPlayerAPI
+import Metal
 import Testing
 
 /// CAS-style sharpening against edges with known shape (docs/architecture/modules.md#effects).
@@ -21,11 +22,13 @@ struct SharpenNodeTests {
         )
     }
 
-    func node(strength: Int) throws -> SharpenNode {
+    /// Runs a node configured at `strength` on `input`, with the state of that plan.
+    func run(strength: Int, input: any MTLTexture, width: Int, height: Int) throws -> NodeRunner.Image {
         let node = try SharpenNode()
-        let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 16, height: 16), pixelFormat: .rgba16Float))
-        #expect(try node.configure(input: input, context: context(strength: strength)) == NodeTextures(output: input))
-        return node
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: width, height: height), pixelFormat: .rgba16Float))
+        let textures = try node.configure(input: spec, context: context(strength: strength))
+        #expect(textures.output == spec && textures.scratch.isEmpty)
+        return try runner.run(node, state: textures.state, input: input, width: width, height: height)
     }
 
     @Test("0 or missing leaves the node out")
@@ -40,7 +43,7 @@ struct SharpenNodeTests {
     func flat() throws {
         let color = SIMD4<Float>(0.2, 0.5, 0.8, 1)
         let input = try runner.texture(width: 16, height: 16) { _, _ in color }
-        let image = try runner.run(node(strength: 100), input: input, width: 16, height: 16)
+        let image = try run(strength: 100, input: input, width: 16, height: 16)
         #expect(image.pixels.allSatisfy { difference($0, color) < 1e-5 })
     }
 
@@ -49,8 +52,8 @@ struct SharpenNodeTests {
     func edge() throws {
         let ramp: [Float] = [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.35, 0.5, 0.65, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8]
         let input = try runner.texture(width: 16, height: 4) { x, _ in SIMD4(ramp[x], ramp[x], ramp[x], 1) }
-        let soft = try runner.run(node(strength: 1), input: input, width: 16, height: 4)
-        let sharp = try runner.run(node(strength: 100), input: input, width: 16, height: 4)
+        let soft = try run(strength: 1, input: input, width: 16, height: 4)
+        let sharp = try run(strength: 100, input: input, width: 16, height: 4)
         // At the ramp's corners the lower side darkens and the upper side brightens.
         #expect(soft[5, 2].x < 0.2 && soft[9, 2].x > 0.8)
         #expect(sharp[5, 2].x < soft[5, 2].x && sharp[9, 2].x > soft[9, 2].x)
@@ -66,7 +69,7 @@ struct SharpenNodeTests {
         let value = { (x: Int, y: Int, channel: Int) -> Float in Float((x * 7 + y * 13 + channel * 5) % 11) / 10 }
         let input = try runner.texture(width: width, height: height) { x, y in SIMD4(value(x, y, 0), value(x, y, 1), value(x, y, 2), 1) }
         let strength = 60
-        let image = try runner.run(node(strength: strength), input: input, width: width, height: height)
+        let image = try run(strength: strength, input: input, width: width, height: height)
         let peak = SharpenNode.peak(strength: strength)
         for y in 0..<height {
             for x in 0..<width {
@@ -86,6 +89,16 @@ struct SharpenNodeTests {
                 }
             }
         }
+    }
+
+    /// Each plan's state holds its own strength: a pipeline of the plan before keeps drawing with its own.
+    @Test("Each configure's state keeps its strength")
+    func stateOfEachPlan() throws {
+        let node = try SharpenNode()
+        let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 16, height: 16), pixelFormat: .rgba16Float))
+        let soft = try #require(node.configure(input: input, context: context(strength: 1)).state as? SharpenNode.State)
+        let sharp = try #require(node.configure(input: input, context: context(strength: 100)).state as? SharpenNode.State)
+        #expect(soft.peak == SharpenNode.peak(strength: 1) && sharp.peak == SharpenNode.peak(strength: 100))
     }
 
     @Test("The strength maps to CAS's lobe")

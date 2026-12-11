@@ -154,6 +154,9 @@ public final class MockDisplayRuntime: DisplayRuntime {
     public let rejectsNodes: Bool
     /// Ids of the nodes given to each `makePipeline` that succeeded, in order.
     public let nodes = Mutex<[[String]]>([])
+    /// The contexts of the `MockShaderNode` states given to each `makePipeline` that succeeded, in order; `nil` for a
+    /// state of another node.
+    public let stateContexts = Mutex<[[NodeContext?]]>([])
     /// `connect` calls.
     public let connections = Atomic<Int>(0)
     /// Whether each released connection was released on the main thread, in release order.
@@ -288,7 +291,7 @@ public final class MockDisplayConnection: DisplayConnection, Sendable {
         runtime.releasesOnMainThread.withLock { $0.append(onMain) }
     }
 
-    public func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode]) throws -> any DisplayPipeline {
+    public func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode], states: [(any NodeState)?]) throws -> any DisplayPipeline {
         if runtime.rejectsOverlays, plan.passes.contains(where: { $0.overlay != nil }) {
             throw MockError(description: "overlay not supported")
         }
@@ -300,8 +303,9 @@ public final class MockDisplayConnection: DisplayConnection, Sendable {
         }
         runtime.plans.withLock { $0.append(plan) }
         runtime.nodes.withLock { $0.append(nodes.map(\.descriptor.id)) }
+        runtime.stateContexts.withLock { $0.append(states.map { ($0 as? MockShaderNode.State)?.context }) }
         lastPlan.withLock { $0 = plan }
-        return MockDisplayPipeline(plan: plan, connection: self)
+        return MockDisplayPipeline(plan: plan, states: states, connection: self)
     }
 
     public func releaseIdleResources() {
@@ -350,8 +354,6 @@ public final class RenderLog: Sendable {
     public static let codePoint = (x: 32, y: 8)
 
     public let count = Atomic<Int>(0)
-    /// `DisplayPipeline.invalidateKeptOutput` calls.
-    public let keptOutputInvalidations = Atomic<Int>(0)
     public let lastPTS = Atomic<Int64>(-1)
     public let lastGeneration = Atomic<UInt32>(0)
     /// Frames rendered after a newer generation had already been rendered.
@@ -406,10 +408,13 @@ public final class RenderLog: Sendable {
 
 public final class MockDisplayPipeline: DisplayPipeline, Sendable {
     public let plan: DisplayPlan
+    /// Held as a GPU runtime's pipeline holds them.
+    private let states: [(any NodeState)?]
     private let connection: MockDisplayConnection
 
-    init(plan: DisplayPlan, connection: MockDisplayConnection) {
+    init(plan: DisplayPlan, states: [(any NodeState)?], connection: MockDisplayConnection) {
         self.plan = plan
+        self.states = states
         self.connection = connection
         connection.livePipelines.wrappingAdd(1, ordering: .relaxed)
     }
@@ -424,17 +429,29 @@ public final class MockDisplayPipeline: DisplayPipeline, Sendable {
         connection.recordRender(passes: plan.passes.count)
         return .committed
     }
-
-    public func invalidateKeptOutput() {
-        connection.runtime.renders.keptOutputInvalidations.wrappingAdd(1, ordering: .relaxed)
-    }
 }
 
 /// A shader node of `runtime` that keeps its input spec (at `scale`, resamples to `NodeContext.scaledSize`), for the
 /// Display Graph's scheduling; with `properties`, left out while the first of them is 0 or missing, like an effect whose
-/// strength is off.
+/// strength is off. Each `configure` returns a `State` of its context.
 public final class MockShaderNode: ShaderNode {
     public struct Off: Error {}
+
+    /// The node's state for one plan, counted in `liveStates` while it lives.
+    public final class State: NodeState {
+        public let context: NodeContext
+        private let node: MockShaderNode
+
+        init(context: NodeContext, node: MockShaderNode) {
+            self.context = context
+            self.node = node
+            node.liveStates.wrappingAdd(1, ordering: .relaxed)
+        }
+
+        deinit {
+            node.liveStates.wrappingSubtract(1, ordering: .releasing)
+        }
+    }
 
     public let descriptor: NodeDescriptor
     public let runtime: RuntimeID
@@ -442,6 +459,8 @@ public final class MockShaderNode: ShaderNode {
     public let configured = Mutex<[[String: PropertyValue]]>([])
     /// `NodeContext.arguments` of each `configure`.
     public let configuredArguments = Mutex<[[String: PropertyValue]]>([])
+    /// `State`s not yet released.
+    public let liveStates = Atomic<Int>(0)
 
     public init(
         _ id: String,
@@ -469,8 +488,10 @@ public final class MockShaderNode: ShaderNode {
         if let name = descriptor.properties.first, (context.properties[name].flatMap(Double.init(propertyValue:)) ?? 0) == 0 {
             throw Off()
         }
-        guard descriptor.placement == .display(.scale) else { return NodeTextures(output: input) }
-        return NodeTextures(output: NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat)))
+        let state = State(context: context, node: self)
+        guard descriptor.placement == .display(.scale) else { return NodeTextures(output: input, state: state) }
+        let output = NodeSpec(texture: TextureSpec(size: context.scaledSize, pixelFormat: input.texture.pixelFormat))
+        return NodeTextures(output: output, state: state)
     }
 
     public func setQuality(_ level: Int) {}

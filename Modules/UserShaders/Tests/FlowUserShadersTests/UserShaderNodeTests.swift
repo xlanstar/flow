@@ -207,6 +207,14 @@ struct UserShaderNodeTests {
         let set = try runner.run(node, input: input, context: context)
         // gain clamps to its maximum.
         #expect(set.pixels.allSatisfy { isClose($0, SIMD4(1, -2, 1, 1)) })
+
+        // Each plan's state keeps its values: a pipeline of the plan before keeps drawing with them.
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .rgba16Float))
+        let unset = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2))
+        let before = try #require(node.configure(input: spec, context: unset).state as? UserShaderNode.State)
+        let after = try #require(node.configure(input: spec, context: context).state as? UserShaderNode.State)
+        #expect(before.parameterBits != after.parameterBits)
+        #expect(try (node.configure(input: spec, context: unset).state as? UserShaderNode.State)?.parameterBits == before.parameterBits)
     }
 
     @Test("CONSTANT and DEFINE parameters are compiled in", arguments: UserShaderLanguage.allCases)

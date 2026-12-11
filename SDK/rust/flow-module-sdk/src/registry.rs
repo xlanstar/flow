@@ -2,7 +2,7 @@ use crate::abi::{AbiStruct, flow_str};
 use crate::audio::{AudioDecoderFactory, audio_decoder_factory_vtable};
 use crate::demuxer::{DemuxerFactory, demuxer_factory_vtable};
 use crate::error::{ErrorCode, ModuleError};
-use crate::host::ModuleHost;
+use crate::host::{Capability, ModuleHost};
 use crate::node::{Metal4ShaderNode, display_node_vtable, metal4_runtime, metal4_vtable};
 use crate::source::{MediaSourceFactory, media_source_factory_vtable};
 use crate::subtitle::{SubtitleDecoderFactory, subtitle_decoder_factory_vtable};
@@ -19,13 +19,19 @@ use std::ptr;
 pub struct ComponentRegistry {
     vtable: FlowComponentRegistry,
     host: ModuleHost,
+    /// The module's `USES`.
+    uses: &'static [Capability],
 }
 
 impl ComponentRegistry {
     /// # Safety
     /// `registry` is valid during the call; what it points to, for the life of the process.
-    pub(crate) unsafe fn new(registry: *const FlowComponentRegistry, host: ModuleHost) -> Self {
-        Self { vtable: unsafe { FlowComponentRegistry::read(registry) }, host }
+    pub(crate) unsafe fn new(
+        registry: *const FlowComponentRegistry,
+        host: ModuleHost,
+        uses: &'static [Capability],
+    ) -> Self {
+        Self { vtable: unsafe { FlowComponentRegistry::read(registry) }, host, uses }
     }
 
     pub fn register_media_source(&self, factory: impl MediaSourceFactory) -> Result<(), ModuleError> {
@@ -67,11 +73,13 @@ impl ComponentRegistry {
             .abi_json()
             .ok_or_else(|| ModuleError::failed(format!("Flow runs no nodes at the hook of {}", descriptor.id)))?;
         let metal4 = metal4_vtable::<N>();
+        let state = Capability::DISPLAY_NODE_STATE;
+        let passes_state = self.uses.contains(&state) && self.host.capabilities().any(|capability| capability == state);
         let vtable = FlowDisplayNode {
             runtime: metal4_runtime(),
             descriptor: flow_str(&json),
             runtime_interface: ptr::from_ref(&metal4).cast(),
-            ..display_node_vtable(node, self.host, descriptor.quality_levels)
+            ..display_node_vtable(node, self.host, descriptor.quality_levels, passes_state)
         };
         self.register(self.vtable.register_display_node, vtable, &descriptor.id, &[])
     }

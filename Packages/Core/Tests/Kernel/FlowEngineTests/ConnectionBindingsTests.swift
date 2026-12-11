@@ -10,7 +10,7 @@ struct ConnectionBindingsTests {
     final class CountingConnection: DisplayConnection {
         var idleReleases = 0
 
-        func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode]) throws -> any DisplayPipeline {
+        func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode], states: [(any NodeState)?]) throws -> any DisplayPipeline {
             throw CocoaError(.featureUnsupported)
         }
 

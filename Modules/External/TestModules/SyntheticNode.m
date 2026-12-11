@@ -1,12 +1,13 @@
 // The nodes of SDK/conformance/SPEC.md for SyntheticModule.c, in Objective-C with ARC, so the tests also compile
 // flow_module.h's Metal types. Beyond SPEC.md, for the ABI's edge cases: registering `unknown-runtime` and
-// `bad-descriptor` fails, probe's descriptor has a key Flow does not know, and an input 33 wide asks for more scratch
-// textures than Flow has room for.
+// `bad-descriptor` fails, probe's descriptor has a key Flow does not know, an input 33 wide asks for more scratch
+// textures than Flow has room for, and probe keeps its input's width as its state for each plan.
 #include "SyntheticNode.h"
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <math.h>
+#include <stddef.h>
 #include <os/lock.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -46,6 +47,10 @@ enum {
     COUNTER_PROBE_FRAME_INFO_LENGTH,
     COUNTER_PROBE_FRAME,
     COUNTER_PROBE_SCRATCH,
+    COUNTER_PROBE_STATE,
+    COUNTER_PROBE_STATES,
+    COUNTER_PROBE_STATE_RELEASE_OFF_MAIN,
+    COUNTER_PROBE_STATES_AT_DESTROY,
     COUNTER_COUNT
 };
 
@@ -56,7 +61,8 @@ static const char *const counter_names[COUNTER_COUNT] = {
     "probe_spec_width", "probe_spec_height", "probe_spec_format", "probe_spec_offset_y", "probe_quality",
     "probe_prepare", "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y",
     "probe_binding_multiplier", "probe_input_offset_x", "probe_input_multiplier", "probe_uniforms", "probe_headroom",
-    "probe_frame_info_length", "probe_frame", "probe_scratch",
+    "probe_frame_info_length", "probe_frame", "probe_scratch", "probe_state", "probe_states",
+    "probe_state_release_off_main", "probe_states_at_destroy",
 };
 
 static _Atomic int64_t counters[COUNTER_COUNT];
@@ -198,10 +204,23 @@ static const FlowDisplayNode invert_node = {
 
 static id<MTLResidencySet> probe_residency;
 
+/// Frees a state probe's configure made; Flow calls it on the main thread, before probe's destroy.
+static void probe_state_release(void *ctx, void *state) {
+    (void)ctx;
+    synthetic_check_alive();
+    free(state);
+    atomic_fetch_sub(&counters[COUNTER_PROBE_STATES], 1);
+    if (!pthread_main_np()) count(COUNTER_PROBE_STATE_RELEASE_OFF_MAIN);
+}
+
+static void probe_destroy(void *ctx) {
+    store(COUNTER_PROBE_STATES_AT_DESTROY, atomic_load(&counters[COUNTER_PROBE_STATES]));
+    node_destroy(ctx);
+}
+
 static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures,
                                FlowError *error) {
     (void)ctx;
-    (void)error;
     synthetic_check_alive();
     count(COUNTER_PROBE_CONFIGURE);
     store(COUNTER_PROBE_SPEC_WIDTH, input->width);
@@ -225,6 +244,15 @@ static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr con
     textures->scratch[1]->height = input->height;
     textures->scratch[1]->format = FLOW_SCRATCH_FORMAT_RGBA32F;
     textures->scratch_count = input->width == 33 ? 33 : 2;
+    // The plan's state: its input's width, which encode records.
+    if (textures->size >= offsetof(FlowNodeTextures, state_release) + sizeof(textures->state_release)) {
+        int64_t *state = malloc(sizeof *state);
+        if (!state) return fail(error, "out of memory");
+        *state = input->width;
+        textures->state = state;
+        textures->state_release = probe_state_release;
+        count(COUNTER_PROBE_STATES);
+    }
     return FLOW_OK;
 }
 
@@ -259,6 +287,8 @@ static void probe_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const
     store(COUNTER_PROBE_BINDINGS, pass->binding_count);
     uint32_t scratch = pass->scratch_count;
     store(COUNTER_PROBE_SCRATCH, scratch * 1000 + (scratch > 0 ? pass->scratch[scratch - 1].width : 0));
+    int has_state = pass->size >= offsetof(FlowMetal4NodePass, state) + sizeof(pass->state) && pass->state;
+    store(COUNTER_PROBE_STATE, has_state ? *(const int64_t *)pass->state : -1);
     if (pass->binding_count > 1) {
         store(COUNTER_PROBE_BINDING_OFFSET_Y, llround(pass->bindings[1]->offset_y * 1000));
         store(COUNTER_PROBE_BINDING_MULTIPLIER, llround(pass->bindings[1]->multiplier * 1000));
@@ -297,7 +327,7 @@ static const FlowDisplayNode probe_node = {
     probe_configure,
     probe_set_quality,
     &probe_metal4,
-    node_destroy,
+    probe_destroy,
 };
 
 // MARK: broken

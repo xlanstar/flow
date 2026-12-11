@@ -454,7 +454,13 @@ final class RegistryState {
         }
         flow.register_display_node = { ctx, info, node, error in
             RegistryState.register(ctx, .displayNode, info, node, error) { host, id, _, node, lifetime throws(ModuleError) in
-                try host.add(TestDisplayNode(id: id, vtable: node, metal4Refusal: host.refusal(of: .displayNodeMetal4), lifetime: lifetime))
+                try host.add(TestDisplayNode(
+                    id: id,
+                    vtable: node,
+                    metal4Refusal: host.refusal(of: .displayNodeMetal4),
+                    usesState: host.refusal(of: .displayNodeState) == nil,
+                    lifetime: lifetime
+                ))
             }
         }
         vtable.initialize(to: flow)

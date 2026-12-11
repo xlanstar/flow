@@ -8,9 +8,12 @@ import Synchronization
 // @unchecked Sendable: `stack` is atomic, and CFRunLoopSourceSignal and CFRunLoopWakeUp are thread-safe.
 final class MainThreadRelease: @unchecked Sendable {
     /// An object to release, wrapped on the main thread ahead of time; pushed once.
-    // @unchecked Sendable: `next` is written only by the one `push`, before the stack publishes it.
+    // @unchecked Sendable: `next` is written only by the one `push`, before the stack publishes it, and `object` only
+    // by the drain after it.
     final class Entry: @unchecked Sendable {
-        fileprivate let object: AnyObject
+        /// Cleared by the drain: the pusher may still hold the entry, e.g. while its `deinit` finishes, and its last
+        /// release must not take the object with it off the main thread.
+        fileprivate var object: AnyObject?
         fileprivate var next: UnsafeMutableRawPointer?
 
         init(_ object: AnyObject) {
@@ -76,6 +79,7 @@ final class MainThreadRelease: @unchecked Sendable {
             while let pointer = next {
                 let entry = Unmanaged<Entry>.fromOpaque(pointer).takeRetainedValue()
                 next = entry.next
+                entry.object = nil
             }
         }
     }

@@ -244,13 +244,21 @@ private final class UnreportedTarget: MetalPresenter, @unchecked Sendable {
         RenderedImage(contents: surface, size: PixelSize(width: target.width, height: target.height), byteCount: IOSurfaceGetAllocSize(surface))
     }
 
-    /// `nodes`: `DisplayGraph.Compiled.nodes`. With `redraws`, the first frame draws `frame` and every later one redraws
-    /// `overlay` on the kept `OUTPUT` (ADR 25), which needs a plan with `redrawPasses`.
-    public init(_ plan: DisplayPlan, nodes: [any ShaderNode], frame: VideoFrame, overlay: OverlayFrame?, redraws: Bool = false) throws {
+    /// `nodes` and `states`: `DisplayGraph.Compiled.nodes` and `states`. With `redraws`, the first frame draws `frame` and
+    /// every later one redraws `overlay` on the kept `OUTPUT` (ADR 25), which needs a plan with `redrawPasses`.
+    public init(
+        _ plan: DisplayPlan,
+        nodes: [any ShaderNode],
+        states: [(any NodeState)?],
+        frame: VideoFrame,
+        overlay: OverlayFrame?,
+        redraws: Bool = false
+    ) throws {
         if redraws, plan.redrawPasses.isEmpty { throw MetalError.unsupportedPlan("no redrawPasses") }
         let context = try Metal4Context()
         let device = context.device
-        encoder = try DisplayEncoder(plan, context: context, nodes: nodes, pool: PassMemoryPool(device: device, framesInFlight: 1))
+        let pool = PassMemoryPool(device: device, framesInFlight: 1)
+        encoder = try DisplayEncoder(plan, context: context, nodes: nodes, states: states, pool: pool)
         frameKey = redraws ? DisplayEncoder.FrameKey(frame) : nil
         let residencyDescriptor = MTLResidencySetDescriptor()
         residencyDescriptor.label = "Flow ShaderProbe"

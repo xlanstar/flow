@@ -10,6 +10,7 @@ pub const FLOW_CAP_AUDIO_DECODER: &::core::ffi::CStr = c"audio.decoder";
 pub const FLOW_CAP_SUBTITLE_DECODER: &::core::ffi::CStr = c"subtitle.decoder";
 pub const FLOW_CAP_DISPLAY_NODE: &::core::ffi::CStr = c"display.node";
 pub const FLOW_CAP_DISPLAY_NODE_METAL4: &::core::ffi::CStr = c"display.node.metal4";
+pub const FLOW_CAP_DISPLAY_NODE_STATE: &::core::ffi::CStr = c"display.node.state";
 pub const FLOW_OK: i32 = 0;
 pub const FLOW_END_OF_STREAM: i32 = 1;
 pub const FLOW_ERROR_FAILED: i32 = -1;
@@ -1959,38 +1960,51 @@ const _: () = {
 pub type FlowScratchTexture = FlowScratchTexture_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowNodeTextures_r1 {
+pub struct FlowNodeTextures_r2 {
     pub size: u32,
     pub output: *mut FlowNodeSpec,
     pub scratch: *const *mut FlowScratchTexture,
     pub scratch_capacity: u32,
     pub scratch_count: u32,
+    pub state: *mut ::core::ffi::c_void,
+    pub state_release: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            state: *mut ::core::ffi::c_void,
+        ),
+    >,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowNodeTextures_r1",
-    ][::core::mem::size_of::<FlowNodeTextures_r1>() - 32usize];
+        "Size of FlowNodeTextures_r2",
+    ][::core::mem::size_of::<FlowNodeTextures_r2>() - 48usize];
     [
-        "Alignment of FlowNodeTextures_r1",
-    ][::core::mem::align_of::<FlowNodeTextures_r1>() - 8usize];
+        "Alignment of FlowNodeTextures_r2",
+    ][::core::mem::align_of::<FlowNodeTextures_r2>() - 8usize];
     [
-        "Offset of field: FlowNodeTextures_r1::size",
-    ][::core::mem::offset_of!(FlowNodeTextures_r1, size) - 0usize];
+        "Offset of field: FlowNodeTextures_r2::size",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, size) - 0usize];
     [
-        "Offset of field: FlowNodeTextures_r1::output",
-    ][::core::mem::offset_of!(FlowNodeTextures_r1, output) - 8usize];
+        "Offset of field: FlowNodeTextures_r2::output",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, output) - 8usize];
     [
-        "Offset of field: FlowNodeTextures_r1::scratch",
-    ][::core::mem::offset_of!(FlowNodeTextures_r1, scratch) - 16usize];
+        "Offset of field: FlowNodeTextures_r2::scratch",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, scratch) - 16usize];
     [
-        "Offset of field: FlowNodeTextures_r1::scratch_capacity",
-    ][::core::mem::offset_of!(FlowNodeTextures_r1, scratch_capacity) - 24usize];
+        "Offset of field: FlowNodeTextures_r2::scratch_capacity",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, scratch_capacity) - 24usize];
     [
-        "Offset of field: FlowNodeTextures_r1::scratch_count",
-    ][::core::mem::offset_of!(FlowNodeTextures_r1, scratch_count) - 28usize];
+        "Offset of field: FlowNodeTextures_r2::scratch_count",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, scratch_count) - 28usize];
+    [
+        "Offset of field: FlowNodeTextures_r2::state",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, state) - 32usize];
+    [
+        "Offset of field: FlowNodeTextures_r2::state_release",
+    ][::core::mem::offset_of!(FlowNodeTextures_r2, state_release) - 40usize];
 };
-impl Default for FlowNodeTextures_r1 {
+impl Default for FlowNodeTextures_r2 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -1999,7 +2013,7 @@ impl Default for FlowNodeTextures_r1 {
         }
     }
 }
-pub type FlowNodeTextures = FlowNodeTextures_r1;
+pub type FlowNodeTextures = FlowNodeTextures_r2;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowDisplayNode_r1 {
@@ -2112,7 +2126,7 @@ impl Default for FlowMetal4NodeTexture_r1 {
 pub type FlowMetal4NodeTexture = FlowMetal4NodeTexture_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowMetal4NodePass_r1 {
+pub struct FlowMetal4NodePass_r2 {
     pub size: u32,
     pub input: FlowMTLTexture,
     pub input_offset_x: f64,
@@ -2129,65 +2143,69 @@ pub struct FlowMetal4NodePass_r1 {
     pub frame_info_length: u32,
     pub scratch: *const FlowMTLTexture,
     pub scratch_count: u32,
+    pub state: *mut ::core::ffi::c_void,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowMetal4NodePass_r1",
-    ][::core::mem::size_of::<FlowMetal4NodePass_r1>() - 128usize];
+        "Size of FlowMetal4NodePass_r2",
+    ][::core::mem::size_of::<FlowMetal4NodePass_r2>() - 136usize];
     [
-        "Alignment of FlowMetal4NodePass_r1",
-    ][::core::mem::align_of::<FlowMetal4NodePass_r1>() - 8usize];
+        "Alignment of FlowMetal4NodePass_r2",
+    ][::core::mem::align_of::<FlowMetal4NodePass_r2>() - 8usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::size",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, size) - 0usize];
+        "Offset of field: FlowMetal4NodePass_r2::size",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, size) - 0usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::input",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input) - 8usize];
+        "Offset of field: FlowMetal4NodePass_r2::input",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, input) - 8usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::input_offset_x",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input_offset_x) - 16usize];
+        "Offset of field: FlowMetal4NodePass_r2::input_offset_x",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, input_offset_x) - 16usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::input_offset_y",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input_offset_y) - 24usize];
+        "Offset of field: FlowMetal4NodePass_r2::input_offset_y",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, input_offset_y) - 24usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::input_multiplier",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, input_multiplier) - 32usize];
+        "Offset of field: FlowMetal4NodePass_r2::input_multiplier",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, input_multiplier) - 32usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::bindings",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, bindings) - 40usize];
+        "Offset of field: FlowMetal4NodePass_r2::bindings",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, bindings) - 40usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::binding_count",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, binding_count) - 48usize];
+        "Offset of field: FlowMetal4NodePass_r2::binding_count",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, binding_count) - 48usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::output",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, output) - 56usize];
+        "Offset of field: FlowMetal4NodePass_r2::output",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, output) - 56usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::uniforms",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, uniforms) - 64usize];
+        "Offset of field: FlowMetal4NodePass_r2::uniforms",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, uniforms) - 64usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::uniform_address",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, uniform_address) - 72usize];
+        "Offset of field: FlowMetal4NodePass_r2::uniform_address",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, uniform_address) - 72usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::uniform_length",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, uniform_length) - 80usize];
+        "Offset of field: FlowMetal4NodePass_r2::uniform_length",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, uniform_length) - 80usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::headroom",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, headroom) - 88usize];
+        "Offset of field: FlowMetal4NodePass_r2::headroom",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, headroom) - 88usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::frame_info",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, frame_info) - 96usize];
+        "Offset of field: FlowMetal4NodePass_r2::frame_info",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, frame_info) - 96usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::frame_info_length",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, frame_info_length) - 104usize];
+        "Offset of field: FlowMetal4NodePass_r2::frame_info_length",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, frame_info_length) - 104usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::scratch",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, scratch) - 112usize];
+        "Offset of field: FlowMetal4NodePass_r2::scratch",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, scratch) - 112usize];
     [
-        "Offset of field: FlowMetal4NodePass_r1::scratch_count",
-    ][::core::mem::offset_of!(FlowMetal4NodePass_r1, scratch_count) - 120usize];
+        "Offset of field: FlowMetal4NodePass_r2::scratch_count",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, scratch_count) - 120usize];
+    [
+        "Offset of field: FlowMetal4NodePass_r2::state",
+    ][::core::mem::offset_of!(FlowMetal4NodePass_r2, state) - 128usize];
 };
-impl Default for FlowMetal4NodePass_r1 {
+impl Default for FlowMetal4NodePass_r2 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2196,7 +2214,7 @@ impl Default for FlowMetal4NodePass_r1 {
         }
     }
 }
-pub type FlowMetal4NodePass = FlowMetal4NodePass_r1;
+pub type FlowMetal4NodePass = FlowMetal4NodePass_r2;
 #[repr(C)]
 #[derive(Debug, Default, Copy, Clone)]
 pub struct FlowMetal4Node_r1 {

@@ -83,6 +83,8 @@ extern "C" {
 #define FLOW_CAP_DISPLAY_NODE "display.node"
 /// FlowMetal4Node, FlowMetal4NodePass, FlowMetal4NodeTexture: nodes whose runtime is FLOW_RUNTIME_METAL4.
 #define FLOW_CAP_DISPLAY_NODE_METAL4 "display.node.metal4"
+/// FlowNodeTextures.state and state_release, FlowMetal4NodePass.state: a node's state for each plan.
+#define FLOW_CAP_DISPLAY_NODE_STATE "display.node.state"
 
 // MARK: Values
 
@@ -728,15 +730,22 @@ typedef struct FlowScratchTexture_r1 {
     int32_t format;
 } FlowScratchTexture;
 
-/// What the node's pass writes, which `configure` fills. Flow zeroes it and each struct it points to, and sets their
-/// `size`.
-typedef struct FlowNodeTextures_r1 {
+/// What the node's pass writes, and what it reads in this plan, which `configure` fills. Flow zeroes it and each struct
+/// it points to, and sets their `size`.
+typedef struct FlowNodeTextures_r2 {
     uint32_t size;
     FlowNodeSpec *output;
     /// Room for `scratch_capacity` (32 or more) scratch textures; configure fills the first `scratch_count`.
     FlowScratchTexture *const *scratch;
     uint32_t scratch_capacity;
     uint32_t scratch_count;
+    /// FLOW_CAP_DISPLAY_NODE_STATE (NodeTextures.state): what `encode` reads in this plan, e.g. values from `context`,
+    /// which FlowMetal4NodePass.state of the plan's passes points to; NULL for none. Flow takes it only when `configure`
+    /// returns FLOW_OK.
+    void *state;
+    /// Main thread, once, with the node's ctx: frees `state` after the GPU finished every frame of the pipelines that
+    /// used it, and before the node's `destroy`. NULL if `state` needs no freeing.
+    void (*state_release)(void *ctx, void *state);
 } FlowNodeTextures;
 
 /// A Display Graph node (docs/architecture/rendering.md#runtime-介面); registered with
@@ -762,9 +771,10 @@ typedef struct FlowDisplayNode_r1 {
     FlowStr runtime;
     /// Read once at registration; its id is FlowComponentInfo.id.
     FlowStr descriptor;
-    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
-    /// `input` and `context`, and any scratch textures, into `textures`. Fail to leave the node out of this plan; check
-    /// here what needs no device, e.g. that the shader library exists.
+    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node for an earlier plan:
+    /// the output for `input` and `context`, any scratch textures, and with FLOW_CAP_DISPLAY_NODE_STATE what `encode`
+    /// reads in this plan, into `textures`; keep the plan's values there, not in the node the plans share. Fail to leave
+    /// the node out of this plan; check here what needs no device, e.g. that the shader library exists.
     int32_t (*configure)(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures, FlowError *error);
     /// Picks a quality level below "qualityLevels" (0 is the best) between two frames, when Flow is short of GPU time;
     /// must not block or allocate. NULL with one quality level.
@@ -786,7 +796,7 @@ typedef struct FlowMetal4NodeTexture_r1 {
 } FlowMetal4NodeTexture;
 
 /// One frame of the node's pass.
-typedef struct FlowMetal4NodePass_r1 {
+typedef struct FlowMetal4NodePass_r2 {
     uint32_t size;
     /// The picture at its hook. Without "readsInput", its memory may hold another texture: do not bind it.
     FlowMTLTexture input;
@@ -813,6 +823,8 @@ typedef struct FlowMetal4NodePass_r1 {
     /// textures outside the pass, so their contents are undefined when it starts.
     const FlowMTLTexture *scratch;
     uint32_t scratch_count;
+    /// FLOW_CAP_DISPLAY_NODE_STATE: FlowNodeTextures.state of the plan this pass is of.
+    void *state;
 } FlowMetal4NodePass;
 
 /// What FlowDisplayNode.runtime_interface points to for FLOW_RUNTIME_METAL4 (FLOW_CAP_DISPLAY_NODE_METAL4), called
@@ -827,7 +839,8 @@ typedef struct FlowMetal4Node_r1 {
     /// `pass->output`. Flow orders the pass only after passes that write what it reads, or read or write what it writes,
     /// among the plan's textures and its scratch textures; other passes may run meanwhile, so a resource of its own that
     /// several of its passes write needs a dispatch barrier of its own, as does a dispatch that reads what an earlier one
-    /// of the pass wrote. Flow rebinds its own state after. `configure` may run meanwhile on the main thread.
+    /// of the pass wrote. Flow rebinds its own pipeline state and table after. `configure` may run meanwhile on
+    /// the main thread, for another plan: read this plan's values from `pass->state`.
     void (*encode)(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4NodePass *pass);
     /// Main thread after a successful `prepare`: resources of its own the GPU uses, made resident for each frame that
     /// runs the node; valid until `destroy`. NULL if none.
