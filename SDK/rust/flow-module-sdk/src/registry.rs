@@ -3,7 +3,8 @@ use crate::audio::{AudioDecoderFactory, audio_decoder_factory_vtable};
 use crate::demuxer::{DemuxerFactory, demuxer_factory_vtable};
 use crate::error::{ErrorCode, ModuleError};
 use crate::host::{Capability, ModuleHost};
-use crate::node::{Metal4ShaderNode, display_node_vtable, metal4_runtime, metal4_vtable};
+use crate::node::{Metal4ShaderNode, pass_display_node};
+use crate::node_type::{NodeType, node_type_vtable, parameters_json};
 use crate::property::PropertyDescriptor;
 use crate::source::{MediaSourceFactory, media_source_factory_vtable};
 use crate::subtitle::{SubtitleDecoderFactory, subtitle_decoder_factory_vtable};
@@ -69,20 +70,26 @@ impl ComponentRegistry {
     /// Needs `Capability::DISPLAY_NODE` and `DISPLAY_NODE_METAL4`. Flow keeps the node until the module is deactivated,
     /// every pipeline that ran it is released, and the GPU finished every frame that ran it.
     pub fn register_display_node<N: Metal4ShaderNode>(&self, node: N) -> Result<(), ModuleError> {
-        let descriptor = node.descriptor();
-        let json = descriptor
-            .abi_json()
-            .ok_or_else(|| ModuleError::failed(format!("Flow runs no nodes at the hook of {}", descriptor.id)))?;
-        let metal4 = metal4_vtable::<N>();
-        let state = Capability::DISPLAY_NODE_STATE;
-        let passes_state = self.uses.contains(&state) && self.host.capabilities().any(|capability| capability == state);
-        let vtable = FlowDisplayNode {
-            runtime: metal4_runtime(),
-            descriptor: flow_str(&json),
-            runtime_interface: ptr::from_ref(&metal4).cast(),
-            ..display_node_vtable(node, self.host, descriptor.quality_levels, passes_state)
+        let Some(register) = self.vtable.register_display_node else {
+            return Err(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow cannot register this kind of component"));
         };
-        self.register(self.vtable.register_display_node, vtable, &descriptor.id, &[])
+        pass_display_node(node, self.host, self.passes_state(), |id, node, error| {
+            let info = FlowComponentInfo { id, ..FlowComponentInfo::empty() };
+            unsafe { register(self.vtable.ctx, &info, node, error) }
+        })
+    }
+
+    /// Needs `Capability::NODE_TYPE`. Fails with `ErrorCode::FAILED` if Flow refuses its parameters, e.g. two of one
+    /// name, and with `ErrorCode::DUPLICATE` if a type of the id is registered.
+    pub fn register_node_type(&self, node_type: impl NodeType) -> Result<(), ModuleError> {
+        let (id, title, parameters) = (node_type.id().to_owned(), node_type.title().to_owned(), node_type.parameters());
+        let parameters = parameters_json(&parameters);
+        let vtable = FlowNodeType {
+            title: flow_str(&title),
+            parameters: flow_str(&parameters),
+            ..node_type_vtable(node_type, self.host, self.passes_state())
+        };
+        self.register(self.vtable.register_node_type, vtable, &id, &[])
     }
 
     /// Needs `Capability::VOCABULARY_PROPERTY`; fails with `ErrorCode::DUPLICATE` if a property of the name exists.
@@ -92,6 +99,12 @@ impl ComponentRegistry {
         };
         let json = property.abi_json();
         self.host.check(|error| unsafe { register(self.vtable.ctx, flow_str(&json), error) })
+    }
+
+    /// Both sides list `Capability::DISPLAY_NODE_STATE`.
+    fn passes_state(&self) -> bool {
+        let state = Capability::DISPLAY_NODE_STATE;
+        self.uses.contains(&state) && self.host.capabilities().any(|capability| capability == state)
     }
 
     /// Passes `component` to Flow, which copies it and destroys it once unused; on an error the module keeps it, so it
@@ -147,6 +160,7 @@ component_vtables!(
     FlowAudioDecoderFactory,
     FlowSubtitleDecoderFactory,
     FlowDisplayNode,
+    FlowNodeType,
     FlowMediaSource,
     FlowDemuxer,
     FlowVideoDecoder,

@@ -30,7 +30,7 @@ pub use decoders::{
     TestSubtitleDecoderFactory, TestVideoDecoder, TestVideoDecoderFactory,
 };
 pub use media::{TestDemuxer, TestDemuxerFactory, TestMediaSource, TestMediaSourceFactory};
-pub use node::TestDisplayNode;
+pub use node::{TestDisplayNode, TestNodeType};
 
 use crate::abi::{AbiStruct, bytes, flow_str, slice, string};
 use crate::error::{ErrorCode, ModuleError};
@@ -438,10 +438,12 @@ impl Drop for ModuleLifetime {
     }
 }
 
-/// A vtable the module made: destroyed when dropped, holding the module's lifetime until then.
+/// A vtable the module made: destroyed when dropped, holding the module's lifetime and its maker until then.
 struct ModuleObject<V: ComponentVTable> {
     vtable: V,
     lifetime: Arc<ModuleLifetime>,
+    /// The factory that made the object, e.g. a node's FlowNodeType, dropped after the object's `destroy`.
+    _maker: Option<Arc<dyn std::any::Any + Send + Sync>>,
 }
 
 // The ABI lets the vtable's functions run on the threads its rules name, which the wrappers' methods keep.
@@ -450,7 +452,7 @@ unsafe impl<V: ComponentVTable> Sync for ModuleObject<V> {}
 
 impl<V: ComponentVTable> ModuleObject<V> {
     fn new(vtable: V, lifetime: Arc<ModuleLifetime>) -> Arc<Self> {
-        Arc::new(Self { vtable, lifetime })
+        Arc::new(Self { vtable, lifetime, _maker: None })
     }
 }
 
@@ -689,6 +691,7 @@ components! {
     audio_decoders, audio_decoder, register_audio_decoder: TestAudioDecoderFactory;
     subtitle_decoders, subtitle_decoder, register_subtitle_decoder: TestSubtitleDecoderFactory;
     display_nodes, display_node, register_display_node: TestDisplayNode;
+    node_types, node_type, register_node_type: TestNodeType;
 }
 
 #[cfg(test)]

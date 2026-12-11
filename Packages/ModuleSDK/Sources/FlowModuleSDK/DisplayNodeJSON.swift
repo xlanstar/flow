@@ -63,7 +63,8 @@ extension NodeContext {
             properties: (fields.object("properties") ?? [:]).mapValues(PropertyValue.init(json:)),
             sourcePeak: fields.double("sourcePeak"),
             targetPeak: fields.double("targetPeak"),
-            bindings: bindings
+            bindings: bindings,
+            arguments: (fields.object("arguments") ?? [:]).mapValues(PropertyValue.init(json:))
         )
     }
 
@@ -76,6 +77,7 @@ extension NodeContext {
             "sourcePeak": sourcePeak ?? NSNull(),
             "targetPeak": targetPeak ?? NSNull(),
             "bindings": bindings.mapValues(\.json),
+            "arguments": arguments.mapValues(\.json),
         ])
     }
 }
@@ -154,12 +156,16 @@ struct JSONFields {
     let nullIsMissing: Bool
 
     init(_ json: String, _ what: String, nullIsMissing: Bool = false) throws(ModuleError) {
-        self.what = what
-        self.nullIsMissing = nullIsMissing
         guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
             throw ModuleError(.failed, "\(what): not a JSON object")
         }
+        self.init(object: object, what, nullIsMissing: nullIsMissing)
+    }
+
+    init(object: [String: Any], _ what: String, nullIsMissing: Bool = false) {
         self.object = object
+        self.what = what
+        self.nullIsMissing = nullIsMissing
     }
 
     func error(_ message: String) -> ModuleError {

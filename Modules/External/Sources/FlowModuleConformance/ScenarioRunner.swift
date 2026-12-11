@@ -127,6 +127,8 @@ private final class ScenarioSession {
     private(set) var activationFailed = false
     /// The ids the activation before the last registered, by capability.
     private var previousRegistrations: [String: [String]]?
+    /// The type of the last `make`, and the nodes it made.
+    private var made: (type: any NodeType, nodes: [any RenderNode])?
 
     init(bundle: ModuleBundle, id: String, capabilities: Set<String>, storage: URL) {
         self.bundle = bundle
@@ -178,6 +180,7 @@ private final class ScenarioSession {
             break
         case .activate:
             if self.registrar != nil { previousRegistrations = registrations }
+            made = nil
             let registrar = RecordingComponentRegistrar(storage: storage)
             // Also when activate fails, so `registered` sees what this activation registered.
             self.registrar = registrar
@@ -195,12 +198,16 @@ private final class ScenarioSession {
             }
         case .play:
             try play(step)
+        case .make:
+            try await make(step)
+        case .update:
+            try update(step)
         case .render:
             try render(step)
         case .prepare:
-            try prepareNodes()
+            try await prepareNodes()
         case .encode:
-            try encodeNodes()
+            try await encodeNodes()
         case .retire:
             try await retire(step)
         }
@@ -250,8 +257,9 @@ private final class ScenarioSession {
     private func render(_ step: ScenarioStep) throws {
         guard let name = step.node, let input = step.input.flatMap(Self.color) else { throw ScenarioFailure("render needs a node and an input") }
         let nodeID = "\(id).\(name)"
-        guard let node = registrar?.renderNodes.first(where: { $0.descriptor.id == nodeID }) as? any Metal4ShaderNode else {
-            throw ScenarioFailure("no Metal 4 node \(nodeID) registered")
+        let nodes = (registrar?.renderNodes ?? []) + (made?.nodes ?? [])
+        guard let node = nodes.first(where: { $0.descriptor.id == nodeID }) as? any Metal4ShaderNode else {
+            throw ScenarioFailure("no Metal 4 node \(nodeID) registered or made")
         }
         let runner: NodePassRunner
         do {
@@ -278,8 +286,8 @@ private final class ScenarioSession {
         }
     }
 
-    private func prepareNodes() throws {
-        let nodes = registrar?.renderNodes.compactMap { $0 as? any Metal4ShaderNode } ?? []
+    private func prepareNodes() async throws {
+        let nodes = try await allNodes()
         guard !nodes.isEmpty else { return }
         guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw SkippedStep(reason: "no Metal 4 GPU") }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: .rgba16Float))
@@ -294,8 +302,8 @@ private final class ScenarioSession {
         }
     }
 
-    private func encodeNodes() throws {
-        let nodes = registrar?.renderNodes.compactMap { $0 as? any Metal4ShaderNode } ?? []
+    private func encodeNodes() async throws {
+        let nodes = try await allNodes()
         guard !nodes.isEmpty else { return }
         let runner: NodePassRunner
         do {
@@ -324,6 +332,7 @@ private final class ScenarioSession {
         module = nil
         LoadedImage.retire(bundle)
         registrar = nil
+        made = nil
         // Flow releases display nodes on the main thread's run loop.
         let deadline = ContinuousClock.now + .seconds(2)
         while lifetime != nil, ContinuousClock.now < deadline {
@@ -349,6 +358,7 @@ private final class ScenarioSession {
         case FLOW_CAP_SUBTITLE_DECODER: registrar?.subtitleDecoders.map(\.id) ?? []
         case FLOW_CAP_DISPLAY_NODE: registrar?.renderNodes.map(\.descriptor.id) ?? []
         case FLOW_CAP_VOCABULARY_PROPERTY: registrar?.vocabulary.properties.map(\.name) ?? []
+        case FLOW_CAP_NODE_TYPE: registrar?.nodeTypes.map(\.id) ?? []
         default: nil
         }
     }
@@ -357,7 +367,7 @@ private final class ScenarioSession {
     private var registrations: [String: [String]] {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER, FLOW_CAP_SUBTITLE_DECODER,
-            FLOW_CAP_DISPLAY_NODE, FLOW_CAP_VOCABULARY_PROPERTY,
+            FLOW_CAP_DISPLAY_NODE, FLOW_CAP_VOCABULARY_PROPERTY, FLOW_CAP_NODE_TYPE,
         ]
         return Dictionary(uniqueKeysWithValues: capabilities.map { ($0, registeredIDs($0) ?? []) })
     }
@@ -416,6 +426,55 @@ private final class ScenarioSession {
 
     private static func color(_ values: [Float]) -> SIMD4<Float>? {
         values.count == 4 ? SIMD4(values) : nil
+    }
+}
+
+// MARK: Node types
+
+extension ScenarioSession {
+    func make(_ step: ScenarioStep) async throws {
+        guard let name = step.type else { throw ScenarioFailure("make needs a type") }
+        guard let type = registrar?.nodeTypes.first(where: { $0.id == "\(id).\(name)" }) else {
+            throw ScenarioFailure("no node type \(id).\(name) registered")
+        }
+        let nodes = try await Self.make(type, step.arguments?.mapValues(\.value) ?? [:])
+        made = (type, nodes)
+        if let expected = step.nodes?.map({ "\(id).\($0)" }), nodes.map(\.descriptor.id) != expected {
+            throw ScenarioFailure("made \(nodes.map(\.descriptor.id)), expected \(expected)")
+        }
+    }
+
+    /// An entry of `type` with `arguments` normalized as Flow does, made off the main actor as Flow makes it.
+    private static func make(_ type: any NodeType, _ arguments: [String: PropertyValue]) async throws -> [any RenderNode] {
+        let normalized = normalize(arguments, of: type)
+        return try await Task.detached { try type.make(normalized) }.value
+    }
+
+    private static func normalize(_ arguments: [String: PropertyValue], of type: any NodeType) -> [String: PropertyValue] {
+        Dictionary(uniqueKeysWithValues: type.parameters.map { parameter in
+            (parameter.name, arguments[parameter.name].flatMap(parameter.normalize) ?? parameter.defaultValue)
+        })
+    }
+
+    func update(_ step: ScenarioStep) throws {
+        guard let made else { throw ScenarioFailure("update needs a make before") }
+        let updated = made.type.update(made.nodes, with: Self.normalize(step.arguments?.mapValues(\.value) ?? [:], of: made.type))
+        if let expected = step.result, expected.value != (updated ? 1 : 0) {
+            throw ScenarioFailure("update returned \(updated), expected \(expected.value)")
+        }
+    }
+
+    /// The registered nodes, then those each node type makes with its defaults.
+    func allNodes() async throws -> [any Metal4ShaderNode] {
+        var nodes = registrar?.renderNodes ?? []
+        for type in registrar?.nodeTypes ?? [] {
+            do {
+                try await nodes += Self.make(type, [:])
+            } catch {
+                throw ScenarioFailure("\(type.id): \(error)")
+            }
+        }
+        return nodes.compactMap { $0 as? any Metal4ShaderNode }
     }
 }
 

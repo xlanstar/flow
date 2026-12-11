@@ -9,7 +9,7 @@
 | id | 各範例自訂（`com.example.synthetic`、`com.example.sdk`、`com.example.sample`、`com.example.rust`）；元件 id 與 Property 名稱為此字面值加 `.<名稱>`，不取自 `module_id`，故改 manifest 的 id 即測前綴規則 |
 | `uses` | 建置時的元件與 Property 的 capability，及 `x-unknown-to-flow` |
 | 入口 | Flow 缺 `media.demuxer` 時回 `FLOW_ERROR_INCOMPATIBLE`「Flow lacks media.demuxer」 |
-| `activate` | log「synthetic module activated」（default），依序註冊下表的元件與 Property；被拒的 factory 與節點由模組保留並釋放 |
+| `activate` | log「synthetic module activated」（default），依序註冊下表的元件、Property 與節點類型；被拒的 factory、節點類型與節點由模組保留並釋放 |
 
 | 名稱 | 元件 |
 | --- | --- |
@@ -17,6 +17,7 @@
 | `demuxer` | demuxer |
 | `video`、`audio`、`subtitle` | 影像、音訊、字幕 decoder |
 | `strength` | Property（`vocabulary.property`）：double，預設 40，0–100，可保存，summary「Strength of the example's nodes, 0 ... 100 (clamped).」 |
+| `inversion` | 節點類型（`node.type`），見[節點](#節點) |
 | `invert`、`probe`、`broken` | Display Graph 節點（`metal4`） |
 
 ## 媒體
@@ -57,6 +58,8 @@
 | `probe` | `{"hook": "scaled", "readsInput": false, "colorSpace": "linearRGB", "qualityLevels": 2, "properties": ["com.example.strength"], "bindings": ["MAIN", "NATIVE"], "savedTexture": "PROBE"}` | configure：輸出 2W×H、`rgba16Float`、offset (0.25, −0.5)，scratch 為 W/4×H/4 `r16Float` 與 W×H `rgba32Float`；prepare：建 residency set；encode：把 `FlowFrameInfo` 寫進 uniforms，記錄 pass，不呼叫 Metal，dylib 範例不配置 |
 | `broken` | `{"hook": "main"}` | configure：輸出同輸入；prepare 失敗「broken on purpose」 |
 
+節點類型 `inversion`：title「Inversion」，Display，參數 `passes`（integer，1–3，預設 1）與 `label`（choice `a`、`b`，預設 `a`）；`make` 交出 `passes` 個同 `invert` 的節點（id `<id>.inversion`），`update` 在節點數等於新的 `passes` 時沿用。
+
 ## 觀測
 
 dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，改以 info log 記錄測試所需者（計數為名稱，值與文字為「名稱 值」）。
@@ -72,14 +75,15 @@ dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，�
 | --- | --- |
 | `entry`、`activate`、`deactivate` | 呼叫次數 |
 | `host_capabilities` | Flow 的 capability 數 |
-| `register_<名稱>` | 該元件或 Property 註冊的結果（`FLOW_OK` 或錯誤碼） |
-| `factory_destroy`、`source_destroy`、`demuxer_destroy`、`video_destroy`、`audio_destroy`、`subtitle_destroy`、`node_destroy`、`module_destroy` | destroy 次數 |
+| `register_<名稱>` | 該元件、Property 或節點類型註冊的結果（`FLOW_OK` 或錯誤碼） |
+| `factory_destroy`、`source_destroy`、`demuxer_destroy`、`video_destroy`、`audio_destroy`、`subtitle_destroy`、`node_destroy`、`inversion_destroy`、`module_destroy` | destroy 次數 |
 | `node_destroy_off_main` | 不在主執行緒的節點 destroy |
 | `used_after_destroy` | `FlowModule.destroy` 之後的呼叫（含再次 destroy） |
 | `packet_release`、`source_cancel`、`demuxer_cancel`、`enabled_tracks`、`video_flush`、`background` | 次數（`background` 為背景 make） |
 | `held_frames` | 最後一次 video make 的 `held_frames` |
 | `opened`、`open_failed` | 見 `test://opener` |
-| `invert_prepare`、`invert_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode` | 呼叫次數 |
+| `invert_prepare`、`invert_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update` | 呼叫次數 |
+| `inversion_passes` | 最後一次 `make` 的 `passes` |
 | `probe_quality` | 最後的 `set_quality` |
 | `probe_spec_width`、`probe_spec_height`、`probe_spec_format`、`probe_spec_offset_y` | 最後一次 configure 的輸入（format 為 `FLOW_DISPLAY_FORMAT_*`） |
 | `probe_textures` | 最後一次 encode 的紋理皆非 NULL 為 1 |

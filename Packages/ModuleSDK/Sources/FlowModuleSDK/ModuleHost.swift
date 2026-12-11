@@ -27,11 +27,14 @@ public struct Capability: RawRepresentable, Sendable, Hashable, ExpressibleByStr
     public static let displayNodeState = Capability(rawValue: FLOW_CAP_DISPLAY_NODE_STATE)
     /// Properties of the module's own: `ComponentRegistry.register(_: PropertyDescriptor)`.
     public static let vocabularyProperty = Capability(rawValue: FLOW_CAP_VOCABULARY_PROPERTY)
+    /// Kinds of nodes users add to a list, each entry with its own arguments: `ComponentRegistry.register(_: some
+    /// NodeType)`.
+    public static let nodeType = Capability(rawValue: FLOW_CAP_NODE_TYPE)
 
     /// Every capability of this SDK's ABI.
     public static let all: Set<Capability> = [
         .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitleDecoder, .displayNode, .displayNodeMetal4,
-        .displayNodeState, .vocabularyProperty,
+        .displayNodeState, .vocabularyProperty, .nodeType,
     ]
 }
 

@@ -548,6 +548,31 @@
         {"name": "residency_set", "offset": 24}
       ]
     },
+    "FlowNodeSink": {
+      "tag": "FlowNodeSink_r1",
+      "size": 24,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "add_display_node", "offset": 16}
+      ]
+    },
+    "FlowNodeType": {
+      "tag": "FlowNodeType_r1",
+      "size": 80,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "ctx", "offset": 8},
+        {"name": "title", "offset": 16},
+        {"name": "graph", "offset": 32},
+        {"name": "parameters", "offset": 40},
+        {"name": "make", "offset": 56},
+        {"name": "update", "offset": 64},
+        {"name": "destroy", "offset": 72}
+      ]
+    },
     "FlowComponentInfo": {
       "tag": "FlowComponentInfo_r1",
       "size": 40,
@@ -560,8 +585,8 @@
       ]
     },
     "FlowComponentRegistry": {
-      "tag": "FlowComponentRegistry_r2",
-      "size": 72,
+      "tag": "FlowComponentRegistry_r3",
+      "size": 80,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
@@ -572,7 +597,8 @@
         {"name": "register_audio_decoder", "offset": 40},
         {"name": "register_subtitle_decoder", "offset": 48},
         {"name": "register_display_node", "offset": 56},
-        {"name": "register_property", "offset": 64}
+        {"name": "register_property", "offset": 64},
+        {"name": "register_node_type", "offset": 72}
       ]
     },
     "FlowModule": {

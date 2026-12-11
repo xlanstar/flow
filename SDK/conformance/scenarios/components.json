@@ -1,5 +1,5 @@
 {
-  "summary": "Flow registers each component and property the module uses and plays test://media through its source, demuxer, and decoders.",
+  "summary": "Flow registers each component, property, and node type the module uses and plays test://media through its source, demuxer, and decoders.",
   "spec": true,
   "steps": [
     {
@@ -11,7 +11,8 @@
         "audio.decoder": ["audio"],
         "subtitle.decoder": ["subtitle"],
         "display.node": ["invert", "probe", "broken"],
-        "vocabulary.property": ["strength"]
+        "vocabulary.property": ["strength"],
+        "node.type": ["inversion"]
       },
       "counters": {
         "entry": 1,
@@ -30,6 +31,7 @@
       "counters": { "register_invert": "FLOW_OK", "register_probe": "FLOW_OK", "register_broken": "FLOW_OK" }
     },
     { "do": "check", "uses": ["vocabulary.property"], "counters": { "register_strength": "FLOW_OK" } },
+    { "do": "check", "uses": ["node.type"], "counters": { "register_inversion": "FLOW_OK" } },
     { "do": "play", "url": "test://media", "packets": [4, 4, 4], "frames": 4, "pcmFrames": 15, "events": 4 },
     { "do": "play", "url": "test://broken", "error": "broken stream (failed)" }
   ]

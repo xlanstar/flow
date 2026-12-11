@@ -154,6 +154,25 @@ struct ExternalModuleTests {
         await player.session.shutdown()
     }
 
+    /// An entry of the module's node type runs the nodes its `make` adds through the adapter, off the main thread; another
+    /// `passes` makes it again.
+    @Test(.requiresMetal4) func nodeTypeEntryRunsItsNodes() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true)
+        let player = try await OffscreenNodePlayer(module: module, enabled: true)
+        let type = "com.example.synthetic.inversion"
+        let running = { (count: Int) in
+            player.nodes.count { node in
+                guard case .display(hook: "main"?, entry: 0?) = node.position else { return false }
+                return node.type == type && node.id == type && node.pass != nil
+            } == count
+        }
+        try player.harness.player.set(.renderDisplayNodes, to: [["type": .string(type), "bypass": .bool(false), "passes": .int(2)]])
+        #expect(await player.harness.wait { running(2) })
+        try player.harness.player.set(.renderDisplayNodes, to: [["type": .string(type), "bypass": .bool(false), "passes": .int(3)]])
+        #expect(await player.harness.wait { running(3) })
+        await player.session.shutdown()
+    }
+
     /// A node whose `prepare` fails is left out alone: the built-in `InvertNode` and the module's other nodes stay in the
     /// plan, and the statistics give the reason.
     @Test(.requiresMetal4) func failedPrepareLeavesOnlyThatNodeOut() async throws {

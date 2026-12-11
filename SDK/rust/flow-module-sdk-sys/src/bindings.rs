@@ -12,6 +12,7 @@ pub const FLOW_CAP_DISPLAY_NODE: &::core::ffi::CStr = c"display.node";
 pub const FLOW_CAP_DISPLAY_NODE_METAL4: &::core::ffi::CStr = c"display.node.metal4";
 pub const FLOW_CAP_DISPLAY_NODE_STATE: &::core::ffi::CStr = c"display.node.state";
 pub const FLOW_CAP_VOCABULARY_PROPERTY: &::core::ffi::CStr = c"vocabulary.property";
+pub const FLOW_CAP_NODE_TYPE: &::core::ffi::CStr = c"node.type";
 pub const FLOW_OK: i32 = 0;
 pub const FLOW_END_OF_STREAM: i32 = 1;
 pub const FLOW_ERROR_FAILED: i32 = -1;
@@ -70,6 +71,8 @@ pub const FLOW_SCRATCH_FORMAT_RGBA16F: i32 = 2;
 pub const FLOW_SCRATCH_FORMAT_R32F: i32 = 3;
 pub const FLOW_SCRATCH_FORMAT_RG32F: i32 = 4;
 pub const FLOW_SCRATCH_FORMAT_RGBA32F: i32 = 5;
+pub const FLOW_NODE_GRAPH_FRAME: i32 = 0;
+pub const FLOW_NODE_GRAPH_DISPLAY: i32 = 1;
 #[repr(C)]
 #[derive(Debug)]
 pub struct __CVBuffer {
@@ -2260,6 +2263,115 @@ const _: () = {
 pub type FlowMetal4Node = FlowMetal4Node_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct FlowNodeSink_r1 {
+    pub size: u32,
+    pub ctx: *mut ::core::ffi::c_void,
+    pub add_display_node: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            id: FlowStr,
+            node: *const FlowDisplayNode,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of FlowNodeSink_r1"][::core::mem::size_of::<FlowNodeSink_r1>() - 24usize];
+    [
+        "Alignment of FlowNodeSink_r1",
+    ][::core::mem::align_of::<FlowNodeSink_r1>() - 8usize];
+    [
+        "Offset of field: FlowNodeSink_r1::size",
+    ][::core::mem::offset_of!(FlowNodeSink_r1, size) - 0usize];
+    [
+        "Offset of field: FlowNodeSink_r1::ctx",
+    ][::core::mem::offset_of!(FlowNodeSink_r1, ctx) - 8usize];
+    [
+        "Offset of field: FlowNodeSink_r1::add_display_node",
+    ][::core::mem::offset_of!(FlowNodeSink_r1, add_display_node) - 16usize];
+};
+impl Default for FlowNodeSink_r1 {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type FlowNodeSink = FlowNodeSink_r1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct FlowNodeType_r1 {
+    pub size: u32,
+    pub ctx: *mut ::core::ffi::c_void,
+    pub title: FlowStr,
+    pub graph: i32,
+    pub parameters: FlowStr,
+    pub make: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            arguments: FlowStr,
+            sink: *const FlowNodeSink,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
+    pub update: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            nodes: *const *mut ::core::ffi::c_void,
+            count: u32,
+            arguments: FlowStr,
+        ) -> u8,
+    >,
+    pub destroy: ::core::option::Option<
+        unsafe extern "C" fn(ctx: *mut ::core::ffi::c_void),
+    >,
+}
+#[allow(clippy::unnecessary_operation, clippy::identity_op)]
+const _: () = {
+    ["Size of FlowNodeType_r1"][::core::mem::size_of::<FlowNodeType_r1>() - 80usize];
+    [
+        "Alignment of FlowNodeType_r1",
+    ][::core::mem::align_of::<FlowNodeType_r1>() - 8usize];
+    [
+        "Offset of field: FlowNodeType_r1::size",
+    ][::core::mem::offset_of!(FlowNodeType_r1, size) - 0usize];
+    [
+        "Offset of field: FlowNodeType_r1::ctx",
+    ][::core::mem::offset_of!(FlowNodeType_r1, ctx) - 8usize];
+    [
+        "Offset of field: FlowNodeType_r1::title",
+    ][::core::mem::offset_of!(FlowNodeType_r1, title) - 16usize];
+    [
+        "Offset of field: FlowNodeType_r1::graph",
+    ][::core::mem::offset_of!(FlowNodeType_r1, graph) - 32usize];
+    [
+        "Offset of field: FlowNodeType_r1::parameters",
+    ][::core::mem::offset_of!(FlowNodeType_r1, parameters) - 40usize];
+    [
+        "Offset of field: FlowNodeType_r1::make",
+    ][::core::mem::offset_of!(FlowNodeType_r1, make) - 56usize];
+    [
+        "Offset of field: FlowNodeType_r1::update",
+    ][::core::mem::offset_of!(FlowNodeType_r1, update) - 64usize];
+    [
+        "Offset of field: FlowNodeType_r1::destroy",
+    ][::core::mem::offset_of!(FlowNodeType_r1, destroy) - 72usize];
+};
+impl Default for FlowNodeType_r1 {
+    fn default() -> Self {
+        let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
+        unsafe {
+            ::core::ptr::write_bytes(s.as_mut_ptr(), 0, 1);
+            s.assume_init()
+        }
+    }
+}
+pub type FlowNodeType = FlowNodeType_r1;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct FlowComponentInfo_r1 {
     pub size: u32,
     pub id: FlowStr,
@@ -2299,7 +2411,7 @@ impl Default for FlowComponentInfo_r1 {
 pub type FlowComponentInfo = FlowComponentInfo_r1;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct FlowComponentRegistry_r2 {
+pub struct FlowComponentRegistry_r3 {
     pub size: u32,
     pub ctx: *mut ::core::ffi::c_void,
     pub register_media_source: ::core::option::Option<
@@ -2357,49 +2469,60 @@ pub struct FlowComponentRegistry_r2 {
             error: *mut FlowError,
         ) -> i32,
     >,
+    pub register_node_type: ::core::option::Option<
+        unsafe extern "C" fn(
+            ctx: *mut ::core::ffi::c_void,
+            info: *const FlowComponentInfo,
+            type_: *const FlowNodeType,
+            error: *mut FlowError,
+        ) -> i32,
+    >,
 }
 #[allow(clippy::unnecessary_operation, clippy::identity_op)]
 const _: () = {
     [
-        "Size of FlowComponentRegistry_r2",
-    ][::core::mem::size_of::<FlowComponentRegistry_r2>() - 72usize];
+        "Size of FlowComponentRegistry_r3",
+    ][::core::mem::size_of::<FlowComponentRegistry_r3>() - 80usize];
     [
-        "Alignment of FlowComponentRegistry_r2",
-    ][::core::mem::align_of::<FlowComponentRegistry_r2>() - 8usize];
+        "Alignment of FlowComponentRegistry_r3",
+    ][::core::mem::align_of::<FlowComponentRegistry_r3>() - 8usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::size",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, size) - 0usize];
+        "Offset of field: FlowComponentRegistry_r3::size",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, size) - 0usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::ctx",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, ctx) - 8usize];
+        "Offset of field: FlowComponentRegistry_r3::ctx",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, ctx) - 8usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_media_source",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_media_source)
+        "Offset of field: FlowComponentRegistry_r3::register_media_source",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_media_source)
         - 16usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_demuxer",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_demuxer) - 24usize];
+        "Offset of field: FlowComponentRegistry_r3::register_demuxer",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_demuxer) - 24usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_video_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_video_decoder)
+        "Offset of field: FlowComponentRegistry_r3::register_video_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_video_decoder)
         - 32usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_audio_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_audio_decoder)
+        "Offset of field: FlowComponentRegistry_r3::register_audio_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_audio_decoder)
         - 40usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_subtitle_decoder",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_subtitle_decoder)
+        "Offset of field: FlowComponentRegistry_r3::register_subtitle_decoder",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_subtitle_decoder)
         - 48usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_display_node",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_display_node)
+        "Offset of field: FlowComponentRegistry_r3::register_display_node",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_display_node)
         - 56usize];
     [
-        "Offset of field: FlowComponentRegistry_r2::register_property",
-    ][::core::mem::offset_of!(FlowComponentRegistry_r2, register_property) - 64usize];
+        "Offset of field: FlowComponentRegistry_r3::register_property",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_property) - 64usize];
+    [
+        "Offset of field: FlowComponentRegistry_r3::register_node_type",
+    ][::core::mem::offset_of!(FlowComponentRegistry_r3, register_node_type) - 72usize];
 };
-impl Default for FlowComponentRegistry_r2 {
+impl Default for FlowComponentRegistry_r3 {
     fn default() -> Self {
         let mut s = ::core::mem::MaybeUninit::<Self>::uninit();
         unsafe {
@@ -2408,7 +2531,7 @@ impl Default for FlowComponentRegistry_r2 {
         }
     }
 }
-pub type FlowComponentRegistry = FlowComponentRegistry_r2;
+pub type FlowComponentRegistry = FlowComponentRegistry_r3;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct FlowModule_r1 {

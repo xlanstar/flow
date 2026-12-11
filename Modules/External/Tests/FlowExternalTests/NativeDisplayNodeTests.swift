@@ -78,7 +78,8 @@ struct NativeDisplayNodeTests {
             scaledSize: PixelSize(width: 1920, height: 1080),
             properties: properties,
             sourcePeak: 1000,
-            bindings: [.main: spec]
+            bindings: [.main: spec],
+            arguments: ["passes": .int(2)]
         )
         let json = try JSONSerialization.jsonObject(with: Data(context.abiJSON().utf8)) as? NSDictionary
         let expected: NSDictionary = [
@@ -87,6 +88,7 @@ struct NativeDisplayNodeTests {
             "properties": properties.mapValues(\.jsonObject),
             "sourcePeak": 1000,
             "targetPeak": NSNull(),
+            "arguments": ["passes": 2],
             "bindings": ["MAIN": ["width": 4, "height": 2, "pixelFormat": Int(FLOW_DISPLAY_FORMAT_RGB10A2), "offset": ["x": 0.5, "y": -0.25]]],
         ]
         #expect(json == expected)

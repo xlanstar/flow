@@ -7,10 +7,13 @@ public import Foundation
 final class ModuleObject<VTable: ModuleVTable>: @unchecked Sendable {
     let vtable: VTable
     private let lifetime: ModuleLifetime
+    /// Released after this `destroy`: the factory that made the object, e.g. a node's FlowNodeType.
+    private let maker: AnyObject?
 
-    init(_ vtable: VTable, lifetime: ModuleLifetime) {
+    init(_ vtable: VTable, lifetime: ModuleLifetime, maker: AnyObject? = nil) {
         self.vtable = vtable
         self.lifetime = lifetime
+        self.maker = maker
     }
 
     deinit {

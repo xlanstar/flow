@@ -51,11 +51,12 @@ final class Prepared<Value>: @unchecked Sendable {
 }
 
 final class SDKInvertNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
-    let descriptor = NodeDescriptor(id: "\(moduleID).invert", hook: .main, isPointwise: true)
+    let descriptor: NodeDescriptor
     let host: ModuleHost
     private let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
 
-    init(host: ModuleHost) {
+    init(host: ModuleHost, id: String = "\(moduleID).invert") {
+        descriptor = NodeDescriptor(id: id, hook: .main, isPointwise: true)
         self.host = host
     }
 
@@ -77,6 +78,38 @@ final class SDKInvertNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
             table.setTexture(pass.input.texture.gpuResourceID, index: 0)
             table.setTexture(pass.output.gpuResourceID, index: 1)
         }
+    }
+}
+
+/// Makes `passes` nodes that draw as invert; counts its release in "inversion_destroy".
+final class SDKInversionType: NodeType, @unchecked Sendable {
+    // @unchecked Sendable: immutable.
+    let id = "\(moduleID).inversion"
+    let title = "Inversion"
+    let parameters = [
+        NodeParameter(name: "passes", title: "Passes", kind: .number(1...3, isInteger: true), defaultValue: .int(1)),
+        NodeParameter(name: "label", title: "Label", kind: .choice(["a", "b"]), defaultValue: .string("a")),
+    ]
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        count("inversion_destroy")
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+        count("inversion_make")
+        let passes = Int(arguments["passes"]?.double ?? 0)
+        store("inversion_passes", Int64(passes))
+        return (0..<passes).map { _ in SDKInvertNode(host: host, id: id) }
+    }
+
+    func update(_ nodes: [any Metal4ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
+        count("inversion_update")
+        return nodes.count == Int(arguments["passes"]?.double ?? 0)
     }
 }
 

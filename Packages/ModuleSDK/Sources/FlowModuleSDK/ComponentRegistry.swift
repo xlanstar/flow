@@ -39,9 +39,14 @@ public struct ComponentRegistry {
         try register(vtable.register_subtitle_decoder, SubtitleDecoderFactoryBridge.vtable(factory, host: host), id: factory.id)
     }
 
+    /// Both sides list `.displayNodeState`.
+    var passesState: Bool {
+        uses.contains(.displayNodeState) && host.capabilities.contains(.displayNodeState)
+    }
+
     /// Passes `factory` to Flow, which copies it and destroys it once unused; on an error the module keeps it, so its
     /// bridge goes here.
-    private func register<Factory: ModuleVTable>(
+    func register<Factory: ModuleVTable>(
         _ function: ((UnsafeMutableRawPointer?, UnsafePointer<FlowComponentInfo>?, UnsafePointer<Factory>?, UnsafeMutablePointer<FlowError>?) -> Int32)?,
         _ factory: Factory,
         id: String,

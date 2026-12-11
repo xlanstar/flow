@@ -187,7 +187,8 @@ struct ModuleTests {
         #expect(host.subtitleDecoders.map(\.id) == ["com.example.sample.subtitle"])
         #expect(host.displayNodes.map(\.id) == ["invert", "probe", "broken"].map { "com.example.sample.\($0)" })
         #expect(host.properties == [sampleStrength])
-        for name in ["source", "demuxer", "video", "audio", "subtitle", "strength", "invert", "probe", "broken"] {
+        #expect(host.nodeTypes.map(\.id) == ["com.example.sample.inversion"])
+        for name in ["source", "demuxer", "video", "audio", "subtitle", "strength", "inversion", "invert", "probe", "broken"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, "register_\(name) 0")), "\(name)")
         }
         #expect(host.logs.contains(TestHost.LogEntry(.default, "synthetic module activated")))
@@ -201,7 +202,8 @@ struct ModuleTests {
         #expect(host.mediaSources.isEmpty)
         #expect(host.displayNodes.isEmpty)
         #expect(host.properties.isEmpty)
-        for name in ["source", "strength", "invert", "broken"] {
+        #expect(host.nodeTypes.isEmpty)
+        for name in ["source", "strength", "inversion", "invert", "broken"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, "register_\(name) -1")))
         }
         #expect(host.logs.last { $0.message.hasPrefix("register_failure") }?.message

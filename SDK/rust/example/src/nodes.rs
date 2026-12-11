@@ -64,13 +64,14 @@ fn count_drop() {
 // MARK: invert
 
 pub(crate) struct InvertNode {
+    id: String,
     host: ModuleHost,
     kernel: Metal4ComputeKernel,
 }
 
 impl InvertNode {
-    pub(crate) fn new(host: ModuleHost) -> Self {
-        Self { host, kernel: Metal4ComputeKernel::new("flow_invert", 2, 0) }
+    pub(crate) fn new(host: ModuleHost, id: String) -> Self {
+        Self { id, host, kernel: Metal4ComputeKernel::new("flow_invert", 2, 0) }
     }
 }
 
@@ -82,7 +83,7 @@ impl Drop for InvertNode {
 
 impl ShaderNode for InvertNode {
     fn descriptor(&self) -> NodeDescriptor {
-        NodeDescriptor { is_pointwise: true, ..NodeDescriptor::new(id("invert"), Hook::Main) }
+        NodeDescriptor { is_pointwise: true, ..NodeDescriptor::new(self.id.clone(), Hook::Main) }
     }
 
     fn configure(&self, input: &NodeSpec, _context: &NodeContext) -> Result<NodeTextures, ModuleError> {
@@ -104,6 +105,65 @@ impl Metal4ShaderNode for InvertNode {
             table.set_texture(pass.input.texture, 0);
             table.set_texture(pass.output, 1);
         });
+    }
+}
+
+// MARK: inversion
+
+/// Makes `passes` nodes that draw as invert; counts its drop in "inversion_destroy".
+pub(crate) struct InversionType {
+    pub(crate) host: ModuleHost,
+}
+
+impl Drop for InversionType {
+    fn drop(&mut self) {
+        count("inversion_destroy");
+    }
+}
+
+/// `passes` of an entry's arguments; 0 if missing.
+fn passes(arguments: &NodeArguments) -> usize {
+    arguments.get("passes").and_then(PropertyValue::as_f64).unwrap_or(0.0) as usize
+}
+
+impl NodeType for InversionType {
+    fn id(&self) -> &str {
+        "com.example.rust.inversion"
+    }
+
+    fn title(&self) -> &str {
+        "Inversion"
+    }
+
+    fn parameters(&self) -> Vec<NodeParameter> {
+        vec![
+            NodeParameter {
+                name: "passes".into(),
+                title: "Passes".into(),
+                kind: NodeParameterKind::Number { range: 1.0..=3.0, integer: true },
+                default: PropertyValue::Int(1),
+            },
+            NodeParameter {
+                name: "label".into(),
+                title: "Label".into(),
+                kind: NodeParameterKind::Choice(vec!["a".into(), "b".into()]),
+                default: PropertyValue::String("a".into()),
+            },
+        ]
+    }
+
+    fn make(&self, arguments: &NodeArguments) -> Result<Vec<Box<dyn Metal4ShaderNode>>, ModuleError> {
+        count("inversion_make");
+        let passes = passes(arguments);
+        store("inversion_passes", passes as i64);
+        Ok((0..passes)
+            .map(|_| Box::new(InvertNode::new(self.host, id("inversion"))) as Box<dyn Metal4ShaderNode>)
+            .collect())
+    }
+
+    fn update(&self, nodes: &[&dyn Metal4ShaderNode], arguments: &NodeArguments) -> bool {
+        count("inversion_update");
+        nodes.len() == passes(arguments)
     }
 }
 

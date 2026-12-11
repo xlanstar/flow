@@ -1,4 +1,5 @@
 import FlowModuleABI
+import FlowPlayerAPI
 import Foundation
 
 /// One `SDK/conformance/scenarios/<name>.json`: steps on a fresh copy of the module, loaded by Flow's loader with Flow's
@@ -85,9 +86,15 @@ struct ScenarioStep: Decodable {
         case registerAgain, registerNodeAgain
         /// Opens `url` through the module's media source and demuxer, and decodes every track with its decoders.
         case play
-        /// Configures, prepares, and encodes `node` on a 4 × 4 texture of `input`.
+        /// Makes an entry of the node type `type` with `arguments`, normalized as Flow does, off the main thread; its
+        /// nodes are those `render` and `update` take.
+        case make
+        /// Asks the type of the last `make` whether its nodes take `arguments` (normalized); `result` is 1 or 0.
+        case update
+        /// Configures, prepares, and encodes `node`, registered or of the last `make`, on a 4 × 4 texture of `input`.
         case render
-        /// Configures every Metal 4 node at its hook for a 64 × 64 input scaled to 128 × 128, and prepares it.
+        /// Configures every Metal 4 node, registered or made by each node type with its defaults, at its hook for a
+        /// 64 × 64 input scaled to 128 × 128, and prepares it.
         case prepare
         /// As `prepare`, then encodes a frame of each node without bindings through Flow's adapter: no GPU error, every
         /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode in the
@@ -102,12 +109,18 @@ struct ScenarioStep: Decodable {
     var uses: [String]?
     var url: String?
     var node: String?
+    /// `make`'s node type, after `{id}.`.
+    var type: String?
+    /// `make`'s and `update`'s values of the entry, by parameter name.
+    var arguments: [String: ArgumentValue]?
+    /// `make`: the ids of the nodes made, after `{id}.`.
+    var nodes: [String]?
     /// RGBA of `render`'s input, and of every pixel it draws.
     var input: [Float]?
     var output: [Float]?
     /// The action fails with this description.
     var error: String?
-    /// What `registerAgain` returns.
+    /// What `registerAgain` or `update` returns.
     var result: Scenario.Code?
     /// Whether the binary is loaded afterwards.
     var loaded: Bool?
@@ -128,4 +141,22 @@ struct ScenarioStep: Decodable {
     /// `flow_test_counter` and `flow_test_text`.
     var counters: [String: Scenario.Code]?
     var texts: [String: String]?
+}
+
+/// A JSON value of `ScenarioStep.arguments`: a boolean, number, or string.
+struct ArgumentValue: Decodable {
+    let value: PropertyValue
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let bool = try? container.decode(Bool.self) {
+            value = .bool(bool)
+        } else if let int = try? container.decode(Int.self) {
+            value = .int(int)
+        } else if let double = try? container.decode(Double.self) {
+            value = .double(double)
+        } else {
+            value = try .string(container.decode(String.self))
+        }
+    }
 }

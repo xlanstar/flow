@@ -17,15 +17,21 @@ public final class TestDisplayNode: @unchecked Sendable {
     private let metal4: FlowMetal4Node
     /// Both sides list `display.node.state`.
     private let usesState: Bool
+    private let entryArguments: Mutex<[String: PropertyValue]>
 
     /// Reads `vtable`'s strings and runtime interface, valid only during registration.
-    /// - Parameter metal4Refusal: Why `display.node.metal4` cannot be registered, if it cannot.
+    /// - Parameters:
+    ///   - metal4Refusal: Why `display.node.metal4` cannot be registered, if it cannot.
+    ///   - maker: The type whose `make` added the node, released after the node's `destroy`.
+    ///   - arguments: Its entry's.
     init(
         id: String,
         vtable: FlowDisplayNode,
         metal4Refusal: ModuleError?,
         usesState: Bool,
-        lifetime: ModuleLifetime
+        lifetime: ModuleLifetime,
+        maker: AnyObject? = nil,
+        arguments: [String: PropertyValue] = [:]
     ) throws(ModuleError) {
         let descriptor = try NodeDescriptor(id: id, json: vtable.descriptor.string)
         let runtime = vtable.runtime.string
@@ -39,10 +45,21 @@ public final class TestDisplayNode: @unchecked Sendable {
         try require([("prepare", metal4.prepare != nil), ("encode", metal4.encode != nil)], in: "FlowMetal4Node")
         self.id = id
         self.descriptor = descriptor
-        node = ModuleObject(vtable, lifetime: lifetime)
+        node = ModuleObject(vtable, lifetime: lifetime, maker: maker)
         self.metal4 = metal4
         self.usesState = usesState
+        entryArguments = Mutex(arguments)
     }
+
+    /// The arguments of the entry whose `TestNodeType.make` made the node, as `make` or a successful `update` got them,
+    /// which `render` passes in `NodeContext.arguments`; empty for a registered node.
+    public internal(set) var arguments: [String: PropertyValue] {
+        get { entryArguments.withLock { $0 } }
+        set { entryArguments.withLock { $0 = newValue } }
+    }
+
+    /// The module's node, for FlowNodeType.update.
+    var ctx: UnsafeMutableRawPointer? { node.vtable.ctx }
 
     deinit {
         guard pthread_main_np() == 0 else { return }
@@ -146,8 +163,8 @@ public final class TestDisplayNode: @unchecked Sendable {
     }
 
     /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as an
-    /// `rgba16Float` input, `scaledSize` (by default the image's size), `properties`, and an image for each of
-    /// `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of an `rgba16Float` output unwritten,
+    /// `rgba16Float` input, `scaledSize` (by default the image's size), `properties`, the node's `arguments`, and an
+    /// image for each of `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of an `rgba16Float` output unwritten,
     /// and `.incompatible` without Metal 4.
     ///
     /// ```swift
@@ -211,7 +228,9 @@ public final class TestDisplayNode: @unchecked Sendable {
             specs[name] = binding.spec
             try textures.append(Metal4NodeTexture(texture: binding.texture(on: device)))
         }
-        let context = NodeContext(hook: descriptor.hook, scaledSize: scaledSize ?? image.size, properties: properties, bindings: specs)
+        let context = NodeContext(
+            hook: descriptor.hook, scaledSize: scaledSize ?? image.size, properties: properties, bindings: specs, arguments: arguments
+        )
         let configured = try configure(input: image.spec, context: context)
         return try Frame(input: Metal4NodeTexture(texture: image.texture(on: device)), textures: configured, bindings: textures)
     }

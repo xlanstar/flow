@@ -11,6 +11,10 @@ struct JSONFields {
         guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
             throw .invalid("\(what): not a JSON object")
         }
+        self.init(object: object, what)
+    }
+
+    init(object: [String: Any], _ what: String) {
         self.object = object
         self.what = what
     }

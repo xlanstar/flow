@@ -95,6 +95,8 @@ abi_structs!(
     FlowMetal4NodeTexture,
     FlowMetal4NodePass,
     FlowMetal4Node,
+    FlowNodeSink,
+    FlowNodeType,
     FlowComponentInfo,
     FlowComponentRegistry,
     FlowModule,

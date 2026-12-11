@@ -87,6 +87,9 @@ extern "C" {
 #define FLOW_CAP_DISPLAY_NODE_STATE "display.node.state"
 /// FlowComponentRegistry.register_property: properties of the module's own.
 #define FLOW_CAP_VOCABULARY_PROPERTY "vocabulary.property"
+/// FlowComponentRegistry.register_node_type, FlowNodeType, FlowNodeSink: kinds of nodes users add to a list, each entry
+/// with its own arguments.
+#define FLOW_CAP_NODE_TYPE "node.type"
 
 // MARK: Values
 
@@ -760,9 +763,10 @@ typedef struct FlowNodeTextures_r2 {
 ///   {"hook": "main", "isPointwise": true, "readsInput": true, "colorSpace": "nonlinearRGB", "qualityLevels": 1,
 ///    "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
 ///   {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
-///    "sourcePeak": null, "targetPeak": null,
+///    "sourcePeak": null, "targetPeak": null, "arguments": {"passes": 2},
 ///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
-/// Only `hook` is required; the others default to false, true, the hook's color space, 1, [], [], and none. Hooks:
+/// `arguments` are those of the FlowNodeType entry that made the node, {} for a registered node. In the descriptor,
+/// only `hook` is required; the others default to false, true, the hook's color space, 1, [], [], and none. Hooks:
 /// plane(luma), plane(chroma), plane(alpha), plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native,
 /// main, linear, sigmoid, pre-kernel, scale, post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr,
 /// nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#播放狀態).
@@ -849,6 +853,56 @@ typedef struct FlowMetal4Node_r1 {
     FlowMTLResidencySet (*residency_set)(void *ctx);
 } FlowMetal4Node;
 
+// MARK: Node types
+
+/// FlowNodeType.graph: the graph its entries run in, and the list users add them to. Flow refuses
+/// FLOW_NODE_GRAPH_FRAME (render.frame-nodes) with FLOW_ERROR_INCOMPATIBLE while it lacks Frame Graph nodes.
+#define FLOW_NODE_GRAPH_FRAME 0
+/// render.display-nodes.
+#define FLOW_NODE_GRAPH_DISPLAY 1
+
+/// From Flow: where FlowNodeType.make adds the nodes of an entry. Valid only during that `make`.
+typedef struct FlowNodeSink_r1 {
+    uint32_t size;
+    void *ctx;
+    /// A Display Graph node, as FlowComponentRegistry.register_display_node takes one (with its capabilities), under `id`:
+    /// FlowHost.module_id, a dot, and a name, which entries of the type may share. Flow copies it and its runtime
+    /// interface; on an error the module keeps the node. Its `destroy` runs on the main thread once Flow no longer uses
+    /// the entry's nodes, e.g. the entry was removed or made again, as for a registered node after `deactivate`.
+    int32_t (*add_display_node)(void *ctx, FlowStr id, const FlowDisplayNode *node, FlowError *error);
+} FlowNodeSink;
+
+/// A kind of node users add to render.display-nodes (docs/architecture/rendering.md#節點類型與參數), each entry an
+/// instance with its own arguments, e.g. a shader with its settings; registered with
+/// FlowComponentRegistry.register_node_type (FLOW_CAP_NODE_TYPE) and listed in render.node-types. Its nodes run on
+/// FLOW_RUNTIME_METAL4. `title`, `graph`, and `parameters` are read once at registration.
+///
+/// `parameters` is a JSON array of the keys of its entries besides `type` and `bypass`, in order, as MCP lists them in
+/// render.node-types:
+///   [{"name": "passes", "title": "Passes", "kind": "integer", "minimum": 1, "maximum": 3, "default": 1},
+///    {"name": "label", "title": "Label", "kind": "choice", "choices": ["a", "b"], "default": "a"}]
+/// Kinds: boolean, integer and number (with `minimum` and `maximum`, to which values are clamped), and choice (a string
+/// among `choices`); `title` is English. `arguments` is a JSON object of an entry's value of every parameter, by name,
+/// normalized so: {"label": "a", "passes": 2}.
+typedef struct FlowNodeType_r1 {
+    uint32_t size;
+    void *ctx;
+    FlowStr title;
+    /// FLOW_NODE_GRAPH_*.
+    int32_t graph;
+    FlowStr parameters;
+    /// Any thread but the main one, possibly several at once; may block, e.g. to compile: adds the nodes of an entry with
+    /// `arguments` to `sink`, in the order they run within a hook. Fail to leave the entry out; Flow's statistics show
+    /// the message.
+    int32_t (*make)(void *ctx, FlowStr arguments, const FlowNodeSink *sink, FlowError *error);
+    /// Main thread; must not block: 1 if `nodes` (the ctx of each node `make` added for an entry, in order) take the
+    /// entry's changed `arguments` instead of a new `make`. They then receive them in FlowDisplayNode.configure's context
+    /// and must not change what `encode` reads, which an earlier plan may still use. 0 to make the entry again; NULL if
+    /// always.
+    uint8_t (*update)(void *ctx, void *const *nodes, uint32_t count, FlowStr arguments);
+    void (*destroy)(void *ctx);
+} FlowNodeType;
+
 // MARK: Module
 
 /// Identifies a component.
@@ -865,7 +919,7 @@ typedef struct FlowComponentInfo_r1 {
 /// FLOW_ERROR_REVOKED. Each function needs its capability in both FlowHost.capabilities and FlowModule.uses. Flow
 /// copies `info` and the factory, and calls the factory's `destroy` when it no longer uses it, on any thread, after
 /// every other call returned and every object it made was destroyed. On an error the module keeps the factory.
-typedef struct FlowComponentRegistry_r2 {
+typedef struct FlowComponentRegistry_r3 {
     uint32_t size;
     void *ctx;
     int32_t (*register_media_source)(void *ctx, const FlowComponentInfo *info, const FlowMediaSourceFactory *factory,
@@ -893,6 +947,9 @@ typedef struct FlowComponentRegistry_r2 {
     /// `maximum`. `savable` (false if missing) lets settings.json hold it; `summary` is one English sentence.
     /// FLOW_ERROR_DUPLICATE if a property of the name exists.
     int32_t (*register_property)(void *ctx, FlowStr descriptor, FlowError *error);
+    /// FLOW_CAP_NODE_TYPE: a node type whose entries name `info->id` in `type`. FLOW_ERROR_FAILED with the reason if
+    /// `parameters` is invalid, e.g. two of one name or one named `type` or `bypass`.
+    int32_t (*register_node_type)(void *ctx, const FlowComponentInfo *info, const FlowNodeType *type, FlowError *error);
 } FlowComponentRegistry;
 
 /// The module, filled by the entry point.

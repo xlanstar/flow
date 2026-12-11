@@ -40,6 +40,7 @@ flow-module run      # 開一個新的 Flow 載入它
 - **模組**：一個 dylib 與它的 [manifest](#manifest)，打包為 [`.flowmodule`](#flowmodule)。dylib 匯出入口 `flow_module_v0`（0 為 ABI 版本），Flow 在主執行緒呼叫它一次，取得模組。
 - **元件**：模組在 `activate` 註冊的 media source、demuxer、影像／音訊／字幕 decoder 與 Display Graph 節點。Flow 有多個實作可選時依偏好順序逐一嘗試，外部模組預設排在內建模組之後（見 manifest 的 `placement`）；`make`、`open` 失敗時改試下一個。
 - **Property**：模組也可登記自己的 Property（capability `vocabulary.property`），如節點的強度或開關：名稱同元件 id 的規則，可寫在 `settings.json`（`savable`）、經 MCP 與 `input.conf` 設定，停用時撤銷。Swift 為 `components.register(PropertyDescriptor(name:kind:savable:summary:))`，Rust 為 `components.register_property(PropertyDescriptor { .. })`，C 為 `register_property` 的 JSON（見 `flow_module.h`）；型別為 bool、int、double（可設範圍，超出時取最近的值）、string 與 choice。
+- **節點類型**：使用者在清單 `render.display-nodes` 加入、各帶參數的節點（如一個 shader 加上它的設定），見[節點類型](#節點類型)。
 - **Capability 與 `uses`**：每種元件屬於一個 capability（如 `media.source`、`video.decoder`）。註冊 Flow 或模組的 `uses` 缺少的 capability 會失敗，訊息說明是哪一邊缺。Swift 的 `uses` 與 Rust 的 `USES` 預設為 SDK 支援的全部，要排除某些或加上 `x-` capability 時才覆寫；C 與 C++ 在 `FlowModule.uses` 列出。
 - **元件 id**：模組 id（manifest 的 `id`）加 `.` 與名稱，如 `com.example.hello.source`，否則註冊失敗。Swift 以 `host.componentID("source")`、Rust 以 `host.component_id("source")` 組成，C 為 `FlowHost.module_id` 加名稱。
 - **執行緒**：元件的方法在 Flow 的背景執行緒呼叫，可阻塞；只有 `cancel` 可能來自任何執行緒，用來讓阻塞中的呼叫盡快返回。節點的規則見 [Display Graph 節點](#display-graph-節點)。各方法的細節寫在 SDK 的文件註解與 `flow_module.h`。
@@ -459,6 +460,30 @@ target_link_libraries(Hello PRIVATE FlowModule::ABI "-framework Metal" "-framewo
 set_target_properties(Hello PROPERTIES CXX_VISIBILITY_PRESET hidden OBJCXX_VISIBILITY_PRESET hidden)
 ```
 
+### 節點類型
+
+固定節點（上述）以模組自己的 Property 控制；要讓使用者把節點加進清單、每一項帶自己的參數（同一類型可加多次），改註冊節點類型（capability `node.type`）：
+
+- **類型**：`id`（同元件 id）、`title`（英文）與 `parameters`（數值、布林或選項，各有名稱、標題與預設值；數值需有範圍，超出時取最近的值，`type` 與 `bypass` 為保留名稱）。類型出現在 `render.node-types`，`render.display-nodes` 的項目以 `type` 指名它。
+- **`make`**：在主執行緒以外呼叫，可阻塞（如編譯），可能同時多個；收到該項目正規化後的參數，依序回傳在 hook 內執行的節點（同上的節點，id 可在項目間重複）。失敗即略過該項目，原因列在統計。Flow 不再使用該項目的節點時（如移除項目）在主執行緒釋放它們。
+- **`update`**：參數改變時在主執行緒呼叫，不可阻塞，回答 `make` 交出的節點能否沿用；沿用的節點在 `configure` 的 `context.arguments` 收到新參數，否則 Flow 重新 `make`。預設不沿用。
+- **寫法**：Swift 實作 `NodeType`，以 `components.register(_:)` 註冊；Rust 實作 `NodeType`，`make` 回傳 `Box<dyn Metal4ShaderNode>`，以 `components.register_node_type` 註冊；C 為 `FlowNodeType` 與 `register_node_type`，`make` 經 `FlowNodeSink.add_display_node` 交出節點（見 `flow_module.h`）。測試時 `TestHost` 的 `nodeType(_:)`／`node_type` 同 Flow 檢查參數，`make` 在另一個執行緒執行。
+
+```swift
+struct Passes: NodeType {
+    let host: ModuleHost
+    var id: String { host.componentID("passes") }
+    var title: String { "Passes" }
+    var parameters: [NodeParameter] {
+        [NodeParameter(name: "count", title: "Count", kind: .number(1...3, isInteger: true), defaultValue: .int(1))]
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+        (0..<Int(arguments["count"]?.double ?? 1)).map { _ in InvertNode(host: host) }
+    }
+}
+```
+
 ## 測試
 
 兩種測試互補：**單元測試**以各語言的假 Flow 直接呼叫模組，快、可逐一檢查元件；**`flow-module test`** 以 Flow 本身的載入器載入打包好的 `.flowmodule`，檢查任何模組都應通過的項目。
@@ -505,7 +530,7 @@ struct HelloTests {
     ```
 
 - `capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`storage` 為 `storageDirectory()` 的資料夾；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowMetalLibrary` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
-- `mediaSource("source")`、`demuxer(_:)`、`videoDecoder(_:)`、`audioDecoder(_:)`、`subtitleDecoder(_:)`、`displayNode(_:)` 以不含模組 id 的名稱取得註冊的元件，`mediaSources` 等為全部；`open(_:)` 同 Flow 依 scheme 選 media source。decoder 會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
+- `mediaSource("source")`、`demuxer(_:)`、`videoDecoder(_:)`、`audioDecoder(_:)`、`subtitleDecoder(_:)`、`displayNode(_:)`、`nodeType(_:)` 以不含模組 id 的名稱取得註冊的元件，`mediaSources` 等為全部；`open(_:)` 同 Flow 依 scheme 選 media source。decoder 會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
 - `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`TestImage` 為 `rgba16Float` 的輸入，`hook` 取自 descriptor，`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿 `rgba16Float` 的輸出即失敗。
 - `encodeAllocations` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
 - 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如尺寸不同的 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。

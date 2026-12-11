@@ -51,6 +51,11 @@ enum {
     COUNTER_PROBE_STATES,
     COUNTER_PROBE_STATE_RELEASE_OFF_MAIN,
     COUNTER_PROBE_STATES_AT_DESTROY,
+    COUNTER_REGISTER_INVERSION,
+    COUNTER_INVERSION_MAKE,
+    COUNTER_INVERSION_PASSES,
+    COUNTER_INVERSION_UPDATE,
+    COUNTER_INVERSION_DESTROY,
     COUNTER_COUNT
 };
 
@@ -62,7 +67,8 @@ static const char *const counter_names[COUNTER_COUNT] = {
     "probe_prepare", "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y",
     "probe_binding_multiplier", "probe_input_offset_x", "probe_input_multiplier", "probe_uniforms", "probe_headroom",
     "probe_frame_info_length", "probe_frame", "probe_scratch", "probe_state", "probe_states",
-    "probe_state_release_off_main", "probe_states_at_destroy",
+    "probe_state_release_off_main", "probe_states_at_destroy", "register_inversion", "inversion_make", "inversion_passes",
+    "inversion_update", "inversion_destroy",
 };
 
 static _Atomic int64_t counters[COUNTER_COUNT];
@@ -361,6 +367,64 @@ static const FlowDisplayNode broken_node = {
     broken_configure,        NULL, &broken_metal4,               node_destroy,
 };
 
+// MARK: inversion
+
+#ifndef TEST_INVERT_ONLY
+
+/// `passes` of an entry's arguments; 0 if missing.
+static int64_t inversion_passes(FlowStr arguments) {
+    @autoreleasepool {
+        NSData *data = [NSData dataWithBytes:arguments.data length:(NSUInteger)arguments.length];
+        id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        id passes = [object isKindOfClass:[NSDictionary class]] ? object[@"passes"] : nil;
+        return [passes isKindOfClass:[NSNumber class]] ? [passes longLongValue] : 0;
+    }
+}
+
+static int32_t inversion_make(void *ctx, FlowStr arguments, const FlowNodeSink *sink, FlowError *error) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_INVERSION_MAKE);
+    int64_t passes = inversion_passes(arguments);
+    store(COUNTER_INVERSION_PASSES, passes);
+    for (int64_t index = 0; index < passes; index++) {
+        int32_t result = sink->add_display_node(sink->ctx, FLOW_STR("com.example.synthetic.inversion"), &invert_node, error);
+        if (result != FLOW_OK) {
+            invert_node.destroy(invert_node.ctx);
+            return result;
+        }
+    }
+    return FLOW_OK;
+}
+
+static uint8_t inversion_update(void *ctx, void *const *nodes, uint32_t node_count, FlowStr arguments) {
+    (void)ctx;
+    (void)nodes;
+    synthetic_check_alive();
+    count(COUNTER_INVERSION_UPDATE);
+    return node_count == inversion_passes(arguments);
+}
+
+static void inversion_destroy(void *ctx) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_INVERSION_DESTROY);
+}
+
+static const FlowNodeType inversion_type = {
+    sizeof(FlowNodeType),
+    NULL,
+    FLOW_STR("Inversion"),
+    FLOW_NODE_GRAPH_DISPLAY,
+    FLOW_STR("[{\"name\": \"passes\", \"title\": \"Passes\", \"kind\": \"integer\", \"minimum\": 1, \"maximum\": 3, "
+             "\"default\": 1}, {\"name\": \"label\", \"title\": \"Label\", \"kind\": \"choice\", \"choices\": [\"a\", \"b\"], "
+             "\"default\": \"a\"}]"),
+    inversion_make,
+    inversion_update,
+    inversion_destroy,
+};
+#endif
+
 // MARK: Registration
 
 static const FlowDisplayNode unknown_runtime_node = {
@@ -400,6 +464,19 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
         strcpy(library_path + path.length, name);
     }
     host->error_clear(host->ctx, &error);
+#ifndef TEST_INVERT_ONLY
+    // A registry of a Flow before register_node_type ends before it.
+    if (registry->size >= offsetof(FlowComponentRegistry, register_node_type) + sizeof(registry->register_node_type)) {
+        FlowComponentInfo info = {sizeof(FlowComponentInfo), FLOW_STR("com.example.synthetic.inversion"), NULL, 0};
+        int32_t result = registry->register_node_type(registry->ctx, &info, &inversion_type, &error);
+        store(COUNTER_REGISTER_INVERSION, result);
+        if (result != FLOW_OK) {
+            synthetic_registration_failed(error.message);
+            inversion_destroy(NULL);
+        }
+        host->error_clear(host->ctx, &error);
+    }
+#endif
     store(COUNTER_REGISTER_INVERT, register_node("com.example.synthetic.invert", &invert_node, 1));
 #ifdef TEST_INVERT_ONLY
     return;

@@ -1,5 +1,5 @@
 {
-  "summary": "Flow refuses component and node ids, and property names, that do not start with the manifest's id and a dot.",
+  "summary": "Flow refuses component, node, and node type ids, and property names, that do not start with the manifest's id and a dot.",
   "spec": true,
   "manifest": { "id": "{id}x" },
   "steps": [
@@ -12,7 +12,8 @@
         "audio.decoder": [],
         "subtitle.decoder": [],
         "display.node": [],
-        "vocabulary.property": []
+        "vocabulary.property": [],
+        "node.type": []
       },
       "counters": {
         "register_source": "FLOW_ERROR_FAILED",
@@ -33,6 +34,7 @@
       },
       "texts": { "register_failure": "component id \"{id}.broken\" must start with \"{id}x.\" (the manifest's id and a dot)" }
     },
-    { "do": "check", "uses": ["vocabulary.property"], "counters": { "register_strength": "FLOW_ERROR_FAILED" } }
+    { "do": "check", "uses": ["vocabulary.property"], "counters": { "register_strength": "FLOW_ERROR_FAILED" } },
+    { "do": "check", "uses": ["node.type"], "counters": { "register_inversion": "FLOW_ERROR_FAILED" } }
   ]
 }

@@ -1,9 +1,10 @@
 //! Display Graph nodes, as flow_module.h's FlowDisplayNode carries them, run by Flow's Metal 4 runtime.
 
-use crate::abi::{AbiStruct, bytes, drop_context, guard, into_context, report, slice};
+use crate::abi::{AbiStruct, bytes, drop_context, flow_str, guard, into_context, report, slice};
 use crate::error::ModuleError;
 use crate::host::ModuleHost;
 use crate::media::PixelSize;
+use crate::registry::ComponentVTable;
 use flow_module_sdk_sys::*;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{MTL4ComputeCommandEncoder, MTLDevice, MTLPixelFormat, MTLResidencySet, MTLTexture};
@@ -230,10 +231,13 @@ pub struct NodeContext {
     pub target_peak: Option<f64>,
     /// The textures of `NodeDescriptor::bindings`, by name.
     pub bindings: BTreeMap<String, NodeSpec>,
+    /// The arguments of the entry whose `NodeType::make` made the node, as `make` or `update` got them; empty for a
+    /// registered node.
+    pub arguments: BTreeMap<String, PropertyValue>,
 }
 
 impl NodeContext {
-    /// At `hook`, with no properties, peaks, or bindings; set those as fields.
+    /// At `hook`, with no properties, peaks, bindings, or arguments; set those as fields.
     pub fn new(hook: Hook, scaled_size: PixelSize) -> Self {
         Self {
             hook,
@@ -242,6 +246,7 @@ impl NodeContext {
             source_peak: None,
             target_peak: None,
             bindings: BTreeMap::new(),
+            arguments: BTreeMap::new(),
         }
     }
 }
@@ -280,6 +285,35 @@ pub trait Metal4ShaderNode: ShaderNode {
     /// runs the node; keep it until the node is dropped. `None` if none.
     fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
         None
+    }
+}
+
+/// What `NodeType::make` returns.
+impl ShaderNode for Box<dyn Metal4ShaderNode> {
+    fn descriptor(&self) -> NodeDescriptor {
+        (**self).descriptor()
+    }
+
+    fn configure(&self, input: &NodeSpec, context: &NodeContext) -> Result<NodeTextures, ModuleError> {
+        (**self).configure(input, context)
+    }
+
+    fn set_quality(&self, level: u32) {
+        (**self).set_quality(level);
+    }
+}
+
+impl Metal4ShaderNode for Box<dyn Metal4ShaderNode> {
+    fn prepare(&self, device: &ProtocolObject<dyn MTLDevice>) -> Result<(), ModuleError> {
+        (**self).prepare(device)
+    }
+
+    fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4NodePass<'_>) {
+        (**self).encode(encoder, pass);
+    }
+
+    fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
+        (**self).residency_set()
     }
 }
 
@@ -713,6 +747,40 @@ pub(crate) fn metal4_vtable<N: Metal4ShaderNode>() -> FlowMetal4Node {
 /// `ctx` is the bridge's.
 unsafe fn bridge<'a, N>(ctx: *mut c_void) -> &'a ShaderNodeBridge<N> {
     unsafe { &*ctx.cast::<ShaderNodeBridge<N>>() }
+}
+
+/// The node of a FlowDisplayNode's `ctx` that `NodeType::make` returned.
+///
+/// # Safety
+/// `ctx` is the bridge of a `Box<dyn Metal4ShaderNode>`, valid for `'a`.
+pub(crate) unsafe fn made_node<'a>(ctx: *mut c_void) -> &'a dyn Metal4ShaderNode {
+    unsafe { &*bridge::<Box<dyn Metal4ShaderNode>>(ctx).node }
+}
+
+/// Passes `node` to Flow through `pass`, `register_display_node` or `FlowNodeSink.add_display_node`, which take its id
+/// and copy it; on an error the module keeps it, so it is destroyed here.
+pub(crate) fn pass_display_node<N: Metal4ShaderNode>(
+    node: N,
+    host: ModuleHost,
+    passes_state: bool,
+    pass: impl FnOnce(FlowStr, *const FlowDisplayNode, *mut FlowError) -> i32,
+) -> Result<(), ModuleError> {
+    let descriptor = node.descriptor();
+    let json = descriptor
+        .abi_json()
+        .ok_or_else(|| ModuleError::failed(format!("Flow runs no nodes at the hook of {}", descriptor.id)))?;
+    let metal4 = metal4_vtable::<N>();
+    let vtable = FlowDisplayNode {
+        runtime: metal4_runtime(),
+        descriptor: flow_str(&json),
+        runtime_interface: ptr::from_ref(&metal4).cast(),
+        ..display_node_vtable(node, host, descriptor.quality_levels, passes_state)
+    };
+    let result = host.check(|error| pass(flow_str(&descriptor.id), &vtable, error));
+    if result.is_err() {
+        vtable.destroy();
+    }
+    result
 }
 
 #[cfg(test)]

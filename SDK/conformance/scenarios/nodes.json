@@ -1,5 +1,5 @@
 {
-  "summary": "Each Metal 4 node the module registers configures at its hook for a 64 × 64 input scaled to 128 × 128, and prepares.",
+  "summary": "Each Metal 4 node the module registers, or that each of its node types makes with its defaults, configures at its hook for a 64 × 64 input scaled to 128 × 128, and prepares.",
   "uses": ["display.node.metal4"],
   "steps": [{ "do": "activate" }, { "do": "prepare" }]
 }

@@ -28,7 +28,7 @@ enum NativeDisplayNode {
     /// Wraps `node` for its runtime; `metal4Refusal` is why `display.node.metal4` cannot be registered, if it cannot;
     /// `usesState`: both sides list `display.node.state`.
     static func make(
-        info: ComponentInfo,
+        id: String,
         node: ModuleObject<FlowDisplayNode>,
         metal4Refusal: String?,
         usesState: Bool,
@@ -36,7 +36,7 @@ enum NativeDisplayNode {
     ) throws(NativeModuleError) -> any RenderNode {
         let vtable = node.vtable
         guard vtable.configure != nil else { throw .missingFunction("FlowDisplayNode.configure") }
-        let descriptor = try NodeDescriptor(id: info.id, json: vtable.descriptor.string)
+        let descriptor = try NodeDescriptor(id: id, json: vtable.descriptor.string)
         if descriptor.qualityLevels > 1, vtable.set_quality == nil { throw .missingFunction("FlowDisplayNode.set_quality") }
         let runtime = vtable.runtime.string
         guard runtime == FLOW_RUNTIME_METAL4 else { throw .incompatible("runtime \(runtime) is unknown") }
@@ -275,6 +275,7 @@ extension NodeContext {
             "properties": properties.mapValues(\.jsonObject),
             "sourcePeak": sourcePeak ?? NSNull(),
             "targetPeak": targetPeak ?? NSNull(),
+            "arguments": arguments.mapValues(\.jsonObject),
             "bindings": Dictionary(uniqueKeysWithValues: bindings.map { ($0.key.rawValue, $0.value.jsonObject) }),
         ]
         // JSONSerialization raises on a value JSON cannot hold, such as NaN.

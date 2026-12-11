@@ -216,6 +216,9 @@ public struct NodeContext: Sendable, Hashable {
     public var targetPeak: Double?
     /// The textures of `NodeDescriptor.bindings`, by name.
     public var bindings: [String: NodeSpec]
+    /// The arguments of the entry whose `NodeType.make` made the node, as `make` or `update` got them; empty for a
+    /// registered node.
+    public var arguments: [String: PropertyValue]
 
     public init(
         hook: Hook,
@@ -223,7 +226,8 @@ public struct NodeContext: Sendable, Hashable {
         properties: [String: PropertyValue] = [:],
         sourcePeak: Double? = nil,
         targetPeak: Double? = nil,
-        bindings: [String: NodeSpec] = [:]
+        bindings: [String: NodeSpec] = [:],
+        arguments: [String: PropertyValue] = [:]
     ) {
         self.hook = hook
         self.scaledSize = scaledSize
@@ -231,6 +235,7 @@ public struct NodeContext: Sendable, Hashable {
         self.sourcePeak = sourcePeak
         self.targetPeak = targetPeak
         self.bindings = bindings
+        self.arguments = arguments
     }
 }
 
@@ -414,6 +419,9 @@ extension FlowDisplayNode: ModuleVTable {}
 extension FlowMetal4Node: ABIStruct {}
 extension FlowMetal4NodeTexture: ABIStruct {}
 extension FlowMetal4NodePass: ABIStruct {}
+extension FlowNodeSink: ABIStruct {}
+extension FlowNodeType: ABIStruct {}
+extension FlowNodeType: ModuleVTable {}
 
 extension Hook {
     /// Names in flow_module.h.

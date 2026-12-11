@@ -13,6 +13,7 @@ extension FlowVideoDecoderFactory: ModuleVTable {}
 extension FlowAudioDecoderFactory: ModuleVTable {}
 extension FlowSubtitleDecoderFactory: ModuleVTable {}
 extension FlowDisplayNode: ModuleVTable {}
+extension FlowNodeType: ModuleVTable {}
 
 /// A factory the module registered. `destroy` runs when the last holder lets go, so after every call returned; the
 /// objects it made hold it too, so after they are destroyed.
@@ -22,10 +23,13 @@ final class ModuleObject<VTable: ModuleVTable>: @unchecked Sendable {
     private let owned = Atomic<Bool>(true)
     /// Holds `FlowModule.destroy` off until after this `destroy`.
     private let lifetime: ModuleLifetime
+    /// Released after this `destroy`: the factory that made the object, e.g. a node's FlowNodeType.
+    private let maker: AnyObject?
 
-    init(_ vtable: VTable, lifetime: ModuleLifetime) {
+    init(_ vtable: VTable, lifetime: ModuleLifetime, maker: AnyObject? = nil) {
         self.vtable = vtable
         self.lifetime = lifetime
+        self.maker = maker
     }
 
     /// Leaves `destroy` to the module, as for a factory Flow did not take.

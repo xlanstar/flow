@@ -101,8 +101,8 @@ struct FlowModuleABITests {
         FlowVideoDecoderConfiguration(), FlowVideoDecoderFactory(), FlowPCMFormat(), FlowPCMSink(), FlowAudioDecoder(),
         FlowAudioDecoderConfiguration(), FlowAudioDecoderFactory(), FlowASSEvent(), FlowBitmapRect(), FlowBitmapEvent(),
         FlowSubtitleEventSink(), FlowSubtitleDecoder(), FlowSubtitleDecoderFactory(), FlowNodeSpec(), FlowScratchTexture(),
-        FlowNodeTextures(), FlowDisplayNode(), FlowMetal4NodeTexture(), FlowMetal4NodePass(), FlowMetal4Node(),
-        FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
+        FlowNodeTextures(), FlowDisplayNode(), FlowMetal4NodeTexture(), FlowMetal4NodePass(), FlowMetal4Node(), FlowNodeSink(),
+        FlowNodeType(), FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
     ] as [Any]).map { swiftLayout($0) })
 
     static func swiftLayout<T>(_ value: T) -> (String, StructLayout) {

@@ -55,8 +55,10 @@ fn bindings() -> Vec<Layout> {
     FlowMetal4NodeTexture { size, texture, offset_x, offset_y, multiplier }
     FlowMetal4NodePass { size, input, input_offset_x, input_offset_y, input_multiplier, bindings, binding_count, output, uniforms, uniform_address, uniform_length, headroom, frame_info, frame_info_length, scratch, scratch_count, state }
     FlowMetal4Node { size, prepare, encode, residency_set }
+    FlowNodeSink { size, ctx, add_display_node }
+    FlowNodeType { size, ctx, title, graph, parameters, make, update, destroy }
     FlowComponentInfo { size, id, schemes, scheme_count }
-    FlowComponentRegistry { size, ctx, register_media_source, register_demuxer, register_video_decoder, register_audio_decoder, register_subtitle_decoder, register_display_node, register_property }
+    FlowComponentRegistry { size, ctx, register_media_source, register_demuxer, register_video_decoder, register_audio_decoder, register_subtitle_decoder, register_display_node, register_property, register_node_type }
     FlowModule { size, ctx, uses, use_count, activate, deactivate, destroy }
     }
 }

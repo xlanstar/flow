@@ -10,6 +10,7 @@
       "counters": { "module_destroy": 1, "factory_destroy": 5, "used_after_destroy": 0 }
     },
     { "do": "check", "uses": ["display.node.metal4"], "counters": { "node_destroy": 3, "node_destroy_off_main": 0 } },
+    { "do": "check", "uses": ["node.type"], "counters": { "inversion_destroy": 1 } },
     {
       "do": "activate",
       "error": "retired until Flow restarts",

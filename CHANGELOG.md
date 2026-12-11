@@ -36,6 +36,7 @@
 - Rust 模組 SDK：`USES` 預設為全部 capability，`host.component_id`、`host.make_shader_library`、`Metal4ComputeKernel`、`pass.store_uniform` 同 Swift SDK；feature `testing` 的 `TestHost::new::<MyModule>()` 從 `flowmodule.json` 取模組 id，同 Flow 檢查註冊並驅動各元件，範本的測試改放 `tests/` 並使用它；`Metal4NodeObject` 保存節點自己的 residency set、buffer 與 texture，不必寫 `unsafe`；`NodeContext::new` 供測試呼叫 `configure`；re-export 的 `objc2-metal` 開啟 barrier 所需的 feature
 - 第三方模組的 Display Graph 節點可在 `configure` 回傳此次畫面組成的狀態（`NodeTextures.state`，capability `display.node.state`，C 為 `FlowNodeTextures.state` 與 `state_release`），`encode` 從 `pass.state` 讀取：舊的組成在 GPU 用完前讀到的一律是自己的值，不必以 atomic 存在節點上；Property 改變時以新的狀態重畫
 - 第三方模組可登記自己的 Property（capability `vocabulary.property`；Swift 與 Rust SDK 為 `PropertyDescriptor`，C 為 `register_property` 的 JSON）：bool、int、double（可設範圍）、string 或 choice，名稱以模組 id 開頭，可保存在 `settings.json`、經 MCP 與 `input.conf` 設定，節點以 `properties` 讀取，如節點的開關與強度；模組停用時撤銷。`FlowModuleSDKTesting` 與 Rust 的 `TestHost` 同 Flow 檢查並列出登記的 Property
+- 第三方模組可註冊節點類型（capability `node.type`；Swift 與 Rust SDK 為 `NodeType`，C 為 `register_node_type` 與 `FlowNodeType`）：`render.display-nodes` 的每一項各帶參數（數值、布林或選項），模組的 `make` 在背景依參數建立節點，參數改變時可由 `update` 沿用而不重建。`FlowModuleSDKTesting` 與 Rust 的 `TestHost` 同 Flow 檢查參數並在另一個執行緒 `make`，`flow-module test` 加入建立、沿用與繪製的情境
 
 ### Improvement
 

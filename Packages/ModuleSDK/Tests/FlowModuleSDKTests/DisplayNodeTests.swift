@@ -91,7 +91,7 @@ struct DisplayNodeTests {
         try node("invert").setQuality(0)
         try node("probe").setQuality(1)
         #expect(host.logs.filter { $0.message.hasPrefix("probe_quality") } == [TestHost.LogEntry(.info, "probe_quality 1")])
-        #expect(try RawRegistry.register(SampleInvertNode.init) == false)
+        #expect(try RawRegistry.register { SampleInvertNode(host: $0) } == false)
         #expect(try RawRegistry.register(SampleProbeNode.init) == true)
     }
 

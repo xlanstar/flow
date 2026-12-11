@@ -83,7 +83,7 @@ flowchart LR
 
 ## 節點類型與參數
 
-使用者加入的是節點類型，清單每一項以參數建立一個實例：Frame Graph 的在 `render.frame-nodes`，Display Graph 的在 `render.display-nodes`（依類型的 `graph`）；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本、同一使用者 shader 以不同參數用兩次）。類型只差在來源：模組提供的，或使用者匯入的檔案（使用者 shader，見 [UserShaders](modules.md#usershaders)），核心不分。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊（`render.scale` 等依 `descriptor.id` 選擇，id 重複時拋 `.duplicate`）、以全域 Property（`render.sharpen`，可以 `input.conf`、`cycle` 操作，清單的實例不能）設定；`render.node-types` 只列 `NodeType`。
+使用者加入的是節點類型，清單每一項以參數建立一個實例：Frame Graph 的在 `render.frame-nodes`，Display Graph 的在 `render.display-nodes`（依類型的 `graph`）；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本、同一使用者 shader 以不同參數用兩次）。類型只差在來源：模組提供的（含第三方模組經 C ABI 註冊的，見[外部模組](modules.md#外部模組)），或使用者匯入的檔案（使用者 shader，見 [UserShaders](modules.md#usershaders)），核心不分。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊（`render.scale` 等依 `descriptor.id` 選擇，id 重複時拋 `.duplicate`）、以全域 Property（`render.sharpen`，可以 `input.conf`、`cycle` 操作，清單的實例不能）設定；`render.node-types` 只列 `NodeType`。
 
 ```swift
 // FlowModuleAPI；經 ComponentRegistry.register(_:) 註冊，id 重複時拋 .duplicate

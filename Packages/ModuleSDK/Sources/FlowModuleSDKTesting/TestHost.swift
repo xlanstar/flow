@@ -42,6 +42,7 @@ public final class TestHost {
     public private(set) var audioDecoders: [TestAudioDecoderFactory] = []
     public private(set) var subtitleDecoders: [TestSubtitleDecoderFactory] = []
     public private(set) var displayNodes: [TestDisplayNode] = []
+    public private(set) var nodeTypes: [TestNodeType] = []
     /// Properties of the current activation, in registration order, as Flow read them.
     public private(set) var properties: [PropertyDescriptor] = []
 
@@ -157,6 +158,7 @@ public final class TestHost {
     public func audioDecoder(_ name: String) -> TestAudioDecoderFactory? { audioDecoders.first { $0.id == componentID(name) } }
     public func subtitleDecoder(_ name: String) -> TestSubtitleDecoderFactory? { subtitleDecoders.first { $0.id == componentID(name) } }
     public func displayNode(_ name: String) -> TestDisplayNode? { displayNodes.first { $0.id == componentID(name) } }
+    public func nodeType(_ name: String) -> TestNodeType? { nodeTypes.first { $0.id == componentID(name) } }
     public func property(_ name: String) -> PropertyDescriptor? { properties.first { $0.name == componentID(name) } }
 
     private func componentID(_ name: String) -> String { "\(moduleID).\(name)" }
@@ -222,6 +224,7 @@ public final class TestHost {
         audioDecoders = []
         subtitleDecoders = []
         displayNodes = []
+        nodeTypes = []
         properties = []
     }
 
@@ -251,6 +254,8 @@ public final class TestHost {
     fileprivate func add(_ factory: TestAudioDecoderFactory) { audioDecoders.append(factory) }
     fileprivate func add(_ factory: TestSubtitleDecoderFactory) { subtitleDecoders.append(factory) }
     fileprivate func add(_ node: TestDisplayNode) { displayNodes.append(node) }
+
+    fileprivate func add(_ type: TestNodeType) { nodeTypes.append(type) }
 
     /// Registers a property the module passed, as Flow's registry does.
     fileprivate func registerProperty(_ json: String) throws(ModuleError) {
@@ -473,6 +478,20 @@ final class RegistryState {
                     id: id,
                     vtable: node,
                     metal4Refusal: host.refusal(of: .displayNodeMetal4),
+                    usesState: host.refusal(of: .displayNodeState) == nil,
+                    lifetime: lifetime
+                ))
+            }
+        }
+        flow.register_node_type = { ctx, info, type, error in
+            RegistryState.register(ctx, .nodeType, info, type, error) { host, id, _, type, lifetime throws(ModuleError) in
+                // Before the type holds the vtable: on an error the module keeps it.
+                guard !host.nodeTypes.contains(where: { $0.id == id }) else { throw ModuleError(.duplicate, "\(id) is registered") }
+                try host.add(TestNodeType(
+                    id: id,
+                    vtable: type,
+                    idPrefix: host.moduleID + ".",
+                    displayRefusal: host.refusal(of: .displayNode) ?? host.refusal(of: .displayNodeMetal4),
                     usesState: host.refusal(of: .displayNodeState) == nil,
                     lifetime: lifetime
                 ))

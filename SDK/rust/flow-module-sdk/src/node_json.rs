@@ -82,12 +82,12 @@ impl NodeContext {
             "sourcePeak": self.source_peak,
             "targetPeak": self.target_peak,
             "bindings": bindings,
+            "arguments": self.arguments.iter().map(|(name, value)| (name.clone(), Value::from(value))).collect::<Map<_, _>>(),
         })
         .to_string()
     }
 }
 
-#[cfg(feature = "testing")]
 impl From<&PropertyValue> for Value {
     fn from(value: &PropertyValue) -> Self {
         match value {
@@ -124,6 +124,12 @@ impl NodeContext {
             source_peak: fields.number("sourcePeak")?,
             target_peak: fields.number("targetPeak")?,
             bindings,
+            arguments: fields
+                .object("arguments")?
+                .into_iter()
+                .flatten()
+                .map(|(name, value)| (name.clone(), value.into()))
+                .collect(),
         })
     }
 }

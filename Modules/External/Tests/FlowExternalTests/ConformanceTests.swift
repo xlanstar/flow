@@ -34,9 +34,9 @@ struct ConformanceTests {
         #expect(try Scenario.all(in: checkout).map(\.name) == scenarios.map(\.name))
     }
 
-    /// SyntheticModule.c without nodes: the scenarios of display.node.metal4 are skipped.
+    /// SyntheticModule.c without nodes: the scenarios of display.node.metal4 and node.type are skipped.
     @Test(arguments: specNames) func cModule(_ name: String) async throws {
-        try await expectConformance(name, of: TestModule(), skipping: ["node-pass"])
+        try await expectConformance(name, of: TestModule(), skipping: ["node-pass", "node-type"])
     }
 
     @Test(arguments: generalNames) func cModuleGeneral(_ name: String) async throws {
@@ -385,12 +385,12 @@ struct ConformanceTests {
         return module
     }
 
-    /// `name` passes, fails as `failing` says, or is skipped if it is in `skipping`, which need display.node.metal4;
+    /// `name` passes, fails as `failing` says, or is skipped if it is in `skipping`, for the capabilities it uses;
     /// with no Metal 4 GPU, a scenario that renders or prepares is skipped.
     private func expectConformance(_ name: String, of fixture: TestModule, skipping: Set<String> = [], failing: [String: String] = [:]) async throws {
         let outcome = try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario(name))
         let expected: Outcome = if skipping.contains(name) {
-            .skipped("the module does not use display.node.metal4")
+            try .skipped("the module does not use \(scenario(name).uses?.joined(separator: ", ") ?? "")")
         } else if let reason = failing[name] {
             .failed(reason)
         } else {

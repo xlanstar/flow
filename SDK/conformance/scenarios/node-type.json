@@ -1,0 +1,24 @@
+{
+  "summary": "Flow makes entries of the module's node type through its adapter, off the main thread: make adds passes invert nodes, which draw on the GPU, and update keeps them while passes stays.",
+  "spec": true,
+  "uses": ["node.type", "display.node.metal4"],
+  "steps": [
+    { "do": "activate", "registered": { "node.type": ["inversion"] } },
+    {
+      "do": "make",
+      "type": "inversion",
+      "arguments": { "passes": 2.4, "label": "c" },
+      "nodes": ["inversion", "inversion"],
+      "counters": { "inversion_make": 1, "inversion_passes": 2 }
+    },
+    { "do": "update", "arguments": { "passes": 2, "label": "b" }, "result": 1, "counters": { "inversion_update": 1 } },
+    { "do": "update", "arguments": { "passes": 3 }, "result": 0, "counters": { "inversion_update": 2 } },
+    {
+      "do": "render",
+      "node": "inversion",
+      "input": [0.25, 0.5, 0.75, 1],
+      "output": [0.75, 0.5, 0.25, 1],
+      "counters": { "invert_prepare": 1, "invert_encode": 1 }
+    }
+  ]
+}

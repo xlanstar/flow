@@ -5,27 +5,11 @@ extension ComponentRegistry {
     /// Needs `.displayNode` and `.displayNodeMetal4`. Flow keeps the node until the module is deactivated, every
     /// pipeline that ran it is released, and the GPU finished every frame that ran it.
     public func register(_ node: some Metal4ShaderNode) throws(ModuleError) {
-        let descriptor = node.descriptor
-        guard descriptor.hook.abiName != nil else { throw ModuleError(.failed, "Flow runs no nodes at the hook of \(descriptor.id)") }
-        let passesState = uses.contains(.displayNodeState) && host.capabilities.contains(.displayNodeState)
-        var flow = ShaderNodeBridge.vtable(node, host: host, passesState: passesState)
-        guard let function = vtable.register_display_node else {
-            flow.destroy?(flow.ctx)
-            throw ModuleError(.incompatible, "Flow cannot register display nodes")
-        }
-        let arena = ABIArena()
-        var info = FlowComponentInfo.empty()
-        info.id = arena.str(descriptor.id)
-        flow.runtime = arena.str(FLOW_RUNTIME_METAL4)
-        flow.descriptor = arena.str(descriptor.abiJSON)
-        do {
-            try withUnsafePointer(to: ShaderNodeBridge.metal4) { metal4 throws(ModuleError) in
-                flow.runtime_interface = UnsafeRawPointer(metal4)
-                try host.check { function(vtable.ctx, &info, &flow, $0) }
-            }
-        } catch {
-            flow.destroy?(flow.ctx)
-            throw error
+        guard let function = vtable.register_display_node else { throw ModuleError(.incompatible, "Flow cannot register display nodes") }
+        try ShaderNodeBridge.pass(node, host: host, passesState: passesState) { id, node, error in
+            var info = FlowComponentInfo.empty()
+            info.id = id
+            return function(vtable.ctx, &info, node, error)
         }
     }
 }
@@ -46,6 +30,34 @@ class ShaderNodeBridge {
     func prepare(device: any MTLDevice) throws { preconditionFailure("abstract") }
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) { preconditionFailure("abstract") }
     func residencySet() -> (any MTLResidencySet)? { preconditionFailure("abstract") }
+    var shaderNode: any Metal4ShaderNode { preconditionFailure("abstract") }
+
+    /// Passes `node` to Flow through `function`, `register_display_node` or `FlowNodeSink.add_display_node`, which take
+    /// its id and copy it; on an error the module keeps it, so its bridge goes here.
+    static func pass(
+        _ node: some Metal4ShaderNode,
+        host: ModuleHost,
+        passesState: Bool,
+        to function: (FlowStr, UnsafePointer<FlowDisplayNode>, UnsafeMutablePointer<FlowError>) -> Int32
+    ) throws(ModuleError) {
+        let descriptor = node.descriptor
+        guard descriptor.hook.abiName != nil else { throw ModuleError(.failed, "Flow runs no nodes at the hook of \(descriptor.id)") }
+        var flow = vtable(node, host: host, passesState: passesState)
+        let arena = ABIArena()
+        defer { withExtendedLifetime(arena) {} }
+        let id = arena.str(descriptor.id)
+        flow.runtime = arena.str(FLOW_RUNTIME_METAL4)
+        flow.descriptor = arena.str(descriptor.abiJSON)
+        do {
+            try withUnsafePointer(to: metal4) { metal4 throws(ModuleError) in
+                flow.runtime_interface = UnsafeRawPointer(metal4)
+                try host.check { function(id, &flow, $0) }
+            }
+        } catch {
+            flow.destroy?(flow.ctx)
+            throw error
+        }
+    }
 
     /// The node's FlowDisplayNode, without the `runtime`, `descriptor`, and `runtime_interface` that are read only at
     /// registration.
@@ -109,4 +121,5 @@ private final class TypedMetal4ShaderNodeBridge<Node: Metal4ShaderNode>: ShaderN
     override func prepare(device: any MTLDevice) throws { try node.prepare(device: device) }
     override func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) { node.encode(encoder, pass: pass) }
     override func residencySet() -> (any MTLResidencySet)? { node.residencySet }
+    override var shaderNode: any Metal4ShaderNode { node }
 }

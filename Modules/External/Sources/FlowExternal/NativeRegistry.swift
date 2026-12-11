@@ -20,7 +20,7 @@ final class NativeRegistry {
     /// The struct the module may keep a pointer to; never freed, like the image.
     let vtable: UnsafeMutablePointer<FlowComponentRegistry>
     /// Each factory registered holds it.
-    private let lifetime: Unmanaged<ModuleLifetime>
+    let lifetime: Unmanaged<ModuleLifetime>
     /// Releases display nodes on the main thread.
     let releases: MainThreadRelease
     /// Each registration refused once its arguments were read, as `<id>: <reason>`; for the conformance runner.
@@ -65,7 +65,7 @@ final class NativeRegistry {
         registry.register_display_node = { ctx, info, node, error in
             NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_DISPLAY_NODE, info, node) { this, registry, info, node in
                 try registry.register(NativeDisplayNode.make(
-                    info: info,
+                    id: info.id,
                     node: node,
                     metal4Refusal: this.refusal(of: FLOW_CAP_DISPLAY_NODE_METAL4),
                     usesState: this.refusal(of: FLOW_CAP_DISPLAY_NODE_STATE) == nil,
@@ -75,6 +75,11 @@ final class NativeRegistry {
         }
         registry.register_property = { ctx, descriptor, error in
             NativeRegistry.report(into: error, NativeRegistry.registerProperty(ctx, descriptor))
+        }
+        registry.register_node_type = { ctx, info, type, error in
+            NativeRegistry.report(into: error, NativeRegistry.register(ctx, FLOW_CAP_NODE_TYPE, info, type) { this, registry, info, type in
+                try registry.register(NativeNodeType(id: info.id, type: type, registry: this))
+            })
         }
         vtable.initialize(to: registry)
         vtable.pointee.ctx = Unmanaged.passUnretained(self).toOpaque()
@@ -91,11 +96,7 @@ final class NativeRegistry {
     ) -> (code: Int32, message: String?) {
         guard pthread_main_np() != 0 else { return (FLOW_ERROR_FAILED, "registry called off the main thread") }
         guard let ctx, let info, let factory else { return (FLOW_ERROR_FAILED, "NULL argument") }
-        // Covering only `size` and `ctx`: the module left `size` unset.
-        let size = UnsafeRawPointer(factory).load(as: UInt32.self)
-        guard size > 2 * MemoryLayout<UnsafeRawPointer>.size else {
-            return (FLOW_ERROR_FAILED, "\(VTable.typedefName).size is \(size); set it to sizeof(\(VTable.typedefName))")
-        }
+        if let problem = unsetSize(factory) { return (FLOW_ERROR_FAILED, problem) }
         // Read on the main thread, checked above.
         nonisolated(unsafe) let vtable = VTable(reading: factory)
         let componentInfo: ComponentInfo
@@ -133,8 +134,22 @@ final class NativeRegistry {
         return result
     }
 
+    /// Why `vtable`'s `size` is unset: it covers only `size` and `ctx`; `nil` if set.
+    nonisolated static func unsetSize<VTable: ABIStruct>(_ vtable: UnsafePointer<VTable>) -> String? {
+        let size = UnsafeRawPointer(vtable).load(as: UInt32.self)
+        guard size <= 2 * MemoryLayout<UnsafeRawPointer>.size else { return nil }
+        return "\(VTable.typedefName).size is \(size); set it to sizeof(\(VTable.typedefName))"
+    }
+
+    /// Why `id` cannot be a component's: it must start with `prefix`, the module's id and a dot; `nil` if it can.
+    nonisolated static func idProblem(_ id: String, prefix: String) -> String? {
+        // One namespace across Flow and every module: e.g. `render.scale` names a node by its id.
+        if id.hasPrefix(prefix), id.count > prefix.count { return nil }
+        return #"component id "\#(id)" must start with "\#(prefix)" (the manifest's id and a dot)"#
+    }
+
     /// Returns the code, with the message set in `error`.
-    private nonisolated static func report(into error: UnsafeMutablePointer<FlowError>?, _ result: (code: Int32, message: String?)) -> Int32 {
+    nonisolated static func report(into error: UnsafeMutablePointer<FlowError>?, _ result: (code: Int32, message: String?)) -> Int32 {
         if let message = result.message { withFlowStr(message) { NativeHost.set(error, $0) } }
         return result.code
     }
@@ -150,10 +165,7 @@ extension NativeRegistry {
     ) -> (code: Int32, message: String?) {
         guard let registry else { return (FLOW_ERROR_REVOKED, "the module is deactivated") }
         if let refusal = refusal(of: capability) { return (FLOW_ERROR_INCOMPATIBLE, refusal) }
-        // One namespace across Flow and every module: e.g. `render.scale` names a node by its id.
-        guard info.id.hasPrefix(idPrefix), info.id.count > idPrefix.count else {
-            return (FLOW_ERROR_FAILED, #"component id "\#(info.id)" must start with "\#(idPrefix)" (the manifest's id and a dot)"#)
-        }
+        if let problem = Self.idProblem(info.id, prefix: idPrefix) { return (FLOW_ERROR_FAILED, problem) }
         let object = ModuleObject(vtable, lifetime: lifetime.takeUnretainedValue())
         do {
             try register(self, registry, info, object)
@@ -176,7 +188,7 @@ extension NativeRegistry {
     }
 
     /// The code and message of a registration that threw `error`.
-    private static func failure(_ error: any Error) -> (code: Int32, message: String?) {
+    nonisolated static func failure(_ error: any Error) -> (code: Int32, message: String?) {
         if case .incompatible(let reason) = error as? NativeModuleError { return (FLOW_ERROR_INCOMPATIBLE, reason) }
         return switch error as? RegistrationError {
         case .duplicate(let id): (FLOW_ERROR_DUPLICATE, "\(id) is registered")

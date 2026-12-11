@@ -65,6 +65,7 @@ final class SampleModule: FlowModule {
         registered("audio") { try components.register(SampleAudioDecoderFactory()) }
         registered("subtitle") { try components.register(SampleSubtitleDecoderFactory()) }
         registered("strength") { try components.register(sampleStrength) }
+        registered("inversion") { try components.register(SampleInversionType(host: host)) }
         registered("invert") { try components.register(SampleInvertNode(host: host)) }
         registered("probe") { try components.register(SampleProbeNode(host: host)) }
         registered("broken") { try components.register(SampleBrokenNode(host: host)) }
@@ -476,8 +477,13 @@ final class Prepared<Value: Sendable>: Sendable {
 }
 
 final class SampleInvertNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
-    let descriptor = NodeDescriptor(id: "\(sampleModuleID).invert", hook: .main, isPointwise: true)
+    let descriptor: NodeDescriptor
     private let kernel = Metal4ComputeKernel(function: "flow_invert", textures: 2)
+
+    init(host: ModuleHost, id: String = "\(sampleModuleID).invert") {
+        descriptor = NodeDescriptor(id: id, hook: .main, isPointwise: true)
+        super.init(host: host)
+    }
 
     /// Invert.metallib in the bundle's resources; `nil` without them.
     static func library(_ host: ModuleHost) -> URL? {
@@ -501,6 +507,38 @@ final class SampleInvertNode: SampleNode, Metal4ShaderNode, @unchecked Sendable 
             table.setTexture(pass.input.texture.gpuResourceID, index: 0)
             table.setTexture(pass.output.gpuResourceID, index: 1)
         }
+    }
+}
+
+/// Makes `passes` nodes that draw as invert; logs its release as "inversion_destroy".
+final class SampleInversionType: NodeType, @unchecked Sendable {
+    // @unchecked Sendable: immutable.
+    let id = "\(sampleModuleID).inversion"
+    let title = "Inversion"
+    let parameters = [
+        NodeParameter(name: "passes", title: "Passes", kind: .number(1...3, isInteger: true), defaultValue: .int(1)),
+        NodeParameter(name: "label", title: "Label", kind: .choice(["a", "b"]), defaultValue: .string("a")),
+    ]
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        host.count("inversion_destroy")
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any Metal4ShaderNode] {
+        host.count("inversion_make")
+        let passes = Int(arguments["passes"]?.double ?? 0)
+        host.record("inversion_passes", passes)
+        return (0..<passes).map { _ in SampleInvertNode(host: host, id: id) }
+    }
+
+    func update(_ nodes: [any Metal4ShaderNode], with arguments: [String: PropertyValue]) -> Bool {
+        host.count("inversion_update")
+        return nodes.count == Int(arguments["passes"]?.double ?? 0)
     }
 }
 

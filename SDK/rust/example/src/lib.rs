@@ -167,6 +167,7 @@ impl FlowModule for RustModule {
         Capability::DISPLAY_NODE,
         Capability::DISPLAY_NODE_METAL4,
         Capability::VOCABULARY_PROPERTY,
+        Capability::NODE_TYPE,
         Capability("x-unknown-to-flow"),
     ];
 
@@ -206,7 +207,8 @@ impl FlowModule for RustModule {
                 summary: "Strength of the example's nodes, 0 ... 100 (clamped).".into(),
             }),
         );
-        registered("invert", components.register_display_node(nodes::InvertNode::new(host)));
+        registered("inversion", components.register_node_type(nodes::InversionType { host }));
+        registered("invert", components.register_display_node(nodes::InvertNode::new(host, id("invert"))));
         registered("probe", components.register_display_node(nodes::ProbeNode::new(id("probe"))));
         registered("broken", components.register_display_node(nodes::BrokenNode));
         Ok(())
