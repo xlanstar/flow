@@ -396,12 +396,12 @@ flowchart LR
 - **資料表示**：資料平面（`Packet`、`VideoFrame`、PCM、overlay、vsync、`DisplayTarget`、`DisplayCounters`）與媒體描述（`VideoFormat`、`AudioFormat`、`Track`、`ColorInfo`）為 struct，不配置。控制平面為 UTF-8 JSON：Property／Command 的值（同 `settings.json` 與 MCP 的 `PropertyValue` 編碼）、vocabulary 的描述、`NodeType` 的參數、`NodeDescriptor`、`NodeContext`、`DisplayPlan`、`player` 的 get、set、observe 與 event。JSON 只增加 key，讀取端忽略不認得的 key，語意的變更以 capability 區分。`FlowExternal` 以 `JSONSerialization` 手寫對應，`FlowModuleAPI` 不加 `Codable`（size）。
 - **執行緒**：`async` 方法（`preparePipeline`、`FrameSource.next`）改為 completion，恰好呼叫一次、可在任何執行緒，adapter 以 continuation 接回。
 - **兩階段開啟**：`FlowMediaSource` 加 `connect`（同 `MediaSource.connect()`，見[中斷](../docs/architecture/engine.md#中斷)）；ABI 0 的來源在 `open` 內完成連線，連線中無法取消。
-- **涵蓋**：其餘元件：字幕 renderer、audio output、presenter、display、image 與 frame runtime（sampler、Frame Graph 的節點與 `NodeType` 見[節點與 Property](#節點與-property)）；另有 Command、按鍵綁定、`player`、UI（`NSView *` 交給 `register(_:name:title:nsView:)`）與計數器。presenter 與 display、frame runtime 先以 `x-` capability 提供。
-- **Metal 4 節點**：`metal4` 的節點介面與 SDK 見[外部模組](../docs/architecture/modules.md#外部模組)；sampler 見[節點與 Property](#節點與-property)。
+- **涵蓋**：其餘元件：字幕 renderer、audio output、presenter、display、image 與 frame runtime（sampler、Frame Graph 的節點與 `NodeType` 見[節點](#節點)）；另有 Command、按鍵綁定、`player`、UI（`NSView *` 交給 `register(_:name:title:nsView:)`）與計數器。presenter 與 display、frame runtime 先以 `x-` capability 提供。
+- **Metal 4 節點**：`metal4` 的節點介面與 SDK 見[外部模組](../docs/architecture/modules.md#外部模組)；sampler 見[節點](#節點)。
 
-##### 節點與 Property
+##### 節點
 
-隨節點模型重構（見[節點類型與參數](#節點類型與參數)）做；Property 已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。各以新的 capability 追加，新 struct 從 `_r1` 起，`FlowComponentRegistry` 每次在結尾追加函式即修訂號加一；Swift 與 Rust SDK 各加對應的協定、bridge 與 `TestHost`，conformance 各加情境。
+隨節點模型重構（見[節點類型與參數](#節點類型與參數)）做。各以新的 capability 追加，新 struct 從 `_r1` 起，`FlowComponentRegistry` 每次在結尾追加函式即修訂號加一；Swift 與 Rust SDK 各加對應的協定、bridge 與 `TestHost`，conformance 各加情境。
 
 - **`NodeType`**（`node.type`）：`register_node_type` 與 `FlowNodeType`（title、graph、parameters 的 JSON，`.file` 不收；`make` 在 main actor 以外、可阻塞，經 Flow 的 `FlowNodeSink` 交出節點（`add_display_node`、`add_frame_node`，只在 `make` 期間有效、graph 不符即錯誤）；選用的 `update` 在主執行緒收 `make` 交出的節點 ctx 與新參數、不阻塞）；`NodeContext` 的 JSON 加 `arguments`。adapter 先檢查 `NodeType.parameterProblem`，有問題即回 `FLOW_ERROR_FAILED` 並說明，不交給註冊（其 `preconditionFailure` 只防內建類型的程式錯誤）。
 - **Sampler**（`display.sampler.metal4`）：descriptor 的 `isSampler` 為 true 時，`runtime_interface` 為 `FlowMetal4Sampler`：`prepare` 填入模組持有到 `destroy` 的 `MTLLibrary`、函式名稱與選用的 function constants，`encode` 在 Render 執行緒收此 plan 的狀態（`display.node.state`，同 `FlowMetal4NodePass.state`，釋放同[外部模組](../docs/architecture/modules.md#外部模組)的狀態）並寫 uniforms（不阻塞、不配置）。adapter 實作 `Metal4SamplerNode`，同 `FlowEffects` 以 static linking 連入 `flow_display`。runtime 的 pipeline 快取鍵改由節點提供（`Metal4SamplerNode.functionKey`，預設為型別與 id）：函式隨實例參數改變的節點把參數放進鍵；adapter 為模組 id、節點 id 與實例的參數，模組對同一組須給同一函式。先以原型確認：`flow-module build` 編出的 metallib 能否連入、不同版本的 Metal toolchain 能否連結與失敗的方式、經 C 傳入的 constants、Rust 與 C 交出的 library 的所有權；不可行就不做。

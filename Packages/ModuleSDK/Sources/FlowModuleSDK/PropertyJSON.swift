@@ -14,9 +14,11 @@ extension PropertyDescriptor {
             object["minimum"] = range?.lowerBound
             object["maximum"] = range?.upperBound
         case .double(let value, let range):
-            object.merge(["type": "double", "default": value]) { $1 }
-            object["minimum"] = range?.lowerBound
-            object["maximum"] = range?.upperBound
+            // JSON has no infinity or NaN: an infinite bound is the same as none, and a missing default Flow refuses by name.
+            object["type"] = "double"
+            object["default"] = value.isFinite ? value : nil
+            object["minimum"] = range.map(\.lowerBound).flatMap { $0.isFinite ? $0 : nil }
+            object["maximum"] = range.map(\.upperBound).flatMap { $0.isFinite ? $0 : nil }
         case .string(let value):
             object.merge(["type": "string", "default": value]) { $1 }
         case .choice(let value, let choices):

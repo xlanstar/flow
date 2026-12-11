@@ -73,9 +73,13 @@ impl PropertyDescriptor {
                 ("int", json!(default))
             }
             PropertyKind::Double { default, range } => {
+                // JSON has no infinity: an infinite bound is the same as none.
                 if let Some(range) = range {
-                    object["minimum"] = json!(range.start());
-                    object["maximum"] = json!(range.end());
+                    for (key, bound) in [("minimum", range.start()), ("maximum", range.end())] {
+                        if !bound.is_infinite() {
+                            object[key] = json!(bound);
+                        }
+                    }
                 }
                 ("double", json!(default))
             }
@@ -154,11 +158,15 @@ impl PropertyDescriptor {
     }
 }
 
-/// An integer as Flow reads one: any number without a fraction.
+/// An integer as Flow reads one: an `i64`, or a number without a fraction in its range.
 #[cfg(feature = "testing")]
 fn integer(value: &Value) -> Option<i64> {
+    const LIMIT: f64 = 9_223_372_036_854_775_808.0; // 2^63
     value.as_i64().or_else(|| {
-        value.as_f64().filter(|number| number.fract() == 0.0 && number.abs() < 9.2e18).map(|number| number as i64)
+        value
+            .as_f64()
+            .filter(|number| number.fract() == 0.0 && (-LIMIT..LIMIT).contains(number))
+            .map(|number| number as i64)
     })
 }
 
@@ -238,6 +246,10 @@ mod tests {
                 "property: default is not an integer",
             ),
             (
+                r#"{"name": "com.example.test.x", "summary": "X.", "type": "int", "default": 0, "maximum": 9223372036854775808}"#,
+                "property: maximum is not an integer",
+            ),
+            (
                 r#"{"name": "com.example.test.x", "summary": "X.", "type": "int", "default": 0, "minimum": 2, "maximum": 1}"#,
                 "property: minimum is above maximum",
             ),
@@ -269,6 +281,20 @@ mod tests {
                 "{json}"
             );
         }
+    }
+
+    /// JSON has no infinity or NaN: an infinite bound is left out, a NaN default is refused as in Flow.
+    #[test]
+    fn non_finite_numbers() {
+        let read = |kind| {
+            let property =
+                PropertyDescriptor { name: "com.example.test.x".into(), kind, savable: false, summary: "X.".into() };
+            PropertyDescriptor::from_abi_json(&property.abi_json(), "com.example.test.").map(|property| property.kind)
+        };
+        let positive = PropertyKind::Double { default: 1.0, range: Some(0.0..=f64::INFINITY) };
+        assert_eq!(read(positive.clone()), Ok(positive));
+        let nan = PropertyKind::Double { default: f64::NAN, range: None };
+        assert_eq!(read(nan), Err(ModuleError::failed("property: default is not a number")));
     }
 
     /// Flow reads a whole number as an integer.

@@ -47,6 +47,7 @@ fn flow_reads_each_kind_as_written() {
         property("gain", PropertyKind::Double { default: 2.0, range: None }),
         property("label", PropertyKind::String { default: String::new() }),
         property("mode", PropertyKind::Choice { default: "best".into(), choices: vec!["fast".into(), "best".into()] }),
+        property("limits", PropertyKind::Int { default: 0, range: Some(i64::MIN..=i64::MAX) }),
     ];
     for property in &properties {
         register(property.clone()).unwrap();

@@ -24,6 +24,8 @@ struct PropertyTests {
         PropertyDescriptor(name: "com.example.sample.level", kind: .int(default: -2, range: -5...5), summary: "Level."),
         PropertyDescriptor(name: "com.example.sample.strength", kind: .double(default: 0.5, range: 0...1), summary: "Strength."),
         PropertyDescriptor(name: "com.example.sample.gain", kind: .double(default: 2), summary: "Gain."),
+        PropertyDescriptor(name: "com.example.sample.limits", kind: .int(default: 0, range: .min ... .max), summary: "Limits."),
+        PropertyDescriptor(name: "com.example.sample.positive", kind: .double(default: 1, range: 0 ... .infinity), summary: "Positive."),
         PropertyDescriptor(name: "com.example.sample.label", kind: .string(default: ""), summary: "Label."),
         PropertyDescriptor(name: "com.example.sample.mode", kind: .choice(default: "best", choices: ["fast", "best"]), summary: "Mode."),
     ])
@@ -43,6 +45,10 @@ struct PropertyTests {
         (#"{"name": "com.example.sample.x", "summary": "X.", "type": "time"}"#, "property: unknown type time"),
         (#"{"name": "com.example.sample.x", "summary": "X.", "type": "bool", "default": 1}"#, "property: default is not a boolean"),
         (#"{"name": "com.example.sample.x", "summary": "X.", "type": "int", "default": 0.5}"#, "property: default is not an integer"),
+        (
+            #"{"name": "com.example.sample.x", "summary": "X.", "type": "int", "default": 0, "maximum": 9223372036854775808}"#,
+            "property: maximum is not an integer"
+        ),
         (#"{"name": "com.example.sample.x", "summary": "X.", "type": "int", "default": 0, "minimum": 2, "maximum": 1}"#, "property: minimum is above maximum"),
         (
             #"{"name": "com.example.sample.x", "summary": "X.", "type": "double", "default": 2, "maximum": 1}"#,
@@ -58,6 +64,14 @@ struct PropertyTests {
     ])
     func jsonFailsAsInFlow(_ json: String, _ message: String) {
         #expect(throws: ModuleError(.failed, message)) { try PropertyDescriptor(json: json, namePrefix: Self.prefix) }
+    }
+
+    /// JSON has no NaN; Flow then names the default rather than a missing name.
+    @Test func nonFiniteDefaultIsNotANumber() {
+        let property = PropertyDescriptor(name: "com.example.sample.x", kind: .double(default: .nan), summary: "X.")
+        #expect(throws: ModuleError(.failed, "property: default is not a number")) {
+            try PropertyDescriptor(json: property.abiJSON, namePrefix: Self.prefix)
+        }
     }
 
     @Test func registersUntilDeactivated() throws {

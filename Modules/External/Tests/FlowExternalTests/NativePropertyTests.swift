@@ -58,6 +58,19 @@ struct NativePropertyTests {
         #expect(properties[1].normalize(propertyValue: .int(-9)) == .int(-5))
     }
 
+    /// Integers are read exactly, so SDKs may write a range to the type's limits.
+    @Test func integersReachTheirLimits() {
+        let registry = makeRegistry()
+        let json = #"""
+        {"name": "com.example.synthetic.count", "type": "int", "default": 9223372036854775807, \#
+        "minimum": -9223372036854775808, "maximum": 9223372036854775807, "summary": "Count."}
+        """#
+        #expect(register(json, with: registry).code == FLOW_OK)
+        let count = registrar.vocabulary.properties.first
+        #expect(count?.defaultValue.propertyValue == .int(.max))
+        #expect(count?.normalize(propertyValue: .int(.min)) == .int(.min))
+    }
+
     @Test func otherTypes() {
         let registry = makeRegistry()
         for json in [
@@ -92,6 +105,10 @@ struct NativePropertyTests {
         (#"{"name": "com.example.synthetic.x", "summary": "X.", "type": "time"}"#, "property: unknown type time"),
         (#"{"name": "com.example.synthetic.x", "summary": "X.", "type": "bool", "default": 1}"#, "property: default is not a boolean"),
         (#"{"name": "com.example.synthetic.x", "summary": "X.", "type": "int", "default": 0.5}"#, "property: default is not an integer"),
+        (
+            #"{"name": "com.example.synthetic.x", "summary": "X.", "type": "int", "default": 0, "maximum": 9223372036854775808}"#,
+            "property: maximum is not an integer"
+        ),
         (
             #"{"name": "com.example.synthetic.x", "summary": "X.", "type": "int", "default": 0, "minimum": 2, "maximum": 1}"#,
             "property: minimum is above maximum"

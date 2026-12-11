@@ -188,7 +188,9 @@ struct JSONFields {
     func int(_ key: String) throws(ModuleError) -> Int? {
         try value(key, "an integer") { value in
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
-            return Int(exactly: number.doubleValue)
+            // Not through Double, which cannot hold Int.max; the comparison refuses an unsigned one above it.
+            guard !CFNumberIsFloatType(number) else { return Int(exactly: number.doubleValue) }
+            return number == NSNumber(value: number.int64Value) ? number.intValue : nil
         }
     }
 
