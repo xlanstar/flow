@@ -58,23 +58,21 @@ struct DisplayNodeTests {
     }
 
     /// docs/architecture/rendering.md#hook-points: statistics list the nodes in the order they run, each in its pass,
-    /// and a user shader whose hook the picture never reaches with why, while the video plays on.
+    /// and an instance whose hook the picture never reaches with why, while the video plays on.
     @Test func statisticsListDisplayNodesAndUnfiredHooks() async throws {
-        let harness = Harness(nodes: [
-            MockShaderNode("second", at: .main, userOrder: 1),
-            MockShaderNode("linear", at: .linear, userOrder: 0),
-            MockShaderNode("first", at: .main, userOrder: 0),
-            MockShaderNode("module", at: .scaled),
-            MockShaderNode("module-main", at: .main),
-        ])
+        let harness = Harness(
+            nodes: [MockShaderNode("module", at: .scaled), MockShaderNode("module-main", at: .main)],
+            nodeTypes: [MockDisplayNodeType("linear", at: [.linear]), MockDisplayNodeType("first"), MockDisplayNodeType("second")]
+        )
+        try DisplayNodeInstanceTests.set(harness, ["linear", "first", "second"].map { DisplayNodeInstanceTests.entry($0) })
         try await harness.start()
-        #expect(await harness.wait { harness.renders > 3 })
+        #expect(await harness.wait { harness.renders > 3 && DisplayNodeInstanceTests.nodeIDs(harness).count == 4 })
         let plan = try #require(harness.session.displayPlan)
         #expect(Self.nodeIDs(plan) == ["module-main", "first", "second", "module"])
         let nodes = harness.player.statistics.nodes
         #expect(nodes.map(\.id) == ["module-main", "first", "second", "linear", "module"])
         #expect(nodes.map(\.position) == [
-            .display(hook: "main", entry: nil), .display(hook: "main", entry: 0), .display(hook: "main", entry: 1),
+            .display(hook: "main", entry: nil), .display(hook: "main", entry: 1), .display(hook: "main", entry: 2),
             .display(hook: "linear", entry: 0), .display(hook: "scaled", entry: nil),
         ])
         let passes = nodes.map(\.pass)
@@ -84,55 +82,52 @@ struct DisplayNodeTests {
         await harness.session.shutdown()
     }
 
-    /// PIPE-10: a node's GPU time is its pass's, which a sampler shares with the built-in steps of its fused pass; a user
-    /// shader's node carries the shader's name, so rows follow the shader, not its place in the list.
+    /// PIPE-10: a node's GPU time is its pass's, which a sampler shares with the built-in steps of its fused pass; an
+    /// instance's node carries its type, so rows follow the instance's type, not only its place in the list.
     @Test func statisticsReportEachNodesPassTime() async throws {
-        let harness = Harness(nodes: [
-            MockShaderNode("a.glsl#0@main", at: .main, userOrder: 0, userShader: "a.glsl"),
-            MockShaderNode("lanczos", at: .scale, isSampler: true),
-        ])
+        let harness = Harness(nodes: [MockShaderNode("lanczos", at: .scale, isSampler: true)], nodeTypes: [MockDisplayNodeType("a")])
+        try DisplayNodeInstanceTests.set(harness, [DisplayNodeInstanceTests.entry("a")])
         try harness.player.set(.renderScale, to: "lanczos")
         try await harness.start(paused: true)
-        #expect(await harness.wait { harness.session.state == .ready })
+        #expect(await harness.wait { harness.session.state == .ready && DisplayNodeInstanceTests.nodeIDs(harness) == ["a", "lanczos"] })
         let plan = try #require(harness.session.displayPlan)
-        #expect(Self.nodeIDs(plan) == ["a.glsl#0@main", "lanczos"])
         #expect(harness.player.statistics.nodes.allSatisfy { $0.gpuFrames == 0 && $0.gpuTime == 0 }, "Untimed")
 
         harness.runtime.passTimes.withLock { times in
             times = plan.passes.indices.map { DisplayPassTime(frames: 10, time: UInt64($0 + 1) * 1_000_000) }
         }
         let nodes = harness.player.statistics.nodes
-        #expect(nodes.map(\.id) == ["a.glsl#0@main", "lanczos"])
+        #expect(nodes.map(\.id) == ["a", "lanczos"])
         let shader = nodes[0]
         let pass = try #require(shader.pass)
-        #expect(shader.userShader == "a.glsl")
+        #expect(shader.type == "a")
         #expect(shader.gpuFrames == 10)
         #expect(shader.gpuTime == UInt64(pass + 1) * 1_000_000)
         #expect(!shader.sharesPass)
         let sampler = nodes[1]
         let samplerPass = try #require(sampler.pass)
-        #expect(sampler.userShader == nil)
+        #expect(sampler.type == nil)
         #expect(sampler.gpuTime == UInt64(samplerPass + 1) * 1_000_000)
         #expect(sampler.sharesPass)
         await harness.session.shutdown()
     }
 
-    /// PIPE-09: a user shader whose passes together ran past the time a frame shows (here 30 fps: 33.3 ms) in each of the
+    /// PIPE-09: an instance whose passes together ran past the time a frame shows (here 30 fps: 33.3 ms) in each of the
     /// latest timed frames is bypassed with all its passes while playback goes on; a value only another node reads does
     /// not retry it.
     @Test func slowNodesAreBypassed() async throws {
         let strength = PropertyKey<Double>("test.strength")
-        let harness = Harness(media: Self.outlastingMedia, nodes: [
-            MockShaderNode("slow.glsl#0@main", at: .main, userOrder: 0, userShader: "slow.glsl"),
-            MockShaderNode("slow.glsl#1@main", at: .main, userOrder: 0, userShader: "slow.glsl"),
-            MockShaderNode("module", at: .scaled, properties: [strength.name]),
-        ])
+        let harness = Harness(
+            media: Self.outlastingMedia,
+            nodes: [MockShaderNode("module", at: .scaled, properties: [strength.name])],
+            nodeTypes: [MockDisplayNodeType("slow", at: [.main, .main])]
+        )
         try harness.player.makeRegistrar(owner: "module").register(PropertyDescriptor(strength, default: 0.5, summary: "Strength."))
+        try DisplayNodeInstanceTests.set(harness, [DisplayNodeInstanceTests.entry("slow")])
         try await harness.start()
-        #expect(await harness.wait { harness.renders > 3 })
+        #expect(await harness.wait { harness.renders > 3 && DisplayNodeInstanceTests.nodeIDs(harness) == ["slow", "slow", "module"] })
         let plan = try #require(harness.session.displayPlan)
-        #expect(Self.nodeIDs(plan) == ["slow.glsl#0@main", "slow.glsl#1@main", "module"])
-        let slowPass = try #require(harness.player.statistics.nodes.first { $0.id == "slow.glsl#1@main" }?.pass)
+        let slowPass = try #require(harness.player.statistics.nodes[1].pass)
         func time(_ slow: UInt64) {
             harness.runtime.passTimes.withLock { times in
                 times = plan.passes.indices.map { index in
@@ -150,7 +145,7 @@ struct DisplayNodeTests {
         time(50_000_000)
         try #require(harness.session.state == .playing, "Judged only while playing")
         #expect(await harness.wait { harness.session.displayPlan.map(Self.nodeIDs) == ["module"] })
-        let reason = "slow.glsl took at least 51.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows"
+        let reason = "slow took at least 51.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows"
         let nodes = harness.player.statistics.nodes
         #expect(nodes.map(\.bypassReason) == [reason, reason, nil])
         #expect(nodes.map(\.pass) == [nil, nil, 1])
@@ -164,20 +159,18 @@ struct DisplayNodeTests {
         await harness.session.shutdown()
     }
 
-    /// PIPE-09: a user shader is bypassed by the sum of its passes' times, each of which may be within a frame's time,
+    /// PIPE-09: an instance is bypassed by the sum of its passes' times, each of which may be within a frame's time,
     /// once every pass has been timed in the latest frames; a module's node only by its own pass.
-    @Test func slowUserShaderIsBypassedByItsPassesTogether() async throws {
-        let harness = Harness(media: Self.outlastingMedia, nodes: [
-            MockShaderNode("a4k.glsl#0@main", at: .main, userOrder: 0, userShader: "a4k.glsl"),
-            MockShaderNode("a4k.glsl#1@main", at: .main, userOrder: 0, userShader: "a4k.glsl"),
-            MockShaderNode("a4k.glsl#2@main", at: .main, userOrder: 0, userShader: "a4k.glsl"),
-            MockShaderNode("module", at: .scaled),
-        ])
+    @Test func slowInstanceIsJudgedOnceEveryPassIsTimed() async throws {
+        let harness = Harness(
+            media: Self.outlastingMedia,
+            nodes: [MockShaderNode("module", at: .scaled)],
+            nodeTypes: [MockDisplayNodeType("a4k", at: [.main, .main, .main])]
+        )
+        try DisplayNodeInstanceTests.set(harness, [DisplayNodeInstanceTests.entry("a4k")])
         try await harness.start()
-        #expect(await harness.wait { harness.renders > 3 })
+        #expect(await harness.wait { harness.renders > 3 && DisplayNodeInstanceTests.nodeIDs(harness) == ["a4k", "a4k", "a4k", "module"] })
         let plan = try #require(harness.session.displayPlan)
-        let ids = ["a4k.glsl#0@main", "a4k.glsl#1@main", "a4k.glsl#2@main", "module"]
-        #expect(Self.nodeIDs(plan) == ids)
         let passes = harness.player.statistics.nodes.map(\.pass)
         func time(shader: UInt64, module: UInt64, untimed: Int? = nil) {
             harness.runtime.passTimes.withLock { times in
@@ -201,7 +194,7 @@ struct DisplayNodeTests {
 
         time(shader: 12_000_000, module: 30_000_000)
         #expect(await harness.wait { harness.session.displayPlan.map(Self.nodeIDs) == ["module"] })
-        let reason = "a4k.glsl took at least 36.0 ms of GPU time per frame over its 3 passes, over the 33.3 ms a frame shows"
+        let reason = "a4k took at least 36.0 ms of GPU time per frame over its 3 passes, over the 33.3 ms a frame shows"
         #expect(harness.player.statistics.nodes.map(\.bypassReason) == [reason, reason, reason, nil])
 
         let modulePlan = try #require(harness.session.displayPlan)

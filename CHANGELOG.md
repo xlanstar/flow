@@ -43,7 +43,7 @@
 - 模組的字幕 capability 改名為 `subtitle.decoder`（`FLOW_CAP_SUBTITLE_DECODER`、Swift `.subtitleDecoder`、Rust `Capability::SUBTITLE_DECODER`）；Flow 拒絕註冊時說明修法（缺的是 Flow 還是模組的 `uses`、id 須以哪個前綴開頭、vtable 的 `size` 未設），錯誤代碼以名稱顯示，如 `(incompatible)`
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）
 - 第三方模組的元件與節點 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗，避免與其他模組撞名；模組以 `FlowHost.module_id`（SDK 的 `ModuleHost.moduleID`）取得自己的 id，`FlowModuleSDKTesting` 的 `TestHost` 同樣檢查
-- 使用者 shader 改列在 `render.display-nodes`（每項為 `{"type": "user-shader.<檔名>", "bypass": false, …參數}`）：每個 shader 有自己的參數，同名參數不再共用，同一 shader 可以不同參數加入多次；統計與 MCP `statistics` 的 `entry` 指 `render.display-nodes` 中的位置。`settings.json` 的 `render.user-shaders`、`render.user-shader-opts` 在啟動時自動改寫為 `render.display-nodes`；這兩個 Property 已移除，經 MCP 寫入它們會失敗
+- 使用者 shader 改列在 `render.display-nodes`（每項為 `{"type": "user-shader.<檔名>", "bypass": false, …參數}`）：每個 shader 有自己的參數，同名參數不再共用，同一 shader 可以不同參數加入多次；統計與 MCP `statistics` 的 `entry` 指 `render.display-nodes` 中的位置，節點的 `userShader` 欄位已移除（改以 `type` 辨識）。`settings.json` 的 `render.user-shaders`、`render.user-shader-opts` 在啟動時自動改寫為 `render.display-nodes`；這兩個 Property 已移除，經 MCP 寫入它們會失敗
 - 第三方模組節點的 `bindings` 先找同一模組以 `savedTexture` 存下的紋理，找不到才找其他節點存下者，名稱不必再加模組 id 前綴
 - ProRes 改用 VideoToolbox 原生的 16-bit 輸出，解碼少一次轉換；ProRes 4444 保留 12-bit，不再降為 10-bit
 - 有 AV1 硬體解碼器的晶片（M3 起）改以硬體解碼 AV1（Main），1080p 的 CPU 用量約為軟體解碼的三分之一；硬體解碼失敗時改以軟體解碼繼續播放。這些晶片也可播放 10-bit 單色 AV1

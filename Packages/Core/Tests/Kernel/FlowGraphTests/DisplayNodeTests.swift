@@ -27,7 +27,6 @@ final class StubNode: ShaderNode {
         properties: [String] = [],
         bindings: [DisplayTextureName] = [],
         savedTexture: DisplayTextureName? = nil,
-        userOrder: Int? = nil,
         scratch: [ScratchTexture] = [],
         output: @escaping @Sendable (NodeSpec, NodeContext) throws -> NodeSpec = { input, _ in input }
     ) {
@@ -42,7 +41,6 @@ final class StubNode: ShaderNode {
             properties: properties,
             bindings: bindings,
             savedTexture: savedTexture,
-            userOrder: userOrder,
             scratch: scratch,
             output: output
         )
@@ -59,7 +57,6 @@ final class StubNode: ShaderNode {
         properties: [String] = [],
         bindings: [DisplayTextureName] = [],
         savedTexture: DisplayTextureName? = nil,
-        userOrder: Int? = nil,
         scratch: [ScratchTexture] = [],
         output: @escaping @Sendable (NodeSpec, NodeContext) throws -> NodeSpec = { input, _ in input }
     ) {
@@ -72,8 +69,7 @@ final class StubNode: ShaderNode {
             colorSpace: colorSpace,
             properties: properties,
             bindings: bindings,
-            savedTexture: savedTexture,
-            userOrder: userOrder
+            savedTexture: savedTexture
         )
         self.runtime = runtime
         self.output = output
@@ -225,18 +221,7 @@ struct DisplayNodeTests {
         #expect(plan.lifetime(of: DisplayTextureName("MAIN3")) == 2...3)
     }
 
-    @Test("At a hook modules' nodes run first, then the user's in their order")
-    func ordersUserNodesAfterModules() throws {
-        let plan = try Self.compile([
-            StubNode("second", at: .main, userOrder: 1),
-            StubNode("first", at: .main, userOrder: 0),
-            StubNode("module", at: .main),
-            StubNode("first-again", at: .main, userOrder: 0),
-        ]).plan
-        #expect(Self.nodeIDs(plan) == ["module", "first", "first-again", "second"])
-    }
-
-    @Test("At a hook instances run after the others, in list order, each with its arguments; bypassed or at an exclusive hook, left out")
+    @Test("At a hook instances run after the others, in list order, nodes of one as made, with its arguments; bypassed or at an exclusive hook, left out")
     func ordersInstancesAfterTheOthers() throws {
         let instance = StubNode("instance", at: .main) { input, context in
             guard context.arguments == ["radius": .int(2)] else { throw StubNode.Failure() }
@@ -250,10 +235,10 @@ struct DisplayNodeTests {
             offer(instance, 1),
             offer(StubNode("bypassed", at: .main), 2, bypass: true),
             offer(StubNode("scaler", at: .scale), 0),
-            DisplayNodes.Node(StubNode("user", at: .main, userOrder: 0)),
+            offer(StubNode("instance-again", at: .main), 1),
             DisplayNodes.Node(StubNode("module", at: .main)),
         ]))
-        #expect(Self.nodeIDs(compiled.plan) == ["module", "user", "instance", "later"])
+        #expect(Self.nodeIDs(compiled.plan) == ["module", "instance", "instance-again", "later"])
         #expect(compiled.skipped.map(\.description) == ["bypassed: bypassed", "scaler: render.scale chooses the node at scale"])
     }
 

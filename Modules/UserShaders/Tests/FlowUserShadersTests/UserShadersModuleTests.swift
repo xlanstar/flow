@@ -159,7 +159,7 @@ final class UserShadersModuleTests {
         let nodes = try type.make(["strength": .double(0.5), "taps": .int(2)])
         #expect(nodes.map(\.descriptor.id) == ["invert.glsl#0@MAIN"])
         #expect(nodes.map(\.descriptor.placement) == [.display(.main)])
-        #expect(nodes.allSatisfy { $0.descriptor.properties.isEmpty && $0.descriptor.userShader == nil && $0.descriptor.userOrder == nil })
+        #expect(nodes.allSatisfy { $0.descriptor.properties.isEmpty })
         let other = try type.make(["strength": .double(0.5), "taps": .int(2)])
         #expect(other.first !== nodes.first, "Its own nodes, with their own storage")
         #expect(type.update(nodes, with: ["strength": .double(0.2), "taps": .int(2)]))

@@ -177,12 +177,6 @@ public struct NodeDescriptor: Sendable, Equatable {
     /// Writes its output under this name for later nodes to bind (mpv `SAVE`), leaving the picture at its hook as it
     /// was; `nil` replaces it. Not for a sampler.
     public var savedTexture: DisplayTextureName?
-    /// Its position in the user's list (`render.user-shaders`), 0 first: at a hook, nodes without one run first, in
-    /// preference order, then these in this order (docs/architecture/rendering.md#hook-points).
-    public var userOrder: Int?
-    /// The name of the user shader (`render.user-shaders`) it was made from, so statistics name the shader whatever the
-    /// list's order is by the time they are read; `nil` for a module's node.
-    public var userShader: String?
 
     public init(
         id: String,
@@ -194,9 +188,7 @@ public struct NodeDescriptor: Sendable, Equatable {
         qualityLevels: Int = 1,
         properties: [String] = [],
         bindings: [DisplayTextureName] = [],
-        savedTexture: DisplayTextureName? = nil,
-        userOrder: Int? = nil,
-        userShader: String? = nil
+        savedTexture: DisplayTextureName? = nil
     ) {
         self.id = id
         self.placement = placement
@@ -208,8 +200,6 @@ public struct NodeDescriptor: Sendable, Equatable {
         self.properties = properties
         self.bindings = bindings
         self.savedTexture = savedTexture
-        self.userOrder = userOrder
-        self.userShader = userShader
     }
 }
 

@@ -28,9 +28,9 @@
     - PLAY-16 passthrough：契約、選擇與切換、`audio.passthrough`、IEC 61937 封裝與 `FlowCoreAudio` 的 HAL 獨佔輸出已完成（見 [Passthrough](../docs/architecture/audio.md#passthrough)），剩實機驗證（見[待實機驗證](#待實機驗證)）；通過後勾選 PLAY-16、在設定視窗加回開關，並在 `CHANGELOG.md` 記下已驗證（拿掉「實驗性」）。
     - 節點模型重構（設計見[節點類型與參數](architecture.md#節點類型與參數)、[節點與 Property](architecture.md#節點與-property)）：依序進行，每步全部測試通過才 commit，完成的段落搬到 `docs/`。
         1. **補契約**：已完成（見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)）；`NodeType.update` 與 `NodeContext.arguments` 已在契約，由第 2 步接上。
-        2. **核心的 Display 實例**：已完成（見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)）；使用者 shader 的 `userOrder`、`userShader` 暫與實例並存，由第 4 步移除。
+        2. **核心的 Display 實例**：已完成（見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)）。
         3. **使用者 shader 改為類型**：已完成（見 [UserShaders](../docs/architecture/modules.md#usershaders)、[settings.json](../docs/settings.md#settingsjson)）；`ModuleFileList` 以模組註冊，沒有節點的 Display 項目不論有無影像都列在統計。
-        4. **清理**：移除 `NodeDescriptor.userOrder`、`userShader`、`NodeStatus.userShader`、MCP 的欄位與舊路徑；`docs/mcp.md` 與 `CHANGELOG.md`（併入第 3 步的條目）。
+        4. **清理**：已完成；排序、統計與逾時 bypass 只依實例，核心契約與 MCP `statistics` 不再有使用者 shader 的專屬欄位。
         5. **每 plan 的節點狀態**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`UserShaderNode`、`SharpenNode` 與外部 adapter 去掉跨 plan 的 atomic，值改變時 plan 相同也建新 pipeline；ABI（`display.node.plan`）與 Swift、Rust SDK；Micro 與 `DataPlaneAllocationTests` 不退步。
         6. **外部 Property**（`vocabulary.property`）與 SDK。
         7. **外部 `NodeType`**（Display）：`register_node_type`（先檢查參數）、`FlowNodeSink`、`update` 與 SDK。

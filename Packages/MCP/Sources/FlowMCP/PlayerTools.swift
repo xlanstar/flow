@@ -371,7 +371,6 @@ extension PlayerTools {
             "pass": node.pass.map(number) ?? .null,
             "skippedReason": node.skippedReason.map(JSONValue.string) ?? .null,
             "bypassReason": node.bypassReason.map(JSONValue.string) ?? .null,
-            "userShader": node.userShader.map(JSONValue.string) ?? .null,
             "gpuFrames": number(node.gpuFrames),
             "gpuTime": number(node.gpuTime),
             "sharesPass": .bool(node.sharesPass),

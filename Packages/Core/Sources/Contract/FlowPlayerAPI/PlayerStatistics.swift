@@ -155,8 +155,8 @@ public struct PlayerStatistics: Sendable {
         /// In the Frame Graph, made from `render.frame-nodes` entry `entry`.
         case frame(entry: Int)
         /// In the Display Graph at `hook` (`Hook.description`, e.g. `main`), `nil` for an entry left out before it made
-        /// nodes; `entry` is the index in `render.display-nodes` of the instance it was made for (in
-        /// `render.user-shaders` for a user shader's node), `nil` for a node a module registers itself.
+        /// nodes; `entry` is the index in `render.display-nodes` of the instance it was made for, `nil` for a node a
+        /// module registers itself.
         case display(hook: String?, entry: Int?)
     }
 
@@ -178,9 +178,6 @@ public struct PlayerStatistics: Sendable {
         /// Why the core bypassed the Display Graph node while it ran (short English), e.g. its pass took longer than a
         /// frame shows; `nil` otherwise. Left out until the nodes or the values they read change.
         public var bypassReason: String?
-        /// The user shader it was made from, by name (`NodeDescriptor.userShader`); `nil` for a module's node and in the
-        /// Frame Graph.
-        public var userShader: String?
         /// Frames of the current Display Graph plan whose GPU time the runtime measured for its pass, a sample
         /// (docs/architecture/rendering.md#displayruntime); 0 if none.
         public var gpuFrames: UInt64
@@ -197,7 +194,6 @@ public struct PlayerStatistics: Sendable {
             pass: Int? = nil,
             skippedReason: String? = nil,
             bypassReason: String? = nil,
-            userShader: String? = nil,
             gpuFrames: UInt64 = 0,
             gpuTime: UInt64 = 0,
             sharesPass: Bool = false
@@ -209,7 +205,6 @@ public struct PlayerStatistics: Sendable {
             self.pass = pass
             self.skippedReason = skippedReason
             self.bypassReason = bypassReason
-            self.userShader = userShader
             self.gpuFrames = gpuFrames
             self.gpuTime = gpuTime
             self.sharesPass = sharesPass

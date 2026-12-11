@@ -193,8 +193,8 @@ struct StatisticsReport: Equatable {
         }
 
         /// One row per Display Graph node that runs, by hook: its id, pass, and its pass's GPU time per frame since the
-        /// last read; the nodes the player bypassed, and the user shaders and instances left out, such as one whose hook
-        /// the picture never reaches, with why. Modules' nodes left out, such as scalers not picked, are not shown.
+        /// last read; the nodes the player bypassed, and the instances left out, such as one whose hook the picture never
+        /// reaches, with why. Modules' nodes left out, such as scalers not picked, are not shown.
         mutating func displayNodes(_ statistics: PlayerStatistics, previous: PlayerStatistics) {
             var started = false
             for node in statistics.nodes {

@@ -239,13 +239,14 @@ struct StatisticsReportTests {
             var statistics = Self.statistics()
             statistics.nodes = [
                 PlayerStatistics.NodeStatus(
-                    id: "a.glsl#0@main", position: .display(hook: "main", entry: 0), pass: pass, userShader: "a.glsl", gpuFrames: frames, gpuTime: time
+                    id: "a.glsl#0@main", position: .display(hook: "main", entry: 0), type: "user-shader.a.glsl", pass: pass, gpuFrames: frames,
+                    gpuTime: time
                 ),
                 PlayerStatistics.NodeStatus(
                     id: "lanczos", position: .display(hook: "scale", entry: nil), pass: 3, gpuFrames: 4, gpuTime: 2_000_000, sharesPass: true
                 ),
                 PlayerStatistics.NodeStatus(
-                    id: "slow.glsl#0@main", position: .display(hook: "main", entry: 1), bypassReason: "took 50.0 ms", userShader: "slow.glsl"
+                    id: "slow.glsl#0@main", position: .display(hook: "main", entry: 1), type: "user-shader.slow.glsl", bypassReason: "took 50.0 ms"
                 ),
             ]
             return statistics

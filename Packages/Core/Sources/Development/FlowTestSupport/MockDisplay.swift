@@ -443,7 +443,6 @@ public final class MockShaderNode: ShaderNode {
     /// `NodeContext.arguments` of each `configure`.
     public let configuredArguments = Mutex<[[String: PropertyValue]]>([])
 
-    /// `userOrder`, `userShader`: as a user shader's node (`NodeDescriptor.userOrder`, `NodeDescriptor.userShader`).
     public init(
         _ id: String,
         at hook: Hook = .main,
@@ -451,9 +450,7 @@ public final class MockShaderNode: ShaderNode {
         properties: [String] = [],
         isSampler: Bool = false,
         bindings: [DisplayTextureName] = [],
-        savedTexture: DisplayTextureName? = nil,
-        userOrder: Int? = nil,
-        userShader: String? = nil
+        savedTexture: DisplayTextureName? = nil
     ) {
         descriptor = NodeDescriptor(
             id: id,
@@ -461,9 +458,7 @@ public final class MockShaderNode: ShaderNode {
             isSampler: isSampler,
             properties: properties,
             bindings: bindings,
-            savedTexture: savedTexture,
-            userOrder: userOrder,
-            userShader: userShader
+            savedTexture: savedTexture
         )
         self.runtime = runtime
     }

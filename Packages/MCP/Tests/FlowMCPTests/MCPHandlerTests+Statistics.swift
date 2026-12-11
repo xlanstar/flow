@@ -24,12 +24,10 @@ extension MCPHandlerTests {
                     PlayerStatistics.NodeStatus(
                         id: "luma.glsl#0@luma",
                         position: .display(hook: "plane(luma)", entry: 0),
-                        skippedReason: "plane(luma) is not available",
-                        userShader: "luma.glsl"
+                        type: "luma",
+                        skippedReason: "plane(luma) is not available"
                     ),
-                    PlayerStatistics.NodeStatus(
-                        id: "slow.glsl#0@main", position: .display(hook: "main", entry: 1), bypassReason: "took 50.0 ms", userShader: "slow.glsl"
-                    ),
+                    PlayerStatistics.NodeStatus(id: "slow.glsl#0@main", position: .display(hook: "main", entry: 1), type: "slow", bypassReason: "took 50.0 ms"),
                     PlayerStatistics.NodeStatus(id: "blur", position: .display(hook: nil, entry: 0), type: "blur", skippedReason: "blur cannot make nodes"),
                 ]
             )
@@ -40,7 +38,7 @@ extension MCPHandlerTests {
         ])
         #expect(statistics["prereadFrames"] == 5)
         let unmeasured: [String: JSONValue] = [
-            "type": .null, "segment": .null, "pass": .null, "skippedReason": .null, "bypassReason": .null, "userShader": .null, "gpuFrames": 0,
+            "type": .null, "segment": .null, "pass": .null, "skippedReason": .null, "bypassReason": .null, "gpuFrames": 0,
             "gpuTime": 0, "sharesPass": false,
         ]
         func row(_ fields: [String: JSONValue]) -> JSONValue {
@@ -53,10 +51,10 @@ extension MCPHandlerTests {
                 "id": "sharpen", "position": "display", "entry": .null, "hook": "scaled", "pass": 1, "gpuFrames": 4, "gpuTime": 2_000_000, "sharesPass": true,
             ]),
             row([
-                "id": "luma.glsl#0@luma", "position": "display", "entry": 0, "hook": "plane(luma)", "skippedReason": "plane(luma) is not available",
-                "userShader": "luma.glsl",
+                "id": "luma.glsl#0@luma", "position": "display", "type": "luma", "entry": 0, "hook": "plane(luma)",
+                "skippedReason": "plane(luma) is not available",
             ]),
-            row(["id": "slow.glsl#0@main", "position": "display", "entry": 1, "hook": "main", "bypassReason": "took 50.0 ms", "userShader": "slow.glsl"]),
+            row(["id": "slow.glsl#0@main", "position": "display", "type": "slow", "entry": 1, "hook": "main", "bypassReason": "took 50.0 ms"]),
             row(["id": "blur", "position": "display", "type": "blur", "entry": 0, "hook": .null, "skippedReason": "blur cannot make nodes"]),
         ])
         guard case .array(let segments) = statistics["frameSegments"], case .array(let nodes) = statistics["nodes"] else { return }

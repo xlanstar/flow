@@ -251,9 +251,6 @@ flowchart LR
 
 現況（`NodeType`、`NodeParameter`、清單、正規化、編譯與檔案參數）見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)。
 
-節點模型重構的其餘（步驟見[實作計畫](implementation-plan.md#下一步建議順序)）：核心契約不留使用者 shader 的專屬欄位。
-
-- **移除**：使用者 shader 已是類型（見 [UserShaders](../docs/architecture/modules.md#usershaders)），排序、統計與逾時 bypass 只依實例，移除不再使用的 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
 - **覆寫匯入的檔案**：VapourSynth 腳本的匯入取代與編輯不重建使用中的段（見 [VapourSynth](../docs/architecture/modules.md#vapoursynth)）。要重建須補兩項：節點的身分含原始碼的版本（`FramePlan.Node` 只比較 entry、參數與 descriptor），與檔案內容改變時觸發重新編譯（`nodeFilesChanged` 只更新 `render.node-types`，名稱不變時值相同、不通知）。
 
 ### 節點編輯

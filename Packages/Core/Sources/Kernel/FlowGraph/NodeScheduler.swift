@@ -125,10 +125,8 @@ struct NodeScheduler {
         /// `NodeContext.arguments`.
         var arguments: [String: PropertyValue] = [:]
         var scope: TextureScope
-        /// Within a hook: modules' nodes (0) in preference order, the user shaders' (1), then the instances' (2), each by
-        /// `order`.
-        var rank = 0
-        var order = 0
+        /// Within a hook: modules' nodes (`nil`) in preference order, then the instances' by entry.
+        var entry: Int?
     }
 
     /// Nodes still to place, in hook order, then preference order.
@@ -177,11 +175,10 @@ struct NodeScheduler {
                         skip("\(choice.property) chooses the node at \(hook)")
                     } else {
                         let entry = instance.entry
-                        pending.append(Pending(node: shader, hook: hook, arguments: instance.arguments, scope: .instance(entry), rank: 2, order: entry))
+                        pending.append(Pending(node: shader, hook: hook, arguments: instance.arguments, scope: .instance(entry), entry: entry))
                     }
                 } else {
-                    let userOrder = node.descriptor.userOrder
-                    pending.append(Pending(node: shader, hook: hook, scope: .owner(offer.owner), rank: userOrder == nil ? 0 : 1, order: userOrder ?? 0))
+                    pending.append(Pending(node: shader, hook: hook, scope: .owner(offer.owner)))
                 }
             } else {
                 skip(node.displayHook == nil ? "placed in the Frame Graph" : "not a shader node")
@@ -190,7 +187,7 @@ struct NodeScheduler {
         // Stable: equal nodes keep the offered order.
         self.pending = pending.enumerated().sorted { lhs, rhs in
             let (left, right) = (lhs.element, rhs.element)
-            return (left.hook, left.rank, left.order, lhs.offset) < (right.hook, right.rank, right.order, rhs.offset)
+            return (left.hook, left.entry ?? -1, lhs.offset) < (right.hook, right.entry ?? -1, rhs.offset)
         }.map(\.element)
     }
 
