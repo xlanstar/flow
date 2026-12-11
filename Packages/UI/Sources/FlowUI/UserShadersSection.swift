@@ -9,7 +9,7 @@ struct UserShadersSection: View {
         Section {
             // On a group, the drop destination applies to each row.
             Group {
-                ForEach(editor.rows, id: \.name) { row in
+                ForEach(editor.rows, id: \.type) { row in
                     UserShaderRow(editor: editor, row: row)
                         .moveDisabled(!row.isChecked)
                 }
@@ -26,7 +26,7 @@ struct UserShadersSection: View {
         } footer: {
             VStack(alignment: .leading) {
                 Text(
-                    "Checked shaders run in list order at the hooks they name. Parameters of the same name are shared by every shader that has them.",
+                    "Checked shaders run in list order at the hooks they name, each with its own parameters.",
                     bundle: #bundle
                 )
                 Text("Drop .glsl or .metal files here to import them.", bundle: #bundle)
@@ -55,17 +55,17 @@ struct UserShaderRemovalDialog: ViewModifier {
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
-            Text("Remove \(editor.pendingRemoval ?? "")?", bundle: #bundle),
+            Text("Remove \(editor.pendingRemoval.map(editor.name) ?? "")?", bundle: #bundle),
             isPresented: $editor.isConfirmingRemoval,
             presenting: editor.pendingRemoval
-        ) { name in
+        ) { type in
             Button(role: .destructive) {
-                editor.remove(name)
+                editor.remove(type)
             } label: {
                 Text("Remove", bundle: #bundle)
             }
-        } message: { name in
-            if editor.isImported(name) {
+        } message: { type in
+            if editor.isImported(type) {
                 Text("The imported file is deleted.", bundle: #bundle)
             }
         }

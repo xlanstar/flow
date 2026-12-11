@@ -55,16 +55,28 @@ struct UserShaderCompilerTests {
         let url = directory.appending(path: UserShaderCompiler.key(UserShaderCompiler.key(program.source)) + ".mtl4archive")
         guard let archive = try? compiler.device.makeArchive(url: url) else {
             // Under shader validation (scripts/test.sh) the archive is one this OS rejects: compiling again still works.
-            #expect(try await ShaderRunner(cacheDirectory: directory).compiler.pipelineStates([program]).count == 1)
+            #expect(try ShaderRunner(cacheDirectory: directory).compiler.pipelineStates([program]).count == 1)
             return
         }
         let metal = try compiler.device.makeCompiler(descriptor: MTL4CompilerDescriptor())
-        await #expect(throws: Never.self) {
-            try await compiler.compile([program], keys: ["hit"], compiler: metal, archive: archive, cached: false)
+        #expect(throws: Never.self) {
+            try compiler.compile([program], keys: ["hit"], compiler: metal, archive: archive, cached: false)
         }
-        await #expect(throws: UserShaderBuildError.self) {
-            try await compiler.compile([other], keys: ["miss"], compiler: metal, archive: archive, cached: false)
+        #expect(throws: UserShaderBuildError.self) {
+            try compiler.compile([other], keys: ["miss"], compiler: metal, archive: archive, cached: false)
         }
+    }
+
+    /// Another instance of the same source reuses its pipeline states; the cache keeps none the nodes let go.
+    @Test("Memory holds a pipeline state only while a node does", .requiresMetal4)
+    func statesFollowTheirNodes() async throws {
+        let runner = try ShaderRunner()
+        let program = try await #require(runner.nodes(Self.source).first?.program)
+        var states: [any MTLComputePipelineState]? = try runner.compiler.pipelineStates([program])
+        weak let released = states?.first
+        #expect(try runner.compiler.pipelineStates([program]).first === released)
+        states = nil
+        #expect(released == nil)
     }
 
     @Test("The translation cache leaves the dispatch to the pass: block sizes are not cached", .requiresMetal4)

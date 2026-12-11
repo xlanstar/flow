@@ -23,7 +23,7 @@
 - 音訊直通（實驗性，尚未在擴大機上驗證）：在 `settings.json` 設 `audio.passthrough` 為 `true` 後，若系統輸出裝置（如 HDMI）支援，AC-3、E-AC-3、DTS、TrueHD 不解碼，獨佔該裝置原樣送到擴大機或電視；暫停與結束時還原裝置
 - 設定視窗的 VapourSynth 頁面可直接編輯已匯入的腳本（⌘S 儲存）；播放中的影片到節點清單改變或開啟其他影片時才套用
 - 設定視窗的 VapourSynth 頁面可列出 VapourSynth 載入的 plugin（名稱、版本與檔案）；按下「List Plugins」時才載入 VapourSynth
-- 使用者 shader 支援 `//!BUFFER`（uniform block 與 `//!STORAGE` 的 storage block）與 `//!STORAGE` 的 `//!TEXTURE`，與 mpv 的輸出一致：storage 的內容跨 pass 與幀保留（如逐幀累積的統計），到 shader 清單或 `CONSTANT`／`DEFINE` 參數改變時重設；`.metal` 也可使用 `//!TEXTURE`（`.metal` 的 `//!BUFFER` 尚不支援，含它的 shader 略過）
+- 使用者 shader 支援 `//!BUFFER`（uniform block 與 `//!STORAGE` 的 storage block）與 `//!STORAGE` 的 `//!TEXTURE`，與 mpv 的輸出一致：storage 的內容跨 pass 與幀保留（如逐幀累積的統計），到重新加入 shader 或 `CONSTANT`／`DEFINE` 參數改變時重設；`.metal` 也可使用 `//!TEXTURE`（`.metal` 的 `//!BUFFER` 尚不支援，含它的 shader 略過）
 - 在設定視窗「模組」頁面安裝、更新與解除安裝第三方模組：選擇或拖放 `.flowmodule`、輸入 GitHub 網址（repository、release 或模組的資料夾），安裝前確認版本、來源與需要的能力，並提醒模組以 Flow 的權限執行；在 Finder 開啟 `.flowmodule` 或執行 `flow-module install` 也會進入確認
 - 第三方模組可經 `flow_module.h` 或 Swift 的 `FlowModuleSDK`（模組 SDK 0.3.0）註冊 Display Graph 節點：以 bundle 的 `Contents/Resources/` 中自帶的 metallib 在 Flow 的 Metal 4 runtime 上執行，可讀取 Property；一個節點可有多次 dispatch，其間的中間紋理（含單通道）由 Flow 依畫面尺寸配置，並與其他時候使用的紋理共用記憶體；SDK 附 Flow 的 shader 標頭與把 target 的 `Shaders/` 編成 metallib 的 plugin `FlowMetalLibrary`（`flow-module build` 把編好的 metallib 放進 `.flowmodule`，`verify` 檢查它），`FlowModuleSDKTesting` 可在 GPU 上跑節點測試（可指定輸出紋理與 uniforms），並檢查節點每幀的 `encode` 不配置記憶體
 - 第三方模組使 Flow 崩潰時，下次啟動提示：載入中崩潰的模組已停用；執行中崩潰的可選擇停用；啟動後不久連續崩潰時可改以安全模式重新啟動（或啟動時按住 ⇧）
@@ -43,6 +43,7 @@
 - 模組的字幕 capability 改名為 `subtitle.decoder`（`FLOW_CAP_SUBTITLE_DECODER`、Swift `.subtitleDecoder`、Rust `Capability::SUBTITLE_DECODER`）；Flow 拒絕註冊時說明修法（缺的是 Flow 還是模組的 `uses`、id 須以哪個前綴開頭、vtable 的 `size` 未設），錯誤代碼以名稱顯示，如 `(incompatible)`
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）
 - 第三方模組的元件與節點 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗，避免與其他模組撞名；模組以 `FlowHost.module_id`（SDK 的 `ModuleHost.moduleID`）取得自己的 id，`FlowModuleSDKTesting` 的 `TestHost` 同樣檢查
+- 使用者 shader 改列在 `render.display-nodes`（每項為 `{"type": "user-shader.<檔名>", "bypass": false, …參數}`）：每個 shader 有自己的參數，同名參數不再共用，同一 shader 可以不同參數加入多次；統計與 MCP `statistics` 的 `entry` 指 `render.display-nodes` 中的位置。`settings.json` 的 `render.user-shaders`、`render.user-shader-opts` 在啟動時自動改寫為 `render.display-nodes`；這兩個 Property 已移除，經 MCP 寫入它們會失敗
 - 第三方模組節點的 `bindings` 先找同一模組以 `savedTexture` 存下的紋理，找不到才找其他節點存下者，名稱不必再加模組 id 前綴
 - ProRes 改用 VideoToolbox 原生的 16-bit 輸出，解碼少一次轉換；ProRes 4444 保留 12-bit，不再降為 10-bit
 - 有 AV1 硬體解碼器的晶片（M3 起）改以硬體解碼 AV1（Main），1080p 的 CPU 用量約為軟體解碼的三分之一；硬體解碼失敗時改以軟體解碼繼續播放。這些晶片也可播放 10-bit 單色 AV1

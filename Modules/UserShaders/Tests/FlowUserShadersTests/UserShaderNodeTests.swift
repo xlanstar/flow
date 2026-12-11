@@ -73,7 +73,6 @@ struct UserShaderNodeTests {
         // MAINPRESUB is MAIN, the hooked stage: the input; saving the hooked stage replaces it.
         #expect(nodes[2].descriptor.bindings == [DisplayTextureName("EDGES")])
         #expect(nodes[2].descriptor.savedTexture == nil)
-        #expect(nodes.allSatisfy { $0.descriptor.userOrder == 0 })
     }
 
     @Test("A bound texture reads with its multiplier and size", arguments: UserShaderLanguage.allCases)
@@ -169,19 +168,16 @@ struct UserShaderNodeTests {
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 100, height: 50), pixelFormat: .rgba16Float))
         let upscaling = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100))
         #expect(try node.configure(input: input, context: upscaling).output.texture.size == PixelSize(width: 200, height: 100))
-        let options: [String: PropertyValue] = ["render.user-shader-opts": .object(["scale": .int(3)])]
-        let tripled = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100), properties: options)
+        let tripled = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100), arguments: ["scale": .int(3)])
         #expect(try node.configure(input: input, context: tripled).output.texture.size == PixelSize(width: 300, height: 100))
         let same = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 100, height: 50))
         #expect(throws: UserShaderNode.Skip.self) { try node.configure(input: input, context: same) }
-        let off = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100), properties: [
-            "render.user-shader-opts": .object(["scale": .int(0)]),
-        ])
+        let off = NodeContext(hook: .plane(.luma), scaledSize: PixelSize(width: 200, height: 100), arguments: ["scale": .int(0)])
         #expect(throws: UserShaderNode.Skip.self) { try node.configure(input: input, context: off) }
     }
 
     /// Variable and DYNAMIC parameters are uniforms: a new value reaches the next frame without recompiling.
-    @Test("Uniform parameters follow render.user-shader-opts at configure", arguments: UserShaderLanguage.allCases)
+    @Test("Uniform parameters follow the instance's arguments at configure", arguments: UserShaderLanguage.allCases)
     func uniformParameters(language: UserShaderLanguage) async throws {
         let flow = language == .metal ? "//!FLOW \(Metal4ShaderABI.major)\n" : ""
         let node = try await #require(runner.nodes(flow + """
@@ -205,9 +201,8 @@ struct UserShaderNodeTests {
         let input = try runner.texture(width: 2, height: 2) { _, _ in SIMD4(0.25, 0, 0, 1) }
         let defaults = try runner.run(node, input: input)
         #expect(defaults.pixels.allSatisfy { isClose($0, SIMD4(0.25, 3, 0, 1)) })
-        let options: PropertyObject = ["gain": .double(9), "offset": .int(-2), "mode": .string("bright")]
-        let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2), properties: [
-            "render.user-shader-opts": .object(options),
+        let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2), arguments: [
+            "gain": .double(9), "offset": .int(-2), "mode": .string("bright"),
         ])
         let set = try runner.run(node, input: input, context: context)
         // gain clamps to its maximum.
@@ -237,7 +232,7 @@ struct UserShaderNodeTests {
         let input = try runner.texture(width: 2, height: 2)
         let defaults = try await runner.run(#require(runner.nodes(text, language).first), input: input)
         #expect(defaults.pixels.allSatisfy { isClose($0, SIMD4(2, 0.5, 0, 1)) })
-        let set = try await runner.run(#require(runner.nodes(text, language, options: ["taps": .int(4), "weight": .double(0.25)]).first), input: input)
+        let set = try await runner.run(#require(runner.nodes(text, language, arguments: ["taps": .int(4), "weight": .double(0.25)]).first), input: input)
         #expect(set.pixels.allSatisfy { isClose($0, SIMD4(4, 0.25, 0, 1)) })
     }
 

@@ -47,8 +47,8 @@ struct UserShaderListControls: View {
     private func showInFinder() {
         guard let directory = editor.directory() else { return }
         let workspace = NSWorkspace.shared
-        if let name = editor.selection, editor.isImported(name) {
-            workspace.activateFileViewerSelecting([directory.appending(path: name)])
+        if let type = editor.selection, editor.isImported(type) {
+            workspace.activateFileViewerSelecting([directory.appending(path: editor.name(of: type))])
         } else {
             workspace.selectFile(nil, inFileViewerRootedAtPath: directory.path(percentEncoded: false))
         }

@@ -2,17 +2,17 @@ import FlowModuleUI
 import FlowPlayerAPI
 import SwiftUI
 
-/// A user shader; selected, its parameters show under it, or without any it highlights (`SelectableRow`). A checked
-/// one moves up and down through VoiceOver and the context menu too.
+/// A user shader; selected, its first entry's parameters show under it, or without any it highlights (`SelectableRow`).
+/// A checked one moves up and down through VoiceOver and the context menu too.
 struct UserShaderRow: View {
     @Bindable var editor: UserShaderEditor
     let row: UserShaderEditor.Row
 
     var body: some View {
         let parameters = row.file?.parameters ?? []
-        SelectableRow(isSelected: $editor[isSelected: row.name], isExpandable: !parameters.isEmpty) {
+        SelectableRow(isSelected: $editor[isSelected: row.type], isExpandable: !parameters.isEmpty) {
             ForEach(parameters, id: \.name) { parameter in
-                UserShaderParameterControl(editor: editor, shader: row.name, parameter: parameter)
+                UserShaderParameterControl(editor: editor, type: row.type, parameter: parameter)
             }
         } label: {
             UserShaderRowLabel(editor: editor, row: row)
@@ -30,9 +30,9 @@ struct UserShaderRow: View {
     }
 
     @ViewBuilder private var moveUp: some View {
-        if editor.canMove(row.name, by: -1) {
+        if editor.canMove(row.type, by: -1) {
             Button {
-                editor.move(row.name, by: -1)
+                editor.move(row.type, by: -1)
             } label: {
                 Text("Move Up", bundle: #bundle)
             }
@@ -40,9 +40,9 @@ struct UserShaderRow: View {
     }
 
     @ViewBuilder private var moveDown: some View {
-        if editor.canMove(row.name, by: 1) {
+        if editor.canMove(row.type, by: 1) {
             Button {
-                editor.move(row.name, by: 1)
+                editor.move(row.type, by: 1)
             } label: {
                 Text("Move Down", bundle: #bundle)
             }
@@ -51,7 +51,7 @@ struct UserShaderRow: View {
 
     private var remove: some View {
         Button(role: .destructive) {
-            editor.pendingRemoval = row.name
+            editor.pendingRemoval = row.type
         } label: {
             Text("Remove…", bundle: #bundle)
         }

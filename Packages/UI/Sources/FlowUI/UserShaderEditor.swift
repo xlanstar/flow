@@ -6,15 +6,18 @@ import Observation
 import os
 import SwiftUI
 
-/// The Processing page's list of user shaders (docs/settings.md#設定視窗): a row per imported file, the checked ones
-/// in `render.user-shaders` order, then the others by name; their `//!PARAM`s set in `render.user-shader-opts`, one name
-/// for every shader that has it. Each edit is written to settings.json at once, a slider's once it settles. Files are
-/// imported and removed only through the module's `ModuleFileList`.
+/// The Processing page's list of user shaders (docs/settings.md#設定視窗): a row per imported file, the checked ones,
+/// those with an entry in `render.display-nodes`, in its order, then the others by name; a row's `//!PARAM`s set its
+/// first entry's arguments. Each edit is written to settings.json at once, a slider's once it settles. Files are imported
+/// and removed only through the module's `ModuleFileList`.
 @MainActor
 @Observable
 final class UserShaderEditor {
-    /// A row: an imported file, or a name the list holds without one, e.g. a file removed in the Finder.
+    /// A row: an imported file's node type, or an entry's type no module offers, e.g. a file removed in the Finder.
     struct Row: Equatable {
+        /// The node type, which identifies the row.
+        var type: String
+        /// The file's name, else the type.
         var name: String
         var isChecked: Bool
         /// `nil` if not imported.
@@ -25,17 +28,15 @@ final class UserShaderEditor {
     @ObservationIgnored private let fileList: @MainActor () -> ModuleFileList?
     /// What the module imported, read again after an import or a removal.
     private(set) var files: [ModuleFileList.File] = []
-    /// The row whose parameters show, by name.
+    /// The row whose parameters show, by type.
     var selection: String?
-    /// The file waiting for the user to confirm its removal.
+    /// The row waiting for the user to confirm its removal, by type.
     var pendingRemoval: String?
-    /// Why the module leaves listed shaders out, by name, e.g. a compile error; read while the Processing page shows.
-    var buildProblems: [String: String] = [:]
-    /// By name, from `PlayerStatistics` while the Processing page shows (`ProcessingPipeline.userShaders`).
-    var statistics: [String: UserShaderStatistics] = [:]
+    /// By entry of `render.display-nodes`, from `PlayerStatistics` while the Processing page shows
+    /// (`ProcessingPipeline.displayEntries`).
+    var statistics: [Int: UserShaderStatistics] = [:]
 
-    static let name = PropertyKey<[String]>.renderUserShaders.name
-    static let optionsName = PropertyKey<PropertyObject>.renderUserShaderOpts.name
+    static let name = PropertyKey<[PropertyObject]>.renderDisplayNodes.name
 
     /// - Parameter list: The module's, looked up on each use: `nil` while no module offers it, e.g. one turned off.
     init(model: SettingsModel, list: @escaping @MainActor () -> ModuleFileList?) {
@@ -60,35 +61,53 @@ final class UserShaderEditor {
 
     // MARK: Rows
 
-    /// settings.json's `render.user-shaders`.
-    var checkedNames: [String] {
-        [String](propertyValue: model.value(Self.name)) ?? []
+    /// settings.json's `render.display-nodes`, with a moving slider's value.
+    var entries: [PropertyObject] {
+        [PropertyObject](propertyValue: model.sliderValue(Self.name)) ?? []
+    }
+
+    /// The types of the entries the section shows, each once, in list order: files', and those no module offers. Other
+    /// modules' Display types are not user shaders.
+    var checkedTypes: [String] {
+        let fileTypes = Set(files.map(\.nodeType))
+        let offered = Set(model.player.value(of: .renderNodeTypes).map(\.id))
+        var types: [String] = []
+        for entry in entries {
+            guard case .string(let type) = entry["type"], fileTypes.contains(type) || !offered.contains(type), !types.contains(type) else { continue }
+            types.append(type)
+        }
+        return types
     }
 
     var rows: [Row] {
-        let checked = checkedNames
-        let byName = Dictionary(files.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        return checked.map { Row(name: $0, isChecked: true, file: byName[$0]) }
-            + files.filter { !checked.contains($0.name) }.map { Row(name: $0.name, isChecked: false, file: $0) }
+        let checked = checkedTypes
+        let byType = Dictionary(files.map { ($0.nodeType, $0) }, uniquingKeysWith: { first, _ in first })
+        return checked.map { Row(type: $0, name: byType[$0]?.name ?? $0, isChecked: true, file: byType[$0]) }
+            + files.filter { !checked.contains($0.nodeType) }.map { Row(type: $0.nodeType, name: $0.name, isChecked: false, file: $0) }
     }
 
-    /// Checked, it runs after the others checked; unchecked, it leaves the list.
-    subscript(isChecked name: String) -> Bool {
-        get { checkedNames.contains(name) }
+    /// The file's name, else `type`.
+    func name(of type: String) -> String {
+        files.first { $0.nodeType == type }?.name ?? type
+    }
+
+    /// Checked, an entry of it with its parameters' defaults runs after the others; unchecked, every entry of it leaves.
+    subscript(isChecked type: String) -> Bool {
+        get { checkedTypes.contains(type) }
         set {
-            var names = checkedNames.filter { $0 != name }
-            if newValue { names.append(name) }
-            write(names)
-            if !newValue, selection == name, !files.contains(where: { $0.name == name }) { selection = nil }
+            var entries = entries.filter { $0["type"] != .string(type) }
+            if newValue { entries.append(newEntry(type)) }
+            write(entries)
+            if !newValue, selection == type, !files.contains(where: { $0.nodeType == type }) { selection = nil }
         }
     }
 
-    subscript(isSelected name: String) -> Bool {
-        get { selection == name }
+    subscript(isSelected type: String) -> Bool {
+        get { selection == type }
         set {
             if newValue {
-                selection = name
-            } else if selection == name {
+                selection = type
+            } else if selection == type {
                 selection = nil
             }
         }
@@ -96,45 +115,71 @@ final class UserShaderEditor {
 
     /// Dragged rows: only checked ones move, and stay above the unchecked.
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
-        let checked = checkedNames
-        var names = rows.map(\.name)
-        names.move(fromOffsets: source, toOffset: destination)
-        let moved = names.filter(checked.contains)
-        if moved != checked { write(moved) }
+        let checked = checkedTypes
+        var types = rows.map(\.type)
+        types.move(fromOffsets: source, toOffset: destination)
+        let moved = types.filter(checked.contains)
+        if moved != checked { reorder(moved) }
     }
 
     /// Up (`-1`) or down (`1`) a checked row stays among the checked.
-    func canMove(_ name: String, by offset: Int) -> Bool {
-        let checked = checkedNames
-        guard let index = checked.firstIndex(of: name) else { return false }
+    func canMove(_ type: String, by offset: Int) -> Bool {
+        let checked = checkedTypes
+        guard let index = checked.firstIndex(of: type) else { return false }
         return checked.indices.contains(index + offset)
     }
 
     /// One row up (`-1`) or down (`1`), for VoiceOver and the context menu.
-    func move(_ name: String, by offset: Int) {
-        guard canMove(name, by: offset) else { return }
-        var checked = checkedNames
-        let index = checked.firstIndex(of: name) ?? 0
+    func move(_ type: String, by offset: Int) {
+        guard canMove(type, by: offset) else { return }
+        var checked = checkedTypes
+        let index = checked.firstIndex(of: type) ?? 0
         checked.swapAt(index, index + offset)
-        write(checked)
+        reorder(checked)
+    }
+
+    /// The section's entries regrouped by `types`, each type's in their order, in the places they held; other entries
+    /// stay where they are.
+    private func reorder(_ types: [String]) {
+        var entries = entries
+        let shown = Set(types)
+        let places = entries.indices.filter { index in entries[index]["type"].flatMap { String(propertyValue: $0) }.map(shown.contains) == true }
+        let moved = types.flatMap { type in places.map { entries[$0] }.filter { $0["type"] == .string(type) } }
+        for (place, entry) in zip(places, moved) {
+            entries[place] = entry
+        }
+        write(entries)
+    }
+
+    /// An entry of `type` with its parameters' defaults.
+    private func newEntry(_ type: String) -> PropertyObject {
+        var entry: PropertyObject = ["type": .string(type), "bypass": .bool(false)]
+        for parameter in files.first(where: { $0.nodeType == type })?.parameters ?? [] {
+            entry[parameter.name] = parameter.defaultValue
+        }
+        return entry
     }
 
     // MARK: Files
 
     /// The files of `urls` the list takes, imported in order and checked after the others; a failure stops there and
-    /// says why.
+    /// says why. The last one imported is selected.
     func importFiles(_ urls: [URL]) {
         guard let list else { return }
-        var names = checkedNames
+        var imported: [String] = []
         defer {
             reload()
-            if names != checkedNames { write(names) }
+            var entries = entries
+            for name in imported {
+                guard let type = files.first(where: { $0.name == name })?.nodeType, !entries.contains(where: { $0["type"] == .string(type) }) else { continue }
+                entries.append(newEntry(type))
+            }
+            if entries != self.entries { write(entries) }
+            if let name = imported.last, let file = files.first(where: { $0.name == name }) { selection = file.nodeType }
         }
         for url in urls where accepts(url) {
             do {
-                let name = try list.importFile(url)
-                if !names.contains(name) { names.append(name) }
-                selection = name
+                try imported.append(list.importFile(url))
             } catch {
                 SettingsModel.log.failure(.error, "import \(url.lastPathComponent) failed", error)
                 model.errorMessage = error.localizedDescription
@@ -148,20 +193,21 @@ final class UserShaderEditor {
         url.isFileURL && list?.fileExtensions.contains { $0.caseInsensitiveCompare(url.pathExtension) == .orderedSame } == true
     }
 
-    /// Deletes the imported file and takes it off the list.
-    func remove(_ name: String) {
-        if files.contains(where: { $0.name == name }), let list {
+    /// Deletes the imported file of `type`, if any, and every entry of it.
+    func remove(_ type: String) {
+        if let file = files.first(where: { $0.nodeType == type }), let list {
             do {
-                try list.remove(name)
+                try list.remove(file.name)
             } catch {
-                SettingsModel.log.failure(.error, "remove \(name) failed", error)
+                SettingsModel.log.failure(.error, "remove \(file.name) failed", error)
                 model.errorMessage = error.localizedDescription
                 return
             }
         }
-        let names = checkedNames
-        if names.contains(name) { write(names.filter { $0 != name }) }
-        if selection == name { selection = nil }
+        let entries = entries
+        let kept = entries.filter { $0["type"] != .string(type) }
+        if kept != entries { write(kept) }
+        if selection == type { selection = nil }
         reload()
     }
 
@@ -181,9 +227,9 @@ final class UserShaderEditor {
         pendingRemoval = selection
     }
 
-    /// Whether removing `name` deletes a file, rather than only taking a name off the list.
-    func isImported(_ name: String) -> Bool {
-        files.contains { $0.name == name }
+    /// Whether removing `type` deletes a file, rather than only taking entries off the list.
+    func isImported(_ type: String) -> Bool {
+        files.contains { $0.nodeType == type }
     }
 
     /// The confirmation shows; set to `false` to dismiss it.
@@ -192,89 +238,86 @@ final class UserShaderEditor {
         set { if !newValue { pendingRemoval = nil } }
     }
 
-    // MARK: Problems
+    // MARK: Statistics
 
-    /// Reads why the module leaves shaders out, and takes playback's `statistics` by name; changes only what differs, so
-    /// an unchanged read redraws nothing.
-    func update(statistics: [String: UserShaderStatistics]) {
-        let problems = list?.problems() ?? [:]
-        if problems != buildProblems { buildProblems = problems }
+    /// Takes playback's `statistics` by entry; changes only what differs, so an unchanged read redraws nothing.
+    func update(statistics: [Int: UserShaderStatistics]) {
         if statistics != self.statistics { self.statistics = statistics }
+    }
+
+    /// What playback reports for the row's first entry, if that entry still holds the type it reported: the list may
+    /// have changed since.
+    func statistics(of type: String) -> UserShaderStatistics? {
+        guard let index = firstEntry(of: type), let statistics = statistics[index], statistics.type == type else { return nil }
+        return statistics
     }
 
     // MARK: Parameters
 
-    /// settings.json's, with a moving slider's value.
-    var options: PropertyObject {
-        PropertyObject(propertyValue: model.sliderValue(Self.optionsName)) ?? PropertyObject()
+    /// `type`'s parameter `name`; `nil` if it has none.
+    func parameter(of type: String, named name: String) -> NodeParameter? {
+        files.first { $0.nodeType == type }?.parameters.first { $0.name == name }
     }
 
-    /// `shader`'s parameter `name`; `nil` if it has none.
-    func parameter(of shader: String, named name: String) -> NodeParameter? {
-        files.first { $0.name == shader }?.parameters.first { $0.name == name }
-    }
-
-    /// A `.number` parameter of `shader` (`NodeParameter.numberValue`); written once the slider settles, or at once from
-    /// a field.
-    subscript(number shader: String, parameter name: String) -> Double {
+    /// A `.number` parameter of `type`'s first entry (`NodeParameter.numberValue`); written once the slider settles, or
+    /// at once from a field.
+    subscript(number type: String, parameter name: String) -> Double {
         get {
-            let parameter = parameter(of: shader, named: name)
-            return options[name].flatMap { Double(propertyValue: $0) } ?? parameter.flatMap { Double(propertyValue: $0.defaultValue) } ?? 0
+            let parameter = parameter(of: type, named: name)
+            return argument(type, name).flatMap { Double(propertyValue: $0) } ?? parameter.flatMap { Double(propertyValue: $0.defaultValue) } ?? 0
         }
         set {
-            guard let parameter = parameter(of: shader, named: name), let value = parameter.numberValue(newValue) else { return }
-            var options = options
-            options[parameter.name] = value
+            guard let parameter = parameter(of: type, named: name), let value = parameter.numberValue(newValue),
+                  let index = firstEntry(of: type) else { return }
+            var entries = entries
+            entries[index][name] = value
             if parameter.isUnbounded {
-                model.set(Self.optionsName, to: options.propertyValue)
+                write(entries)
             } else {
-                model.setSlider(Self.optionsName, to: options.propertyValue)
+                model.setSlider(Self.name, to: entries.propertyValue)
             }
         }
     }
 
-    /// A `.choice` parameter of `shader`, an `ENUM`, by its name; the value may also be its index, as in mpv.
-    subscript(choice shader: String, parameter name: String) -> String {
+    /// A `.choice` parameter of `type`'s first entry, an `ENUM`, by its name.
+    subscript(choice type: String, parameter name: String) -> String {
         get {
-            guard let parameter = parameter(of: shader, named: name), case .choice(let choices) = parameter.kind else { return "" }
-            switch options[name] {
-            case .string(let choice) where choices.contains(choice): return choice
-            case .int(let index) where choices.indices.contains(index): return choices[index]
-            default: return String(propertyValue: parameter.defaultValue) ?? ""
-            }
+            guard let parameter = parameter(of: type, named: name), case .choice(let choices) = parameter.kind else { return "" }
+            if case .string(let choice) = argument(type, name), choices.contains(choice) { return choice }
+            return String(propertyValue: parameter.defaultValue) ?? ""
         }
-        set { writeOption(name, .string(newValue)) }
+        set { update(type, name, to: .string(newValue)) }
     }
 
-    /// Set in `render.user-shader-opts` to other than `shader`'s default.
-    func isAdjusted(_ shader: String, parameter: NodeParameter) -> Bool {
-        guard let value = options[parameter.name] else { return false }
-        if case .choice = parameter.kind {
-            return self[choice: shader, parameter: parameter.name] != String(propertyValue: parameter.defaultValue)
-        }
+    /// Set on `type`'s first entry to other than its default.
+    func isAdjusted(_ type: String, parameter: NodeParameter) -> Bool {
+        guard let value = argument(type, parameter.name) else { return false }
         return parameter.normalize(value) != parameter.defaultValue
     }
 
-    /// Off `render.user-shader-opts`, so every shader that has it takes its own default.
-    func reset(_ parameter: NodeParameter) {
-        writeOption(parameter.name, nil)
-    }
-
-    /// The other imported shaders with a parameter of this name, which it sets too.
-    func otherShaders(sharing parameter: String, with name: String) -> [String] {
-        files.filter { $0.name != name && $0.parameters.contains { $0.name == parameter } }.map(\.name)
+    /// Back to its default, at once.
+    func reset(_ type: String, parameter: NodeParameter) {
+        update(type, parameter.name, to: parameter.defaultValue)
     }
 
     // MARK: Writing
 
-    private func writeOption(_ name: String, _ value: PropertyValue?) {
-        var options = options
-        guard options[name] != value else { return }
-        options[name] = value
-        model.set(Self.optionsName, to: options.propertyValue)
+    private func firstEntry(of type: String) -> Int? {
+        entries.firstIndex { $0["type"] == .string(type) }
     }
 
-    private func write(_ names: [String]) {
-        model.set(Self.name, to: names.propertyValue)
+    private func argument(_ type: String, _ name: String) -> PropertyValue? {
+        firstEntry(of: type).flatMap { entries[$0][name] }
+    }
+
+    private func update(_ type: String, _ name: String, to value: PropertyValue) {
+        var entries = entries
+        guard let index = firstEntry(of: type), entries[index][name] != value else { return }
+        entries[index][name] = value
+        write(entries)
+    }
+
+    private func write(_ entries: [PropertyObject]) {
+        model.set(Self.name, to: entries.propertyValue)
     }
 }

@@ -1,12 +1,11 @@
 import FlowPlayerAPI
 import SwiftUI
 
-/// A user shader's `//!PARAM`: a slider or field for a number, a picker for an `ENUM`; notes the other shaders it sets
-/// too.
+/// A user shader's `//!PARAM`: a slider or field for a number, a picker for an `ENUM`.
 struct UserShaderParameterControl: View {
     @Bindable var editor: UserShaderEditor
-    /// The shader's name.
-    let shader: String
+    /// The shader's node type.
+    let type: String
     let parameter: NodeParameter
 
     var body: some View {
@@ -14,13 +13,13 @@ struct UserShaderParameterControl: View {
             switch parameter.kind {
             case .number:
                 NodeNumberControl(
-                    parameter: parameter, value: $editor[number: shader, parameter: parameter.name], isAdjusted: isAdjusted, reset: reset
+                    parameter: parameter, value: $editor[number: type, parameter: parameter.name], isAdjusted: isAdjusted, reset: reset
                 )
             case .choice(let choices):
                 LabeledContent {
                     HStack {
                         // Choices are the shader's names, not translated.
-                        Picker(selection: $editor[choice: shader, parameter: parameter.name]) {
+                        Picker(selection: $editor[choice: type, parameter: parameter.name]) {
                             ForEach(choices, id: \.self) { choice in
                                 Text(verbatim: choice).tag(choice)
                             }
@@ -37,20 +36,14 @@ struct UserShaderParameterControl: View {
                 // A //!PARAM is a number or an ENUM.
                 EmptyView()
             }
-            let others = editor.otherShaders(sharing: parameter.name, with: shader)
-            if !others.isEmpty {
-                Text("Also sets \(others.formatted(.list(type: .and)))", bundle: #bundle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 
     private var isAdjusted: Bool {
-        editor.isAdjusted(shader, parameter: parameter)
+        editor.isAdjusted(type, parameter: parameter)
     }
 
     private func reset() {
-        editor.reset(parameter)
+        editor.reset(type, parameter: parameter)
     }
 }

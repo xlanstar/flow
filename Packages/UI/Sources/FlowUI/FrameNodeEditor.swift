@@ -31,10 +31,15 @@ final class FrameNodeEditor {
         model.player.value(of: .renderNodeTypes)
     }
 
-    /// The addable `types` by runtime, each group and its types in `types` order, for the add menu.
+    /// The `types` this list takes: a Display type's entry would be left out.
+    var frameTypes: [PlayerNodeType] {
+        types.filter { $0.graph == .frame }
+    }
+
+    /// The addable `frameTypes` by runtime, each group and its types in `types` order, for the add menu.
     var typesByRuntime: [(runtime: String, types: [PlayerNodeType])] {
         var groups: [(runtime: String, types: [PlayerNodeType])] = []
-        for type in types where type.isAddable {
+        for type in frameTypes where type.isAddable {
             if let index = groups.firstIndex(where: { $0.runtime == type.runtime }) {
                 groups[index].types.append(type)
             } else {

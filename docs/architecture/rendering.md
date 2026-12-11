@@ -83,7 +83,7 @@ flowchart LR
 
 ## 節點類型與參數
 
-使用者加入的是節點類型，清單每一項以參數建立一個實例：Frame Graph 的在 `render.frame-nodes`，Display Graph 的在 `render.display-nodes`（依類型的 `graph`）；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本）。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊（`render.scale` 等依 `descriptor.id` 選擇，id 重複時拋 `.duplicate`）、以全域 Property（`render.sharpen`，可以 `input.conf`、`cycle` 操作，清單的實例不能）設定；`render.node-types` 只列 `NodeType`。
+使用者加入的是節點類型，清單每一項以參數建立一個實例：Frame Graph 的在 `render.frame-nodes`，Display Graph 的在 `render.display-nodes`（依類型的 `graph`）；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本、同一使用者 shader 以不同參數用兩次）。類型只差在來源：模組提供的，或使用者匯入的檔案（使用者 shader，見 [UserShaders](modules.md#usershaders)），核心不分。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊（`render.scale` 等依 `descriptor.id` 選擇，id 重複時拋 `.duplicate`）、以全域 Property（`render.sharpen`，可以 `input.conf`、`cycle` 操作，清單的實例不能）設定；`render.node-types` 只列 `NodeType`。
 
 ```swift
 // FlowModuleAPI；經 ComponentRegistry.register(_:) 註冊，id 重複時拋 .duplicate
@@ -124,7 +124,7 @@ public struct NodeParameter: Sendable, Equatable {
     - **一次一個**：建置期間的變更使它在下一項之前停止，已建立的節點在背景捨棄，結束後以最新的清單重建。
     - **bypass**：`bypass` 的項目照樣建立節點（如使用者 shader 仍會編譯），但不進 plan（略過原因 `bypassed`），切換時不重建節點。
 - **參數**：實例的參數經 `NodeContext.arguments` 交給 `configure`（模組註冊的節點為空）。`update` 回 `true` 時節點不變，以新參數重新編譯，同節點讀的 Property 改變（見 [Hook Points](#hook-points) 的參數）；`update` 只回答能否經 `configure` 收新參數，不改 `encode` 讀的東西。
-- **身分與統計**：實例即清單索引：`PlayerStatistics.NodeStatus` 的 `entry` 為所在清單的索引、`type` 為實例的類型（模組註冊的節點皆為 `nil`）；沒有節點的 Display 項目 `hook` 為 `nil`，列在 Display Graph 的節點之後。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點的識別對應（同一類型的實例節點 id 相同）。
+- **身分與統計**：實例即清單索引：`PlayerStatistics.NodeStatus` 的 `entry` 為所在清單的索引、`type` 為實例的類型（模組註冊的節點皆為 `nil`）；沒有節點的 Display 項目 `hook` 為 `nil`，列在 Display Graph 的節點之後，沒有影像時也列出（如編譯失敗的 shader），只在項目改變時重算。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點的識別對應（同一類型的實例節點 id 相同）。
 - **檔案參數**：只引用已匯入的腳本與 shader（以匯入時的名稱，`""` 為未選），不收任意路徑（含 `/` 或以 `.` 開頭的值無效）：清單可經 MCP、CLI、`flow://` 寫入，收路徑等於讓它們執行任意 Python。匯入只在介面以開檔或拖放進行；`NodeType.files(for:)` 列出已匯入的名稱，`render.node-types` 的 `PlayerNodeType.files` 依參數名稱帶出，匯入經模組的 `NodeFileImporter`（見 [Module UI](modules.md#module-ui)）。
 
 ## Display Graph
@@ -385,7 +385,7 @@ flowchart LR
 | `overlay` | 內建 overlay 之後 | `OVERLAY` |
 | `dither`（單選） | 取代內建 `dither`；只在 `render.dither` 加 dither 時存在，最後，寫 target | `OVERLAY` |
 
-- **排序**：依 hook，同一 hook 先依偏好順序（模組順序、再依註冊順序）排沒有 `NodeDescriptor.userOrder` 的模組節點，再依 `userOrder`（`render.user-shaders` 中的位置，見 [UserShaders](modules.md#usershaders)）、同值依偏好順序排使用者 shader 的節點，最後依 `render.display-nodes` 的順序排實例的節點（同一實例依 `make` 回傳的順序）。單選 hook 由第一個綁定成功的節點取代 fallback（`scale` 的 bilinear、`tonemap` 的 BT.2390、`dither` 的 ordered dither），其餘略過；實例的節點掛在單選 hook 時略過（`render.scale chooses the node at scale`）：單選是選單，由 `render.scale` 等在模組註冊的節點中選。
+- **排序**：依 hook，同一 hook 先依偏好順序（模組順序、再依註冊順序）排模組註冊的節點，再依 `render.display-nodes` 的順序排實例的節點（同一實例依 `make` 回傳的順序，如使用者 shader 的 pass）。單選 hook 由第一個綁定成功的節點取代 fallback（`scale` 的 bilinear、`tonemap` 的 BT.2390、`dither` 的 ordered dither），其餘略過；實例的節點掛在單選 hook 時略過（`render.scale chooses the node at scale`）：單選是選單，由 `render.scale` 等在模組註冊的節點中選。
 - **單選**：選擇單選 hook 的 Property（`render.scale`、`render.tonemap`、`render.dither`）各為一個 `ExclusiveHookChoice`，其值給出可取得 hook 的節點（全部、無或指定 id）；`NodeScheduler` 以 `RenderOptions.choice(at:)` 依 hook 查出，其餘節點略過。新增一個選擇只加 `ExclusiveHookChoice` 型別、`RenderOptions` 的欄位與 `choice(at:)` 的一列，`NodeScheduler` 不改。
 - **綁定**：只接受 runtime 為使用中 `DisplayRuntime` 的 `ShaderNode`。`colorSpace` 與 hook 不同的節點略過：`plane`、`plane-scaled`、`native` 為 `yCbCr`，`linear`、`tonemap` 與縮放光域為 linear 時的 `pre-kernel`、`scale`、`post-kernel`、`scaled` 為 `linearRGB`，sigmoid 時的 `sigmoid`、`pre-kernel`、`scale`、`post-kernel` 只接受不指定者，其餘為 `nonlinearRGB`；不在縮放光域的 `linear`、`sigmoid` 不存在，掛在其上的節點略過。略過的節點與原因列在 `Compiled.skipped`。
 - **平面**：`plane`、`plane-scaled` 的節點指定平面（`.display(.plane(.luma))`，`VideoPlane` 同 mpv 的 `LUMA`、`CHROMA`、`ALPHA`、`RGB`、`XYZ`）；runtime 皆直接取樣 `VideoPixelFormat` 的平面，`alpha`、`rgb`、`xyz` 與單平面 luma 的 `chroma` 略過，`plane-scaled` 只有 `chroma`。`yuvToRGB` 為 identity（R'G'B'）時，節點讀的 Y'CbCr 不存在，`plane`、`plane-scaled`、`native` 的節點全部略過。節點讀正規化的 code value：解碼的平面由 runtime 以倍率換算（mpv `HOOKED_mul`，`Metal4NodePass.inputMultiplier`），節點寫出的紋理與合併平面寫的皆為正規化的 code value。
@@ -413,12 +413,12 @@ flowchart LR
 - **停止**：`unbind` 取消準備，完成後不再重新編譯；runtime 的編譯仍會完成，只填入快取。
 - **Signpost**：`Make` 的 `display pipeline`（main actor 上的編譯與建立）、`prepare display pipeline`（背景準備）與 `pipeline state`（每個 PSO 的編譯）。
 
-**逾時 bypass**（PIPE-09）：播放中 `PlaybackMonitor` 每次輪詢（`positionInterval`，不另喚醒）時，`DisplayBinding.bypassSlowNodes` 讀 `passTimes(for:)`：節點所在 pass 的 `recentMinimum`（使用者 shader 為其各 pass 的合計）大於一幀顯示的時間，即最近 8 個量到的幀都超過時，`DisplayCompiler` 不再把它交給 `DisplayGraph`，以不含它的 plan 重建，播放不中斷。
+**逾時 bypass**（PIPE-09）：播放中 `PlaybackMonitor` 每次輪詢（`positionInterval`，不另喚醒）時，`DisplayBinding.bypassSlowNodes` 讀 `passTimes(for:)`：節點所在 pass 的 `recentMinimum`（實例為其各 pass 的合計）大於一幀顯示的時間，即最近 8 個量到的幀都超過時，`DisplayCompiler` 不再把它交給 `DisplayGraph`，以不含它的 plan 重建，播放不中斷。
 
 - **期限**：刷新間隔（`FrameRateRange.preferred` 的倒數）與幀長除以播放速度兩者取長，如 24p 在 120 Hz 為 41.7 ms：pass 本身就比一幀顯示得久，GPU 已跟不上影片。幀率未知時不 bypass：其幀可能顯示得比刷新間隔久得多。
-- **範圍**：使用者 shader 與實例的耗時可能分散在多個 pass（如 Anime4K 的 9 個），故以同一 shader（`NodeDescriptor.userShader`）或同一實例在 plan 中各 pass 的 `recentMinimum` 合計判斷，為其每幀耗時的下限；任一 pass 未滿 8 個量到的幀時不判斷。各 pass 互相依賴（`//!SAVE`、`//!BIND`），逾時即 bypass 該 shader 或實例的所有節點；模組註冊的節點逐 pass 判斷，只 bypass 該節點；sampler 的 pass 含內建步驟，以整個 pass 判斷。
-- **原因**：`NodeStatus.bypassReason`（如 `x.glsl took at least 52.1 ms of GPU time per frame over its 9 passes, over the 41.7 ms a frame shows`，實例為其類型 id；模組的節點與單一 pass 的 shader 為 `x.glsl#0@MAIN took at least 52.1 ms of GPU time per frame, over the 41.7 ms a frame shows`），記在 log 並顯示於「處理」頁面、統計 OSD 與 MCP `statistics`。
-- **重試**：只清除改變者：換新的節點（清單、`//!PARAM` 的 `CONSTANT`／`DEFINE` 重新建立節點）、讀的 Property 改變的節點（如 `render.user-shader-opts`）與參數改變的實例，各連同其 shader 或實例的其他節點；換片時全部清除。節點改變或剛 bypass 後到新 pipeline 建好前不判斷：目前 plan 的耗時屬於被取代的節點。
+- **範圍**：實例的耗時可能分散在多個 pass（如 Anime4K 的 9 個），故以同一實例在 plan 中各 pass 的 `recentMinimum` 合計判斷，為其每幀耗時的下限；任一 pass 未滿 8 個量到的幀時不判斷。各 pass 互相依賴（`//!SAVE`、`//!BIND`），逾時即 bypass 該實例的所有節點；模組註冊的節點逐 pass 判斷，只 bypass 該節點；sampler 的 pass 含內建步驟，以整個 pass 判斷。
+- **原因**：`NodeStatus.bypassReason`（如 `user-shader.x.glsl took at least 52.1 ms of GPU time per frame over its 9 passes, over the 41.7 ms a frame shows`，以實例的類型 id 稱之；模組的節點與單一 pass 的實例為節點 id，如 `x.glsl#0@MAIN took at least 52.1 ms of GPU time per frame, over the 41.7 ms a frame shows`），記在 log 並顯示於「處理」頁面、統計 OSD 與 MCP `statistics`。
+- **重試**：只清除改變者：換新的節點（清單、`//!PARAM` 的 `CONSTANT`／`DEFINE` 重新建立節點）、讀的 Property 改變的節點（如 `render.sharpen`）與參數改變的實例，各連同其實例的其他節點；換片時全部清除。節點改變或剛 bypass 後到新 pipeline 建好前不判斷：目前 plan 的耗時屬於被取代的節點。
 
 **候選 plan**：`DisplayCompiler`（`FlowEngine`，控制平面）依序嘗試，取第一個 runtime 接受或不需建立 pipeline 者：
 

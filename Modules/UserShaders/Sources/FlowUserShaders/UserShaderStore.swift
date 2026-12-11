@@ -2,30 +2,30 @@ import FlowModuleAPI
 import Foundation
 
 /// Imported shaders: `.glsl` and `.metal` files in the module's storage, named by their file name
-/// (docs/architecture/modules.md#usershaders). Only the editor imports, from an open panel or a drop; `render.user-shaders`
-/// names files here, never paths, since MCP, the CLI, and `flow://` write it.
+/// (docs/architecture/modules.md#usershaders). Only the editor imports, from an open panel or a drop; node types name
+/// files here, never paths, since MCP, the CLI, and `flow://` write `render.display-nodes`.
 struct UserShaderStore: Sendable {
     let storage: any ModuleStorage
 
     static let fileExtensions = UserShaderLanguage.allCases.map(\.rawValue)
 
-    /// A name `render.user-shaders` may hold: a file name that stays in the module's directory.
+    /// A file name that stays in the module's directory.
     static func isValidName(_ name: String) -> Bool {
         !name.isEmpty && !name.contains("/") && !name.hasPrefix(".")
     }
 
-    /// Copies `url` in under its file name, replacing an earlier import of that name; returns the name. Throws if it is
-    /// not a `.glsl` or `.metal` file, or does not parse.
-    func importShader(from url: URL) throws -> String {
+    /// Copies `url` in under its file name, replacing an earlier import of that name; returns the name and the shader.
+    /// Throws if it is not a `.glsl` or `.metal` file, or does not parse.
+    func importShader(from url: URL) throws -> (name: String, shader: UserShader) {
         let name = url.lastPathComponent
         guard Self.isValidName(name), let language = UserShaderLanguage(fileExtension: url.pathExtension) else {
             throw UserShaderBuildError.unsupported("\(name), not a .glsl or .metal file,")
         }
         let text = try String(contentsOf: url, encoding: .utf8)
-        _ = try UserShader(parsing: text, language: language)
+        let shader = try UserShader(parsing: text, language: language)
         let destination = try storage.directory().appending(path: name)
         try Data(text.utf8).write(to: destination, options: .atomic)
-        return name
+        return (name, shader)
     }
 
     /// Names of the imported shaders, sorted.

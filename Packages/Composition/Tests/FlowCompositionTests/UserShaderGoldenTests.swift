@@ -79,7 +79,7 @@ struct UserShaderGoldenTests {
 
 /// One case of a `cases.json`.
 struct ShaderGolden: Decodable, Sendable, CustomTestStringConvertible {
-    /// A value of `render.user-shader-opts`.
+    /// A value of mpv's `glsl-shader-opts`.
     enum Option: Decodable, Sendable {
         case number(Double)
         case name(String)
@@ -244,7 +244,7 @@ enum ShaderGoldenCapture {
         let description: String
     }
 
-    /// Records the module the player makes, so the test can wait for its build.
+    /// Records the module the player makes, so the test can wait for its types.
     @MainActor
     final class ModuleBox {
         var module: UserShadersModule?
@@ -299,21 +299,21 @@ enum ShaderGoldenCapture {
             try player.api.set(.renderDither, to: "no")
             try player.api.set(.renderScale, to: scale ?? "bilinear")
             try player.api.set(.renderScaleLight, to: light ?? .gamma)
-            try player.api.set(PropertyKey<PropertyObject>.renderUserShaderOpts, to: options)
-            try player.api.set(.renderUserShaders, to: shaders.map(\.lastPathComponent))
+            let entries = Self.entries(shaders, options: options, folder: folder)
+            try player.api.set(.renderDisplayNodes, to: entries)
             await box.module?.settle()
-            if let failures = box.module?.failures, !failures.isEmpty {
-                throw CaptureError(description: "left out: \(failures)")
-            }
             try await player.attach(surface.presentationSurface)
             try await player.api.execute(.load, LoadRequest(clip, paused: true))
             let deadline = ContinuousClock.now + .seconds(10)
-            while presentations.count.load(ordering: .acquiring) == 0 {
-                guard ContinuousClock.now < deadline else { throw CaptureError(description: "no frame presented") }
+            while presentations.count.load(ordering: .acquiring) == 0 || Self.unplaced(entries.count, in: player) != nil {
+                guard ContinuousClock.now < deadline else {
+                    throw CaptureError(description: "no frame presented with every shader: \(Self.unplaced(entries.count, in: player) ?? "")")
+                }
                 try await Task.sleep(for: .milliseconds(5))
             }
-            // Lets a frame the GPU is still finishing, if any, complete before the read.
-            try await Task.sleep(for: .milliseconds(50))
+            // The plan with every shader redraws the paused frame; lets it, and a frame the GPU is still finishing,
+            // complete before the read.
+            try await Task.sleep(for: .milliseconds(100))
             guard let output = player.api.statistics.video?.output, output.pixelFormat == DisplayPixelFormat.bgra8Unorm.rawValue,
                   let target = surface.presenter?.lastSurface as? IOSurface
             else { throw CaptureError(description: "no bgra8Unorm drawable") }
@@ -324,5 +324,30 @@ enum ShaderGoldenCapture {
             await player.shutdown()
             throw error
         }
+    }
+
+    /// The entries of `render.display-nodes` for `shaders`: mpv's options are for every shader, so each takes those its
+    /// `//!PARAM`s have, as settings.json's move.
+    private static func entries(_ shaders: [URL], options: PropertyObject, folder: URL) -> [PropertyObject] {
+        let moved = UserShaderSettingsMigration.edits(
+            [
+                UserShaderSettingsMigration.shadersKey: .array(shaders.map { .string($0.lastPathComponent) }),
+                UserShaderSettingsMigration.optionsKey: .object(options),
+            ],
+            shaders: folder
+        )
+        return moved.first.flatMap { $0.value.flatMap([PropertyObject].init(propertyValue:)) } ?? []
+    }
+
+    /// Why the plan does not hold each of `count` entries of `render.display-nodes` at a hook yet, e.g. one being made
+    /// or left out; `nil` once it does.
+    private static func unplaced(_ count: Int, in player: FlowPlayer) -> String? {
+        var placed = Set<Int>()
+        var reasons: [String] = []
+        for node in player.api.statistics.nodes {
+            guard case .display(let hook, let entry?) = node.position else { continue }
+            if hook == nil { reasons.append("entry \(entry): \(node.skippedReason ?? "")") } else { placed.insert(entry) }
+        }
+        return placed.count == count ? nil : "\(placed.count) of \(count) placed; \(reasons)"
     }
 }

@@ -5,18 +5,22 @@ import Foundation
 import Metal
 import Synchronization
 
-/// Turns passes into pipeline states off the main actor and the Render thread (docs/architecture/modules.md#usershaders):
-/// `.glsl` through FlowGLSL to MSL, both languages with `MTL4Compiler` off the cooperative pool (`Metal4Compile`).
-/// Caches under `cacheDirectory` by a hash of the source: the MSL and bindings translated from GLSL (with the
-/// translator's version), and one `MTL4Archive` per shader; the current build's pipeline states in memory too, so
-/// reordering reuses them.
+/// Turns passes into pipeline states on the thread a node type's `make` blocks (docs/architecture/modules.md#usershaders):
+/// `.glsl` through FlowGLSL to MSL, both languages with `MTL4Compiler`. Caches under `cacheDirectory` by a hash of the
+/// source: the MSL and bindings translated from GLSL (with the translator's version), and one `MTL4Archive` per shader;
+/// in memory, the pipeline states nodes still hold, so another instance of the same source reuses them.
 final class UserShaderCompiler: Sendable {
     let device: any MTLDevice
     /// `nil` caches in memory only.
     let cacheDirectory: URL?
     private let compiler: any MTL4Compiler
     private let abi: String
-    private let states = Mutex<[String: any MTLComputePipelineState]>([:])
+    private let states = Mutex<[String: CachedState]>([:])
+
+    /// A pipeline state while a node holds it.
+    private struct CachedState {
+        weak var state: (any MTLComputePipelineState)?
+    }
 
     /// Bumped when what the cache holds changes meaning.
     private static let cacheVersion = "1"
@@ -50,19 +54,19 @@ final class UserShaderCompiler: Sendable {
 
     /// Pipeline states of `programs`, one shader's passes: from memory, else from the archive of an earlier run, else
     /// compiled and archived; an archive that misses (after an OS or driver update) is written again.
-    func pipelineStates(_ programs: [UserShaderProgram]) async throws(UserShaderBuildError) -> [any MTLComputePipelineState] {
+    func pipelineStates(_ programs: [UserShaderProgram]) throws(UserShaderBuildError) -> [any MTLComputePipelineState] {
         let keys = programs.map { Self.key($0.source) }
-        let cached = states.withLock { states in keys.compactMap { states[$0] } }
+        let cached = states.withLock { states in keys.compactMap { states[$0]?.state } }
         if cached.count == keys.count { return cached }
         let archiveURL = cacheDirectory?.appending(path: Self.key(keys.joined()) + ".mtl4archive")
         if let archiveURL, let archive = try? device.makeArchive(url: archiveURL),
-           let archived = try? await compile(programs, keys: keys, compiler: compiler, archive: archive) {
+           let archived = try? compile(programs, keys: keys, compiler: compiler, archive: archive) {
             return archived
         }
         guard let archiveURL, let serializer = makeSerializer(), let capturing = makeCompiler(capturingInto: serializer) else {
-            return try await compile(programs, keys: keys, compiler: compiler, archive: nil)
+            return try compile(programs, keys: keys, compiler: compiler, archive: nil)
         }
-        let made = try await compile(programs, keys: keys, compiler: capturing, archive: nil, cached: false)
+        let made = try compile(programs, keys: keys, compiler: capturing, archive: nil, cached: false)
         if makeCacheDirectory() {
             // Under shader validation the capture lands in the serializer about 10 ms after the synchronous compile
             // returns, with no call to wait for it; the archive then misses the pipeline and the next run compiles and
@@ -72,46 +76,42 @@ final class UserShaderCompiler: Sendable {
         return made
     }
 
-    /// Drops the pipeline states of passes no longer in `programs`, the current build's: other values of a `CONSTANT`
-    /// or `DEFINE` parameter compile again.
-    func keepStates(of programs: [UserShaderProgram]) {
-        let keys = Set(programs.map { Self.key($0.source) })
-        states.withLock { $0 = $0.filter { keys.contains($0.key) } }
-    }
-
     /// `programs`' states with `compiler`, those in memory reused unless `cached` is false (a serializer captures only
-    /// what it compiles); from `archive` only, which throws on a miss.
+    /// what it compiles); from `archive` only, which throws on a miss. Blocks on the compiler.
     func compile(
         _ programs: [UserShaderProgram],
         keys: [String],
         compiler: any MTL4Compiler,
         archive: (any MTL4Archive)?,
         cached: Bool = true
-    ) async throws(UserShaderBuildError) -> [any MTLComputePipelineState] {
+    ) throws(UserShaderBuildError) -> [any MTLComputePipelineState] {
         var made: [any MTLComputePipelineState] = []
         for (program, key) in zip(programs, keys) {
-            if cached, let state = states.withLock({ $0[key] }) {
+            if cached, let state = states.withLock({ $0[key]?.state }) {
                 made.append(state)
                 continue
             }
-            let state = try await Metal4Compile.run { () throws(UserShaderBuildError) -> any MTLComputePipelineState in
-                do {
-                    let library = MTL4LibraryDescriptor()
-                    library.source = program.source
-                    let function = MTL4LibraryFunctionDescriptor()
-                    function.name = program.entryPoint
-                    function.library = try compiler.makeLibrary(descriptor: library)
-                    let descriptor = MTL4ComputePipelineDescriptor()
-                    descriptor.computeFunctionDescriptor = function
-                    if let archive {
-                        return try archive.makeComputePipelineState(descriptor: descriptor)
-                    }
-                    return try compiler.makeComputePipelineState(descriptor: descriptor)
-                } catch {
-                    throw .compile(error.localizedDescription)
+            let state: any MTLComputePipelineState
+            do {
+                let library = MTL4LibraryDescriptor()
+                library.source = program.source
+                let function = MTL4LibraryFunctionDescriptor()
+                function.name = program.entryPoint
+                function.library = try compiler.makeLibrary(descriptor: library)
+                let descriptor = MTL4ComputePipelineDescriptor()
+                descriptor.computeFunctionDescriptor = function
+                state = if let archive {
+                    try archive.makeComputePipelineState(descriptor: descriptor)
+                } else {
+                    try compiler.makeComputePipelineState(descriptor: descriptor)
                 }
+            } catch {
+                throw .compile(error.localizedDescription)
             }
-            states.withLock { $0[key] = state }
+            states.withLock { states in
+                states = states.filter { $0.value.state != nil }
+                states[key] = CachedState(state: state)
+            }
             made.append(state)
         }
         return made

@@ -69,15 +69,6 @@ extension PropertyKey where Value == [String] {
     /// Ids of the registered `dither` nodes in preference order, what `render.dither` takes besides `auto`, `no`, and
     /// `ordered`.
     public static var renderDitherers: Self { Self("render.ditherers") }
-    /// Names of imported user shaders to run, in order (mpv `glsl-shaders`); savable. FlowUserShaders registers it, the
-    /// core never reads it (docs/architecture/modules.md#usershaders).
-    public static var renderUserShaders: Self { Self("render.user-shaders") }
-}
-
-extension PropertyKey where Value == PropertyObject {
-    /// `{parameter: value}` for the `//!PARAM`s of user shaders, each name for every shader that has it (mpv
-    /// `glsl-shader-opts`); savable. FlowUserShaders registers it (docs/architecture/modules.md#usershaders).
-    public static var renderUserShaderOpts: Self { Self("render.user-shader-opts") }
 }
 
 extension PropertyKey where Value == String {

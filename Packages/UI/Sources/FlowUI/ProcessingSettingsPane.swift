@@ -2,9 +2,9 @@ import FlowModuleUI
 import FlowPlayerAPI
 import SwiftUI
 
-/// The Processing page: the Frame Graph's nodes (`render.frame-nodes`) and the user shaders (`render.user-shaders`),
-/// written to settings.json, and what runs on the current video; shown while modules offer node types or user shaders
-/// (docs/settings.md#設定視窗).
+/// The Processing page: the Frame Graph's nodes (`render.frame-nodes`) and the user shaders (`render.display-nodes`),
+/// written to settings.json, and what runs on the current video; shown while modules offer Frame Graph node types or
+/// user shaders (docs/settings.md#設定視窗).
 struct ProcessingSettingsPane: View {
     let model: SettingsModel
     let catalog: (any ModuleViewCatalog)?
@@ -17,21 +17,21 @@ struct ProcessingSettingsPane: View {
         self.catalog = catalog
         _editor = State(initialValue: FrameNodeEditor(model: model))
         _userShaders = State(initialValue: UserShaderEditor(model: model) { [catalog] in
-            catalog?.fileList(property: UserShaderEditor.name)
+            catalog?.fileLists.first
         })
     }
 
     var body: some View {
         let offersUserShaders = userShaders.list != nil
         SettingsFileForm(model: model) {
-            if !editor.types.isEmpty {
+            if !editor.frameTypes.isEmpty {
                 FrameNodesSection(editor: editor, catalog: catalog)
             }
             if offersUserShaders {
                 UserShadersSection(editor: userShaders)
             }
         } unaffected: {
-            if !editor.types.isEmpty || offersUserShaders {
+            if !editor.frameTypes.isEmpty || offersUserShaders {
                 ProcessingPipelineSection(pipeline: pipeline)
             }
         }
@@ -42,15 +42,15 @@ struct ProcessingSettingsPane: View {
         .task { await poll() }
     }
 
-    /// Reads `PlayerAPI.statistics` and why user shaders are left out once per `PlayerDesign.statisticsInterval`; an
-    /// unchanged read, as while paused, redraws nothing.
+    /// Reads `PlayerAPI.statistics` once per `PlayerDesign.statisticsInterval`; an unchanged read, as while paused,
+    /// redraws nothing.
     private func poll() async {
         do {
             while true {
                 let next = ProcessingPipeline(model.player.statistics) { editor[isBypassed: $0] }
                 if next != pipeline { pipeline = next }
                 if next.frameNodes != editor.statistics { editor.statistics = next.frameNodes }
-                userShaders.update(statistics: next.userShaders)
+                userShaders.update(statistics: next.displayEntries)
                 try await Task.sleep(for: PlayerDesign.statisticsInterval)
             }
         } catch {

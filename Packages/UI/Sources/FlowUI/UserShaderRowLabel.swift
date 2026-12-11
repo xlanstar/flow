@@ -11,7 +11,7 @@ struct UserShaderRowLabel: View {
         VStack(alignment: .leading) {
             HStack {
                 // File names are not translated.
-                Toggle(isOn: $editor[isChecked: row.name]) {
+                Toggle(isOn: $editor[isChecked: row.type]) {
                     Text(verbatim: row.name)
                 }
                 .toggleStyle(.checkbox)
@@ -31,7 +31,7 @@ struct UserShaderRowLabel: View {
                     .accessibilityLabel(Text("Hooks: \(tags.formatted(.list(type: .and)))", bundle: #bundle))
                 }
             }
-            if row.isChecked, let time = editor.statistics[row.name]?.gpuTimePerFrame {
+            if row.isChecked, let time = editor.statistics(of: row.type)?.gpuTimePerFrame {
                 Text(.flowUI("GPU \(PipelineHookRow.milliseconds(time)) ms per frame"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -47,16 +47,17 @@ struct UserShaderRowLabel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Why a checked shader is left out: not imported, not built, or skipped at a hook of this video.
+    /// Why a checked shader is left out: not imported, no nodes made, e.g. it does not compile, or skipped at a hook of
+    /// this video.
     private var problems: [LocalizedStringResource] {
         guard row.isChecked else { return [] }
         var problems: [LocalizedStringResource] = []
-        if let reason = editor.buildProblems[row.name] {
+        let statistics = editor.statistics(of: row.type)
+        if let reason = statistics?.skipReason, row.file != nil {
             problems.append(.flowUI("Skipped: \(reason)"))
         } else if row.file == nil {
             problems.append(.flowUI("Not imported"))
         }
-        let statistics = editor.statistics[row.name]
         if let reason = statistics?.bypassReason { problems.append(.flowUI("Bypassed: \(reason)")) }
         for skip in statistics?.skippedHooks ?? [] {
             problems.append(.flowUI("Skipped at \(skip.hook): \(skip.reason)"))

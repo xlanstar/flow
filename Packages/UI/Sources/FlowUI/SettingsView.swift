@@ -112,7 +112,7 @@ public struct SettingsView: View {
     }
 
     private var offersProcessing: Bool {
-        !model.player.value(of: .renderNodeTypes).isEmpty || moduleViews?.fileList(property: UserShaderEditor.name) != nil
+        model.player.value(of: .renderNodeTypes).contains { $0.graph == .frame } || moduleViews?.fileLists.isEmpty == false
     }
 
     private var modulePanes: [SettingsPane] {

@@ -191,6 +191,37 @@ final class SettingsFileTests {
         #expect(try String(contentsOf: target, encoding: .utf8).contains("\"audio.mute\": true"))
     }
 
+    /// What a release renamed moves before the file is read, comments kept, through a link.
+    @Test func rewritingEditsTheFileBeforeItIsRead() throws {
+        let target = directory.appending(path: "dotfiles/settings.json")
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "{\n    // mine\n    \"old\": 2,\n    \"audio.mute\": true\n}\n".write(to: target, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: fileURL, withDestinationURL: target)
+        var read: [String: PropertyValue] = [:]
+        try SettingsFile.rewrite(in: directory) { values in
+            read = values
+            return [("new", values["old"]), ("old", nil)]
+        }
+        #expect(read == ["old": .int(2), "audio.mute": .bool(true)])
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: fileURL.path) == target.path)
+        #expect(try String(contentsOf: target, encoding: .utf8) == "{\n    // mine\n    \"audio.mute\": true,\n    \"new\": 2\n}\n")
+    }
+
+    @Test func rewritingLeavesAFileItCannotEdit() throws {
+        try SettingsFile.rewrite(in: directory) { _ in
+            Issue.record("No file to edit")
+            return []
+        }
+        #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+        try write("{\"old\": }")
+        #expect(throws: SettingsError.fileHasErrors("settings.json")) { try SettingsFile.rewrite(in: directory) { _ in [("old", nil)] } }
+        try write(#"{"old": 1}"#)
+        #expect(throws: SettingsError.invalidValue("new")) {
+            try SettingsFile.rewrite(in: directory) { _ in [("old", nil), ("new", .double(.nan))] }
+        }
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == #"{"old": 1}"#)
+    }
+
     /// A property registered after the file applied, e.g. by a module, gets its setting without the file being applied
     /// again.
     @Test func revalidatingFollowsRegistrations() throws {

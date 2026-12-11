@@ -134,6 +134,21 @@ struct DisplayNodeInstanceTests {
         await harness.session.shutdown()
     }
 
+    /// Made apart from any media: editors show why an entry made no nodes before a video opens.
+    @Test("Entries left out are listed without a video")
+    func entriesLeftOutWithoutVideo() async throws {
+        let harness = Harness(nodeTypes: [MockDisplayNodeType("failing", failsToMake: true), MockDisplayNodeType("a")])
+        try Self.set(harness, [Self.entry("a"), Self.entry("failing")])
+        #expect(await harness.wait { !harness.player.statistics.nodes.isEmpty })
+        #expect(harness.player.statistics.video == nil)
+        #expect(harness.player.statistics.nodes == [
+            PlayerStatistics.NodeStatus(
+                id: "failing", position: .display(hook: nil, entry: 1), type: "failing", skippedReason: "failing cannot make nodes"
+            ),
+        ])
+        await harness.session.shutdown()
+    }
+
     @Test("A type registered after its entries makes them; registered again, it makes them again")
     func registeredTypesMakeTheirEntries() async throws {
         let harness = Harness()

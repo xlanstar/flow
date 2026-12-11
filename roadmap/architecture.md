@@ -251,17 +251,16 @@ flowchart LR
 
 現況（`NodeType`、`NodeParameter`、清單、正規化、編譯與檔案參數）見[節點類型與參數](../docs/architecture/rendering.md#節點類型與參數)。
 
-節點模型重構（步驟見[實作計畫](implementation-plan.md#下一步建議順序)）：使用者 shader 只是來源不同的節點類型，與模組的 Display 類型進同一份清單 `render.display-nodes`，核心契約不留其專屬欄位。
+節點模型重構的其餘（步驟見[實作計畫](implementation-plan.md#下一步建議順序)）：核心契約不留使用者 shader 的專屬欄位。
 
-- **移除**：使用者 shader 改為類型後（見 [GLSL 與使用者 Shader](#glsl-與使用者-shader)），排序、統計與逾時 bypass 只依實例，移除 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
-- **遷移**：`FlowPlayer` 在套用設定檔前，把 `render.user-shaders` 的每個名稱改寫為 `render.display-nodes` 的一項（類型 `user-shader.<名稱>`，參數取 `render.user-shader-opts` 中該檔 `//!PARAM` 有的，`ENUM` 的索引轉為名稱；解析失敗的檔案不帶參數），刪除兩個舊鍵、不留別名；連結時寫到指向的檔案。讀不到、有語法錯誤或寫不進時不改檔，下次啟動再試。
+- **移除**：使用者 shader 已是類型（見 [UserShaders](../docs/architecture/modules.md#usershaders)），排序、統計與逾時 bypass 只依實例，移除不再使用的 `NodeDescriptor.userOrder`、`userShader` 與 `NodeStatus.userShader`。
 - **覆寫匯入的檔案**：VapourSynth 腳本的匯入取代與編輯不重建使用中的段（見 [VapourSynth](../docs/architecture/modules.md#vapoursynth)）。要重建須補兩項：節點的身分含原始碼的版本（`FramePlan.Node` 只比較 entry、參數與 descriptor），與檔案內容改變時觸發重新編譯（`nodeFilesChanged` 只更新 `render.node-types`，名稱不變時值相同、不通知）。
 
 ### 節點編輯
 
 現況（以清單編輯，[ADR 27](../docs/architecture.md#架構決策)）見[設定視窗](../docs/settings.md#設定視窗)。
 
-- **「處理」頁面的重新設計**：頁面分成預先處理、使用者 shader 與流程三個概念不同的區段，難以理解節點的用法。需求：兩份清單的實例以一個檢視呈現，依執行順序（圖、hook、清單位置）並標出所在的圖與 hook；「+」依來源（各模組、使用者資料夾）列出全部類型，同一類型可加入多個實例；每個實例的參數、bypass、耗時與略過原因；說明 hook 與清單順序的關係；連到獨占 hook 的選擇（縮放器、tone mapping、dither）；檔案的匯入與類型的來源一起管理。重構期間只做最小修改：預先處理的「+」與設定搜尋只列 graph 為 frame 的類型；使用者 shader 區段外觀不變，改讀寫 `render.display-nodes`（勾選即加入實例、參數寫在實例上），統計依 `entry` 與 `type` 對應。
+- **「處理」頁面的重新設計**：頁面分成預先處理、使用者 shader 與流程三個概念不同的區段，難以理解節點的用法。需求：兩份清單的實例以一個檢視呈現，依執行順序（圖、hook、清單位置）並標出所在的圖與 hook；「+」依來源（各模組、使用者資料夾）列出全部類型，同一類型可加入多個實例；每個實例的參數、bypass、耗時與略過原因；說明 hook 與清單順序的關係；連到獨占 hook 的選擇（縮放器、tone mapping、dither）；檔案的匯入與類型的來源一起管理；其他模組的 Display 類型（目前不在頁面上）。
 - **之後**：控制面板的 bypass 開關、流程的圖形化、組合存成預設（同 mpv profile）；契約支援多輸入節點（比較、分割畫面、遮罩）時再評估圖形編輯，清單為其退化檢視。
 
 ### Display Graph
@@ -484,9 +483,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 #### GLSL 與使用者 Shader
 
-現況（匯入、`render.user-shaders`、`render.user-shader-opts`、兩種語言的編譯、快取、節點化與求值）見 [UserShaders](../docs/architecture/modules.md#usershaders)；`FlowGLSL` 只做語言前端（見 [GLSL](../docs/architecture/modules.md#glsl)），新增語言（如 Slang）只需新增對應的前端模組。以下為其餘：
-
-- **類型**：`FlowUserShaders` 把每個匯入的檔案註冊為一個 Display 類型（id `user-shader.<檔名>`、title 為檔名、參數為 `//!PARAM`），移除檔案即 `unregister`，取代 `render.user-shaders` 與全域的 `render.user-shader-opts`（見[節點類型與參數](#節點類型與參數)）。一般與 `DYNAMIC` 參數改值時 `update` 回 `true`，`configure` 自 `NodeContext.arguments` 取值寫入 uniforms；`CONSTANT`／`DEFINE` 回 `false`，背景 `make` 新節點，完成前沿用舊的。同一 shader 可有多個實例，各自的參數與 storage。啟用時在背景解析各檔後註冊；解析失敗或參數不合 `NodeType.parameterProblem`（如 `//!PARAM type`）的檔案註冊為同 id、無參數、`make` 拋出原因的類型，原因因此列在統計。覆寫匯入即重新註冊，使用中的實例隨之重建。`make` 同步編譯（核心已在背景執行緒），記憶體中的 pipeline state 以弱參照快取、隨節點釋放。`ModuleFileList` 改以模組註冊、每個檔案附其類型 id，建置失敗改列在統計。
+現況（匯入、每個檔案一個節點類型、兩種語言的編譯、快取、節點化與求值）見 [UserShaders](../docs/architecture/modules.md#usershaders)；`FlowGLSL` 只做語言前端（見 [GLSL](../docs/architecture/modules.md#glsl)），新增語言（如 Slang）只需新增對應的前端模組。以下為其餘：
 
 - **`.metal` 的 `//!BUFFER`**：MSL 的 struct 無法重現 std140（`float` 陣列元素間隔 16 bytes、`mat2` 的欄距 16 bytes）而不改變使用者看到的型別，須另訂 `.metal` 的配置規則（如資料依 MSL 的 struct 配置）；上線前略過該 shader。
 - **相容性**：`input_size`、`NATIVE_CROPPED` 等在裁切上線後帶入裁切。固定的 `//!OFFSET` 由 `scale` 依輸出的 offset 補償；libplacebo 在 1:1 時不重取樣 luma、改移其他平面（實測），差異待查。運算式為了尺寸綁定未 `//!BIND` 的 `NATIVE` 等會多出合併的 pass，若成本可觀改由 `NodeContext` 帶各紋理的尺寸（契約變更）。
@@ -512,7 +509,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 
 ### Command／Property 系統
 
-- **Property**：`render.user-shaders`、`render.user-shader-opts` 併入 `render.display-nodes`（見[節點類型與參數](#節點類型與參數)）；另有 `video.params.colorspace`、`render.governor`、`render.gpu-budget`、`video.aspect`、`audio.delay`、`display.refresh-rate`／`display.max-refresh-rate`（唯讀）；唯讀 `video.params`。
+- **Property**：另有 `video.params.colorspace`、`render.governor`、`render.gpu-budget`、`video.aspect`、`audio.delay`、`display.refresh-rate`／`display.max-refresh-rate`（唯讀）；唯讀 `video.params`。
 - **Command**：另有 `node.enable`、`screenshot`、`sub.add`。
 - 對接：
   - App Intents／捷徑／AppleScript → 包裝常用 Command。
@@ -587,7 +584,6 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 | --- | ----------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | 29  | 第三方模組經 C ABI（`flow_module.h`）在行程內載入，major 加 capability 字串 | Swift library evolution 凍結 `FlowModuleAPI`；ExtensionKit／XPC；wasm | 不限語言；`FlowModuleAPI` 仍可隨時重構，只改 adapter；熱路徑只多一次函式指標呼叫；能力以字串取交集，不比較 minor |
 | 30  | C ABI 的控制平面用 JSON，資料平面與媒體描述用 struct | 全部用 C struct 或 tagged union | 控制平面的型別多且常變（`PropertyValue`、`DisplayPlan`），JSON 只增加 key 即可相容，並沿用 `settings.json` 與 MCP 的編碼；資料平面不得配置 |
-| 31  | 節點類型加實例的單一模型：使用者 shader 為使用者資料夾提供的 Display 類型；Frame 與 Display 各一份實例清單；獨占 hook 仍為單選；實作後取代 ADR 27 | 使用者 shader 專屬清單與全域參數（ADR 27）；一份混合兩張圖的清單 | 來源不同不改變語意，模組與使用者 shader 共用參數、統計與 bypass，核心契約不留專屬欄位；兩份清單對應兩張圖的順序語意（ADR 4），加入 Display 實例不重建 Frame Graph |
 
 ---
 

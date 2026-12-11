@@ -29,6 +29,28 @@ struct JSONCEditingTests {
         #expect(try JSONCDocument(parsing: edited).values[key] == .int(9))
     }
 
+    @Test(arguments: [
+        // Its line goes, the comments around it stay.
+        ("{\n  // one\n  \"a\": 1,\n  \"b\": 2\n}\n", "{\n  // one\n  \"b\": 2\n}\n"),
+        ("{\r\n  \"a\": 1,\r\n  \"b\": 2\r\n}", "{\r\n  \"b\": 2\r\n}"),
+        // The last member: the comma before it goes.
+        ("{\n  \"b\": 2,\n  \"a\": [\n    1\n  ]\n}", "{\n  \"b\": 2\n}"),
+        (#"{"b": 2, "a": 1}"#, #"{"b": 2}"#),
+        ("{\n  \"b\": 2, // two\n  \"a\": 1\n}", "{\n  \"b\": 2, // two\n}"),
+        // On a line with others, or followed by a comment.
+        (#"{"a": 1, "b": 2}"#, #"{"b": 2}"#),
+        ("{\n  \"a\": 1, // one\n  \"b\": 2\n}", "{\n  // one\n  \"b\": 2\n}"),
+        // Every member of a repeated key; the only one.
+        (#"{"a": 1, "b": 2, "a": 3}"#, #"{"b": 2}"#),
+        ("{\n  \"a\": 1\n}", "{\n}"),
+        (#"{"b": 2}"#, #"{"b": 2}"#),
+    ])
+    func removesKeepingTheRest(text: String, expected: String) throws {
+        let edited = try JSONCDocument(parsing: text).removing("a", in: text)
+        #expect(edited == expected)
+        #expect(try JSONCDocument(parsing: edited).values["a"] == nil)
+    }
+
     @Test func literalsReadBack() throws {
         let values: [PropertyValue] = [
             .bool(true), .int(-3), .double(80), .double(1.25), .double(0.1), .string("a\"\\\n\u{1}é"), .null,

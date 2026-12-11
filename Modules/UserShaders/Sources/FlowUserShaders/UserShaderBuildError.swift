@@ -13,6 +13,8 @@ enum UserShaderBuildError: LocalizedError, Sendable, Equatable, CustomStringConv
     case tooManyUniforms(Int)
     case compile(String)
     case noDevice
+    /// The file does not parse, or its `//!PARAM`s are not node parameters, e.g. one named `type`.
+    case unusable(String)
 
     var description: String {
         switch self {
@@ -24,6 +26,7 @@ enum UserShaderBuildError: LocalizedError, Sendable, Equatable, CustomStringConv
         case .tooManyUniforms(let length): "\(length) bytes of uniforms do not fit"
         case .compile(let log): log
         case .noDevice: "no Metal 4 device"
+        case .unusable(let reason): reason
         }
     }
 

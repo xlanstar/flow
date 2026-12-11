@@ -10,6 +10,7 @@ public import FlowModuleUI
 public import FlowPlayerAPI
 import FlowSettings
 public import FlowSettingsAPI
+import FlowUserShaders
 public import Foundation
 import os
 
@@ -146,8 +147,7 @@ public final class FlowPlayer {
         }
         // Synchronous, before the modules: `modules.disabled` decides which start, and the first file plays with the
         // user's settings.
-        let settingsFile = settingsDirectory.map { SettingsFile(directory: $0, sink: controller) }
-        settingsFile?.start()
+        let settingsFile = Self.startSettings(in: settingsDirectory, moduleStorage: moduleStorageDirectory, sink: controller)
         if let interruptedLoad { Self.disable(interruptedLoad, settings: settingsFile, player: controller) }
         // Each module's properties, commands, and views go with its components (docs/architecture/modules.md#module-api).
         let vocabulary: VocabularyProvider = { registrar in
@@ -268,6 +268,16 @@ public final class FlowPlayer {
 
     /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#復原): saved in
     /// `settings.json` so it stays off, or else off for this run.
+    /// The settings files in `directory`, applied now; settings a release moved are rewritten first.
+    private static func startSettings(in directory: URL?, moduleStorage: URL?, sink: PlayerController) -> SettingsFile? {
+        guard let directory else { return nil }
+        let shaders = moduleStorage?.appending(path: UserShadersModule.id, directoryHint: .isDirectory)
+        UserShaderSettingsMigration.migrate(settingsDirectory: directory, shaders: shaders)
+        let settings = SettingsFile(directory: directory, sink: sink)
+        settings.start()
+        return settings
+    }
+
     private static func disable(_ id: String, settings: SettingsFile?, player: PlayerController) {
         var disabled = player.value(of: .modulesDisabled)
         guard !disabled.contains(id) else { return }

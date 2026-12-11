@@ -42,10 +42,10 @@ final class ShaderRunner {
         source = try Self.lumaSource(device: device)
     }
 
-    /// The nodes of `text`, every pass at every hook, with `options` as `render.user-shader-opts`.
-    func nodes(_ text: String, _ language: UserShaderLanguage = .glsl, options: PropertyObject = [:]) async throws -> [UserShaderNode] {
+    /// The nodes of `text`, every pass at every hook, as an instance with `arguments` makes them.
+    func nodes(_ text: String, _ language: UserShaderLanguage = .glsl, arguments: [String: PropertyValue] = [:]) async throws -> [UserShaderNode] {
         let shader = try UserShader(parsing: text, language: language)
-        return try await UserShaderNodes.nodes(of: shader, named: "test.\(language.rawValue)", order: 0, options: options, compiler: compiler)
+        return try UserShaderType.nodes(of: shader, named: "test.\(language.rawValue)", arguments: arguments, compiler: compiler)
     }
 
     /// `width` × `height` of `pixel(x, y)`.

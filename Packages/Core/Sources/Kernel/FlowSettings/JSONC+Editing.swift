@@ -50,6 +50,46 @@ extension JSONCDocument {
         return String(decoding: bytes, as: UTF8.self)
     }
 
+    /// `text`, which parsed as this document, without any member of `key`, each with the comma after it, or for the
+    /// last member the comma before it; a line it leaves blank goes too.
+    func removing(_ key: String, in text: String) -> String {
+        var bytes = Array(text.utf8)
+        for member in members.reversed() where member.key == key {
+            var start = member.keyStart
+            var end = member.valueRange.upperBound
+            Self.skipSpaces(&end, in: bytes)
+            if end < bytes.count, bytes[end] == UInt8(ascii: ",") {
+                end += 1
+                Self.skipSpaces(&end, in: bytes)
+            } else if let comma = Self.comma(before: start, in: bytes) {
+                bytes.removeSubrange(comma..<member.valueRange.upperBound)
+                continue
+            }
+            if let lineStart = Self.lineStart(of: start, in: bytes), let lineEnd = Self.lineBreakEnd(at: end, in: bytes) {
+                start = lineStart
+                end = lineEnd
+            }
+            bytes.removeSubrange(start..<end)
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The offset of a comma before `index` with only white space between.
+    private static func comma(before index: Int, in bytes: [UInt8]) -> Int? {
+        var index = index
+        while index > 0, [UInt8(ascii: " "), UInt8(ascii: "\t"), UInt8(ascii: "\r"), UInt8(ascii: "\n")].contains(bytes[index - 1]) {
+            index -= 1
+        }
+        return index > 0 && bytes[index - 1] == UInt8(ascii: ",") ? index - 1 : nil
+    }
+
+    /// The offset after the line break at `index`, if one is there.
+    private static func lineBreakEnd(at index: Int, in bytes: [UInt8]) -> Int? {
+        if index < bytes.count, bytes[index] == UInt8(ascii: "\n") { return index + 1 }
+        if index + 1 < bytes.count, bytes[index] == UInt8(ascii: "\r"), bytes[index + 1] == UInt8(ascii: "\n") { return index + 2 }
+        return nil
+    }
+
     private static let defaultIndent = "    "
 
     /// `literal`'s lines after the first under `indent`, its levels (`defaultIndent` each) in the file's unit: a

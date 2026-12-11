@@ -36,8 +36,8 @@ struct ProcessingPipeline: Equatable {
         var pass: Int?
         /// English; `nil` if it runs.
         var skippedReason: String?
-        /// A user shader's, not a module's.
-        var isUserShader: Bool
+        /// An entry's of `render.display-nodes`, not one a module registers itself.
+        var isInstance: Bool
         /// Mean GPU time of its pass over the frames measured since the plan was built; `nil` before one.
         var gpuTimePerFrame: Duration?
         /// Its pass also runs built-in steps, which `gpuTimePerFrame` includes.
@@ -62,8 +62,8 @@ struct ProcessingPipeline: Equatable {
     var passCount = 0
     /// By entry of `render.frame-nodes`, for `FrameNodeEditor.statistics`.
     var frameNodes: [FrameNodeStatistics] = []
-    /// By name in `render.user-shaders`, for `UserShaderEditor.statistics`.
-    var userShaders: [String: UserShaderStatistics] = [:]
+    /// By entry of `render.display-nodes`, for `UserShaderEditor.statistics`.
+    var displayEntries: [Int: UserShaderStatistics] = [:]
 
     init() {}
 
@@ -97,7 +97,9 @@ struct ProcessingPipeline: Equatable {
                 }
             case .display(let hook?, _):
                 addDisplayNode(node, at: hook)
-            case .display(nil, _):
+            case .display(nil, let entry?):
+                if let type = node.type { displayEntries[entry] = UserShaderStatistics(type: type, skipReason: node.skippedReason) }
+            case .display(nil, nil):
                 break
             }
         }
@@ -105,22 +107,21 @@ struct ProcessingPipeline: Equatable {
 
     private mutating func addDisplayNode(_ node: PlayerStatistics.NodeStatus, at hook: String) {
         let time: Duration? = node.gpuFrames > 0 ? .nanoseconds(node.gpuTime / node.gpuFrames) : nil
-        // By name, not entry: the list may have changed since the plan was built.
-        if let name = node.userShader {
-            var shader = userShaders[name] ?? UserShaderStatistics()
+        if case .display(_, let entry?) = node.position, let type = node.type {
+            var statistics = displayEntries[entry] ?? UserShaderStatistics(type: type)
             if let reason = node.skippedReason {
                 let skip = UserShaderStatistics.SkippedHook(hook: hook, reason: reason)
-                if !shader.skippedHooks.contains(skip) { shader.skippedHooks.append(skip) }
+                if !statistics.skippedHooks.contains(skip) { statistics.skippedHooks.append(skip) }
             }
-            if let time { shader.gpuTimePerFrame = (shader.gpuTimePerFrame ?? .zero) + time }
-            if let reason = node.bypassReason { shader.bypassReason = reason }
-            userShaders[name] = shader
+            if let time { statistics.gpuTimePerFrame = (statistics.gpuTimePerFrame ?? .zero) + time }
+            if let reason = node.bypassReason { statistics.bypassReason = reason }
+            displayEntries[entry] = statistics
         }
         let display = DisplayNode(
             id: node.id,
             pass: node.pass,
             skippedReason: node.skippedReason,
-            isUserShader: node.userShader != nil,
+            isInstance: node.type != nil,
             gpuTimePerFrame: time,
             sharesPass: node.sharesPass,
             bypassReason: node.bypassReason

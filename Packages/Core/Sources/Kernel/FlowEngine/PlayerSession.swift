@@ -136,7 +136,8 @@ public final class PlayerSession {
             video: pipeline?.video?.statistics(output: displayPlan.map { PlayerStatistics.Output($0, toneMapper: binding?.toneMapper) })
         )
         pipeline?.video?.frameGraphStatistics(into: &current)
-        if current.video != nil, let binding { current.nodes += binding.nodeStatuses + displayNodeInstances.statuses }
+        // Entries that made no nodes with or without a video, so editors show why, e.g. a shader that does not compile.
+        current.nodes += (current.video == nil ? [] : binding?.nodeStatuses ?? []) + displayNodeInstances.statuses
         return current
     }
 

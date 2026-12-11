@@ -8,21 +8,16 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The module: its properties, imports, and the nodes it registers for `render.user-shaders`
+/// The module: each imported file a Display node type of `render.display-nodes`, and its instances' nodes
 /// (docs/architecture/modules.md#usershaders).
 @MainActor
 @Suite("User shaders module")
 final class UserShadersModuleTests {
-    let registrar: RecordingComponentRegistrar
-    let player: StubPlayer
+    let registrar = RecordingComponentRegistrar()
     let module = UserShadersModule(cacheDirectory: nil)
     let files = FileManager.default.temporaryDirectory.appending(path: "FlowUserShaderFiles-\(UUID())", directoryHint: .isDirectory)
 
     init() throws {
-        let player = StubPlayer()
-        registrar = RecordingComponentRegistrar(player: player)
-        player.vocabulary = registrar.vocabulary
-        self.player = player
         try module.activate(registrar.context)
         try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
     }
@@ -38,7 +33,11 @@ final class UserShadersModuleTests {
         return url
     }
 
-    var nodes: [UserShaderNode] { registrar.renderNodes.compactMap { $0 as? UserShaderNode } }
+    var types: [UserShaderType] { registrar.nodeTypes.compactMap { $0 as? UserShaderType } }
+
+    func type(_ name: String) throws -> UserShaderType {
+        try #require(types.first { $0.name == name })
+    }
 
     static let invert = """
     //!PARAM strength
@@ -66,188 +65,151 @@ final class UserShadersModuleTests {
     vec4 hook() { return HOOKED_tex(HOOKED_pos); }
     """
 
-    @Test("Registers both properties as savable")
-    func properties() throws {
-        let names = registrar.vocabulary.properties.filter(\.isSavable).map(\.name)
-        #expect(names == ["render.user-shaders", "render.user-shader-opts"])
-        // Paths and repeats are not names of imported files.
-        try player.set(.renderUserShaders, to: ["a.glsl", "../b.glsl", ".hidden.glsl", "a.glsl", "c.metal"])
-        #expect(player.value(of: .renderUserShaders) == ["a.glsl", "c.metal"])
-        try player.set(.renderUserShaderOpts, to: ["gain": .double(2), "bad": .bool(true), "mode": .string("fast")])
-        #expect(player.value(of: .renderUserShaderOpts).keys == ["gain", "mode"])
+    @Test("Registers no property: instances are entries of render.display-nodes")
+    func noProperties() {
+        #expect(registrar.vocabulary.properties.isEmpty)
     }
 
-    @Test("Imports copy files in; the list registers their nodes in its order, after modules' at each hook", .requiresMetal4)
-    func importAndOrder() async throws {
+    @Test("Each import registers a Display type of the file, again for a file replaced; removing it unregisters")
+    func importRegistersTypes() throws {
         #expect(try module.importShader(from: file("invert.glsl", Self.invert)) == "invert.glsl")
         #expect(try module.importShader(from: file("sharpen.metal", Self.sharpen)) == "sharpen.metal")
-        #expect(try module.names() == ["invert.glsl", "sharpen.metal"])
         #expect(throws: (any Error).self) { try module.importShader(from: file("notes.txt", "x")) }
         #expect(throws: (any Error).self) { try module.importShader(from: file("broken.glsl", "no directives")) }
+        #expect(try module.names() == ["invert.glsl", "sharpen.metal"])
+        #expect(types.map(\.id) == ["user-shader.invert.glsl", "user-shader.sharpen.metal"])
+        let invert = try type("invert.glsl")
+        #expect(invert.graph == .display && invert.runtime == RuntimeID("metal4"))
+        #expect(String(localized: invert.title) == "invert.glsl")
+        #expect(invert.parameters.map(\.name) == ["strength", "taps"])
+        #expect(invert.parameters.first?.defaultValue == .double(1))
 
-        try player.set(.renderUserShaders, to: ["sharpen.metal", "invert.glsl"])
-        await module.settle()
-        #expect(nodes.map(\.descriptor.id) == ["sharpen.metal#0@MAIN", "sharpen.metal#0@SCALED", "invert.glsl#0@MAIN"])
-        #expect(nodes.map(\.descriptor.userOrder) == [0, 0, 1])
-        #expect(nodes.map(\.descriptor.userShader) == ["sharpen.metal", "sharpen.metal", "invert.glsl"])
-        #expect(module.failures.isEmpty)
-
-        try player.set(.renderUserShaders, to: ["invert.glsl", "sharpen.metal"])
-        await module.settle()
-        #expect(nodes.map(\.descriptor.userOrder) == [0, 1, 1])
-
-        try player.set(.renderUserShaders, to: [])
-        await module.settle()
-        #expect(registrar.renderNodes.isEmpty)
-    }
-
-    @Test("A uniform parameter keeps the nodes; a DEFINE one compiles new ones", .requiresMetal4)
-    func parameterChanges() async throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        try player.set(.renderUserShaders, to: ["invert.glsl"])
-        await module.settle()
-        let first = try #require(nodes.first)
-        #expect(first.descriptor.properties == ["render.user-shader-opts"])
-
-        try player.set(.renderUserShaderOpts, to: ["strength": .double(0.5)])
-        await module.settle()
-        #expect(nodes.first === first)
-
-        try player.set(.renderUserShaderOpts, to: ["strength": .double(0.5), "taps": .int(4)])
-        await module.settle()
-        #expect(nodes.count == 1)
-        #expect(nodes.first !== first)
-    }
-
-    /// The DEFINE changes while the first build compiles, before the shader was ever parsed.
-    @Test("A compiled-in parameter set during a build compiles again", .requiresMetal4)
-    func parameterDuringBuild() async throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        try player.set(.renderUserShaders, to: ["invert.glsl"])
-        try player.set(.renderUserShaderOpts, to: ["taps": .int(4)])
-        await module.settle()
-        #expect(nodes.count == 1)
-        #expect(nodes.first?.compiledValues["taps"] == 4)
-    }
-
-    @Test("Quick changes end with the last list's nodes", .requiresMetal4)
-    func quickChanges() async throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        _ = try module.importShader(from: file("sharpen.metal", Self.sharpen))
-        try player.set(.renderUserShaders, to: ["invert.glsl"])
-        try player.set(.renderUserShaders, to: ["sharpen.metal", "invert.glsl"])
-        try player.set(.renderUserShaders, to: ["sharpen.metal"])
-        await module.settle()
-        #expect(nodes.map(\.descriptor.id) == ["sharpen.metal#0@MAIN", "sharpen.metal#0@SCALED"])
-    }
-
-    @Test("Deactivated during a build, it registers nothing")
-    func deactivatedDuringBuild() async throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        try player.set(.renderUserShaders, to: ["invert.glsl"])
-        module.deactivate()
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(registrar.renderNodes.isEmpty)
-    }
-
-    @Test("A shader that fails is left out with its reason; the others run", .requiresMetal4)
-    func failures() async throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        _ = try module.importShader(from: file("bad.glsl", "//!HOOK MAIN\nvec4 hook() { return nothing; }"))
-        try player.set(.renderUserShaders, to: ["bad.glsl", "missing.glsl", "invert.glsl"])
-        await module.settle()
-        #expect(nodes.map(\.descriptor.id) == ["invert.glsl#0@MAIN"])
-        #expect(nodes.first?.descriptor.userOrder == 2)
-        #expect(module.failures["bad.glsl"]?.contains("nothing") == true)
-        #expect(module.failures["missing.glsl"] == "missing.glsl is not imported")
-    }
-
-    @Test("A repeated HOOK registers its pass once; clearing the list removes it", .requiresMetal4)
-    func repeatedHook() async throws {
-        _ = try module.importShader(from: file("twice.glsl", "//!HOOK MAIN\n\(Self.passThrough)"))
-        try player.set(.renderUserShaders, to: ["twice.glsl"])
-        await module.settle()
-        #expect(nodes.map(\.descriptor.id) == ["twice.glsl#0@MAIN"])
-        #expect(module.failures.isEmpty)
-
-        try player.set(.renderUserShaders, to: [])
-        await module.settle()
-        #expect(registrar.renderNodes.isEmpty)
-    }
-
-    @Test("A shader with a node id another node holds is left out whole; the others run", .requiresMetal4)
-    func heldNodeID() async throws {
-        let holder = MockShaderNode("sharpen.metal#0@SCALED")
-        try registrar.register(holder)
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        _ = try module.importShader(from: file("sharpen.metal", Self.sharpen))
-        try player.set(.renderUserShaders, to: ["sharpen.metal", "invert.glsl"])
-        await module.settle()
-        #expect(nodes.map(\.descriptor.id) == ["invert.glsl#0@MAIN"])
-        #expect(module.failures["sharpen.metal"] == "node sharpen.metal#0@SCALED is already registered")
-
-        registrar.unregister(holder)
-        try player.set(.renderUserShaders, to: [])
-        await module.settle()
-        #expect(registrar.renderNodes.isEmpty)
-    }
-
-    @Test("Re-importing a file of the same name rebuilds its nodes; removing it leaves it out", .requiresMetal4)
-    func reimportAndRemove() async throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        try player.set(.renderUserShaders, to: ["invert.glsl"])
-        await module.settle()
-        let first = try #require(nodes.first)
         _ = try module.importShader(from: file("invert.glsl", Self.invert.replacingOccurrences(of: "HOOK MAIN", with: "HOOK OUTPUT")))
-        await module.settle()
-        #expect(nodes.map(\.descriptor.placement) == [.display(.output)])
-        #expect(nodes.first !== first)
+        #expect(types.map(\.id) == ["user-shader.sharpen.metal", "user-shader.invert.glsl"], "Registered again")
+        #expect(try type("invert.glsl").shader?.passes.first?.hooks == ["OUTPUT"])
 
         try module.remove("invert.glsl")
-        await module.settle()
-        #expect(nodes.isEmpty)
-        #expect(try module.names().isEmpty)
+        #expect(types.map(\.id) == ["user-shader.sharpen.metal"])
+        #expect(try module.names() == ["sharpen.metal"])
     }
 
-    @Test("Files list their HOOKs once each and their PARAMs as node parameters")
+    /// Files already imported: a module that starts compiles nothing and parses them off the main actor.
+    @Test("Started, it registers a type per imported file; one it cannot run fails make with why")
+    func activationRegistersTheImportedFiles() async throws {
+        let directory = try registrar.storage.directory()
+        try Data(Self.invert.utf8).write(to: directory.appending(path: "invert.glsl"))
+        try Data("no directives".utf8).write(to: directory.appending(path: "broken.glsl"))
+        try Data("//!PARAM type\n//!TYPE float\n1.0\n\(Self.passThrough)".utf8).write(to: directory.appending(path: "typed.glsl"))
+        let other = RecordingComponentRegistrar(storage: registrar.storage)
+        let module = UserShadersModule(cacheDirectory: nil)
+        try module.activate(other.context)
+        await module.settle()
+        #expect(other.nodeTypes.map(\.id) == ["user-shader.broken.glsl", "user-shader.invert.glsl", "user-shader.typed.glsl"])
+        #expect(other.nodeTypes.map(\.parameters.count) == [0, 2, 0])
+        #expect(other.nodeTypes.allSatisfy { $0.graph == .display })
+        let broken = try #require(other.nodeTypes.first)
+        #expect(throws: UserShaderBuildError.unusable(String(describing: UserShaderParseError(line: 1, reason: .noDirectives)))) {
+            try broken.make([:])
+        }
+        #expect(throws: UserShaderBuildError.unusable("Node type user-shader.typed.glsl has a parameter named type or bypass")) {
+            try other.nodeTypes[2].make([:])
+        }
+        module.deactivate()
+    }
+
+    @Test("Stopped while parsing, it registers nothing")
+    func deactivatedWhileParsing() async throws {
+        try Data(Self.invert.utf8).write(to: registrar.storage.directory().appending(path: "invert.glsl"))
+        let other = RecordingComponentRegistrar(storage: registrar.storage)
+        let module = UserShadersModule(cacheDirectory: nil)
+        try module.activate(other.context)
+        module.deactivate()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(other.nodeTypes.isEmpty)
+    }
+
+    /// A file written in place, e.g. in the Finder: the editor's listing parses it again.
+    @Test("Listing parses again a file written since, and drops the type of one gone")
+    func listingFollowsTheFolder() throws {
+        _ = try module.importShader(from: file("invert.glsl", Self.invert))
+        let directory = try registrar.storage.directory()
+        let url = directory.appending(path: "invert.glsl")
+        try Data(Self.passThrough.utf8).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(10)], ofItemAtPath: url.path)
+        try Data(Self.passThrough.utf8).write(to: directory.appending(path: "added.glsl"))
+        #expect(try module.files().map(\.name) == ["added.glsl", "invert.glsl"])
+        #expect(types.map(\.id) == ["user-shader.added.glsl", "user-shader.invert.glsl"])
+        #expect(try type("invert.glsl").parameters.isEmpty, "Parsed again")
+        let registered = try type("invert.glsl")
+        _ = try module.files()
+        #expect(try type("invert.glsl").shader == registered.shader && types.count == 2, "Unchanged, not registered again")
+        try FileManager.default.removeItem(at: url)
+        _ = try module.files()
+        #expect(types.map(\.id) == ["user-shader.added.glsl"])
+    }
+
+    @Test("Each make compiles an instance's own nodes; update keeps them unless a DEFINE changes", .requiresMetal4)
+    func makeAndUpdate() throws {
+        _ = try module.importShader(from: file("invert.glsl", Self.invert))
+        let type = try type("invert.glsl")
+        let nodes = try type.make(["strength": .double(0.5), "taps": .int(2)])
+        #expect(nodes.map(\.descriptor.id) == ["invert.glsl#0@MAIN"])
+        #expect(nodes.map(\.descriptor.placement) == [.display(.main)])
+        #expect(nodes.allSatisfy { $0.descriptor.properties.isEmpty && $0.descriptor.userShader == nil && $0.descriptor.userOrder == nil })
+        let other = try type.make(["strength": .double(0.5), "taps": .int(2)])
+        #expect(other.first !== nodes.first, "Its own nodes, with their own storage")
+        #expect(type.update(nodes, with: ["strength": .double(0.2), "taps": .int(2)]))
+        #expect(!type.update(nodes, with: ["strength": .double(0.5), "taps": .int(4)]))
+        let recompiled = try #require(type.make(["taps": .int(4)]).first as? UserShaderNode)
+        #expect(recompiled.compiledValues == ["taps": 4])
+    }
+
+    @Test("A repeated HOOK makes its pass once", .requiresMetal4)
+    func repeatedHook() throws {
+        _ = try module.importShader(from: file("twice.glsl", "//!HOOK MAIN\n\(Self.passThrough)"))
+        #expect(try type("twice.glsl").make([:]).map(\.descriptor.id) == ["twice.glsl#0@MAIN"])
+    }
+
+    @Test("A shader that fails to compile throws why from make", .requiresMetal4)
+    func compileFailure() throws {
+        _ = try module.importShader(from: file("bad.glsl", "//!HOOK MAIN\nvec4 hook() { return nothing; }"))
+        #expect { try type("bad.glsl").make([:]) } throws: { "\($0)".contains("nothing") }
+    }
+
+    @Test("Files list their types, HOOKs once each, and PARAMs as node parameters")
     func listedFiles() throws {
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
         _ = try module.importShader(from: file("sharpen.metal", Self.sharpen))
         _ = try module.importShader(from: file("twice.glsl", "\(Self.passThrough)\n//!HOOK LUMA\n\(Self.passThrough)\n\(Self.passThrough)"))
         let files = try module.files()
         #expect(files.map(\.name) == ["invert.glsl", "sharpen.metal", "twice.glsl"])
+        #expect(files.map(\.nodeType) == ["user-shader.invert.glsl", "user-shader.sharpen.metal", "user-shader.twice.glsl"])
         #expect(files.map(\.tags) == [["MAIN"], ["MAIN", "SCALED"], ["MAIN", "LUMA"]])
-        let parameters = try #require(files.first?.parameters)
-        #expect(parameters.map(\.name) == ["strength", "taps"])
-        #expect(parameters.first?.defaultValue == .double(1))
+        #expect(try files.first?.parameters == (type("invert.glsl").parameters))
         #expect(files[1].parameters.isEmpty)
-
-        // Parsed again only once written again.
-        _ = try module.importShader(from: file("invert.glsl", Self.invert.replacingOccurrences(of: "HOOK MAIN", with: "HOOK OUTPUT")))
-        #expect(try module.files().first?.tags == ["OUTPUT"])
-        #expect(try module.files().first?.tags == ["OUTPUT"])
     }
 
     /// The Processing page's list, the only way to import: through it, as the settings window does.
-    @Test("Registers the list of render.user-shaders for the settings window")
+    @Test("Registers the list of its files for the settings window")
     func fileList() throws {
         let module = UserShadersModule(cacheDirectory: nil)
         let ui = RecordingUIRegistry()
+        let other = RecordingComponentRegistrar()
         try module.activate(ModuleContext(
-            components: registrar,
-            vocabulary: RecordingComponentRegistrar().vocabulary,
-            player: player,
-            registries: [registrar.storage, ui]
+            components: other,
+            vocabulary: other.vocabulary,
+            player: other.context.player,
+            registries: [other.storage, ui]
         ))
         let list = try #require(ui.fileLists.first)
-        #expect(list.property == "render.user-shaders")
         #expect(list.fileExtensions == ["glsl", "metal"])
         #expect(try list.importFile(file("invert.glsl", Self.invert)) == "invert.glsl")
+        #expect(other.nodeTypes.map(\.id) == ["user-shader.invert.glsl"], "Registered on return")
         #expect(throws: UserShaderParseError.self) { try list.importFile(file("broken.glsl", "no directives")) }
         #expect(try list.files().map(\.name) == ["invert.glsl"])
         try list.remove("invert.glsl")
         #expect(try list.files().isEmpty)
-        #expect(list.problems().isEmpty)
+        #expect(other.nodeTypes.isEmpty)
         module.deactivate()
     }
 
@@ -272,32 +234,10 @@ final class UserShadersModuleTests {
         //!BIND HOOKED
         vec4 hook() { return HOOKED_tex(HOOKED_pos) * gain; }
         """
+        // The registrar stops on a type whose parameters fail them.
         _ = try module.importShader(from: file("bounds.glsl", source))
         _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        for name in ["bounds.glsl", "invert.glsl"] {
-            let type = try ParametersOnly(parameters: #require(module.files().first { $0.name == name }).parameters)
-            #expect(type.parameterProblem == nil, "\(name)")
-        }
-    }
-
-    @Test("Deactivated, it builds nothing more")
-    func deactivation() throws {
-        _ = try module.importShader(from: file("invert.glsl", Self.invert))
-        module.deactivate()
-        #expect(try module.names().isEmpty)
-        #expect(registrar.renderNodes.isEmpty)
-    }
-}
-
-/// A node type with `parameters`, to check them as the registry checks a type's.
-private struct ParametersOnly: NodeType {
-    let parameters: [NodeParameter]
-    var id: String { "user-shader" }
-    var title: LocalizedStringResource { "User shader" }
-    var runtime: RuntimeID { RuntimeID("metal4") }
-
-    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
-        []
+        #expect(types.map(\.parameters.count) == [4, 2])
     }
 }
 

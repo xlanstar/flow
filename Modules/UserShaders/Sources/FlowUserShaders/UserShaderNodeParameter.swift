@@ -38,8 +38,8 @@ extension UserShaderParameter {
         return UserShaderNodeParameter(name: name, title: title ?? name, kind: kind, defaultValue: initial)
     }
 
-    /// The value a `render.user-shader-opts` entry sets, as `UserShader.variable` and the preamble take it: numbers
-    /// clamped to the range and rounded for integer types, a choice by name or index; the default for anything else.
+    /// The value an instance's argument sets, as `UserShader.variable` and the preamble take it: numbers clamped to the
+    /// range and rounded for integer types, a choice by name or index; the default for anything else.
     public func value(_ property: PropertyValue?) -> Double {
         let number: Double? = switch property {
         case .double(let value): value

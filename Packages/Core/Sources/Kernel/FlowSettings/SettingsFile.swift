@@ -105,13 +105,57 @@ public final class SettingsFile: UserSettings {
     }
 
     private func write(_ text: String, to url: URL) throws(SettingsError) {
+        try Self.write(text, to: url)
+        writes.add(1, ordering: .releasing)
+    }
+
+    private nonisolated static func write(_ text: String, to url: URL) throws(SettingsError) {
         do {
             // Through a link to the file it names, e.g. into a dotfiles repository, so the link stays.
             try text.write(to: url.resolvingSymlinksInPath(), atomically: true, encoding: .utf8)
         } catch {
             throw .writeFailed(file: url.lastPathComponent, detail: (error as NSError).localizedFailureReason ?? error.localizedDescription)
         }
-        writes.add(1, ordering: .releasing)
+    }
+
+    /// Edits `settings.json` in `directory` before a `SettingsFile` reads it, e.g. to move a setting a release renamed,
+    /// keeping comments and the other members: `edit` takes its settings and returns those to set, or `nil` to remove,
+    /// in order. Writes through a link to the file it names; does nothing without the file or an edit. Throws, leaving
+    /// the file as it was, if it cannot be read or written, has a syntax error, or an edit holds a value settings never
+    /// hold.
+    public nonisolated static func rewrite(
+        in directory: URL,
+        _ edit: ([String: PropertyValue]) -> [(key: String, value: PropertyValue?)]
+    ) throws(SettingsError) {
+        let url = directory.appending(path: fileName)
+        var text: String
+        switch read(url) {
+        case .missing: return
+        case .unreadable: throw .fileHasErrors(fileName)
+        case .text(let read): text = read
+        }
+        var document: JSONCDocument
+        do {
+            document = try JSONCDocument(parsing: text)
+        } catch {
+            throw .fileHasErrors(fileName)
+        }
+        let edits = edit(settings(in: document).reduce(into: [:]) { $0[$1.key] = $1.value })
+        guard !edits.isEmpty else { return }
+        for (key, value) in edits {
+            if let value {
+                guard let literal = JSONCDocument.literal(value) else { throw .invalidValue(key) }
+                text = document.setting(key, to: literal, in: text)
+            } else {
+                text = document.removing(key, in: text)
+            }
+            do {
+                document = try JSONCDocument(parsing: text)
+            } catch {
+                preconditionFailure("An edit left settings.json unparsable: \(error)")
+            }
+        }
+        try write(text, to: url)
     }
 
     /// Applies the files now, then watches them; creates `directory` if missing, so a file created later is seen.
@@ -274,7 +318,7 @@ public final class SettingsFile: UserSettings {
     }
 
     /// One per key in file order, with the value of its last occurrence, as JSON reads it.
-    private static func settings(in document: JSONCDocument) -> [Setting] {
+    private nonisolated static func settings(in document: JSONCDocument) -> [Setting] {
         var settings: [Setting] = []
         for member in document.members {
             let value = PropertyValue(member.value)

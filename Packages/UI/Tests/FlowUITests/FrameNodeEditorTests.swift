@@ -57,6 +57,17 @@ final class FrameNodeEditorTests {
         #expect(editor.type(at: 0) == svp)
     }
 
+    /// A Display type's entry would be left out of this list, e.g. an imported shader's.
+    @Test func typesLeaveOutDisplayTypes() throws {
+        let shader = PlayerNodeType(id: "user-shader.a.glsl", title: "a.glsl", runtime: "mock-frame", graph: .display)
+        let editor = try start(types: [Self.blur, shader])
+        #expect(editor.frameTypes == [Self.blur])
+        #expect(editor.typesByRuntime.map { $0.types.map(\.id) } == [["blur"]])
+        let search = SettingsSearch(model: editor.model, catalog: nil, locale: Locale(identifier: "en"))
+        #expect(search.results(for: "a.glsl", in: [.processing]) == [])
+        #expect(search.results(for: "Blur", in: [.processing])?.first?.matches == ["Blur"])
+    }
+
     @Test func addAppendsDefaultsAndSelects() throws {
         let editor = try start()
         editor.add(Self.denoise)

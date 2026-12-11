@@ -64,7 +64,7 @@
 
 - [x] PIPE-01 匯入 mpv 相容 GLSL 使用者 shader（`.glsl`）
 - [x] PIPE-02 匯入 Metal 使用者 shader（`.metal`，依 Flow Shader ABI）
-- [x] PIPE-03 GLSL 與 Metal shader 可混排（`render.user-shaders`）
+- [x] PIPE-03 GLSL 與 Metal shader 可混排（`render.display-nodes`）
 - [x] PIPE-04 播放中調整節點參數（含 `//!PARAM`），即時生效
 - [x] PIPE-05 選擇單選 hook 的實作：縮放器、tone mapping、dither
 - [x] PIPE-06 切換縮放光域（`render.scale-light`）

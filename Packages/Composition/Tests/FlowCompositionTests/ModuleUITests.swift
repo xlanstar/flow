@@ -191,10 +191,10 @@ struct ModuleUITests {
     @Test func duplicateFileListsAreRejected() throws {
         let store = ModuleViewStore { [] }
         let registrar = store.makeRegistrar(owner: "m")
-        let list = ModuleFileList(property: "p", fileExtensions: [], files: { [] }, importFile: { $0.lastPathComponent }, remove: { _ in }, problems: { [:] })
+        let list = ModuleFileList(fileExtensions: [], files: { [] }, importFile: { $0.lastPathComponent }, remove: { _ in })
         try registrar.register(list)
-        #expect(store.fileList(property: "p") != nil)
-        #expect(throws: RegistrationError.duplicate("p")) { try registrar.register(list) }
+        #expect(store.fileLists.count == 1)
+        #expect(throws: RegistrationError.duplicate("m")) { try registrar.register(list) }
         registrar.revoke()
         #expect(store.fileLists.isEmpty)
         #expect(throws: RegistrationError.revoked) { try registrar.register(list) }
@@ -214,12 +214,13 @@ struct ModuleUITests {
             settingsDirectory: nil,
             moduleStorageDirectory: root
         )
-        let list = try #require(player.moduleViews.fileList(property: "render.user-shaders"))
+        let list = try #require(player.moduleViews.fileLists.first)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let source = root.appending(path: "copy.glsl")
         try Data("//!HOOK MAIN\n//!BIND HOOKED\nvec4 hook() { return HOOKED_tex(HOOKED_pos); }\n".utf8).write(to: source)
         #expect(try list.importFile(source) == "copy.glsl")
-        #expect(try list.files() == [ModuleFileList.File(name: "copy.glsl", tags: ["MAIN"])])
+        #expect(try list.files() == [ModuleFileList.File(name: "copy.glsl", nodeType: "user-shader.copy.glsl", tags: ["MAIN"])])
+        #expect(player.api.value(of: .renderNodeTypes).map(\.id) == ["user-shader.copy.glsl"], "Listed on return")
         try player.api.set(.modulesDisabled, to: ["dev.lanstar.flow.user-shaders"])
         #expect(player.moduleViews.fileLists.isEmpty, "Revoked with the module")
         await player.shutdown()

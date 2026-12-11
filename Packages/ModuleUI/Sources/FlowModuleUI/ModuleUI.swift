@@ -50,7 +50,7 @@ public protocol UIRegistry {
     func register(_ placement: UIPlacement, name: String, title: String, view: @escaping @MainActor () -> AnyView) throws(RegistrationError)
     /// One per node type and parameter; throws `.duplicate` for a pair taken, `.revoked` after the module is deactivated.
     func register(_ importer: NodeFileImporter) throws(RegistrationError)
-    /// One per Property; throws `.duplicate` for a Property taken, `.revoked` after the module is deactivated.
+    /// One per module; throws `.duplicate` for a second, `.revoked` after the module is deactivated.
     func register(_ list: ModuleFileList) throws(RegistrationError)
 }
 
@@ -90,6 +90,7 @@ public protocol ModuleViewCatalog: AnyObject, Observable {
     var views: [ModuleView] { get }
     /// The importers modules registered; each refreshes `render.node-types` after an import.
     var fileImporters: [NodeFileImporter] { get }
+    /// One per module that imports files as node types, in registration order.
     var fileLists: [ModuleFileList] { get }
     /// Refreshes `render.node-types` once a module changed the files a node type lists other than through an importer,
     /// e.g. its tab removed one; what `NodeFilesChangedAction` calls.
@@ -103,11 +104,6 @@ extension ModuleViewCatalog {
 
     public func fileImporter(nodeType: String, parameter: String) -> NodeFileImporter? {
         fileImporters.first { $0.nodeType == nodeType && $0.parameter == parameter }
-    }
-
-    /// The list of the files `property` names, e.g. `render.user-shaders`.
-    public func fileList(property: String) -> ModuleFileList? {
-        fileLists.first { $0.property == property }
     }
 }
 

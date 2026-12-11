@@ -31,13 +31,13 @@ struct ProcessingPipelineTests {
             PlayerStatistics.NodeStatus(id: "e", position: .frame(entry: 4), skippedReason: "Python exception"),
             PlayerStatistics.NodeStatus(id: "sharpen", position: .display(hook: "main", entry: nil), pass: 1, gpuFrames: 2, gpuTime: 1_000_000),
             PlayerStatistics.NodeStatus(
-                id: "x.glsl#0@main", position: .display(hook: "main", entry: 0), skippedReason: "configure failed", userShader: "x.glsl"
+                id: "x.glsl#0@main", position: .display(hook: "main", entry: 0), type: "user-shader.x.glsl", skippedReason: "configure failed"
             ),
             PlayerStatistics.NodeStatus(
                 id: "slow.glsl#0@main",
                 position: .display(hook: "main", entry: 1),
-                bypassReason: "took 50.0 ms",
-                userShader: "slow.glsl"
+                type: "user-shader.slow.glsl",
+                bypassReason: "took 50.0 ms"
             ),
             PlayerStatistics.NodeStatus(id: "lanczos", position: .display(hook: "scale", entry: nil), skippedReason: "render.scale is not lanczos"),
         ]
@@ -56,12 +56,12 @@ struct ProcessingPipelineTests {
         ])
         #expect(pipeline.hooks == [
             ProcessingPipeline.HookNodes(hook: "main", nodes: [
-                ProcessingPipeline.DisplayNode(id: "sharpen", pass: 1, isUserShader: false, gpuTimePerFrame: .microseconds(500)),
-                ProcessingPipeline.DisplayNode(id: "x.glsl#0@main", skippedReason: "configure failed", isUserShader: true),
-                ProcessingPipeline.DisplayNode(id: "slow.glsl#0@main", isUserShader: true, bypassReason: "took 50.0 ms"),
+                ProcessingPipeline.DisplayNode(id: "sharpen", pass: 1, isInstance: false, gpuTimePerFrame: .microseconds(500)),
+                ProcessingPipeline.DisplayNode(id: "x.glsl#0@main", skippedReason: "configure failed", isInstance: true),
+                ProcessingPipeline.DisplayNode(id: "slow.glsl#0@main", isInstance: true, bypassReason: "took 50.0 ms"),
             ]),
             ProcessingPipeline.HookNodes(hook: "scale", nodes: [
-                ProcessingPipeline.DisplayNode(id: "lanczos", skippedReason: "render.scale is not lanczos", isUserShader: false),
+                ProcessingPipeline.DisplayNode(id: "lanczos", skippedReason: "render.scale is not lanczos", isInstance: false),
             ]),
         ])
         let running = FrameNodeStatistics(timePerFrame: .microseconds(2500), retimedFrameRate: 48)
@@ -74,43 +74,46 @@ struct ProcessingPipelineTests {
         ])
     }
 
-    /// A user shader's row, by name: its passes' GPU time per frame, each hook where its passes are left out, once, and
-    /// why the player bypassed it.
-    @Test func userShaderRowsFromStatistics() {
+    /// An entry's row of `render.display-nodes`: its passes' GPU time per frame, each hook where its passes are left
+    /// out, once, why the player bypassed it, or why it made no nodes.
+    @Test func displayEntryRowsFromStatistics() {
         var statistics = Self.statistics
-        func node(_ id: String, _ hook: String, _ entry: Int, _ shader: String) -> PlayerStatistics.NodeStatus {
-            PlayerStatistics.NodeStatus(id: id, position: .display(hook: hook, entry: entry), userShader: shader)
+        func node(_ id: String, _ hook: String?, _ entry: Int, _ type: String) -> PlayerStatistics.NodeStatus {
+            PlayerStatistics.NodeStatus(id: id, position: .display(hook: hook, entry: entry), type: type)
         }
-        var a0 = node("a.glsl#0@main", "main", 0, "a.glsl")
+        var a0 = node("a.glsl#0@main", "main", 0, "a")
         (a0.pass, a0.gpuFrames, a0.gpuTime) = (1, 4, 4_000_000)
-        var a1 = node("a.glsl#1@main", "main", 0, "a.glsl")
+        var a1 = node("a.glsl#1@main", "main", 0, "a")
         (a1.pass, a1.gpuFrames, a1.gpuTime) = (2, 4, 2_000_000)
-        var unmeasured = node("u.glsl#0@main", "main", 3, "u.glsl")
+        var unmeasured = node("u.glsl#0@main", "main", 3, "u")
         unmeasured.pass = 3
-        var rgb0 = node("b.glsl#0@plane(rgb)", "plane(rgb)", 1, "b.glsl")
+        var rgb0 = node("b.glsl#0@plane(rgb)", "plane(rgb)", 1, "b")
         rgb0.skippedReason = "nv12 has no rgb plane"
-        var rgb1 = node("b.glsl#1@plane(rgb)", "plane(rgb)", 1, "b.glsl")
+        var rgb1 = node("b.glsl#1@plane(rgb)", "plane(rgb)", 1, "b")
         rgb1.skippedReason = "nv12 has no rgb plane"
-        var linear = node("b.glsl#0@linear", "linear", 1, "b.glsl")
+        var linear = node("b.glsl#0@linear", "linear", 1, "b")
         linear.skippedReason = "linear is not available"
-        var slow = node("slow.glsl#0@main", "main", 2, "slow.glsl")
+        var slow = node("slow.glsl#0@main", "main", 2, "slow")
         slow.bypassReason = "took 50.0 ms"
-        statistics.nodes = [a0, a1, unmeasured, rgb0, rgb1, linear, slow]
+        var broken = node("broken", nil, 4, "broken")
+        broken.skippedReason = "line 1: no //! directive"
+        statistics.nodes = [a0, a1, unmeasured, rgb0, rgb1, linear, slow, broken]
         let pipeline = ProcessingPipeline(statistics)
-        #expect(pipeline.userShaders == [
-            "a.glsl": UserShaderStatistics(gpuTimePerFrame: .microseconds(1500)),
-            "u.glsl": UserShaderStatistics(),
-            "b.glsl": UserShaderStatistics(skippedHooks: [
+        #expect(pipeline.displayEntries == [
+            0: UserShaderStatistics(type: "a", gpuTimePerFrame: .microseconds(1500)),
+            3: UserShaderStatistics(type: "u"),
+            1: UserShaderStatistics(type: "b", skippedHooks: [
                 UserShaderStatistics.SkippedHook(hook: "plane(rgb)", reason: "nv12 has no rgb plane"),
                 UserShaderStatistics.SkippedHook(hook: "linear", reason: "linear is not available"),
             ]),
-            "slow.glsl": UserShaderStatistics(bypassReason: "took 50.0 ms"),
+            2: UserShaderStatistics(type: "slow", bypassReason: "took 50.0 ms"),
+            4: UserShaderStatistics(type: "broken", skipReason: "line 1: no //! directive"),
         ])
         #expect(pipeline.hooks.first?.nodes.first == ProcessingPipeline.DisplayNode(
-            id: "a.glsl#0@main", pass: 1, isUserShader: true, gpuTimePerFrame: .milliseconds(1)
+            id: "a.glsl#0@main", pass: 1, isInstance: true, gpuTimePerFrame: .milliseconds(1)
         ))
         #expect(pipeline.hooks.last?.nodes.last == ProcessingPipeline.DisplayNode(
-            id: "slow.glsl#0@main", isUserShader: true, bypassReason: "took 50.0 ms"
+            id: "slow.glsl#0@main", isInstance: true, bypassReason: "took 50.0 ms"
         ))
     }
 
@@ -124,7 +127,7 @@ struct ProcessingPipelineTests {
         ]
         #expect(ProcessingPipeline(statistics).hooks == [
             ProcessingPipeline.HookNodes(hook: "scale", nodes: [
-                ProcessingPipeline.DisplayNode(id: "lanczos", pass: 2, isUserShader: false, gpuTimePerFrame: .microseconds(500), sharesPass: true),
+                ProcessingPipeline.DisplayNode(id: "lanczos", pass: 2, isInstance: false, gpuTimePerFrame: .microseconds(500), sharesPass: true),
             ]),
         ])
     }

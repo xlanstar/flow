@@ -1082,53 +1082,6 @@
         }
       }
     },
-    "Also sets %@" : {
-      "comment" : "Under a user shader's parameter: the other shaders with a parameter of the same name, which it sets too, such as “a.glsl and b.metal”.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gilt auch für %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "También se aplica a %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S’applique aussi à %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@も設定します"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@에도 적용됩니다"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同时设置 %@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同時設定 %@"
-          }
-        }
-      }
-    },
     "Audio" : {
       "comment" : "Statistics overlay section: the audio track; also the settings window page of audio settings, and the Video page’s video sync choice (video.sync audio): the audio paces the video.",
       "localizations" : {
@@ -2022,49 +1975,49 @@
         }
       }
     },
-    "Checked shaders run in list order at the hooks they name. Parameters of the same name are shared by every shader that has them." : {
+    "Checked shaders run in list order at the hooks they name, each with its own parameters." : {
       "comment" : "Footer of the User Shaders list.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktivierte Shader werden in der Reihenfolge der Liste an den jeweils angegebenen Hooks ausgeführt. Gleichnamige Parameter gelten für alle Shader, die sie enthalten."
+            "value" : "Aktivierte Shader werden in der Reihenfolge der Liste an den jeweils angegebenen Hooks ausgeführt, jeder mit eigenen Parametern."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los shaders marcados se ejecutan en el orden de la lista, en los hooks que indica cada uno. Los parámetros con el mismo nombre se comparten entre todos los shaders que los tienen."
+            "value" : "Los shaders marcados se ejecutan en el orden de la lista, en los hooks que indica cada uno, cada uno con sus propios parámetros."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les shaders cochés s’exécutent dans l’ordre de la liste, aux hooks qu’ils indiquent. Les paramètres portant le même nom sont partagés par tous les shaders qui les définissent."
+            "value" : "Les shaders cochés s’exécutent dans l’ordre de la liste, aux hooks qu’ils indiquent, chacun avec ses propres paramètres."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チェックしたシェーダは、指定したフックでリストの順に実行されます。同じ名前のパラメータは、それを持つすべてのシェーダで共有されます。"
+            "value" : "チェックしたシェーダは、指定したフックでリストの順に、それぞれ独自のパラメータで実行されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택한 셰이더는 각 셰이더가 지정한 훅에서 목록 순서대로 실행됩니다. 같은 이름의 매개변수는 해당 매개변수가 있는 모든 셰이더에서 공유됩니다."
+            "value" : "선택한 셰이더는 각 셰이더가 지정한 훅에서 목록 순서대로, 각자의 매개변수로 실행됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "勾选的着色器按列表顺序在各自指定的 hook 运行。同名参数由所有包含该参数的着色器共用。"
+            "value" : "勾选的着色器按列表顺序在各自指定的 hook 运行，各有自己的参数。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "勾選的 shader 依清單順序在各自指定的 hook 執行。同名的參數由具有它的所有 shader 共用。"
+            "value" : "勾選的 shader 依清單順序在各自指定的 hook 執行，各有自己的參數。"
           }
         }
       }

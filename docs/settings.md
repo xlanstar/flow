@@ -15,7 +15,7 @@
 }
 ```
 
-- **格式**：JSON，另允許 `//`、`/* */` 註解與結尾逗號。鍵為 Property 名稱，只有一層，值為數字、布林、字串、字串陣列、物件（`render.user-shader-opts`）或物件陣列（`render.frame-nodes`、`render.display-nodes`，一行一個物件）。
+- **格式**：JSON，另允許 `//`、`/* */` 註解與結尾逗號。鍵為 Property 名稱，只有一層，值為數字、布林、字串、字串陣列或物件陣列（`render.frame-nodes`、`render.display-nodes`，一行一個物件）。
 - **鍵**：
 
     | 鍵 | 型別 | 預設 | 說明 |
@@ -34,12 +34,10 @@
     | `render.scale` | 字串 | `"bilinear"` | 縮放器，見 [`properties.md`](properties.md#渲染) |
     | `render.scale-light` | 字串 | `"auto"` | 縮放光域：`auto`、`linear`、`sigmoid`、`gamma` |
     | `render.sharpen` | 整數 | `0` | 銳化強度，0–100，0 為關閉 |
-    | `render.user-shaders` | 字串陣列 | `[]` | 依序執行的使用者 shader 檔名（如 `"FSRCNNX_x2_8-0-4-1.glsl"`），檔案放在[模組的資料夾](#保存位置)，見 [`properties.md`](properties.md#渲染) |
-    | `render.user-shader-opts` | 物件 | `{}` | 使用者 shader 的參數，如 `{"strength": 0.5}` |
     | `render.dither` | 字串 | `"auto"` | Dither：`auto`、`no`、`ordered` 或 `render.ditherers` 的 id，見 [`properties.md`](properties.md#渲染) |
     | `render.tonemap` | 字串 | `"auto"` | HDR tone mapping：`auto`、`system`、`bt2390` 或 `render.tonemappers` 的 id，見 [`properties.md`](properties.md#渲染) |
     | `render.frame-nodes` | 物件陣列 | `[]` | Frame Graph 的節點，每項為 `{"type": …, "bypass": false, …參數}`，`type` 為 `render.node-types` 的 id；參數不合類型時改用預設值，見 [`properties.md`](properties.md#渲染) |
-    | `render.display-nodes` | 物件陣列 | `[]` | Display Graph 的節點，格式同 `render.frame-nodes` |
+    | `render.display-nodes` | 物件陣列 | `[]` | Display Graph 的節點，格式同 `render.frame-nodes`；使用者 shader 為 `{"type": "user-shader.<檔名>", "bypass": false, …//!PARAM}`（如 `"user-shader.FSRCNNX_x2_8-0-4-1.glsl"`），檔案放在[模組的資料夾](#保存位置) |
     | `sub.scale` | 數字 | `1` | 字幕字級倍率，0.1–10 |
     | `sub.pos` | 整數 | `100` | 字幕位置，0（影片頂端）–100（原始位置） |
     | `window.keep-aspect` | 布林 | `false` | 視窗維持影片長寬比，見 [`properties.md`](properties.md#視窗) |
@@ -52,6 +50,7 @@
 
 - **生效**：設定的值即 Property 的起始值；行為見 [`properties.md`](properties.md#清單)。以控制列、快捷鍵或 MCP 調整的值優先，直到該鍵在 `settings.json` 被改掉；調整不寫回檔案。
 - **錯誤**：Flow 以提示列出問題。語法錯誤（附行與欄）時整個檔案不套用、保留先前的設定；不明的鍵、不能寫在設定檔的 Property（如 `playback.paused`）與無效的值只略過該鍵，其餘照常套用。速度、音量、色彩與字幕調整超出範圍時取最近的值；`mcp.port` 超出 1–65535、`video.rotate` 不是 90 的倍數為無效值。
+- **舊鍵**：啟動時、讀取設定檔前，`render.user-shaders` 的每個名稱改寫為 `render.display-nodes` 的一項（接在已有的項目之後，參數取 `render.user-shader-opts` 中該檔 `//!PARAM` 有的，`ENUM` 的索引改為名稱；解析不了的檔案不帶參數），並刪除這兩個鍵；讀不到、有語法錯誤或寫不進時不改檔，下次啟動再試。
 
 ## 設定視窗
 
@@ -62,7 +61,7 @@
 | 播放器 | 一般 | 起始速度、[語言](#語言)、`settings.json` 的位置 |
 | 播放器 | 介面 | 維持影片長寬比、統計 OSD、進度列縮圖；重設控制列位置 |
 | 影音 | 影像 | 旋轉、色彩調整、縮放器、縮放光域、銳化、HDR tone mapping、dither、同步方式（`video.sync`） |
-| 影音 | 處理 | 預先處理：Frame Graph 的節點清單（`render.frame-nodes`）；使用者 shader：匯入的 shader 與參數（`render.user-shaders`、`render.user-shader-opts`）；流程：目前影片經過的處理；有模組提供節點類型或使用者 shader 時才顯示 |
+| 影音 | 處理 | 預先處理：Frame Graph 的節點清單（`render.frame-nodes`）；使用者 shader：匯入的 shader 與參數（`render.display-nodes`）；流程：目前影片經過的處理；有模組提供 Frame Graph 的節點類型或使用者 shader 時才顯示 |
 | 影音 | 音訊 | 音量、靜音、響度正規化 |
 | 影音 | 字幕 | 字幕大小與位置 |
 | 控制 | 快捷鍵 | 編輯 [`input.conf`](#inputconf) |
@@ -76,9 +75,9 @@
 - 「模組」頁面以「選擇檔案…」、把 `.flowmodule` 拖到頁面上，或輸入 GitHub 網址（repository、release、模組的資料夾或 `.flowmodule` 的下載網址）安裝第三方模組；在 Finder 開啟 `.flowmodule`（或拖到 Dock 圖示）也會打開此頁面。安裝前先確認版本、來源、需要的能力、提供的格式與偏好順序；模組未經簽章與審查，以 Flow 的權限執行，只安裝信任的模組。第三方模組列出版本、來源與偏好順序（不在最後時），「⋯」選單可在 Finder 中顯示模組的資料夾，或解除安裝（重新啟動後移除，資料保留）。「檢查更新」查詢從 GitHub 安裝的模組，有新版時該列顯示「更新到」，同樣經確認後安裝。見[安裝](architecture/modules.md#安裝)。
 - 拖曳滑桿時，停止 0.3 秒後才寫入。滑桿不同於預設值時旁邊顯示重設鈕；按下或雙擊滑桿寫回預設值。
 - 「影像」頁面的縮放器、tone mapping 與 dither 列出內建的選項與模組提供的實作（`render.scalers`、`render.tonemappers`、`render.ditherers`）；`settings.json` 寫的實作不在其中時（如模組已停用）仍列出。
-- 「處理」頁面的預先處理以清單編輯 `render.frame-nodes`：「+」選單依 runtime 分組列出模組提供的節點類型（`render.node-types`），加入的節點帶參數的預設值並展開；「−」與 Delete 鍵移除選取的一列；拖曳、右鍵選單或 VoiceOver 的「上移」「下移」排序；每列有「旁通」勾選框。選取一列時在列內展開參數（沒有參數的列不顯示展開箭頭，選取時反白）：數值為滑桿（同「影像」頁面；沒有上下限的為數字欄位，按 Return 或離開欄位時寫入）、布林為開關、選項與檔案為選單。檔案選單列出已匯入的檔案，以「匯入…」或把檔案拖到該列匯入到模組的資料夾（見[保存位置](#保存位置)）；只能在此匯入，MCP、CLI 與 `flow://` 只能指定已匯入的名稱。模組已停用的節點保留在清單中並標示。播放中每列另顯示所在段的每幀耗時、改變幀率時的輸出幀率，以及略過或旁通的原因（圖示加文字，如腳本錯誤、逾時）；播放照常，略過的節點不處理畫面。
-- 「處理」頁面的使用者 shader 每個匯入的 `.glsl`、`.metal` 一列勾選框：勾選的依序寫入 `render.user-shaders`、依清單順序執行，排在未勾選的（依檔名）之前；拖曳、右鍵選單或 VoiceOver 的「上移」「下移」調整勾選者的順序。每列以標籤顯示 shader 的 `//!HOOK`（由檔案決定、不可改）；播放中勾選的列另顯示其各 pass 的 GPU 每幀耗時；勾選的 shader 未匯入、編譯失敗、hook 未觸發，或因 pass 比一幀顯示得久而被旁通時（見[編譯](architecture/rendering.md#編譯)），列下以圖示加文字列出原因，播放照常；旁通到清單或參數改變時解除。統計依 shader 的名稱對應到列，排序後不會錯置。「匯入…」或把檔案拖到該區段，複製到模組的資料夾（同名取代，見[保存位置](#保存位置)）並勾選；「−」、Delete 鍵或右鍵選單的「移除…」確認後刪除檔案並自清單移除；只能在此匯入。「在 Finder 中顯示」打開該資料夾，並選取選取中的 shader。選取一列時展開其 `//!PARAM`（沒有參數的列不顯示展開箭頭，選取時反白），寫入 `render.user-shader-opts`：數值為滑桿，沒有 `//!MINIMUM`／`//!MAXIMUM` 的為數字欄位，`ENUM` 為選單；同名參數由所有具有它的 shader 共用，參數下方列出一併設定的其他 shader；重設鈕自 `render.user-shader-opts` 移除該參數，各 shader 回到自己的預設值。播放中或暫停時，改動立即顯示在畫面上。
-- 「處理」頁面的流程為唯讀清單，依序列出目前影片的 Frame Graph 各段（節點、runtime、每幀耗時、輸出幀率或旁通原因）、略過的項目（旁通的不以警告標示），與 Display Graph 各 hook 的節點（所在 pass 與其 GPU 每幀耗時，與內建步驟同一 pass 的節點標示為整個 pass 的耗時，或略過原因；hook 未觸發等略過的使用者 shader 與逾時旁通的節點以警告標示）。節點以 ID 顯示；頁面顯示時每秒讀取一次[統計](architecture/player-api.md#統計)，未顯示時不讀取。
+- 「處理」頁面的預先處理以清單編輯 `render.frame-nodes`：「+」選單依 runtime 分組列出模組提供的 Frame Graph 節點類型（`render.node-types` 中 `graph` 為 `frame` 者），加入的節點帶參數的預設值並展開；「−」與 Delete 鍵移除選取的一列；拖曳、右鍵選單或 VoiceOver 的「上移」「下移」排序；每列有「旁通」勾選框。選取一列時在列內展開參數（沒有參數的列不顯示展開箭頭，選取時反白）：數值為滑桿（同「影像」頁面；沒有上下限的為數字欄位，按 Return 或離開欄位時寫入）、布林為開關、選項與檔案為選單。檔案選單列出已匯入的檔案，以「匯入…」或把檔案拖到該列匯入到模組的資料夾（見[保存位置](#保存位置)）；只能在此匯入，MCP、CLI 與 `flow://` 只能指定已匯入的名稱。模組已停用的節點保留在清單中並標示。播放中每列另顯示所在段的每幀耗時、改變幀率時的輸出幀率，以及略過或旁通的原因（圖示加文字，如腳本錯誤、逾時）；播放照常，略過的節點不處理畫面。
+- 「處理」頁面的使用者 shader 每個匯入的 `.glsl`、`.metal` 一列勾選框：勾選即在 `render.display-nodes` 最後加入該 shader 的項目（參數為預設值），取消即移除它的所有項目；勾選的依清單順序列出並執行，排在未勾選的（依檔名）之前；拖曳、右鍵選單或 VoiceOver 的「上移」「下移」調整勾選者的順序，其他模組的項目不動。每列以標籤顯示 shader 的 `//!HOOK`（由檔案決定、不可改）；播放中勾選的列另顯示其各 pass 的 GPU 每幀耗時；勾選的 shader 未匯入、無法使用（解析或編譯失敗，不論有無播放）、hook 未觸發，或因 pass 比一幀顯示得久而被旁通時（見[編譯](architecture/rendering.md#編譯)），列下以圖示加文字列出原因，播放照常；旁通到該項目的參數或節點改變時解除。統計依項目的位置且類型相符才對應到列。「匯入…」或把檔案拖到該區段，複製到模組的資料夾（同名取代，見[保存位置](#保存位置)）並勾選；「−」、Delete 鍵或右鍵選單的「移除…」確認後刪除檔案並移除其項目；只能在此匯入。「在 Finder 中顯示」打開該資料夾，並選取選取中的 shader。選取一列時展開其 `//!PARAM`（沒有參數的列不顯示展開箭頭，選取時反白），寫入該 shader 的第一個項目：數值為滑桿，沒有 `//!MINIMUM`／`//!MAXIMUM` 的為數字欄位，`ENUM` 為選單；重設鈕寫回預設值。同一 shader 的多個項目（經 MCP 或手寫）只顯示第一個的參數。播放中或暫停時，改動立即顯示在畫面上。
+- 「處理」頁面的流程為唯讀清單，依序列出目前影片的 Frame Graph 各段（節點、runtime、每幀耗時、輸出幀率或旁通原因）、略過的項目（旁通的不以警告標示），與 Display Graph 各 hook 的節點（所在 pass 與其 GPU 每幀耗時，與內建步驟同一 pass 的節點標示為整個 pass 的耗時，或略過原因；hook 未觸發等略過的 `render.display-nodes` 項目的節點與逾時旁通的節點以警告標示）。節點以 ID 顯示；頁面顯示時每秒讀取一次[統計](architecture/player-api.md#統計)，未顯示時不讀取。
 - 「快捷鍵」頁面列出所有快捷鍵與 `input.conf` 的改動（已更改、已新增、已移除），可新增、編輯、移除或回復預設；按鍵與指令的寫法同 `input.conf`，參數不符時列出該 Command 的用法。編輯只換掉該鍵那一行的指令，新增的接在檔尾，移除預設的鍵寫成 `KEY ignore`，回復預設刪除該鍵的行；其餘的行與註解不動。`input.conf` 無法讀取時無法修改。
 
 ## input.conf

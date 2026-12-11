@@ -107,14 +107,12 @@ struct SettingsSearch {
     /// in the app's language.
     private var processingEntries: [Entry] {
         [setting("Preprocessing", PropertyKey<[PropertyObject]>.renderFrameNodes.name)]
-            + model.player.value(of: .renderNodeTypes).filter(\.isAddable).map { type in
+            + model.player.value(of: .renderNodeTypes).filter { $0.graph == .frame && $0.isAddable }.map { type in
                 var title = type.title
                 title.locale = locale
                 return Entry(title: String(localized: title))
             }
-            + (catalog?.fileList(property: UserShaderEditor.name) == nil
-                ? []
-                : [setting("User Shaders", UserShaderEditor.name, UserShaderEditor.optionsName)])
+            + (catalog?.fileLists.isEmpty != false ? [] : [setting("User Shaders", UserShaderEditor.name)])
     }
 
     /// A setting titled `key` in FlowUI's String Catalog, also found by its English title and `aliases`.

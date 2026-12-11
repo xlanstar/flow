@@ -51,7 +51,7 @@ final class ModuleViewStore: ModuleViewCatalog {
     }
 
     fileprivate func add(_ list: ModuleFileList, owner: String) throws(RegistrationError) {
-        guard fileList(property: list.property) == nil else { throw .duplicate(list.property) }
+        guard !lists.contains(where: { $0.module == owner }) else { throw .duplicate(owner) }
         lists.append((owner, list))
     }
 

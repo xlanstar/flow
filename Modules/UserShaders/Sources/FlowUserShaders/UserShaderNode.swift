@@ -6,8 +6,8 @@ import Metal
 import Synchronization
 
 /// One pass of a user shader at one of its `//!HOOK`s, alone in its pass (docs/architecture/modules.md#usershaders):
-/// `.glsl` and `.metal` alike, compiled before it is registered. `configure` evaluates `//!WHEN`, `//!WIDTH`, and
-/// `//!HEIGHT` and keeps the uniform parameters of `render.user-shader-opts`, which `encode` writes each frame with the
+/// `.glsl` and `.metal` alike, compiled when its type makes it. `configure` evaluates `//!WIDTH`, `//!HEIGHT`, and
+/// `//!WHEN` and keeps the uniform parameters of its instance's arguments, which `encode` writes each frame with the
 /// frame constants and each binding's shift and multiplier.
 // @unchecked Sendable: immutable but for atomics; Metal objects are used from one encoder at a time.
 final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
@@ -53,12 +53,9 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     /// Their values as the shader reads them (`Float` or 32-bit integer bits), from the last `configure`.
     private let parameterBits: UnsafeMutablePointer<Atomic<UInt32>>
 
-    /// `id`: unique among the module's nodes; `userOrder`, `userShader`: the shader's place in `render.user-shaders` and
-    /// its name there; `resources`: the shader's, on `state`'s device.
+    /// `id`: unique among the instance's nodes; `resources`: the shader's, on `state`'s device.
     init(
         id: String,
-        userOrder: Int,
-        userShader: String,
         shader: UserShader,
         pass: UserShaderPass,
         stage: String,
@@ -75,11 +72,8 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
             id: id,
             placement: .display(hook),
             readsInput: resolved.sources.contains(.input),
-            properties: [PropertyKey<PropertyObject>.renderUserShaderOpts.name],
             bindings: resolved.bound,
-            savedTexture: saved,
-            userOrder: userOrder,
-            userShader: userShader
+            savedTexture: saved
         )
         self.shader = shader
         self.pass = pass
@@ -191,10 +185,9 @@ final class UserShaderNode: Metal4ShaderNode, @unchecked Sendable {
     var residencySet: (any MTLResidencySet)? { resources.residencySet }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        let options = context.properties[PropertyKey<PropertyObject>.renderUserShaderOpts.name].flatMap(PropertyObject.init(propertyValue:))
         var values = compiledValues
         for parameter in uniformParameters {
-            values[parameter.name] = parameter.value(options?[parameter.name])
+            values[parameter.name] = parameter.value(context.arguments[parameter.name])
         }
         let resolve = { (reference: UserShaderExpression.Reference) -> Double? in
             switch reference {
