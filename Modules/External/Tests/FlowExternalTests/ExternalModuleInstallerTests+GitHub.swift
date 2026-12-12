@@ -199,7 +199,7 @@ extension ExternalModuleInstallerTests {
     }
 
     /// A download reports its bytes and total, if the response gives one, at most every
-    /// `DownloadProgressReporter.interval`, not every piece; a file reports none.
+    /// `DownloadProgressReporter.interval`, not every piece, and all of a known total last; a file reports none.
     @Test(arguments: [true, false]) func reportsTheDownloadProgress(declaresLength: Bool) async throws {
         let repository = repository()
         let asset = "\(id)-1.0.0.flowmodule"
@@ -216,9 +216,13 @@ extension ExternalModuleInstallerTests {
         #expect(progress.received == progress.received.sorted())
         #expect(progress.received.allSatisfy { $0 > 0 && $0 <= body.count })
         #expect(progress.totals.allSatisfy { $0 == (declaresLength ? Int64(body.count) : nil) })
+        if declaresLength {
+            #expect(progress.received.last == Int64(body.count), "The last report, once complete")
+        }
 
         _ = try await installer.prepare(file) { _, _ in Issue.record("A file has no download") }
     }
+
     /// Only modules installed from GitHub are checked, each repository once; a repository not found, or without a
     /// `<id>-<version>.flowmodule` for a module, offers none for it.
     @Test func checksGitHubForUpdates() async throws {
@@ -283,6 +287,13 @@ extension ExternalModuleInstallerTests {
         #expect(other.change == .upgrade(from: "1.0.0"))
         #expect(other.replacesOtherSource)
         #expect(try await !installer.prepare(moduleFile(version: "1.0.0")).replacesOtherSource)
+    }
+}
+
+extension ExternalModuleInstaller {
+    /// Without the download's progress, which most tests do not check.
+    func prepare(_ url: URL) async throws(Failure) -> Prepared {
+        try await prepare(url) { _, _ in }
     }
 }
 

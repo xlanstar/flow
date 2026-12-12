@@ -1,8 +1,9 @@
 import Foundation
 import Synchronization
 
-/// Tells the main actor a download's bytes received and expected (`nil` while unknown), at most every `interval`. The
-/// async `URLSession.download(for:delegate:)` sends no `didWriteData`, so this observes the task it creates.
+/// Tells the main actor a download's bytes received and expected (`nil` while unknown), at most every `interval` and once
+/// complete, so the last shows all of a known total. The async `URLSession.download(for:delegate:)` sends no
+/// `didWriteData`, so this observes the task it creates.
 final class DownloadProgressReporter: NSObject, URLSessionTaskDelegate, Sendable {
     static let interval = Duration.milliseconds(100)
 
@@ -29,7 +30,7 @@ final class DownloadProgressReporter: NSObject, URLSessionTaskDelegate, Sendable
     private func received(_ received: Int64, of expected: Int64) {
         let now = ContinuousClock.now
         let isDue = state.withLock { state in
-            if let reported = state.reported, now - reported < Self.interval { return false }
+            if received != expected, let reported = state.reported, now - reported < Self.interval { return false }
             state.reported = now
             return true
         }

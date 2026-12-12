@@ -115,9 +115,9 @@ public final class ExternalModuleInstaller {
 
     /// Extracts and checks the `.flowmodule` at a file URL, or one a GitHub URL names (`GitHubRelease`), downloaded,
     /// into `.staging/`. Cancelling the task stops the download. `progress` gets the bytes downloaded and expected (`nil`
-    /// while unknown) at most every 100 ms, and nothing for a file.
+    /// while unknown) at most every 100 ms and once complete, and nothing for a file.
     public func prepare(
-        _ url: URL, progress: @escaping @MainActor (_ received: Int64, _ total: Int64?) -> Void = { _, _ in }
+        _ url: URL, progress: @escaping @MainActor (_ received: Int64, _ total: Int64?) -> Void
     ) async throws(Failure) -> Prepared {
         if url.isFileURL { return try await prepare(url, source: PlayerModule.fileSource) }
         guard let release = GitHubRelease(url) else { throw .unsupportedURL }

@@ -8,7 +8,7 @@ public protocol ModuleInstaller: AnyObject {
     /// Extracts and checks the `.flowmodule` at `url`, which `install(_:)` or `cancel(_:)` then takes: a file URL, or
     /// `https://github.com/<owner>/<repo>`, its `/releases/tag/<tag>`, `/tree/<ref>/<path>`, or
     /// `/releases/download/<tag>/<file>.flowmodule`, downloaded until the task is cancelled. `progress` gets the download's
-    /// progress at most every 100 ms, and nothing for a file.
+    /// progress at most every 100 ms and once complete, and nothing for a file.
     func prepare(
         _ url: URL, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
     ) async throws(ModuleInstallError) -> PreparedModule
