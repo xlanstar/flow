@@ -4,8 +4,8 @@ import FlowSettingsAPI
 import Foundation
 import Testing
 
-/// Records what the Modules page asks of the installer; `prepare` waits to be cancelled while `holdsPreparation`, and
-/// `checkForUpdates` for `releaseCheck()` while `holdsCheck`.
+/// Records what the Modules page asks of the installer, and each `prepare`'s `progress`; `prepare` waits to be cancelled
+/// while `holdsPreparation`, and `checkForUpdates` for `releaseCheck()` while `holdsCheck`.
 @MainActor
 private final class FakeInstaller: ModuleInstaller {
     var preparations: [URL: Result<PreparedModule, ModuleInstallError>] = [:]
@@ -19,8 +19,12 @@ private final class FakeInstaller: ModuleInstaller {
     private(set) var installed: [PreparedModule] = []
     private(set) var cancelled: [PreparedModule] = []
     private(set) var uninstalled: [String] = []
+    private(set) var progress: [@MainActor (ModuleDownloadProgress) -> Void] = []
 
-    func prepare(_ url: URL) async throws(ModuleInstallError) -> PreparedModule {
+    func prepare(
+        _ url: URL, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
+    ) async throws(ModuleInstallError) -> PreparedModule {
+        self.progress.append(progress)
         if holdsPreparation {
             do {
                 try await Task.sleep(for: .seconds(3600))
@@ -81,7 +85,7 @@ struct ModuleInstallModelTests {
 
     @Test func installsOnceConfirmed() async {
         model.prepare(file)
-        #expect(model.phase == .preparing)
+        #expect(model.phase == .preparing(nil))
         #expect(model.isShowingConfirmation)
         await model.preparation?.value
         #expect(model.phase == .confirming(module))
@@ -132,6 +136,38 @@ struct ModuleInstallModelTests {
         await prepare(other)
         #expect(installer.cancelled == [module])
         #expect(model.phase == .confirming(hls))
+    }
+
+    /// The download's progress shows while preparing; that of a replaced preparation, or of one whose module is ready,
+    /// does not.
+    @Test func showsTheDownloadProgress() async throws {
+        let half = ModuleDownloadProgress(received: 2000, total: 4000)
+        installer.holdsPreparation = true
+        model.prepare(file)
+        let replaced = try await progress(ofPreparation: 0)
+        replaced(half)
+        #expect(model.phase == .preparing(half))
+
+        model.prepare(file)
+        let current = try await progress(ofPreparation: 1)
+        replaced(ModuleDownloadProgress(received: 3000, total: 4000))
+        #expect(model.phase == .preparing(nil))
+        let unknownTotal = ModuleDownloadProgress(received: 1000, total: nil)
+        current(unknownTotal)
+        #expect(model.phase == .preparing(unknownTotal))
+
+        installer.holdsPreparation = false
+        await prepare(file)
+        try await progress(ofPreparation: 2)(half)
+        #expect(model.phase == .confirming(module))
+    }
+
+    /// The `progress` the model gave the installer's `prepare` call `index`, once the preparation's task made it.
+    private func progress(ofPreparation index: Int) async throws -> @MainActor (ModuleDownloadProgress) -> Void {
+        for _ in 0..<1000 where installer.progress.count <= index {
+            await Task.yield()
+        }
+        return try #require(installer.progress.dropFirst(index).first)
     }
 
     @Test func failuresAreReported() async {
@@ -256,5 +292,8 @@ struct ModuleInstallModelTests {
         let newer = PreparedModule(preparation: UUID(), id: module.id, name: "AV1", version: "1.1.0", source: "file", change: .upgrade(from: "1.0.0"))
         #expect(ModuleDescription.version(newer) == "1.0.0 → 1.1.0")
         #expect(Localization.resolve(ModuleDescription.action(newer.change), "en") == "Update")
+        let english = Locale(identifier: "en")
+        #expect(ModuleDescription.downloaded(ModuleDownloadProgress(received: 12_300_000, total: 456_000_000), locale: english) == "12.3 MB of 456 MB")
+        #expect(ModuleDescription.downloaded(ModuleDownloadProgress(received: 12_300_000, total: nil), locale: english) == "12.3 MB")
     }
 }

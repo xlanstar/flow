@@ -49,6 +49,14 @@ enum ModuleDescription {
         }
     }
 
+    /// The bytes downloaded, of the total once known: “12.3 MB of 456 MB”.
+    static func downloaded(_ progress: ModuleDownloadProgress, locale: Locale = .current) -> String {
+        let format = ByteCountFormatStyle(style: .file, locale: locale)
+        let received = format.format(progress.received)
+        guard let total = progress.total else { return received }
+        return String(localized: .flowUI("\(received) of \(format.format(total))", locale: locale))
+    }
+
     /// The version, from the one installed if it changes; not translated.
     static func version(_ module: PreparedModule) -> String {
         switch module.change {

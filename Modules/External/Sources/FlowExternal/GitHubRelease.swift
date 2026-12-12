@@ -168,12 +168,14 @@ struct GitHubRelease: Sendable {
         return data
     }
 
-    /// Downloads `url` to a temporary file, which the caller removes.
-    static func download(_ url: URL, using session: URLSession) async throws(ExternalModuleInstaller.Failure) -> URL {
+    /// Downloads `url` to a temporary file, which the caller removes; `progress` as `DownloadProgressReporter` tells it.
+    static func download(
+        _ url: URL, using session: URLSession, progress: @escaping @MainActor (Int64, Int64?) -> Void
+    ) async throws(ExternalModuleInstaller.Failure) -> URL {
         let file: URL
         let response: URLResponse
         do {
-            (file, response) = try await session.download(from: url)
+            (file, response) = try await session.download(for: URLRequest(url: url), delegate: DownloadProgressReporter(progress))
         } catch {
             throw failure(error)
         }

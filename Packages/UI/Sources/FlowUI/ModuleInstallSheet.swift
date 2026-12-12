@@ -2,8 +2,8 @@ import FlowSettingsAPI
 import SwiftUI
 
 /// Confirms an install (docs/architecture/modules.md#安裝): what the module is, where it came from, what it needs and
-/// provides, and that it runs unchecked with Flow's permissions; a progress view while it is prepared. Cancel and Escape
-/// stop the preparation or discard the module.
+/// provides, and that it runs unchecked with Flow's permissions; a progress view while it is prepared, with the bytes
+/// downloaded once the download reports them. Cancel and Escape stop the preparation or discard the module.
 struct ModuleInstallSheet: View {
     let install: ModuleInstallModel
     /// A module's name by id, for its placement.
@@ -13,17 +13,10 @@ struct ModuleInstallSheet: View {
         VStack(spacing: 0) {
             if install.phase != .idle {
                 Form {
-                    if case .confirming(let module) = install.phase {
-                        details(module)
-                    } else {
-                        Section {
-                            LabeledContent {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } label: {
-                                Text("Getting the module ready…", bundle: #bundle)
-                            }
-                        }
+                    switch install.phase {
+                    case .confirming(let module): details(module)
+                    case .preparing(let progress): preparing(progress)
+                    case .idle: EmptyView()
                     }
                 }
                 .formStyle(.grouped)
@@ -32,6 +25,25 @@ struct ModuleInstallSheet: View {
         }
         .frame(width: PlayerDesign.moduleInstallWidth)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func preparing(_ progress: ModuleDownloadProgress?) -> some View {
+        Section {
+            LabeledContent {
+                if let progress, let total = progress.total {
+                    ProgressView(value: Double(min(progress.received, total)), total: Double(total))
+                        .accessibilityLabel(Text("Download Progress", bundle: #bundle))
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            } label: {
+                Text("Getting the module ready…", bundle: #bundle)
+                if let progress {
+                    Text(ModuleDescription.downloaded(progress))
+                }
+            }
+        }
     }
 
     @ViewBuilder

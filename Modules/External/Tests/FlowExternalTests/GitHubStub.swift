@@ -9,8 +9,14 @@ final class GitHubStub: URLProtocol {
         var body = Data()
         /// Fails with this instead of answering.
         var failure: URLError.Code?
-        /// Never answers, until the task is cancelled.
+        /// Sends a `Content-Length`, which a download's progress needs for its total.
+        var declaresLength = false
+        /// Sends the body in this many pieces, `pieceInterval` apart, as a slow download.
+        var pieces = 1
+        /// Never finishes after the body, until the task is cancelled.
         var hangs = false
+
+        static let pieceInterval = Duration.milliseconds(20)
     }
 
     static let session: URLSession = {
@@ -65,10 +71,16 @@ final class GitHubStub: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(failure))
             return
         }
-        guard !response.hangs,
-              let http = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: nil) else { return }
+        let headers = response.declaresLength ? ["Content-Length": "\(response.body.count)"] : nil
+        guard let http = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: response.body)
+        let pieceSize = max(1, (response.body.count + response.pieces - 1) / response.pieces)
+        for start in stride(from: 0, to: response.body.count, by: pieceSize) {
+            // On the loading thread, which the client's calls must come from.
+            if start > 0 { Thread.sleep(forTimeInterval: TimeInterval(Response.pieceInterval / .seconds(1))) }
+            client?.urlProtocol(self, didLoad: response.body.subdata(in: start..<min(start + pieceSize, response.body.count)))
+        }
+        guard !response.hangs else { return }
         client?.urlProtocolDidFinishLoading(self)
     }
 

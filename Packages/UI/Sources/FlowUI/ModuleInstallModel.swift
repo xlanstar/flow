@@ -18,8 +18,8 @@ public final class ModuleInstallModel {
     /// Where an install is.
     enum Phase: Equatable {
         case idle
-        /// Downloading, extracting, or checking the module.
-        case preparing
+        /// Downloading, extracting, or checking the module; how much was downloaded, once the download reports it.
+        case preparing(ModuleDownloadProgress?)
         /// Waiting for the user to install or cancel it.
         case confirming(PreparedModule)
     }
@@ -50,6 +50,8 @@ public final class ModuleInstallModel {
     var isModulesPageRequested = false
     /// Installed or uninstalled while the check runs, whose answer is older.
     @ObservationIgnored private var changedDuringCheck: Set<String> = []
+    /// Tells this preparation's download progress from that of one it replaced, which may still arrive.
+    @ObservationIgnored private var preparationCount = 0
     /// Tests await these.
     @ObservationIgnored private(set) var preparation: Task<Void, Never>?
     @ObservationIgnored private(set) var updateCheck: Task<Void, Never>?
@@ -71,10 +73,15 @@ public final class ModuleInstallModel {
     /// Checks the `.flowmodule` at `url`, a file or GitHub URL, for the user to confirm; replaces an install in progress.
     public func prepare(_ url: URL) {
         cancel()
-        phase = .preparing
+        phase = .preparing(nil)
+        preparationCount += 1
+        let count = preparationCount
         preparation = Task {
             do throws(ModuleInstallError) {
-                let module = try await installer.prepare(url)
+                let module = try await installer.prepare(url) { [self] progress in
+                    guard preparationCount == count, case .preparing = phase else { return }
+                    phase = .preparing(progress)
+                }
                 // Cancelled once ready: a file's checks do not stop midway.
                 guard !Task.isCancelled else {
                     installer.cancel(module)

@@ -7,12 +7,15 @@ public import Foundation
 public protocol ModuleInstaller: AnyObject {
     /// Extracts and checks the `.flowmodule` at `url`, which `install(_:)` or `cancel(_:)` then takes: a file URL, or
     /// `https://github.com/<owner>/<repo>`, its `/releases/tag/<tag>`, `/tree/<ref>/<path>`, or
-    /// `/releases/download/<tag>/<file>.flowmodule`, downloaded until the task is cancelled.
-    func prepare(_ url: URL) async throws(ModuleInstallError) -> PreparedModule
-    /// Installs `module`, from `prepare(_:)`: it starts now, or at the next launch when it replaces a module added
+    /// `/releases/download/<tag>/<file>.flowmodule`, downloaded until the task is cancelled. `progress` gets the download's
+    /// progress at most every 100 ms, and nothing for a file.
+    func prepare(
+        _ url: URL, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
+    ) async throws(ModuleInstallError) -> PreparedModule
+    /// Installs `module`, from `prepare(_:progress:)`: it starts now, or at the next launch when it replaces a module added
     /// already (`PlayerModule.needsRestart`) or Flow runs in safe mode.
     func install(_ module: PreparedModule) throws(ModuleInstallError)
-    /// Discards `module`, from `prepare(_:)`.
+    /// Discards `module`, from `prepare(_:progress:)`.
     func cancel(_ module: PreparedModule)
     /// Removes the installed version of the module `id`: off now, gone at the next launch. Its data and where it came
     /// from stay.
@@ -87,7 +90,19 @@ public struct PreparedModule: Sendable, Equatable {
     }
 }
 
-/// An installed module whose GitHub repository has a newer release, which `prepare(url)` then installs.
+/// The bytes of a module `ModuleInstaller.prepare(_:progress:)` downloaded so far.
+public struct ModuleDownloadProgress: Sendable, Equatable {
+    public let received: Int64
+    /// `nil` while unknown, e.g. without a `Content-Length`.
+    public let total: Int64?
+
+    public init(received: Int64, total: Int64?) {
+        self.received = received
+        self.total = total
+    }
+}
+
+/// An installed module whose GitHub repository has a newer release, which `prepare(_:progress:)` then installs.
 public struct ModuleUpdate: Sendable, Equatable {
     public let id: String
     /// Installed now.
@@ -115,7 +130,7 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
     case notInstalled(String)
     /// Reading or writing its files failed.
     case failed(String)
-    /// `prepare(_:)`: neither a file nor a GitHub URL it takes.
+    /// `prepare(_:progress:)`: neither a file nor a GitHub URL it takes.
     case unsupportedURL
     /// GitHub has no `.flowmodule` asset to install: named `<id>-<version>.flowmodule`, or a release's only one.
     case noModuleAsset

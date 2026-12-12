@@ -190,7 +190,7 @@
       }
     },
     "%@ of %@" : {
-      "comment" : "VoiceOver value of the seek bar: the position, then the length, both spelled out like “1 minute, 5 seconds”.",
+      "comment" : "VoiceOver value of the seek bar: the position, then the length, both spelled out like “1 minute, 5 seconds”. Also the install confirmation's download: the bytes received, then the total, such as “12.3 MB of 456 MB”.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3710,6 +3710,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要將「%@」降級嗎？"
+          }
+        }
+      }
+    },
+    "Download Progress" : {
+      "comment" : "Module install confirmation: VoiceOver label of the bar showing how much of the module was downloaded.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloadfortschritt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progreso de la descarga"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progression du téléchargement"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードの進行状況"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다운로드 진행률"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载进度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下載進度"
           }
         }
       }

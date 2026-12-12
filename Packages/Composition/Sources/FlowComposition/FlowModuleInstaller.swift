@@ -13,9 +13,11 @@ final class FlowModuleInstaller: ModuleInstaller {
         self.installer = installer
     }
 
-    func prepare(_ url: URL) async throws(ModuleInstallError) -> PreparedModule {
+    func prepare(
+        _ url: URL, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
+    ) async throws(ModuleInstallError) -> PreparedModule {
         do {
-            return try await PreparedModule(installer.prepare(url))
+            return try await PreparedModule(installer.prepare(url) { progress(ModuleDownloadProgress(received: $0, total: $1)) })
         } catch {
             throw ModuleInstallError(error)
         }

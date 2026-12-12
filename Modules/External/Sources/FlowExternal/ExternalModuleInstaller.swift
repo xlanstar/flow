@@ -36,7 +36,7 @@ public final class ExternalModuleInstaller {
         public let id: String
         public let version: String
         public let newVersion: String
-        /// The release's `.flowmodule` asset, for `prepare(_:)`.
+        /// The release's `.flowmodule` asset, for `prepare(_:progress:)`.
         public let url: URL
     }
 
@@ -114,12 +114,15 @@ public final class ExternalModuleInstaller {
     }
 
     /// Extracts and checks the `.flowmodule` at a file URL, or one a GitHub URL names (`GitHubRelease`), downloaded,
-    /// into `.staging/`. Cancelling the task stops the download.
-    public func prepare(_ url: URL) async throws(Failure) -> Prepared {
+    /// into `.staging/`. Cancelling the task stops the download. `progress` gets the bytes downloaded and expected (`nil`
+    /// while unknown) at most every 100 ms, and nothing for a file.
+    public func prepare(
+        _ url: URL, progress: @escaping @MainActor (_ received: Int64, _ total: Int64?) -> Void = { _, _ in }
+    ) async throws(Failure) -> Prepared {
         if url.isFileURL { return try await prepare(url, source: PlayerModule.fileSource) }
         guard let release = GitHubRelease(url) else { throw .unsupportedURL }
         let asset = try await release.assetURL(using: session)
-        let file = try await GitHubRelease.download(asset, using: session)
+        let file = try await GitHubRelease.download(asset, using: session, progress: progress)
         defer { try? FileManager.default.removeItem(at: file) }
         guard !Task.isCancelled else { throw .cancelled }
         return try await prepare(file, source: release.source)

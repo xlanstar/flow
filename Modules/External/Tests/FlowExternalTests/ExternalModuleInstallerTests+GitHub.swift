@@ -173,27 +173,52 @@ extension ExternalModuleInstallerTests {
         #expect(!exists(id))
     }
 
+    /// Cancelling stops the download, here once it reported progress.
     @Test func cancellingStopsTheDownload() async throws {
         let repository = repository()
         let download = try download(repository, tag: "v1.0.0", "\(id)-1.0.0.flowmodule")
         try publish([release(repository, tag: "v1.0.0", assets: ["\(id)-1.0.0.flowmodule"])], in: repository)
-        GitHubStub.route(download, .init(hangs: true))
+        GitHubStub.route(download, .init(body: Data(count: 1000), declaresLength: true, hangs: true))
         let installer = installer
         let url = try github(repository)
-        let task = Task { try await installer.prepare(url) }
+        let progress = DownloadRecord()
+        let task = Task { try await installer.prepare(url, progress: progress.add) }
         // Bounded: a prepare that fails before downloading would never send the request.
-        for _ in 0..<500 where !GitHubStub.requested(download) {
+        for _ in 0..<500 where progress.received.isEmpty {
             try await Task.sleep(for: .milliseconds(10))
         }
         task.cancel()
-        guard GitHubStub.requested(download) else {
-            await Issue.record("No download request: \(String(describing: task.result))")
+        guard !progress.received.isEmpty else {
+            await Issue.record("No download progress: \(String(describing: task.result))")
             return
         }
+        #expect(progress.received == [1000])
+        #expect(progress.totals == [1000])
         await #expect(throws: Failure.cancelled) { try await task.value }
         #expect(staged.isEmpty)
     }
 
+    /// A download reports its bytes and total, if the response gives one, at most every
+    /// `DownloadProgressReporter.interval`, not every piece; a file reports none.
+    @Test(arguments: [true, false]) func reportsTheDownloadProgress(declaresLength: Bool) async throws {
+        let repository = repository()
+        let asset = "\(id)-1.0.0.flowmodule"
+        try publish([release(repository, tag: "v1.0.0", assets: [asset])], in: repository)
+        let file = try await moduleFile(version: "1.0.0")
+        let body = try Data(contentsOf: file)
+        let pieces = 20
+        try GitHubStub.route(download(repository, tag: "v1.0.0", asset), .init(body: body, declaresLength: declaresLength, pieces: pieces))
+        let progress = DownloadRecord()
+        let prepared = try await installer.prepare(github(repository), progress: progress.add)
+        #expect(prepared.version == "1.0.0")
+        // Each piece arrives `pieceInterval` after the one before, so the download lasts several intervals.
+        #expect((2..<pieces).contains(progress.received.count), "\(progress.received)")
+        #expect(progress.received == progress.received.sorted())
+        #expect(progress.received.allSatisfy { $0 > 0 && $0 <= body.count })
+        #expect(progress.totals.allSatisfy { $0 == (declaresLength ? Int64(body.count) : nil) })
+
+        _ = try await installer.prepare(file) { _, _ in Issue.record("A file has no download") }
+    }
     /// Only modules installed from GitHub are checked, each repository once; a repository not found, or without a
     /// `<id>-<version>.flowmodule` for a module, offers none for it.
     @Test func checksGitHubForUpdates() async throws {
@@ -258,5 +283,17 @@ extension ExternalModuleInstallerTests {
         #expect(other.change == .upgrade(from: "1.0.0"))
         #expect(other.replacesOtherSource)
         #expect(try await !installer.prepare(moduleFile(version: "1.0.0")).replacesOtherSource)
+    }
+}
+
+/// The progress a download reported, in order.
+@MainActor
+final class DownloadRecord {
+    private(set) var received: [Int64] = []
+    private(set) var totals: [Int64?] = []
+
+    func add(_ received: Int64, of total: Int64?) {
+        self.received.append(received)
+        totals.append(total)
     }
 }

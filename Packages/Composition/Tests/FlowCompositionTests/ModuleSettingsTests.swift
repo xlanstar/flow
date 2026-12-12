@@ -353,7 +353,7 @@ final class ModuleSettingsTests {
     @Test func installedModuleIsListedAndItsUpgradeNeedsRestart() async throws {
         let player = try player(settings: nil, installedDirectory: installedDirectory)
         let installer = try #require(player.moduleInstaller)
-        let prepared = try await installer.prepare(moduleFile(version: "1.0.0"))
+        let prepared = try await installer.prepare(moduleFile(version: "1.0.0")) { _ in }
         #expect(prepared == PreparedModule(
             preparation: prepared.preparation, id: "com.example.installed", name: "Installed", version: "1.0.0", source: "file"
         ))
@@ -363,7 +363,7 @@ final class ModuleSettingsTests {
         #expect(module.source == "file")
         #expect(!module.needsRestart)
 
-        let upgrade = try await installer.prepare(moduleFile(version: "1.1.0"))
+        let upgrade = try await installer.prepare(moduleFile(version: "1.1.0")) { _ in }
         #expect(upgrade.change == .upgrade(from: "1.0.0"))
         try installer.install(upgrade)
         module = try #require(modules(player)["com.example.installed"])
@@ -372,7 +372,7 @@ final class ModuleSettingsTests {
         #expect(throws: ModuleInstallError.notPrepared) { try installer.install(upgrade) }
         #expect(try await installer.checkForUpdates().isEmpty, "Not from GitHub: no request")
         await #expect(throws: ModuleInstallError.unsupportedURL) {
-            try await installer.prepare(#require(URL(string: "https://example.com/installed.flowmodule")))
+            try await installer.prepare(#require(URL(string: "https://example.com/installed.flowmodule"))) { _ in }
         }
 
         try installer.uninstall("com.example.installed")
@@ -385,7 +385,7 @@ final class ModuleSettingsTests {
     @Test func moduleInstalledInSafeModeStartsAtTheNextLaunch() async throws {
         let safe = try player(settings: nil, safeMode: true, installedDirectory: installedDirectory)
         let installer = try #require(safe.moduleInstaller)
-        try await installer.install(installer.prepare(moduleFile(version: "1.0.0")))
+        try await installer.install(installer.prepare(moduleFile(version: "1.0.0")) { _ in })
         #expect(modules(safe)["com.example.installed"] == nil)
         await safe.shutdown()
 

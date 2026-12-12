@@ -47,6 +47,7 @@
 - `flow_module.h` 的 `FLOW_STR` 改為可直接作引數的運算式（C 不再需要 `(FlowStr)` 轉型，原寫法無法編譯）；說明改以 C 的語意撰寫，開頭附註冊的範例
 - 模組的字幕 capability 改名為 `subtitle.decoder`（`FLOW_CAP_SUBTITLE_DECODER`、Swift `.subtitleDecoder`、Rust `Capability::SUBTITLE_DECODER`）；Flow 拒絕註冊時說明修法（缺的是 Flow 還是模組的 `uses`、id 須以哪個前綴開頭、vtable 的 `size` 未設），錯誤代碼以名稱顯示，如 `(incompatible)`
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）
+- 從 GitHub 安裝模組時顯示下載進度（已下載與總大小）；伺服器未提供大小時只顯示已下載的大小
 - 第三方模組的元件與節點 id 須以模組 id 加 `.` 開頭（如 `com.example.hello.source`），否則註冊失敗，避免與其他模組撞名；模組以 `FlowHost.module_id`（SDK 的 `ModuleHost.moduleID`）取得自己的 id，`FlowModuleSDKTesting` 的 `TestHost` 同樣檢查
 - 使用者 shader 改列在 `render.display-nodes`（每項為 `{"type": "user-shader.<檔名>", "bypass": false, …參數}`）：每個 shader 有自己的參數，同名參數不再共用，同一 shader 可以不同參數加入多次；統計與 MCP `statistics` 的 `entry` 指 `render.display-nodes` 中的位置，節點的 `userShader` 欄位已移除（改以 `type` 辨識）。`settings.json` 的 `render.user-shaders`、`render.user-shader-opts` 在啟動時自動改寫為 `render.display-nodes`；這兩個 Property 已移除，經 MCP 寫入它們會失敗
 - 第三方模組節點的 `bindings` 先找同一模組以 `savedTexture` 存下的紋理，找不到才找其他節點存下者，名稱不必再加模組 id 前綴
