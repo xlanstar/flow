@@ -30,6 +30,6 @@ struct VapourSynthScriptType: NodeType {
     /// Reads the script now: the node keeps that source until the entry changes.
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         let name = String(propertyValue: arguments[Self.scriptParameter] ?? .string("")) ?? ""
-        return try [VapourSynthFilterNode(script: scripts.script(named: name))]
+        return try [VapourSynthScriptNode(script: scripts.script(named: name))]
     }
 }

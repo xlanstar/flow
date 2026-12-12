@@ -96,6 +96,6 @@ struct SVPScriptType: NodeType {
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         let name = String(propertyValue: arguments[Self.scriptParameter] ?? .string("")) ?? ""
         guard !name.isEmpty else { throw VapourSynthError.noScript }
-        return try [VapourSynthFilterNode(script: scripts.script(named: name), id: Self.typeID)]
+        return try [VapourSynthScriptNode(script: scripts.script(named: name), id: Self.typeID)]
     }
 }

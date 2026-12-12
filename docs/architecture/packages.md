@@ -47,7 +47,7 @@ Flow/
 │   ├── Effects/                 # Display Graph 節點：縮放器（依賴 Metal）
 │   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
 │   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
-│   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
+│   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode 協定、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
 │   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；FlowModuleConformance：conformance runner flow-module-conformance（AllocationCounter 計配置）；TestModules/ 為測試用的 C 與 SDK 模組
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
@@ -132,7 +132,7 @@ FlowModuleConformance → {AllocationCounter, FlowExternal, FlowMetal, FlowModul
 
 ### 公開範圍
 
-- 模組只公開 `FlowModule` 型別，測試以 `@testable import`、同 package 的工具（`FlowModuleConformance`）以 `package` 存取其餘。例外：語言前端模組（`FlowGLSL`）不註冊元件，公開編譯 API。
+- 模組只公開 `FlowModule` 型別，測試以 `@testable import`、同 package 的工具（`FlowModuleConformance`）以 `package` 存取其餘。例外：語言前端模組（`FlowGLSL`）不註冊元件，公開編譯 API；runtime 模組（`FlowMetal`、`FlowVapourSynth`）公開自己的節點協定與 runtime id，供依賴它的模組實作節點。
 - 只有 Benchmarks 需要的型別（如 `FrameQueue`、`PlaybackClock`）以 `@_spi(Benchmark)` 開放，簽名只用契約型別；模組的內部型別（如 `SurfaceTextureCache`、`FrameReorder`）不開放，Micro 經模組的 probe（如 `TextureCacheProbe`、`FrameReorderProbe`）量測，內部型別與其框架不必 `public import`；probe 只在 `Metrics` trait 編譯，App 不含；`FlowPlayer` 以此開放指定模組與必要元件的 init、額外 presenter 與 `PresentationSurface`，不暴露 `ComponentStore`、display runtime 與 `PlayerSession`。
 - App 與前端不得以 `@_spi`、`@testable` import。
 

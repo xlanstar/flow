@@ -47,6 +47,15 @@ struct VSRuntimeTests {
         #expect(try samples(of: frame.pixelBuffer, plane: 0)[1][2] == 255 - sample(2, 1, plane: 0, frame: 0, bitDepth: 8))
     }
 
+    /// Another module's node runs through the protocol alone.
+    @Test func runsNodesOfOtherModules() async throws {
+        let node = OtherModuleNode(script: VapourSynthScript(source: "video_in.std.Invert().set_output()", name: "other.py"))
+        #expect(node.runtime == VSRuntime.runtimeID)
+        let segment = try runtime.makeSegment([passthrough, node], input: makeSource(.yuv420p, count: 1), maxHeldFrames: 2)
+        let frame = try #require(try await segment.next())
+        #expect(try samples(of: frame.pixelBuffer, plane: 0)[1][2] == 255 - sample(2, 1, plane: 0, frame: 0, bitDepth: 8))
+    }
+
     /// Scripts written for mpv, such as SVP's, read the input's rate as `container_fps`; 0 when it is variable.
     @Test(arguments: [(FrameRate(24_000, 1001) as FrameRate?, 24_000.0 / 1001), (nil, 0)])
     func setsMPVsContainerFPS(rate: FrameRate?, expected: Double) async throws {
@@ -293,6 +302,17 @@ struct VSRuntimeTests {
             try runtime.makeSegment([MockShaderNode("mock")], input: makeSource(.nv12, count: 1), maxHeldFrames: 1)
         }
     }
+}
+
+private final class OtherModuleNode: VapourSynthFilterNode {
+    let script: VapourSynthScript
+    let descriptor = NodeDescriptor(id: "other.script", placement: .frame)
+
+    init(script: VapourSynthScript) {
+        self.script = script
+    }
+
+    func setQuality(_ level: Int) {}
 }
 
 private final class Flag: Sendable {

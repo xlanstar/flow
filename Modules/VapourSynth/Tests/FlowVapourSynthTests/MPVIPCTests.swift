@@ -80,7 +80,7 @@ struct SVPScriptsTests {
         #expect(throws: VapourSynthError.svpScriptNotAdded("1a2b.py")) { try type.make(["script": .string("1a2b.py")]) }
         _ = scripts.add(path: directory.appending(path: "1a2b.py").path)
         #expect(type.files(for: "script") == ["1a2b.py"])
-        let node = try #require(type.make(["script": .string("1a2b.py")]).first as? VapourSynthFilterNode)
+        let node = try #require(type.make(["script": .string("1a2b.py")]).first as? any VapourSynthFilterNode)
         #expect(node.descriptor.id == "vapoursynth.svp")
         #expect(node.script.name == "1a2b.py")
     }

@@ -55,7 +55,7 @@ final class VapourSynthScriptsTests {
         let before = try VapourSynthScriptType(scripts: scripts).make(["script": .string("edit.vpy")])
         try scripts.save("video_in.std.Invert().set_output()", to: "edit.vpy")
         #expect(try scripts.script(named: "edit.vpy").source == "video_in.std.Invert().set_output()")
-        #expect((before.first as? VapourSynthFilterNode)?.script.source == "video_in.set_output()", "Made before, keeps its source")
+        #expect((before.first as? any VapourSynthFilterNode)?.script.source == "video_in.set_output()", "Made before, keeps its source")
         #expect(try scripts.refresh() == ["edit.vpy"], "Written in place, no other file left")
         #expect(throws: VapourSynthError.scriptNotImported("gone.vpy")) { try scripts.save("", to: "gone.vpy") }
         #expect(throws: VapourSynthError.scriptNotImported("../edit.vpy")) { try scripts.save("", to: "../edit.vpy") }
@@ -110,7 +110,7 @@ final class VapourSynthScriptsTests {
         #expect(String(localized: .vapourSynth("VapourSynth Script", locale: Locale(identifier: "zh-Hant"))) == "VapourSynth 腳本")
 
         let nodes = try type.make(["script": .string("deint.vpy")])
-        let node = try #require(nodes.first as? VapourSynthFilterNode)
+        let node = try #require(nodes.first as? any VapourSynthFilterNode)
         #expect(nodes.count == 1)
         #expect(node.descriptor.placement == .frame)
         #expect(node.runtime == VSRuntime.runtimeID)

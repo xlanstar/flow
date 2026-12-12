@@ -18,8 +18,8 @@ var vapourSynthSkipReason: Comment {
 /// A node running `source`.
 func scriptNode(
     _ source: String, name: String = "test.vpy", arguments: [String: VapourSynthScript.Argument] = [:]
-) -> VapourSynthFilterNode {
-    VapourSynthFilterNode(script: VapourSynthScript(source: source, name: name, arguments: arguments))
+) -> VapourSynthScriptNode {
+    VapourSynthScriptNode(script: VapourSynthScript(source: source, name: name, arguments: arguments))
 }
 
 /// Sample `(x, y)` of plane `plane` (0 Y', 1 Cb, 2 Cr) in input frame `frame`, below `1 << bitDepth`.
