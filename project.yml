@@ -71,6 +71,8 @@ packages:
     path: Modules/UserShaders
   VapourSynth:
     path: Modules/VapourSynth
+  SVP:
+    path: Modules/SVP
   External:
     path: Modules/External
 
@@ -289,6 +291,7 @@ schemes:
         - package: GLSL/FlowGLSLTests
         - package: UserShaders/FlowUserShadersTests
         - package: VapourSynth/FlowVapourSynthTests
+        - package: SVP/FlowSVPTests
         - package: External/FlowExternalTests
     run:
       config: Debug

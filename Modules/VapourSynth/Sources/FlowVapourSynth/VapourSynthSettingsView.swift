@@ -34,9 +34,6 @@ struct VapourSynthSettingsView: View {
                 }
                 .foregroundStyle(.secondary)
             }
-            if let socket = model.svpSocket {
-                SVPStatusView(socket: socket)
-            }
             Section {
                 ForEach(model.scriptNames, id: \.self) { name in
                     VapourSynthScriptRow(name: name) {

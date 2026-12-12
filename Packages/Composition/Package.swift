@@ -28,6 +28,7 @@ let package = Package(
         .package(path: "../../Modules/Libass"),
         .package(path: "../../Modules/Effects"),
         .package(path: "../../Modules/VapourSynth"),
+        .package(path: "../../Modules/SVP"),
         .package(path: "../../Modules/UserShaders"),
         .package(path: "../../Modules/External"),
         .package(
@@ -57,6 +58,7 @@ let package = Package(
                 .product(name: "FlowLibass", package: "Libass"),
                 .product(name: "FlowEffects", package: "Effects"),
                 .product(name: "FlowVapourSynth", package: "VapourSynth"),
+                .product(name: "FlowSVP", package: "SVP"),
                 .product(name: "FlowUserShaders", package: "UserShaders"),
                 .product(name: "FlowExternal", package: "External"),
                 .product(name: "FlowModuleUI", package: "ModuleUI"),

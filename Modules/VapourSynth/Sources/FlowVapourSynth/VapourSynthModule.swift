@@ -11,28 +11,21 @@ public final class VapourSynthModule: FlowModule {
 
     private let locate: VapourSynthModel.Locate
     private let loadedLibrary: VapourSynthModel.LoadedLibrary
-    private let svp: SVPSetup
     /// While active.
     private(set) var model: VapourSynthModel?
 
     public convenience init() {
         self.init(
             locate: { path throws(VapourSynthUnavailable) in try VapourSynthLocator(libraryPath: path).locate() },
-            loadedLibrary: { VapourSynthLibrary.loadedLibrary },
-            svp: .installed
+            loadedLibrary: { VapourSynthLibrary.loadedLibrary }
         )
     }
 
-    /// `locate` finds the install at a `vapoursynth.path`, `nil` for Homebrew's; tests pass their own, a
-    /// `loadedLibrary` independent of the VapourSynth other tests load, and no SVP, so they open no socket.
-    init(
-        locate: @escaping VapourSynthModel.Locate,
-        loadedLibrary: @escaping VapourSynthModel.LoadedLibrary,
-        svp: SVPSetup = .none
-    ) {
+    /// `locate` finds the install at a `vapoursynth.path`, `nil` for Homebrew's; tests pass their own, and a
+    /// `loadedLibrary` independent of the VapourSynth other tests load.
+    init(locate: @escaping VapourSynthModel.Locate, loadedLibrary: @escaping VapourSynthModel.LoadedLibrary) {
         self.locate = locate
         self.loadedLibrary = loadedLibrary
-        self.svp = svp
     }
 
     /// Touches no disk and loads nothing: the search runs in the background, and the runtime and node type are
@@ -48,8 +41,7 @@ public final class VapourSynthModule: FlowModule {
         let storage: (any ModuleStorage)?
         do { storage = try context.storage } catch .unavailable { storage = nil }
         let model = VapourSynthModel(
-            components: context.components, scripts: VapourSynthScripts(storage: storage), locate: locate, loadedLibrary: loadedLibrary,
-            svp: svp
+            components: context.components, scripts: VapourSynthScripts(storage: storage), locate: locate, loadedLibrary: loadedLibrary
         )
         self.model = model
         do {

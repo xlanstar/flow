@@ -30,8 +30,6 @@ enum VapourSynthError: Error, Sendable, Equatable, CustomStringConvertible {
     case notAScript(String)
     /// The host keeps no module files (Benchmarks), so there are no imported scripts.
     case noStorage
-    /// An SVP entry names a script SVP Manager did not add in this launch.
-    case svpScriptNotAdded(String)
 
     var description: String {
         switch self {
@@ -50,7 +48,6 @@ enum VapourSynthError: Error, Sendable, Equatable, CustomStringConvertible {
         case .scriptFile(let name, let reason): "\(name): \(reason)"
         case .notAScript(let name): "\(name) is not a .vpy script"
         case .noStorage: "this player keeps no imported scripts"
-        case .svpScriptNotAdded(let name): "SVP Manager has not added \(name)"
         }
     }
 }

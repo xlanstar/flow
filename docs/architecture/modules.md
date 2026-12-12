@@ -244,7 +244,8 @@ try context.components.register(VTVideoDecoderFactory())
 | `FlowEffects` | `ScalerNode`（`scale` 節點）、`SharpenNode`（`scaled` 節點）、`render.sharpen` | 見 [Effects](#effects) |
 | `FlowGLSL` | 無 | GLSL 編譯為 MSL 的函式庫（`FlowUserShaders` 使用），見 [GLSL](#glsl) |
 | `FlowUserShaders` | 每個匯入的使用者 shader 一個 Display 節點類型（`user-shader.<檔名>`） | 見 [UserShaders](#usershaders) |
-| `FlowVapourSynth` | `VSRuntime`（`vapoursynth`）、節點類型 `vapoursynth.script` 與 `vapoursynth.svp`（裝有 SVP 時）、`vapoursynth.path`、設定頁面 | 見 [VapourSynth](#vapoursynth)、[SVP](#svp) |
+| `FlowVapourSynth` | `VSRuntime`（`vapoursynth`）、節點類型 `vapoursynth.script`、`vapoursynth.path`、設定頁面 | 見 [VapourSynth](#vapoursynth) |
+| `FlowSVP` | 節點類型 `vapoursynth.svp`、SVP Manager 的 socket、設定頁面（皆限裝有 SVP 時） | 依賴 `FlowVapourSynth`，見 [SVP](#svp) |
 
 ### Network
 
@@ -409,16 +410,17 @@ try context.components.register(VTVideoDecoderFactory())
 - **排列**：輸入接受三平面與雙平面的 8／10-bit Y'CbCr（4:2:0、4:2:2、4:4:4），逐列複製進 `VSFrame`（雙平面拆開 CbCr）；輸出為三平面 Y'CbCr（`yuv420p`、`yuv420p10` 等）或 GBR（`gbrp`、`gbrp10`、`gbrp12`；VS 的 R、G、B 平面依序寫入 G、B、R，標為 identity matrix 與 full range），其他格式在腳本末端以 `resize` 轉換：RGB 的 9–10-bit 整數為 `gbrp10`，更高與浮點為 `gbrp12`；其餘為同取樣的 Y'CbCr（灰階為 4:2:0），8-bit 整數以外為 10-bit。再複製進段自己的 IOSurface pool。VS 不能匯入外部記憶體，每個邊界複製 2 次，計入該段耗時，連續的 VS 節點應排在一起。
 - **成本**（M4 Max、release，`VapourSynthMeasurementTests`）：只輸出 `video_in` 的腳本每幀約 1 ms（1080p 8-bit）、1–5 ms（4K 10-bit，依 VS 預先處理的進度），即兩次複製。Seek 重建 VS 圖約 2 ms，故不沿用：keyframe seek 與沒有節點時相同（約 17 ms）；exact seek 時關鍵幀到落點的幀都經過腳本，沿用也省不下，1080p 加 `BoxBlur` 使中位數由約 100 ms 增為 310 ms。記憶體：輸入窗與預先要求的輸出各為一份 VS 的幀；只輸出 `video_in` 時播放中 4K 10-bit 約 +270 MB（窗固定 16 幀時 +560 MB）、1080p 約 +45 MB，時間濾鏡 `AverageFrames`（前後各 2 幀）4K 約 +940 MB（16 幀時 +1100 MB），多為 VS 的 frame cache；停止後部分留在行程內，再次播放不再增加。
 - **錯誤**：Python 例外（附 traceback）、沒有 `set_output()`、不支援的輸入或輸出、fps 為 0（VFR）皆為 `VapourSynthError`；VS 的訊息轉到 Flow 的 log。求值失敗或載入、重建時的求值超過 `frameGraphFirstFrameTimeout` 時略過該項目，取幀失敗或逾時時 bypass 該段（見 [Frame Graph](rendering.md#frame-graph)），原因（含 traceback）列於 `PlayerStatistics.nodes`、統計 OSD 與「處理」頁面的該列，到清單改變或換片前不再重試。進行中的 `getFrame` 無法中止，bypass 的段的 VS 圖在請求返回後才釋放。
-- **設定頁面**：顯示找到的版本、Python 與函式庫，或原因與 `brew install vapoursynth`；`vapoursynth.path` 欄位按 Return 或離開時經 `saveSetting` 寫入 `settings.json`（見 [Module UI](#module-ui)）；腳本清單可匯入（開檔）、編輯（sheet 中的等寬文字編輯器，⌘S 儲存；失敗時保留文字並說明原因）與移除（先確認）；找到 VS 時另有 plugin 清單（唯讀）：按「List Plugins」才在背景載入 VS（同上方的載入，之後留在行程內）並建立一個 core，列出它載入的 plugin（名稱、`core.<namespace>`、識別碼、版本與檔案，內建的沒有檔案），並註明自動載入的資料夾（函式庫旁的 `plugins`）；不安裝也不移除 plugin，`vapoursynth.path` 改變時清空；裝有 SVP 時另顯示 [SVP](#svp) 的 socket。
+- **設定頁面**：顯示找到的版本、Python 與函式庫，或原因與 `brew install vapoursynth`；`vapoursynth.path` 欄位按 Return 或離開時經 `saveSetting` 寫入 `settings.json`（見 [Module UI](#module-ui)）；腳本清單可匯入（開檔）、編輯（sheet 中的等寬文字編輯器，⌘S 儲存；失敗時保留文字並說明原因）與移除（先確認）；找到 VS 時另有 plugin 清單（唯讀）：按「List Plugins」才在背景載入 VS（同上方的載入，之後留在行程內）並建立一個 core，列出它載入的 plugin（名稱、`core.<namespace>`、識別碼、版本與檔案，內建的沒有檔案），並註明自動載入的資料夾（函式庫旁的 `plugins`）；不安裝也不移除 plugin，`vapoursynth.path` 改變時清空。
 
-#### SVP
+### SVP
 
-SVP Manager 以 mpv 的 JSON IPC 控制播放器的補幀：讀影片的屬性，選好設定檔後以 `vf add @svp:vapoursynth=<腳本>:4:25` 加入它產生的 VapourSynth 腳本。Flow 提供同樣的 socket，SVP 把 Flow 當成 mpv（log 為 `mpv [Flow.app, native]`），設定檔、倍率與開關都在 SVP Manager 中操作，Flow 沒有對應的設定。
+`FlowSVP` 讓 SVP Manager 以 mpv 的 JSON IPC 控制播放器的補幀：讀影片的屬性，選好設定檔後以 `vf add @svp:vapoursynth=<腳本>:4:25` 加入它產生的 VapourSynth 腳本。Flow 提供同樣的 socket，SVP 把 Flow 當成 mpv（log 為 `mpv [Flow.app, native]`），設定檔、倍率與開關都在 SVP Manager 中操作，Flow 沒有對應的設定。
 
-- **啟用**：找到 VS 時一併在背景檢查 `~/Library/Application Support/SVP4/`，存在且行程是 App 才註冊節點類型 `vapoursynth.svp` 並開 socket；測試與 benchmark 不開，否則會搶走 SVP，且它們在 SVP 交握中結束會使 SVP Manager 崩潰（SVP 4.7.2 實測）。SVP 晚於 Flow 安裝時，重新啟動 Flow 後生效。
+- **啟用**：啟用時檢查一次 `~/Library/Application Support/SVP4/`，存在且行程是 App 才註冊設定頁面並觀察 `render.node-types`，否則什麼都不註冊：測試與 benchmark 不開 socket，否則會搶走 SVP，且它們在 SVP 交握中結束會使 SVP Manager 崩潰（SVP 4.7.2 實測）。SVP 晚於 Flow 安裝時，重新啟動 Flow 後生效。出現 `vapoursynth.script`（`FlowVapourSynth` 找到 VS 時與 `VSRuntime` 一併註冊）時註冊節點類型 `vapoursynth.svp` 並開 socket；消失（`FlowVapourSynth` 停用）時關閉 socket、移除 SVP 的項目並撤銷類型。可在「模組」頁面單獨停用。
 - **Socket**：SVP Manager 只輪詢設定 `main.setup.mpv` 的路徑（預設 `/tmp/mpvsocket`、`/tmp/iinasocket`），不掃描目錄，故 Flow 依序使用其中第一個沒有程式在聽的路徑（IINA、mpv 用著的不動，崩潰留下的檔案取代），都被佔用時不開，設定頁面列出原因。檔案為 0600，只接受同一使用者的連線（`getpeereid`）；結束時只刪除自己建立的檔案。讀寫在一個背景 queue，client 以 fd 識別；請求依序交給 main actor 經 `PlayerAPI` 處理，每個請求至多讀一次統計。
 - **協定**：只實作 SVP 用到的部分（錄自 SVP 4.7.2 與 mpv 0.42 之間的流量，並對照其執行檔）。`get_property`：`path`、`mpv-version`（回報 `mpv v0.41.0`，SVP 需 0.38 以上）、`input-ipc-server`、`working-directory`、`vf`、`video-params`（SVP 讀的 `w`、`h`、`par`、`pixelformat` 與色彩）、`video-codec`、`container-fps`、`estimated-vf-fps`（Frame Graph 最後一段的輸出幀率，SVP 每秒讀一次）、`estimated-frame-number`、`video-frame-info`（一律逐行）、`duration`、`pause`、`user-data`、`display-names`（主視窗所在螢幕，`名稱 (序號)` 同 mpv）；`observe_property`（`path`、`display-names` 改變時送出）、`set_property pause`、`request_log_messages`（不送 log）；事件只送 SVP 處理的 `seek`、`playback-restart`。換片時 SVP 斷線後重連、讀 `vf`、移除舊濾鏡再加入新的；閒置時也保持連線。
 - **濾鏡**：`vf add` 只接受一個 `vapoursynth` 濾鏡，腳本須直接在 SVP 的 `scripts/` 中；成為 `render.frame-nodes` 最後一項 `{"type": "vapoursynth.svp", "script": "<檔名>"}`。同 mpv 的 `vf`，以 `PlayerAPI.set` 寫入，屬執行期調整、不寫入 `settings.json`（「處理」頁面的清單不顯示，流程與統計照常列出）；`settings.json` 改變而換掉清單時再補回，`vf remove`／`clr` 時移除。最後一個連線斷開 5 秒內沒有重連（SVP 已結束）也移除，以免它的腳本套用到之後的影片。
 - **節點類型**：`vapoursynth.svp`（「SVP」）的 `isAddable` 為 `false`，「處理」頁面的加入選單不列出：socket 會把清單中該類型的項目都換成 SVP 選的那一個（未選時移除）。參數 `script` 為檔名，`make` 從 SVP 的 `scripts/` 讀入；只接受本次啟動中 SVP 加入過的檔名，`settings.json`、MCP 與 CLI 寫入的項目不能指定 SVP 沒選的腳本。腳本由 SVP 依影片產生（`container_fps`、8／10-bit），與 `vapoursynth.script` 同在 `VSRuntime` 執行，SVP 的 plugin（`libsvpflow1/2.dylib`，含 arm64）由腳本自 `/Applications/SVP 4 Mac.app` 載入。
 - **錯誤**：`vf add` 的檔案不在 `scripts/` 或不存在時回 `error running command`；段被略過或 bypass 的原因同其他節點，列於「處理」頁面與統計 OSD。
-- **成本**：只在裝有 SVP 時建立 socket 與一個背景 queue，不輪詢；client 通常只有 SVP 一個，以陣列而非字典保存（少一組泛型特化），模組因 SVP 增加約 76 KB（release、arm64）。
+- **設定頁面**：顯示 socket 的路徑、都被佔用的原因，或沒有 `vapoursynth.script` 時需要 VapourSynth 與其模組。
+- **成本**：只在裝有 SVP 且有 VS 時建立 socket 與一個背景 queue，不輪詢；client 通常只有 SVP 一個，以陣列而非字典保存（少一組泛型特化），模組約 83 KB（release、arm64）。

@@ -45,8 +45,6 @@ final class VapourSynthModel {
     private(set) var plugins = VapourSynthPluginList.notListed
     /// The imported script open in the tab's editor; set to `nil` to close it.
     var editedScript: VapourSynthScriptDraft?
-    /// SVP Manager's socket, once VapourSynth and SVP are found.
-    private(set) var svpSocket: SVPSocket?
 
     var isShowingScriptError: Bool {
         get { scriptError != nil }
@@ -57,10 +55,7 @@ final class VapourSynthModel {
     @ObservationIgnored private let components: any ComponentRegistry
     @ObservationIgnored private let locate: Locate
     @ObservationIgnored private let loadedLibrary: LoadedLibrary
-    @ObservationIgnored private let svp: SVPSetup
     @ObservationIgnored private let listPlugins: ListPlugins
-    @ObservationIgnored private var player: (any PlayerAPI)?
-    @ObservationIgnored private var ipc: MPVIPC?
     @ObservationIgnored private var runtime: VSRuntime?
     @ObservationIgnored private var registeredType = false
     @ObservationIgnored private var search: Task<Void, Never>?
@@ -79,30 +74,23 @@ final class VapourSynthModel {
         scripts: VapourSynthScripts,
         locate: @escaping Locate,
         loadedLibrary: @escaping LoadedLibrary = { VapourSynthLibrary.loadedLibrary },
-        listPlugins: @escaping ListPlugins = VapourSynthPlugin.list,
-        svp: SVPSetup = .none
+        listPlugins: @escaping ListPlugins = VapourSynthPlugin.list
     ) {
         self.components = components
         self.scripts = scripts
         self.locate = locate
         self.loadedLibrary = loadedLibrary
         self.listPlugins = listPlugins
-        self.svp = svp
     }
 
     /// Searches for `path`'s VapourSynth now and again whenever `vapoursynth.path` changes.
     func start(player: any PlayerAPI) {
-        self.player = player
         pathObservation = player.observe(.vapourSynthPath) { [weak self] path in self?.find(path) }
         find(player.value(of: .vapourSynthPath))
     }
 
     func stop() {
         pathObservation = nil
-        ipc?.stop()
-        ipc = nil
-        svpSocket = nil
-        player = nil
         // A search still running finds nothing to register.
         searchID += 1
         search?.cancel()
@@ -115,7 +103,7 @@ final class VapourSynthModel {
         self.path = path
         searchID += 1
         let id = searchID
-        let (locate, scripts, isSVPInstalled) = (locate, scripts, svp.isInstalled)
+        let (locate, scripts) = (locate, scripts)
         let libraryPath = path.isEmpty ? nil : (path as NSString).expandingTildeInPath
         availability = .locating
         plugins = .notListed
@@ -124,19 +112,15 @@ final class VapourSynthModel {
             let result = await withCheckedContinuation { continuation in
                 Self.searchQueue.async {
                     let result = Result { () throws(VapourSynthUnavailable) in try locate(libraryPath) }
-                    var hasSVP = false
-                    if case .success = result {
-                        _ = try? scripts.refresh()
-                        hasSVP = isSVPInstalled()
-                    }
-                    continuation.resume(returning: (result, hasSVP))
+                    if case .success = result { _ = try? scripts.refresh() }
+                    continuation.resume(returning: result)
                 }
             }
-            await self?.found(result.0, hasSVP: result.1, id: id)
+            await self?.found(result, id: id)
         }
     }
 
-    private func found(_ result: Result<VapourSynthInstallation, VapourSynthUnavailable>, hasSVP: Bool, id: Int) {
+    private func found(_ result: Result<VapourSynthInstallation, VapourSynthUnavailable>, id: Int) {
         guard id == searchID else { return }
         search = nil
         switch result {
@@ -148,7 +132,7 @@ final class VapourSynthModel {
                 availability = .found(installation)
             }
             scriptNames = scripts.names
-            register(installation, hasSVP: hasSVP)
+            register(installation)
         case .failure(let reason):
             availability = .unavailable(reason)
             vapourSynthLog.failure(.info, "VapourSynth unavailable", reason)
@@ -159,9 +143,8 @@ final class VapourSynthModel {
     }
 
     /// Once VapourSynth is found: no runtime or node type before, so the editor offers none. Each is registered once,
-    /// so a failure of the second is retried by the next search without registering the first again. With SVP, also
-    /// its node type and socket (docs/architecture/modules.md#svp).
-    private func register(_ installation: VapourSynthInstallation, hasSVP: Bool) {
+    /// so a failure of the second is retried by the next search without registering the first again.
+    private func register(_ installation: VapourSynthInstallation) {
         do {
             if runtime == nil {
                 let runtime = VSRuntime(installation: installation)
@@ -171,13 +154,6 @@ final class VapourSynthModel {
             if !registeredType {
                 try components.register(VapourSynthScriptType(scripts: scripts))
                 registeredType = true
-            }
-            if hasSVP, ipc == nil, let player {
-                try components.register(SVPScriptType(scripts: svp.scripts))
-                let ipc = MPVIPC(player: player, scripts: svp.scripts)
-                self.ipc = ipc
-                svpSocket = .opening
-                ipc.start(paths: svp.socketPaths) { [weak self] path in self?.svpSocket = path.map(SVPSocket.open) ?? .taken }
             }
         } catch {
             // `.revoked`: the module was deactivated while searching.

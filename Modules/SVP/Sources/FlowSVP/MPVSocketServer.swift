@@ -10,7 +10,7 @@ final class MPVSocketServer: @unchecked Sendable {
     typealias CloseHandler = @Sendable (_ client: Int32) -> Void
 
     /// Sockets, reads, and writes; a write may wait up to its timeout for a slow client.
-    let queue = DispatchQueue(label: "Flow.VapourSynth.MPVIPC", qos: .utility)
+    let queue = DispatchQueue(label: "Flow.SVP.MPVIPC", qos: .utility)
     private let onLine: LineHandler
     private let onClose: CloseHandler
     private var listener: (any DispatchSourceRead)?

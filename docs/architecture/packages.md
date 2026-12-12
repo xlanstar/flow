@@ -48,6 +48,7 @@ Flow/
 │   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
 │   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
 │   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode 協定、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
+│   ├── SVP/                     # SVP Manager 的 mpv IPC socket 與 vapoursynth.svp 節點類型（依賴 VapourSynth）
 │   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；FlowModuleConformance：conformance runner flow-module-conformance（AllocationCounter 計配置）；TestModules/ 為測試用的 C 與 SDK 模組
 │   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
 │       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
@@ -119,7 +120,7 @@ FlowModuleConformance → {AllocationCounter, FlowExternal, FlowMetal, FlowModul
 
 - `FlowModuleAPI` 依賴 `FlowPlayerAPI` 只為 `ModuleContext.player` 與 `vocabulary`：模組經它們使用與登記 Command／Property。
 - `FlowEngine`、`FlowSettings` 只經協定使用 `FlowController`：`PlayerSession` 依賴 `PlayerBackend`，`SettingsFile` 依賴只能套用設定的 `SettingsSink`，都不依賴 `PlayerController`。
-- 模組另可依賴 vendored 函式庫、runtime 模組（實作 runtime 的模組，如 `FlowMetal`）與語言前端（不依賴任何 Flow target 的模組，如 `FlowGLSL`），不得依賴 Kernel 與其他模組；測試以 `RecordingComponentRegistrar` 記錄註冊。
+- 模組另可依賴 vendored 函式庫、runtime 模組（實作 runtime 的模組，如 `FlowMetal`、`FlowVapourSynth`）與語言前端（不依賴任何 Flow target 的模組，如 `FlowGLSL`），不得依賴 Kernel 與其他模組；測試以 `RecordingComponentRegistrar` 記錄註冊。
 - `ModuleSDK`、`ModuleTools` 不依賴其他 package，第三方模組的作者不需 Flow 即可建置；Flow 的 target 中只有載入外部模組的 `FlowExternal` 依賴它們，且只依賴 `FlowModuleABI` 與 `FlowModuleFormat`；conformance runner `FlowModuleConformance` 另以 `ModuleTools` 的 plugin `EmbedSDKFiles` 內嵌情境。`ModuleSDK` 的 `Package.swift` 不用 `unsafeFlags`：SwiftPM 拒絕以版本引用含它的依賴。
 - 前端與 App 只經 `PlayerAPI` 操作播放器（App 由 `FlowPlayer` 取得），統計經 `PlayerAPI.statistics`。前端之間互不依賴。例外：`FlowUI`、`FlowMCP`、`FlowLibrary` 的測試可依賴 `FlowController`，以真實 `PlayerController` 搭配 stub handler；`FlowUI` 的測試另可依賴 `FlowSettings`，以真實 `SettingsFile` 讀寫暫存資料夾。
 

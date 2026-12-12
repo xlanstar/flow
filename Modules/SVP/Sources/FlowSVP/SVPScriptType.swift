@@ -1,11 +1,12 @@
 import FlowModuleAPI
 import FlowPlayerAPI
+import FlowVapourSynth
 import Foundation
 import Synchronization
 
 /// Where Flow looks for SVP, and the socket SVP Manager connects to; tests replace them.
 struct SVPSetup: Sendable {
-    /// Whether SVP is installed; read with each VapourSynth search, off the main thread.
+    /// Whether SVP is installed; read once, at activation.
     var isInstalled: @Sendable () -> Bool
     var scripts: SVPScripts
     var socketPaths: [String]
@@ -20,7 +21,6 @@ struct SVPSetup: Sendable {
         scripts: SVPScripts(),
         socketPaths: MPVIPC.socketPaths
     )
-    static let none = SVPSetup(isInstalled: { false }, scripts: SVPScripts(), socketPaths: [])
 }
 
 /// The scripts SVP Manager added through the mpv IPC socket in this launch, files it writes to its `scripts` folder.
@@ -55,8 +55,8 @@ final class SVPScripts: Sendable {
     }
 
     /// The script SVP added as `name`, read now.
-    func script(named name: String) throws(VapourSynthError) -> VapourSynthScript {
-        guard added.withLock({ $0.contains(name) }) else { throw .svpScriptNotAdded(name) }
+    func script(named name: String) throws(SVPError) -> VapourSynthScript {
+        guard added.withLock({ $0.contains(name) }) else { throw .scriptNotAdded(name) }
         do {
             let source = try String(contentsOf: directory.appending(path: name, directoryHint: .notDirectory), encoding: .utf8)
             return VapourSynthScript(source: source, name: name)
@@ -80,13 +80,13 @@ struct SVPScriptType: NodeType {
     let scripts: SVPScripts
 
     var id: String { Self.typeID }
-    var title: LocalizedStringResource { .vapourSynth("SVP") }
+    var title: LocalizedStringResource { .svp("SVP") }
     var runtime: RuntimeID { VSRuntime.runtimeID }
     /// The mpv IPC socket replaces every entry of it with SVP's, so one users add never runs.
     var isAddable: Bool { false }
 
     var parameters: [NodeParameter] {
-        [NodeParameter(name: Self.scriptParameter, title: .vapourSynth("Script"), kind: .file(extensions: ["py"]), defaultValue: .string(""))]
+        [NodeParameter(name: Self.scriptParameter, title: .svp("Script"), kind: .file(extensions: ["py"]), defaultValue: .string(""))]
     }
 
     func files(for parameter: String) -> [String] {
@@ -95,7 +95,19 @@ struct SVPScriptType: NodeType {
 
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         let name = String(propertyValue: arguments[Self.scriptParameter] ?? .string("")) ?? ""
-        guard !name.isEmpty else { throw VapourSynthError.noScript }
-        return try [VapourSynthScriptNode(script: scripts.script(named: name), id: Self.typeID)]
+        guard !name.isEmpty else { throw SVPError.noScript }
+        return try [SVPScriptNode(script: scripts.script(named: name))]
     }
+}
+
+/// A `vapoursynth.svp` entry's node: the script SVP Manager chose.
+final class SVPScriptNode: VapourSynthFilterNode {
+    let script: VapourSynthScript
+    let descriptor = NodeDescriptor(id: SVPScriptType.typeID, placement: .frame)
+
+    init(script: VapourSynthScript) {
+        self.script = script
+    }
+
+    func setQuality(_ level: Int) {}
 }

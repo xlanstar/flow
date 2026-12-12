@@ -1,7 +1,8 @@
-@testable import FlowVapourSynth
+@testable import FlowSVP
 import FlowMedia
 import FlowModuleAPI
 import FlowPlayerAPI
+import FlowVapourSynth
 import Foundation
 import Testing
 
@@ -56,7 +57,7 @@ struct SVPScriptsTests {
         let scripts = SVPScripts(directory: directory)
         try "video_in.set_output()".write(to: directory.appending(path: "1a2b.py"), atomically: true, encoding: .utf8)
 
-        #expect(throws: VapourSynthError.svpScriptNotAdded("1a2b.py")) { try scripts.script(named: "1a2b.py") }
+        #expect(throws: SVPError.scriptNotAdded("1a2b.py")) { try scripts.script(named: "1a2b.py") }
         #expect(scripts.add(path: directory.appending(path: "1a2b.py").path) == "1a2b.py")
         #expect(try scripts.script(named: "1a2b.py").source == "video_in.set_output()")
         #expect(scripts.names == ["1a2b.py"])
@@ -76,8 +77,8 @@ struct SVPScriptsTests {
         let type = SVPScriptType(scripts: scripts)
         #expect(type.parameterProblem == nil)
         #expect(!type.isAddable, "SVP writes its entry")
-        #expect(throws: VapourSynthError.noScript) { try type.make(["script": .string("")]) }
-        #expect(throws: VapourSynthError.svpScriptNotAdded("1a2b.py")) { try type.make(["script": .string("1a2b.py")]) }
+        #expect(throws: SVPError.noScript) { try type.make(["script": .string("")]) }
+        #expect(throws: SVPError.scriptNotAdded("1a2b.py")) { try type.make(["script": .string("1a2b.py")]) }
         _ = scripts.add(path: directory.appending(path: "1a2b.py").path)
         #expect(type.files(for: "script") == ["1a2b.py"])
         let node = try #require(type.make(["script": .string("1a2b.py")]).first as? any VapourSynthFilterNode)

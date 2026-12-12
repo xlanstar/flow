@@ -37,11 +37,10 @@ extension VapourSynthFilterNode {
 /// `vapoursynth.script`'s node: an imported script.
 final class VapourSynthScriptNode: VapourSynthFilterNode {
     let script: VapourSynthScript
-    let descriptor: NodeDescriptor
+    let descriptor = NodeDescriptor(id: VapourSynthScriptType.typeID, placement: .frame)
 
-    init(script: VapourSynthScript, id: String = VapourSynthScriptType.typeID) {
+    init(script: VapourSynthScript) {
         self.script = script
-        descriptor = NodeDescriptor(id: id, placement: .frame)
     }
 
     func setQuality(_ level: Int) {}

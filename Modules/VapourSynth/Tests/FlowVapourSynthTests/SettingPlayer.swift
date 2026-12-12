@@ -2,19 +2,11 @@ import FlowMedia
 import FlowPlayerAPI
 
 /// A player that only keeps property values, set by tests, and tells their observers: the module reads
-/// `vapoursynth.path` from it, the mpv IPC socket the playback properties, statistics, and events.
+/// `vapoursynth.path` from it.
 @MainActor
 final class SettingPlayer: PlayerAPI {
     private var values: [String: PropertyValue] = [:]
     private var observers: [String: [@MainActor (PropertyValue) -> Void]] = [:]
-    private var eventHandlers: [@MainActor (PlayerEvent) -> Void] = []
-    var statistics = PlayerStatistics()
-
-    func send(_ event: PlayerEvent) {
-        for handler in eventHandlers {
-            handler(event)
-        }
-    }
 
     func value<Value>(of key: PropertyKey<Value>) -> Value {
         values[key.name].flatMap(Value.init(propertyValue:)) ?? Value.placeholder
@@ -35,6 +27,7 @@ final class SettingPlayer: PlayerAPI {
     }
 
     var properties: [PropertyDescriptor] { unused() }
+    var statistics: PlayerStatistics { unused() }
     var commands: [CommandDescriptor] { unused() }
     var bindings: [InputBinding] { unused() }
     func value(ofProperty name: String) -> PropertyValue? { unused() }
@@ -42,10 +35,7 @@ final class SettingPlayer: PlayerAPI {
     func set(property name: String, to value: PropertyValue) throws(PropertyError) { unused() }
     func execute<Arguments>(_ command: CommandKey<Arguments>, _ arguments: Arguments) async throws { unused() }
     func execute(_ command: InputCommand) async throws { unused() }
-    func onEvent(_ handler: @escaping @MainActor (PlayerEvent) -> Void) -> ObserverToken {
-        eventHandlers.append(handler)
-        return ObserverToken {}
-    }
+    func onEvent(_ handler: @escaping @MainActor (PlayerEvent) -> Void) -> ObserverToken { unused() }
     func thumbnail(at time: MediaTime, maxSize: PixelSize) async throws -> VideoThumbnail? { unused() }
 
     private func unused() -> Never {

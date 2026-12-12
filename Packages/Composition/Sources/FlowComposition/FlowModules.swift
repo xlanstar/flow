@@ -10,6 +10,7 @@ import FlowMetal
 import FlowModuleAPI
 public import FlowModuleHost
 import FlowNetwork
+import FlowSVP
 import FlowUserShaders
 import FlowVapourSynth
 import FlowVideoToolbox
@@ -36,6 +37,8 @@ import Foundation
         ModuleEntry(UserShadersModule.self),
         ModuleEntry(LibassModule.self),
         ModuleEntry(VapourSynthModule.self),
+        // After VapourSynth: runs its scripts with VapourSynth's runtime.
+        ModuleEntry(SVPModule.self),
     ]
 
     /// Third-party modules: `<id>/receipt.json` and `<id>/<version>/` (docs/settings.md#保存位置).

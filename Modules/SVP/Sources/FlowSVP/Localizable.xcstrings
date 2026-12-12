@@ -1,0 +1,241 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Needs VapourSynth, with its module turned on." : {
+      "comment" : "SVP settings: in place of SVP Manager’s socket while the VapourSynth module offers no node type, e.g. VapourSynth is not installed or its module is off.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benötigt VapourSynth mit aktiviertem Modul."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesita VapourSynth con su módulo activado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessite VapourSynth avec son module activé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynthと、そのモジュールをオンにする必要があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VapourSynth와 해당 모듈이 켜져 있어야 합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 VapourSynth，并启用其模块。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 VapourSynth，並啟用其模組。"
+          }
+        }
+      }
+    },
+    "Other players use every socket SVP Manager looks for." : {
+      "comment" : "SVP settings: Flow could not open a socket because other players (mpv, IINA) use the paths SVP Manager looks for.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Sockets, nach denen SVP Manager sucht, werden von anderen Playern verwendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otros reproductores están usando todos los sockets que busca SVP Manager."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’autres lecteurs utilisent tous les sockets que SVP Manager recherche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Managerが探すソケットは、すべてほかのプレーヤーが使用しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager가 찾는 모든 소켓을 다른 플레이어가 사용하고 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager 查找的所有套接字均已被其他播放器占用。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager 會連線的 socket 都已被其他播放器使用。"
+          }
+        }
+      }
+    },
+    "SVP" : {
+      "comment" : "Title of the node that runs SVP Manager's frame interpolation script.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP"
+          }
+        }
+      }
+    },
+    "Script" : {
+      "comment" : "Parameter of the SVP node: the script SVP Manager chose.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skript"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Script"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリプト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "脚本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "腳本"
+          }
+        }
+      }
+    },
+    "While SVP Manager runs, it interpolates frames of the video Flow plays, as it does in mpv. Choose its profiles in SVP Manager." : {
+      "comment" : "SVP settings: footer of the SVP Manager section.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange SVP Manager läuft, berechnet die App Zwischenbilder für das Video in Flow – wie bei mpv. Die Profile wählst du in SVP Manager aus."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mientras SVP Manager está abierto, interpola los fotogramas del vídeo que reproduce Flow, igual que en mpv. Los perfiles se eligen en SVP Manager."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque SVP Manager est ouvert, il interpole les images de la vidéo lue par Flow, comme dans mpv. Choisissez ses profils dans SVP Manager."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Managerの実行中は、mpvと同様に、Flowで再生中のビデオをSVP Managerがフレーム補間します。プロファイルはSVP Managerで選択します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager가 실행 중이면 mpv에서와 같이 Flow가 재생하는 비디오의 프레임을 보간합니다. 프로필은 SVP Manager에서 선택하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager 运行时，会像在 mpv 中一样对 Flow 播放的视频进行补帧。请在 SVP Manager 中选择其配置文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVP Manager 執行時，會對 Flow 播放的影片補幀，如同在 mpv 中。設定檔在 SVP Manager 中選擇。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

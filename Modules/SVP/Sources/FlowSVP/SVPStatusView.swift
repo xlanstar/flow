@@ -8,14 +8,16 @@ enum SVPSocket: Equatable {
     case taken
 }
 
-/// The settings page's SVP section: where SVP Manager finds Flow.
+/// The settings page's section: where SVP Manager finds Flow.
 struct SVPStatusView: View {
-    let socket: SVPSocket
+    /// `nil` while VapourSynth's node type is not offered.
+    let socket: SVPSocket?
 
     var body: some View {
         Section {
             LabeledContent {
                 switch socket {
+                case nil: Text("Needs VapourSynth, with its module turned on.", bundle: #bundle)
                 case .opening: ProgressView().controlSize(.small)
                 case .open(let path): Text(verbatim: path).textSelection(.enabled)
                 case .taken: Text("Other players use every socket SVP Manager looks for.", bundle: #bundle)

@@ -227,7 +227,7 @@ final class MPVIPC {
         case "add", "append", "set":
             guard items.count == 1, let spec = Filter(items[0]), FileManager.default.fileExists(atPath: spec.file),
                   let script = scripts.add(path: spec.file) else {
-                vapourSynthLog.publish(.info, "mpv IPC: vf \(operation) \(list) is not a script in SVP's folder")
+                svpLog.publish(.info, "mpv IPC: vf \(operation) \(list) is not a script in SVP's folder")
                 return false
             }
             filter = (spec, script)
@@ -259,7 +259,7 @@ final class MPVIPC {
         do {
             try player.set(.renderFrameNodes, to: updated)
         } catch {
-            vapourSynthLog.failure(.error, "mpv IPC: cannot set render.frame-nodes", error)
+            svpLog.failure(.error, "mpv IPC: cannot set render.frame-nodes", error)
         }
     }
 

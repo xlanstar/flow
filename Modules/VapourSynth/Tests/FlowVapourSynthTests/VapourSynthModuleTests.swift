@@ -102,34 +102,6 @@ struct VapourSynthModuleTests {
         #expect(registrar.nodeRuntimes.count == 1, "Registered once")
     }
 
-    /// With SVP installed, its node type and SVP Manager's socket; deactivation closes the socket.
-    @Test func registersSVPWhenInstalled() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "svp-\(UUID().uuidString.prefix(8))")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let socket = directory.appending(path: "mpv.sock").path(percentEncoded: false)
-        let module = VapourSynthModule(
-            locate: { _ throws(VapourSynthUnavailable) in Self.installation }, loadedLibrary: { nil },
-            svp: SVPSetup(isInstalled: { true }, scripts: SVPScripts(directory: directory), socketPaths: [socket])
-        )
-        try module.activate(registrar.context)
-        let model = try #require(module.model)
-        try await settled(model)
-        #expect(registrar.nodeTypes.map(\.id) == ["vapoursynth.script", "vapoursynth.svp"])
-        let deadline = ContinuousClock.now + .seconds(5)
-        while model.svpSocket == .opening {
-            try #require(ContinuousClock.now < deadline)
-            try await Task.sleep(for: .milliseconds(2))
-        }
-        #expect(model.svpSocket == .open(path: socket))
-
-        module.deactivate()
-        while FileManager.default.fileExists(atPath: socket) {
-            try #require(ContinuousClock.now < deadline, "the socket file stays")
-            try await Task.sleep(for: .milliseconds(2))
-        }
-    }
-
     @Test func registersNothingAfterDeactivation() async throws {
         let gate = Gate()
         let module = VapourSynthModule(
