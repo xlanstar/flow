@@ -64,6 +64,7 @@
 
 ### Fixed
 
+- 部分 MP4 的幀率改用標稱值（如 24000/1001），原用時間戳的平均（如 1532115000/63901963），使 SVP 補幀失敗（`SVSmoothFps: 'scene.mode' value isn't supported`）或輸出幀率超出範圍而略過
 - MP4、MOV 與 MPEG-TS 中 soft telecine（以 3:2 pulldown 旗標從 23.976p 播成 29.97 fps）的 H.264 與 MPEG-2 影片，在 60 Hz 與 120 Hz 螢幕上每幀都依 3:2 顯示：原在 120 Hz 螢幕上以 24 Hz 刷新，MPEG-TS 的幀率還誤判為約 19.98 fps 而以 20 Hz 刷新，部分幀不落在刷新上
 - 設定視窗「音訊」頁面不再列出「音訊直通」：v0.1.0 開啟它沒有作用，直通尚未在擴大機上驗證；`audio.passthrough` 仍可在 `settings.json` 設定
 - RGB 編碼的 HEVC（4:4:4、matrix identity）在有 HEVC 4:4:4 硬體解碼器的晶片（如 M4 Max）上色彩錯誤，原被當成 Y'CbCr 以 BT.709 轉換；改為直接以 G、B、R 顯示

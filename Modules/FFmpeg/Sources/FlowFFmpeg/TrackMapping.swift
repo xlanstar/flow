@@ -98,7 +98,7 @@ enum TrackMapping {
             color: color(parameters, fallback: sets),
             hdr: hdr(parameters, fallback: sets?.hdr),
             geometry: geometry(stream, fallback: sets?.pixelAspectRatio),
-            frameRate: frameRate(stream, sets: sets),
+            frameRate: frameRate(average: stream.pointee.avg_frame_rate, nominal: stream.pointee.r_frame_rate) ?? sets?.frameRate,
             fieldOrder: fieldOrder(parameters.field_order) ?? sets?.fieldOrder ?? codedFieldOrder(codec, extradata),
             reorderDepth: sets?.reorderDepth,
             extradata: extradata
@@ -290,12 +290,17 @@ enum TrackMapping {
         return (Rotation(degrees: quarterTurns * 90) ?? .none, xx * yy - xy * yx < 0)
     }
 
-    /// The container's rate, else the SPS timing's (MPEG-TS); soft telecine's comes from `SoftTelecine`.
-    private static func frameRate(_ stream: UnsafeMutablePointer<AVStream>, sets: ParameterSets?) -> FrameRate? {
-        for rate in [stream.pointee.avg_frame_rate, stream.pointee.r_frame_rate] where rate.num > 0 && rate.den > 0 {
-            return FrameRate(rate.num, rate.den)
+    /// The container's rate, `nil` without one (the caller falls back to the SPS timing's, for MPEG-TS); soft
+    /// telecine's comes from `SoftTelecine`. The average is the timestamps' mean, e.g. 1532115000/63901963 for
+    /// 24000/1001 in MP4, so the nominal rate replaces it when they agree: scripts that multiply the rate (SVP) overflow
+    /// on the average's terms. Interlaced streams' nominal rate is the field rate, so the average stays.
+    static func frameRate(average: AVRational, nominal: AVRational) -> FrameRate? {
+        let isValid = { (rate: AVRational) in rate.num > 0 && rate.den > 0 }
+        if isValid(average), isValid(nominal),
+           abs(Double(average.num) * Double(nominal.den) / (Double(average.den) * Double(nominal.num)) - 1) < 1e-4 {
+            return FrameRate(nominal.num, nominal.den)
         }
-        return sets?.frameRate
+        return [average, nominal].first(where: isValid).map { FrameRate($0.num, $0.den) }
     }
 
     /// MOV `fiel` and Matroska FieldOrder. `nil` for the swapped orders (FFmpeg's TB, BT): muxers disagree on which

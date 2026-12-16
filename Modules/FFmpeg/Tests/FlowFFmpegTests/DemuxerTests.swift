@@ -364,3 +364,13 @@ struct DemuxerTests {
         #expect(throws: FFmpegError.self) { try factory.make(Failing(), opener: NoMediaOpener()) }
     }
 }
+
+/// MP4's average rate is the timestamps' mean; the nominal one replaces it when they agree, not the field rate.
+@Test func frameRateKeepsTheNominalTerms() {
+    let ntsc = AVRational(num: 24_000, den: 1001)
+    #expect(TrackMapping.frameRate(average: AVRational(num: 1_532_115_000, den: 63_901_963), nominal: ntsc) == FrameRate(24_000, 1001))
+    #expect(TrackMapping.frameRate(average: AVRational(num: 30_000, den: 1001), nominal: AVRational(num: 60_000, den: 1001)) == FrameRate(30_000, 1001))
+    #expect(TrackMapping.frameRate(average: AVRational(num: 24, den: 1), nominal: ntsc) == FrameRate(24))
+    #expect(TrackMapping.frameRate(average: AVRational(num: 0, den: 1), nominal: ntsc) == FrameRate(24_000, 1001))
+    #expect(TrackMapping.frameRate(average: AVRational(num: 0, den: 0), nominal: AVRational(num: 0, den: 0)) == nil)
+}
