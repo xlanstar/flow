@@ -55,6 +55,7 @@ Flow/
 │       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
 ├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；conformance/：標準範例模組的規格 SPEC.md 與情境 scenarios/；rust/：Rust SDK（flow-module-sdk-sys、flow-module-sdk 與 SPEC 的範例 example）；swift-template/、<lang>/template/：flow-module init 的範本；copies.txt：正本與副本的清單（modules.md#sdk）
 ├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
+├── community/                   # modules.json：Community Modules 的清單（modules.md#community-modules）
 └── docs/
 ```
 

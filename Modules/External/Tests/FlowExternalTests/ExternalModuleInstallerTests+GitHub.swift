@@ -254,11 +254,17 @@ extension ExternalModuleInstallerTests {
 
         let updates = try await installer.checkForUpdates()
         #expect(try updates == [
-            .init(id: "com.example.a", version: "1.0.0", newVersion: "1.2.0", url: download(shared, tag: "a-v1.2.0", "com.example.a-1.2.0.flowmodule")),
-            .init(id: "com.example.b", version: "1.0.0", newVersion: "1.0.1", url: download(shared, tag: "b-v1.0.1", "com.example.b-1.0.1.flowmodule")),
+            .init(
+                id: "com.example.a", version: "1.0.0", newVersion: "1.2.0",
+                source: .url(download(shared, tag: "a-v1.2.0", "com.example.a-1.2.0.flowmodule"))
+            ),
+            .init(
+                id: "com.example.b", version: "1.0.0", newVersion: "1.0.1",
+                source: .url(download(shared, tag: "b-v1.0.1", "com.example.b-1.0.1.flowmodule"))
+            ),
             .init(
                 id: "com.example.newer", version: "1.0.0", newVersion: "1.1.0",
-                url: download("\(owner)/newer", tag: "v", "com.example.newer-1.1.0.flowmodule")
+                source: .url(download("\(owner)/newer", tag: "v", "com.example.newer-1.1.0.flowmodule"))
             ),
         ])
         #expect(try GitHubStub.requests(of: api(shared, "releases?per_page=100")) == 1)
@@ -277,7 +283,11 @@ extension ExternalModuleInstallerTests {
         try publish([release(repository, tag: "v1.1.0", assets: ["\(id)-1.1.0.flowmodule"]), first], in: repository)
         try await serve(moduleFile(version: "1.1.0"), in: repository, tag: "v1.1.0", asset: "\(id)-1.1.0.flowmodule")
         let update = try #require(try await installer.checkForUpdates().first)
-        let prepared = try await installer.prepare(update.url)
+        guard case .url(let url) = update.source else {
+            Issue.record("Not a GitHub update: \(update)")
+            return
+        }
+        let prepared = try await installer.prepare(url)
         #expect(prepared.change == .upgrade(from: "1.0.0"))
         #expect(!prepared.replacesOtherSource)
         installer.cancel(prepared.preparation)

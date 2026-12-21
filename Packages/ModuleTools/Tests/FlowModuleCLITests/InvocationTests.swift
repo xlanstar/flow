@@ -90,6 +90,12 @@ struct InvocationTests {
         #expect(try parse("checksum", "a.flowmodule", "/b.flowmodule") == .checksum([file("/Users/me/Modules/av1/a.flowmodule"), file("/b.flowmodule")]))
     }
 
+    @Test func lintsTheCatalog() throws {
+        let defaultList = CatalogLint(file: file("/Users/me/Modules/av1/community/modules.json"), offline: false)
+        #expect(try parse("catalog", "lint") == .catalogLint(defaultList))
+        #expect(try parse("catalog", "lint", "--offline", "/a.json") == .catalogLint(CatalogLint(file: file("/a.json"), offline: true)))
+    }
+
     @Test func runs() throws {
         let builder = PackageBuilder(packagePath: directory("/Users/me/Modules/av1"), product: "AV1")
         #expect(try parse("run", "--product", "AV1") == .run(FlowLauncher(source: .package(builder))))
@@ -144,6 +150,9 @@ struct InvocationTests {
         (["install", "a.flowmodule", "--product", "AV1"], "unknown option: --product"),
         (["test", "a", "--runner", "x", "--runner", "y"], "--runner given more than once"),
         (["checksum"], "checksum needs a file"),
+        (["catalog"], "catalog needs a subcommand: lint"),
+        (["catalog", "check"], "catalog needs a subcommand: lint"),
+        (["catalog", "lint", "a.json", "b.json"], "unexpected argument: b.json"),
     ])
     func rejects(arguments: [String], message: String) throws {
         let command = try #require(Command(rawValue: arguments[0]))

@@ -15,6 +15,10 @@ private final class FakeInstaller: ModuleInstaller {
     var installError: ModuleInstallError?
     var uninstallError: ModuleInstallError?
     var updates: Result<[ModuleUpdate], ModuleInstallError> = .success([])
+    var catalogModules: Result<[CatalogModule], ModuleInstallError> = .success([])
+    private(set) var catalogLoads = 0
+    /// Each `prepare` of a module of Community Modules, by id.
+    var catalogPreparations: [String: Result<PreparedModule, ModuleInstallError>] = [:]
     var folders: [String: URL] = [:]
     private(set) var installed: [PreparedModule] = []
     private(set) var cancelled: [PreparedModule] = []
@@ -34,6 +38,19 @@ private final class FakeInstaller: ModuleInstaller {
         }
         guard let result = preparations[url] else { throw .unsupportedURL }
         return try result.get()
+    }
+
+    func prepare(
+        _ module: CatalogModule, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
+    ) async throws(ModuleInstallError) -> PreparedModule {
+        self.progress.append(progress)
+        guard let result = catalogPreparations[module.id] else { throw .checksumMismatch }
+        return try result.get()
+    }
+
+    func catalog() async throws(ModuleInstallError) -> [CatalogModule] {
+        catalogLoads += 1
+        return try catalogModules.get()
     }
 
     func install(_ module: PreparedModule) throws(ModuleInstallError) {
@@ -209,7 +226,7 @@ struct ModuleInstallModelTests {
     /// An update installs like any module: prepared, then confirmed; it then leaves the list.
     @Test func updatesInstallOnceConfirmed() async throws {
         let url = try #require(URL(string: "https://github.com/example/av1/releases/download/v1.1.0/AV1.flowmodule"))
-        let update = ModuleUpdate(id: module.id, version: "1.0.0", newVersion: "1.1.0", url: url)
+        let update = ModuleUpdate(id: module.id, version: "1.0.0", newVersion: "1.1.0", source: .url(url))
         let newer = PreparedModule(
             preparation: UUID(),
             id: module.id,
@@ -238,7 +255,7 @@ struct ModuleInstallModelTests {
     /// A module uninstalled while the check runs gets no update from its answer, which would reinstall it.
     @Test func uninstallDuringTheCheckDropsItsUpdate() async throws {
         let url = try #require(URL(string: "https://github.com/example/av1/releases/download/v1.1.0/AV1.flowmodule"))
-        installer.updates = .success([ModuleUpdate(id: module.id, version: "1.0.0", newVersion: "1.1.0", url: url)])
+        installer.updates = .success([ModuleUpdate(id: module.id, version: "1.0.0", newVersion: "1.1.0", source: .url(url))])
         installer.holdsCheck = true
         model.checkForUpdates()
         while installer.heldCheck == nil {
@@ -249,6 +266,63 @@ struct ModuleInstallModelTests {
         await model.updateCheck?.value
         #expect(model.updates == [])
         #expect(model.update(for: module.id) == nil)
+    }
+
+    /// Community Modules loads once; again only after it failed. An entry installs like any module, and its update
+    /// prepares the version listed.
+    @Test func installsFromCommunityModules() async throws {
+        let listed = try CatalogModule(
+            id: module.id,
+            name: "AV1",
+            summary: "Decodes AV1.",
+            version: "1.1.0",
+            license: "MIT",
+            repository: #require(URL(string: "https://github.com/example/av1")),
+            url: #require(URL(string: "https://github.com/example/av1/releases/download/v1.1.0/com.example.av1-1.1.0.flowmodule")),
+            sha256: String(repeating: "0", count: 64)
+        )
+        installer.catalogModules = .failure(.network("offline"))
+        #expect(model.catalog == nil)
+        model.loadCatalog()
+        #expect(model.catalog == .loading)
+        await model.catalogLoad?.value
+        #expect(model.catalog == .failed(.network("offline")))
+        installer.catalogModules = .success([listed])
+        model.loadCatalog()
+        await model.catalogLoad?.value
+        #expect(model.catalog == .loaded([listed]))
+        model.loadCatalog()
+        #expect(installer.catalogLoads == 2)
+
+        let prepared = PreparedModule(preparation: UUID(), id: module.id, name: "AV1", version: "1.1.0", source: "catalog")
+        installer.catalogPreparations[module.id] = .success(prepared)
+        model.install(ModuleUpdate(id: module.id, version: "1.0.0", newVersion: "1.1.0", source: .catalog(listed)))
+        await model.preparation?.value
+        #expect(model.phase == .confirming(prepared))
+        model.install()
+        #expect(installer.installed == [prepared])
+
+        installer.catalogPreparations[module.id] = nil
+        model.prepare(listed)
+        await model.preparation?.value
+        #expect(model.failure == .install(.checksumMismatch))
+    }
+
+    /// The listed version installed shows as installed; none, uninstalled, or another version offers to install.
+    @Test func tellsWhichVersionIsInstalled() throws {
+        let listed = try CatalogModule(
+            id: module.id, name: "AV1", summary: "", version: "1.1.0", license: "MIT",
+            repository: #require(URL(string: "https://github.com/example/av1")),
+            url: #require(URL(string: "https://example.com/a.flowmodule")), sha256: ""
+        )
+        func installed(_ version: String) -> [PlayerModule] {
+            [PlayerModule(id: module.id, name: "AV1", version: version, source: "catalog", isDisabled: false, isActive: true)]
+        }
+        #expect(model.installedVersion(of: listed, in: []) == nil)
+        #expect(model.installedVersion(of: listed, in: installed("1.0.0")) == "1.0.0")
+        #expect(model.installedVersion(of: listed, in: installed("1.1.0")) == "1.1.0")
+        model.uninstall(module.id)
+        #expect(model.installedVersion(of: listed, in: installed("1.1.0")) == nil)
     }
 
     @Test func failedUpdateCheckIsReported() async {
@@ -282,9 +356,11 @@ struct ModuleInstallModelTests {
         #expect(ModuleInstallModel.isModuleFile(url) == isModule)
     }
 
-    @Test func describesModules() {
+    @Test func describesModules() throws {
         #expect(ModuleDescription.source("github:example/av1") == "github.com/example/av1")
-        #expect(ModuleDescription.source("catalog") == "catalog")
+        #expect(ModuleDescription.source("catalog") == String(localized: .flowUI("Community Modules")))
+        #expect(ModuleDescription.source("other") == "other")
+        #expect(try ModuleDescription.repository(#require(URL(string: "https://github.com/example/av1/"))) == "github.com/example/av1")
         #expect(ModuleDescription.placement(.last) { $0 } == nil)
         let before = ModuleDescription.placement(.before("dev.lanstar.flow.ffmpeg")) { _ in "FFmpeg" }
         #expect(before.map { Localization.resolve($0, "en") } == "Tried before FFmpeg.")

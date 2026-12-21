@@ -24,6 +24,9 @@ final class ExternalModuleInstallerTests {
     var directory: URL { root.appending(path: "Installed Modules", directoryHint: .isDirectory) }
     var storage: URL { root.appending(path: "Modules", directoryHint: .isDirectory) }
     let id = "com.example.synthetic"
+    /// Community Modules, apart from other tests' routes; unrouted unless a test routes it.
+    let catalogURL = URL(string: "https://flow.test/")!.appending(path: "\(UUID().uuidString)/modules.json")
+    var catalogCache: URL { root.appending(path: "Caches", directoryHint: .isDirectory) }
 
     init() {
         let record = record
@@ -33,7 +36,8 @@ final class ExternalModuleInstallerTests {
             isAdded: { record.added.contains($0) },
             didInstall: { record.installed.append($0) },
             didUninstall: { record.uninstalled.append($0) },
-            session: GitHubStub.session
+            session: GitHubStub.session,
+            catalog: CommunityCatalog(url: catalogURL, cacheDirectory: root.appending(path: "Caches", directoryHint: .isDirectory))
         )
     }
 

@@ -23,6 +23,26 @@ final class FlowModuleInstaller: ModuleInstaller {
         }
     }
 
+    func prepare(
+        _ module: CatalogModule, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
+    ) async throws(ModuleInstallError) -> PreparedModule {
+        do {
+            return try await PreparedModule(installer.prepare(ExternalModuleInstaller.CatalogEntry(module)) {
+                progress(ModuleDownloadProgress(received: $0, total: $1))
+            })
+        } catch {
+            throw ModuleInstallError(error)
+        }
+    }
+
+    func catalog() async throws(ModuleInstallError) -> [CatalogModule] {
+        do {
+            return try await installer.catalogEntries().map(CatalogModule.init)
+        } catch {
+            throw ModuleInstallError(error)
+        }
+    }
+
     func install(_ module: PreparedModule) throws(ModuleInstallError) {
         do {
             try installer.install(module.preparation)
@@ -45,8 +65,12 @@ final class FlowModuleInstaller: ModuleInstaller {
 
     func checkForUpdates() async throws(ModuleInstallError) -> [ModuleUpdate] {
         do {
-            return try await installer.checkForUpdates().map {
-                ModuleUpdate(id: $0.id, version: $0.version, newVersion: $0.newVersion, url: $0.url)
+            return try await installer.checkForUpdates().map { update in
+                let source: ModuleUpdate.Source = switch update.source {
+                case .url(let url): .url(url)
+                case .catalog(let entry): .catalog(CatalogModule(entry))
+                }
+                return ModuleUpdate(id: update.id, version: update.version, newVersion: update.newVersion, source: source)
             }
         } catch {
             throw ModuleInstallError(error)
@@ -84,6 +108,36 @@ extension PreparedModule {
     }
 }
 
+extension CatalogModule {
+    init(_ entry: ExternalModuleInstaller.CatalogEntry) {
+        self.init(
+            id: entry.id,
+            name: entry.name,
+            summary: entry.summary,
+            version: entry.version,
+            license: entry.license,
+            repository: entry.repository,
+            url: entry.url,
+            sha256: entry.sha256
+        )
+    }
+}
+
+extension ExternalModuleInstaller.CatalogEntry {
+    init(_ module: CatalogModule) {
+        self.init(
+            id: module.id,
+            name: module.name,
+            summary: module.summary,
+            version: module.version,
+            license: module.license,
+            repository: module.repository,
+            url: module.url,
+            sha256: module.sha256
+        )
+    }
+}
+
 extension ModuleInstallError {
     init(_ failure: ExternalModuleInstaller.Failure) {
         self = switch failure {
@@ -96,6 +150,7 @@ extension ModuleInstallError {
         case .multipleModules(let ids): .multipleModules(ids)
         case .httpStatus(let status): .httpStatus(status)
         case .network(let reason): .network(reason)
+        case .checksumMismatch: .checksumMismatch
         case .cancelled: .cancelled
         }
     }

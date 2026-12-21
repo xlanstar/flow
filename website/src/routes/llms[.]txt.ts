@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { textResponse } from "@/lib/http";
 import { siteUrl, tagline } from "@/lib/site";
-import { benchmarkMarkdownUrl, llmsFullUrl } from "@/lib/urls";
+import { benchmarkMarkdownUrl, llmsFullUrl, modulesMarkdownUrl } from "@/lib/urls";
 
 export const Route = createFileRoute("/llms.txt")({
     server: {
@@ -22,6 +22,10 @@ export const Route = createFileRoute("/llms.txt")({
                     "## Benchmark",
                     "",
                     `- [Benchmark](${siteUrl}${benchmarkMarkdownUrl}): 各機器最新一次 baseline 的結果與相對前一次的變化`,
+                    "",
+                    "## Community Modules",
+                    "",
+                    `- [Community Modules](${siteUrl}${modulesMarkdownUrl}): 社群開發的模組，含版本、授權、下載與 SHA-256`,
                 );
                 return textResponse(`${body.join("\n")}\n`);
             },

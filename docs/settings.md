@@ -72,7 +72,8 @@
 - 改動立即寫入檔案並生效；只改動該鍵的值，或在最後一個鍵之後新增，手寫的註解與順序都保留。`settings.json` 是連結時寫到連結指向的檔案。
 - 以其他編輯器存檔後，視窗立即顯示新的值；檔案中的問題列在編輯它的頁面最上方。`settings.json` 有語法錯誤時無法在視窗中修改，先修正檔案。
 - 「模組」頁面的開關立即停用或啟用模組；播放中的影片隨即改用其他模組，重新啟用時改回；沒有其他模組提供的功能（如字幕）隨即關閉。唯一提供必要功能的模組（如顯示）無法關閉，開關下方列出原因；啟用失敗與需要重新啟動的模組也列出原因；有需要重新啟動的模組時，頁面上方的「重新啟動」按鈕結束並重新開啟 Flow。
-- 「模組」頁面以「選擇檔案…」、把 `.flowmodule` 拖到頁面上，或輸入 GitHub 網址（repository、release、模組的資料夾或 `.flowmodule` 的下載網址）安裝第三方模組；在 Finder 開啟 `.flowmodule`（或拖到 Dock 圖示）也會打開此頁面。安裝前先確認版本、來源、需要的能力、提供的格式與偏好順序；模組未經簽章與審查，以 Flow 的權限執行，只安裝信任的模組。第三方模組列出版本、來源與偏好順序（不在最後時），「⋯」選單可在 Finder 中顯示模組的資料夾，或解除安裝（重新啟動後移除，資料保留）。「檢查更新」查詢從 GitHub 安裝的模組，有新版時該列顯示「更新到」，同樣經確認後安裝。見[安裝](architecture/modules.md#安裝)。
+- 「模組」頁面以「選擇檔案…」、把 `.flowmodule` 拖到頁面上，或輸入 GitHub 網址（repository、release、模組的資料夾或 `.flowmodule` 的下載網址）安裝第三方模組；在 Finder 開啟 `.flowmodule`（或拖到 Dock 圖示）也會打開此頁面。安裝前先確認版本、來源、需要的能力、提供的格式與偏好順序；模組未經簽章與審查，以 Flow 的權限執行，只安裝信任的模組。第三方模組列出版本、來源與偏好順序（不在最後時），「⋯」選單可在 Finder 中顯示模組的資料夾，或解除安裝（重新啟動後移除，資料保留）。「檢查更新」查詢從 GitHub 或 Community Modules 安裝的模組，有新版時該列顯示「更新到」，同樣經確認後安裝。見[安裝](architecture/modules.md#安裝)。
+- 「模組」頁面的 Community Modules 列出經審查的社群模組（說明、版本、授權與原始碼連結），按「安裝」同樣經確認後安裝；已安裝清單上的版本者顯示「已安裝」。清單讀不到時改用上次的副本，都沒有時顯示原因與「再試一次」。見 [Community Modules](architecture/modules.md#community-modules)。
 - 拖曳滑桿時，停止 0.3 秒後才寫入。滑桿不同於預設值時旁邊顯示重設鈕；按下或雙擊滑桿寫回預設值。
 - 「影像」頁面的縮放器、tone mapping 與 dither 列出內建的選項與模組提供的實作（`render.scalers`、`render.tonemappers`、`render.ditherers`）；`settings.json` 寫的實作不在其中時（如模組已停用）仍列出。
 - 「處理」頁面的預先處理以清單編輯 `render.frame-nodes`：「+」選單依 runtime 分組列出模組提供的 Frame Graph 節點類型（`render.node-types` 中 `graph` 為 `frame` 者），加入的節點帶參數的預設值並展開；「−」與 Delete 鍵移除選取的一列；拖曳、右鍵選單或 VoiceOver 的「上移」「下移」排序；每列有「旁通」勾選框。選取一列時在列內展開參數（沒有參數的列不顯示展開箭頭，選取時反白）：數值為滑桿（同「影像」頁面；沒有上下限的為數字欄位，按 Return 或離開欄位時寫入）、布林為開關、選項與檔案為選單。檔案選單列出已匯入的檔案，以「匯入…」或把檔案拖到該列匯入到模組的資料夾（見[保存位置](#保存位置)）；只能在此匯入，MCP、CLI 與 `flow://` 只能指定已匯入的名稱。模組已停用的節點保留在清單中並標示。播放中每列另顯示所在段的每幀耗時、改變幀率時的輸出幀率，以及略過或旁通的原因（圖示加文字，如腳本錯誤、逾時）；播放照常，略過的節點不處理畫面。
@@ -127,6 +128,7 @@ Flow 記住每個檔案停止的位置與播放時做的調整，再次開啟時
 | `~/Library/Application Support/dev.lanstar.flow/Modules/` | 模組的檔案（如匯入的腳本），每個模組一個以其 id 命名的資料夾；模組第一次使用時建立。使用者 shader 在 `dev.lanstar.flow.user-shaders/` |
 | `~/Library/Application Support/dev.lanstar.flow/Installed Modules/` | 安裝的第三方模組，每個模組一個以其 id 命名的資料夾（`receipt.json` 與各版本的 bundle）；`.staging/` 為安裝中解開的檔案，啟動時清除已結束的行程留下的；`.loading` 記錄載入中的模組，`.launches/` 記錄啟動不到 10 秒的 Flow，見[復原](architecture/modules.md#復原)與[安裝](architecture/modules.md#安裝) |
 | `~/Library/Caches/dev.lanstar.flow/UserShaders/` | 使用者 shader 編譯結果的快取，可隨時刪除 |
+| `~/Library/Caches/dev.lanstar.flow/modules.json` | [Community Modules](architecture/modules.md#community-modules) 清單的副本（與 `modules.json.etag`），讀不到清單時使用，可隨時刪除 |
 | `~/Library/Preferences/dev.lanstar.flow.plist` | 控制列位置、語言 |
 | `~/Library/Saved Application State/dev.lanstar.flow.savedState` | macOS 保存的視窗狀態 |
 

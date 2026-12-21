@@ -189,53 +189,6 @@
         }
       }
     },
-    "GitHub can’t be reached: %@" : {
-      "comment" : "Installing a module or checking for updates failed reaching GitHub; the reason, in English.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub ist nicht erreichbar: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se puede acceder a GitHub: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de joindre GitHub : %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHubに接続できません：%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GitHub에 연결할 수 없습니다: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法连接 GitHub：%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無法連線 GitHub：%@"
-          }
-        }
-      }
-    },
     "GitHub has no .flowmodule file named <id>-<version>.flowmodule." : {
       "comment" : "Installing a module from GitHub failed: no release asset is named <id>-<version>.flowmodule, the module's id and version (keep <id>-<version>.flowmodule as is).",
       "localizations" : {
@@ -283,49 +236,49 @@
         }
       }
     },
-    "GitHub returned HTTP %lld." : {
-      "comment" : "Installing a module or checking for updates failed: GitHub answered with this HTTP status, such as 404 or 403.",
+    "The download isn’t the file Community Modules lists. Try again later." : {
+      "comment" : "Installing a module from Community Modules failed: the downloaded file's checksum differs from the one the list pins.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub hat HTTP %lld zurückgegeben."
+            "value" : "Der Download ist nicht die Datei, die in den Community-Modulen aufgeführt ist. Versuche es später erneut."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub ha devuelto HTTP %lld."
+            "value" : "La descarga no es el archivo que figura en los módulos de la comunidad. Inténtalo de nuevo más tarde."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub a renvoyé HTTP %lld."
+            "value" : "Le téléchargement n’est pas le fichier répertorié dans les modules de la communauté. Réessayez plus tard."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHubがHTTP %lldを返しました。"
+            "value" : "ダウンロードしたファイルはコミュニティモジュールに掲載されたものではありません。後でもう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub가 HTTP %lld을(를) 반환했습니다."
+            "value" : "다운로드한 파일이 커뮤니티 모듈에 등록된 파일과 다릅니다. 나중에 다시 시도하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub 返回了 HTTP %lld。"
+            "value" : "下载的文件不是社区模块列出的文件。请稍后再试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub 傳回 HTTP %lld。"
+            "value" : "下載的檔案不是社群模組列出的檔案。請稍後再試。"
           }
         }
       }
@@ -420,6 +373,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法讀寫模組的檔案：%@"
+          }
+        }
+      }
+    },
+    "The server can’t be reached: %@" : {
+      "comment" : "Installing a module, loading Community Modules, or checking for updates failed reaching GitHub, Community Modules, or the download's server; the reason, in English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server ist nicht erreichbar: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede acceder al servidor: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre le serveur : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバに接続できません：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버에 연결할 수 없습니다: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接服务器：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法連線伺服器：%@"
+          }
+        }
+      }
+    },
+    "The server returned HTTP %lld." : {
+      "comment" : "Installing a module, loading Community Modules, or checking for updates failed: GitHub or the download's server answered with this HTTP status, such as 404 or 403.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat HTTP %lld zurückgegeben."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor ha devuelto HTTP %lld."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a renvoyé HTTP %lld."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバがHTTP %lldを返しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버가 HTTP %lld을(를) 반환했습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器返回了 HTTP %lld。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "伺服器傳回 HTTP %lld。"
           }
         }
       }

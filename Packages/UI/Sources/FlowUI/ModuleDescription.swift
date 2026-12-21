@@ -10,8 +10,16 @@ enum ModuleDescription {
         return switch source {
         case PlayerModule.fileSource: String(localized: .flowUI("File"))
         case PlayerModule.developmentSource: String(localized: .flowUI("Development (--module)"))
+        case PlayerModule.catalogSource: String(localized: .flowUI("Community Modules"))
         default: source.hasPrefix(gitHub) ? "github.com/" + source.dropFirst(gitHub.count) : source
         }
+    }
+
+    /// A repository without its scheme: `github.com/owner/repo`.
+    static func repository(_ url: URL) -> String {
+        let text = url.absoluteString
+        let bare = text.hasPrefix("https://") ? text.dropFirst("https://".count) : Substring(text)
+        return String(bare.hasSuffix("/") ? bare.dropLast() : bare)
     }
 
     /// Where `placement` puts the module among the others, which `name` gives a name by id; `nil` for `.last`, the

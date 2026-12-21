@@ -128,9 +128,8 @@ Flow/
 │   ├── DolbyVision/             # libdovi RPU 解析 + reshaping 節點（依賴 Metal）
 │   ├── Effects/                 # 去色帶、去交錯、動態 tone mapping（縮放器見 docs/architecture/modules.md#effects）
 │   └── CoreML/                  # CoreMLRuntime、神經網路超解析／降噪節點
-├── Vendor/
-│   └── libdovi.xcframework
-└── community/modules.json       # Community Modules 清單（見外部模組）
+└── Vendor/
+    └── libdovi.xcframework
 ```
 
 ### 分層
@@ -422,22 +421,14 @@ flowchart LR
 
 ##### 安裝
 
-現況（`ModuleInstaller`、GitHub URL、檢查更新、「模組」頁面、確認與開啟 `.flowmodule`）見[安裝](../docs/architecture/modules.md#安裝)。
+現況（`ModuleInstaller`、GitHub URL、檢查更新、「模組」頁面、確認與開啟 `.flowmodule`）見[安裝](../docs/architecture/modules.md#安裝)，Community Modules 見 [Community Modules](../docs/architecture/modules.md#community-modules)。
 
 - **格式**：`Contents/Resources/` 的 String Catalog，`LocalizedStringResource` 以該 bundle 解析（其餘見[模組開發](../docs/module-sdk.md#flowmodule)）。
-- **入口**：「模組」頁面另有 [Community Modules](#community-modules)。
-
-##### Community Modules
-
-- **清單**：`community/modules.json`，以 PR 審查；每筆釘住 `version`、附件 URL 與 sha256，並列 `id`、`name`、說明、`repository`、`license`、`abi`。官網建置時發布為 `https://flow.lanstar.dev/modules.json`，並產生列表頁。
-- **檢查**：`bun test` 檢查 schema；macOS 的 CI 下載每個附件，比對 sha256 並以 `flow-module catalog lint` 驗證。
-- **App**：「模組」頁面讀取清單（ETag；失敗時用 `~/Library/Caches/dev.lanstar.flow/` 的快取）；從清單安裝的模組（`source` 為 `catalog`）只依清單更新。
 
 ##### SDK 與工具
 
 現況（`FlowModuleSDK`、`FlowModuleSDKTesting`、版本與同步、副本、測試模組、`flow-module` 與其發行）見 [SDK](../docs/architecture/modules.md#sdk)，作者的使用說明見[模組開發](../docs/module-sdk.md)。
 
-- **`flow-module`**：另有 `catalog lint`（見 [Community Modules](#community-modules)）。
 - **多語言 SDK**：契約只有兩份 ABI（`flow_module.h` 與 Shader ABI，正本與副本見 [SDK](../docs/architecture/modules.md#sdk)），各語言的 SDK（含 Swift）都只是它們的實作。
     - **目錄**：`SDK/conformance` 為規格與情境，`SDK/<lang>` 為 SDK（與已有的範本 `SDK/<lang>/template`）；Swift SDK 留在 `Packages/ModuleSDK`，以免 `flow-module-sdk` 的 subtree 歷史中斷。
     - **分層**：每個 SDK 分原始綁定（由 header 產生）、bridge（vtable、所有權、錯誤與 panic／exception 的轉換）與慣用 API（命名對齊 Swift SDK）三層。
@@ -593,5 +584,5 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 | 藍牙／AirPlay 輸出延遲回報不準          | A/V 失步                         | 提供 `audio.delay` 手動補償；評估以 `AVSampleBufferAudioRenderer` + `AVSampleBufferRenderSynchronizer` 實作另一個 `AudioOutput` |
 | FFmpeg 安全性（畸形檔案）               | 崩潰／漏洞                       | Fuzzing                                                                                       |
 | 授權違規（模型）                        | 無法散布                         | 神經網路模型新增前同樣依 `THIRD_PARTY_NOTICES.md` 審查                                        |
-| 第三方模組同進程執行                    | 崩潰、卡住、以 Flow 的權限存取資料 | Community Modules 釘住版本與 sha256（見[外部模組](#外部模組)；安裝前確認與崩潰的復原見 [`docs/architecture.md`](../docs/architecture.md#主要風險)） |
+| 第三方模組同進程執行                    | 崩潰、卡住、以 Flow 的權限存取資料 | Community Modules 釘住版本與 sha256（見 [Community Modules](../docs/architecture/modules.md#community-modules)；安裝前確認與崩潰的復原見 [`docs/architecture.md`](../docs/architecture.md#主要風險)） |
 | VapourSynth 同進程執行                  | plugin 或 Python 崩潰使 Flow 結束；與 Flow 的全域狀態衝突（見 [VapourSynth](#vapoursynth)） | 腳本錯誤以例外處理、不崩潰；記錄常見 plugin 的相容性；必要時改回 XPC helper，段的介面仍為 `FrameSource`，模組外不受影響 |

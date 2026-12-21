@@ -15,6 +15,7 @@ final class GitHubStub: URLProtocol {
         var pieces = 1
         /// Never finishes after the body, until the task is cancelled.
         var hangs = false
+        var headers: [String: String] = [:]
 
         static let pieceInterval = Duration.milliseconds(20)
     }
@@ -28,6 +29,7 @@ final class GitHubStub: URLProtocol {
     private static let routes = Mutex<[URL: Response]>([:])
     private static let requestCounts = Mutex<[URL: Int]>([:])
     private static let accepts = Mutex<[URL: String]>([:])
+    private static let tags = Mutex<[URL: String]>([:])
 
     static func route(_ url: URL, _ response: Response) {
         routes.withLock { $0[url] = response }
@@ -44,6 +46,11 @@ final class GitHubStub: URLProtocol {
     /// The `Accept` header of the last request for `url`.
     static func accept(of url: URL) -> String? {
         accepts.withLock { $0[url] }
+    }
+
+    /// The `If-None-Match` header of the last request for `url`.
+    static func ifNoneMatch(of url: URL) -> String? {
+        tags.withLock { $0[url] }
     }
 
     /// A release in the GitHub REST API's answer, with `assets` each downloaded from `…/releases/download/<tag>/<name>`.
@@ -66,12 +73,13 @@ final class GitHubStub: URLProtocol {
         guard let url = request.url else { return }
         Self.requestCounts.withLock { $0[url, default: 0] += 1 }
         Self.accepts.withLock { $0[url] = request.value(forHTTPHeaderField: "Accept") }
+        Self.tags.withLock { $0[url] = request.value(forHTTPHeaderField: "If-None-Match") }
         let response = Self.routes.withLock { $0[url] } ?? Response(status: 599)
         if let failure = response.failure {
             client?.urlProtocol(self, didFailWithError: URLError(failure))
             return
         }
-        let headers = response.declaresLength ? ["Content-Length": "\(response.body.count)"] : nil
+        let headers = response.headers.merging(response.declaresLength ? ["Content-Length": "\(response.body.count)"] : [:]) { $1 }
         guard let http = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: headers) else { return }
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
         let pieceSize = max(1, (response.body.count + response.pieces - 1) / response.pieces)

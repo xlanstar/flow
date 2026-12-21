@@ -13,9 +13,11 @@ import { readVersion, repoRoot } from "./src/lib/project.ts";
 import { docSlug, listDocs } from "./src/lib/remark/docs-index.ts";
 import {
     benchmarkMarkdownUrl,
+    catalogUrl,
     llmsFullUrl,
     llmsUrl,
     markdownUrl,
+    modulesMarkdownUrl,
     robotsUrl,
     searchIndexUrl,
     seriesUrl,
@@ -30,6 +32,8 @@ const extraPages = [
     ...docSlugs.map((slug) => markdownUrl(slug)),
     markdownUrl(""),
     benchmarkMarkdownUrl,
+    modulesMarkdownUrl,
+    catalogUrl,
     ...[...historyTargets()].flatMap(([baseline, targets]) => targets.map((target) => seriesUrl(baseline, target))),
     llmsUrl,
     llmsFullUrl,

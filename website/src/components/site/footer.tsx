@@ -27,6 +27,9 @@ export function Footer() {
                     <Link to="/benchmark" className={linkClass}>
                         Benchmark
                     </Link>
+                    <Link to="/modules" className={linkClass}>
+                        模組
+                    </Link>
                     <a href={llmsUrl} className={linkClass}>
                         llms.txt
                     </a>

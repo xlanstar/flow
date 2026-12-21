@@ -34,6 +34,8 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
     case unsafePath(String)
     /// The `.flowmodule` file cannot be read or extracted.
     case invalidArchive(String)
+    /// The Community Modules list, or an entry of it, does not check out (`ModuleCatalog`).
+    case invalidCatalog(String)
 
     /// The form of manifest values an author may get wrong.
     private static let formats = [
@@ -61,6 +63,7 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
         case .invalidSignature(let path, let status): "\(path) has no valid signature (\(status))"
         case .unsafePath(let path): "unsafe path \(path)"
         case .invalidArchive(let reason): "invalid archive: \(reason)"
+        case .invalidCatalog(let reason): reason
         }
     }
 }

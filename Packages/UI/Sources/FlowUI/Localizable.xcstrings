@@ -1740,6 +1740,53 @@
         }
       }
     },
+    "Can’t Load Community Modules" : {
+      "comment" : "Settings window, Modules page: the Community Modules list could not be loaded; the reason follows.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community-Module können nicht geladen werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pueden cargar los módulos de la comunidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de charger les modules de la communauté"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミュニティモジュールを読み込めません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커뮤니티 모듈을 불러올 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法载入社区模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法載入社群模組"
+          }
+        }
+      }
+    },
     "Can’t Save the Setting" : {
       "comment" : "Settings window alert title when writing settings.json fails; the message says why.",
       "localizations" : {
@@ -2582,6 +2629,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可用的指令：%@"
+          }
+        }
+      }
+    },
+    "Community Modules" : {
+      "comment" : "Settings window, Modules page: section of modules the Flow project lists after review, which install in one click; also where an installed module came from.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community-Module"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Módulos de la comunidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modules de la communauté"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミュニティモジュール"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커뮤니티 모듈"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "社区模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "社群模組"
           }
         }
       }
@@ -5924,7 +6018,7 @@
       }
     },
     "Install" : {
-      "comment" : "Button that installs a module: in the install confirmation, and beside the GitHub URL on the Modules page.",
+      "comment" : "Button that installs a module: in the install confirmation, beside the GitHub URL, and beside a Community Module on the Modules page.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5966,6 +6060,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "安裝"
+          }
+        }
+      }
+    },
+    "Install %@" : {
+      "comment" : "Settings window, Modules page: accessibility label of the Install button beside a Community Module; the module's name.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ installieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@をインストール"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 설치"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安裝 %@"
           }
         }
       }
@@ -6154,6 +6295,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要安裝「%@」嗎？"
+          }
+        }
+      }
+    },
+    "Installed" : {
+      "comment" : "Settings window, Modules page: beside a Community Module whose listed version is installed.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済み"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安装"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已安裝"
           }
         }
       }
@@ -6765,6 +6953,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "線性"
+          }
+        }
+      }
+    },
+    "Listed after review, each pinned to one version of its file. They still run with Flow’s permissions." : {
+      "comment" : "Settings window, Modules page: below the Community Modules section.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Prüfung aufgeführt, jeweils auf eine Version der Datei festgelegt. Sie laufen dennoch mit den Berechtigungen von Flow."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se incluyen tras una revisión, cada uno fijado a una versión de su archivo. Aun así se ejecutan con los permisos de Flow."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répertoriés après examen, chacun lié à une version de son fichier. Ils s’exécutent tout de même avec les autorisations de Flow."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "審査を経て掲載され、それぞれファイルの1つのバージョンに固定されています。それでもFlowの権限で実行されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검토 후 등록되며, 각각 파일의 한 버전으로 고정됩니다. 그래도 Flow의 권한으로 실행됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "经审查后列出，每个都固定为其文件的一个版本。它们仍以 Flow 的权限运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "經審查後列出，每個都固定為其檔案的一個版本。它們仍以 Flow 的權限執行。"
+          }
+        }
+      }
+    },
+    "Loading Community Modules" : {
+      "comment" : "Settings window, Modules page: accessibility label of the spinner while the Community Modules list loads.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community-Module werden geladen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando los módulos de la comunidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement des modules de la communauté"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コミュニティモジュールを読み込み中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커뮤니티 모듈 불러오는 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在载入社区模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在載入社群模組"
           }
         }
       }
@@ -7568,6 +7850,53 @@
         }
       }
     },
+    "No modules are listed yet." : {
+      "comment" : "Settings window, Modules page: the Community Modules list is empty.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Module aufgeführt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay módulos en la lista."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun module n’est encore répertorié."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだモジュールは掲載されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 등록된 모듈이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前还没有列出的模块。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前還沒有列出的模組。"
+          }
+        }
+      }
+    },
     "No nodes" : {
       "comment" : "Shown in the Preprocessing list while it has no nodes.",
       "localizations" : {
@@ -8038,49 +8367,49 @@
         }
       }
     },
-    "Of the modules installed from GitHub." : {
+    "Of the modules installed from GitHub or Community Modules." : {
       "comment" : "Settings window, Modules page: below Updates, before checking: which modules it checks.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der von GitHub installierten Module."
+            "value" : "Der von GitHub oder aus den Community-Modulen installierten Module."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De los módulos instalados desde GitHub."
+            "value" : "De los módulos instalados desde GitHub o los módulos de la comunidad."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Des modules installés depuis GitHub."
+            "value" : "Des modules installés depuis GitHub ou les modules de la communauté."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHubからインストールしたモジュールが対象です。"
+            "value" : "GitHubまたはコミュニティモジュールからインストールしたモジュールが対象です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "GitHub에서 설치한 모듈이 대상입니다."
+            "value" : "GitHub 또는 커뮤니티 모듈에서 설치한 모듈이 대상입니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "针对从 GitHub 安装的模块。"
+            "value" : "针对从 GitHub 或社区模块安装的模块。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "針對從 GitHub 安裝的模組。"
+            "value" : "針對從 GitHub 或社群模組安裝的模組。"
           }
         }
       }
@@ -13157,6 +13486,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "優先於其他所有模組使用。"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "comment" : "Settings window, Modules page: button that loads the Community Modules list again after it failed.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 시도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再試一次"
           }
         }
       }

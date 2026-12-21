@@ -218,6 +218,21 @@ jobs:
 
       - run: swift test --package-path Modules/External --filter "ConformanceTests/${{ matrix.language }}Module"
 
+  # Downloads every module community/modules.json lists and checks it as Flow does (docs/architecture/modules.md#community-modules);
+  # bun test checks the list's schema in the website job.
+  catalog:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        run: sudo xcode-select -s "/Applications/Xcode_$(<.xcode-version).app"
+
+      - run: swift run --package-path Packages/ModuleTools flow-module catalog lint community/modules.json
+
   # The build checks docs/ links, the sidebar, and Benchmarks/History/ records (website/DESIGN.md §10.4).
   website:
     runs-on: ubuntu-latest

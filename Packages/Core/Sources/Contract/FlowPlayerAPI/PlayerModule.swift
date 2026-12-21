@@ -30,6 +30,8 @@ public struct PlayerModule: Sendable, Equatable, Encodable {
     public static let developmentSource = "development"
     /// `source` of a module installed from GitHub, before `<owner>/<repo>`.
     public static let gitHubSourcePrefix = "github:"
+    /// `source` of a module installed from Community Modules, which updates it.
+    public static let catalogSource = "catalog"
 
     public init(
         id: String,

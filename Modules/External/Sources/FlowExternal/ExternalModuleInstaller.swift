@@ -1,5 +1,3 @@
-import CommonCrypto
-import Darwin
 import FlowDiagnostics
 public import FlowModuleAPI
 import FlowModuleFormat
@@ -7,9 +5,10 @@ public import FlowPlayerAPI
 public import Foundation
 import os
 
-/// Installs `.flowmodule` files, from disk or GitHub, into `Installed Modules/` (docs/architecture/modules.md#安裝):
-/// extracted to `.staging/<pid>-<preparation>.bundle/` and checked, then renamed to `<id>/<version>/` with a receipt. The composition
-/// root offers it to the app as `ModuleInstaller`, whose fields and errors these mirror.
+/// Installs `.flowmodule` files, from disk, GitHub, or Community Modules, into `Installed Modules/`
+/// (docs/architecture/modules.md#安裝): extracted to `.staging/<pid>-<preparation>.bundle/` and checked, then renamed to
+/// `<id>/<version>/` with a receipt. The composition root offers it to the app as `ModuleInstaller`, whose fields and
+/// errors these mirror.
 @MainActor
 public final class ExternalModuleInstaller {
     /// A checked module waiting for `install(_:)` or `cancel(_:)`.
@@ -31,13 +30,21 @@ public final class ExternalModuleInstaller {
         public let replacesOtherSource: Bool
     }
 
-    /// An installed module with a newer `<id>-<version>.flowmodule` in its repository's releases.
+    /// An installed module with a newer `<id>-<version>.flowmodule` in its repository's releases, or, installed from
+    /// Community Modules, a newer version there.
     public struct Update: Sendable, Equatable {
         public let id: String
         public let version: String
         public let newVersion: String
+        public let source: UpdateSource
+    }
+
+    /// What `prepare` takes for an `Update`.
+    public enum UpdateSource: Sendable, Equatable {
         /// The release's `.flowmodule` asset, for `prepare(_:progress:)`.
-        public let url: URL
+        case url(URL)
+        /// For `prepare(_:progress:)`.
+        case catalog(CatalogEntry)
     }
 
     /// What installing does to the version installed now.
@@ -59,6 +66,7 @@ public final class ExternalModuleInstaller {
         case multipleModules([String])
         case httpStatus(Int)
         case network(String)
+        case checksumMismatch
         case cancelled
 
         public var description: String {
@@ -71,6 +79,7 @@ public final class ExternalModuleInstaller {
             case .noModuleAsset: "no .flowmodule asset named <id>-<version>.flowmodule"
             case .multipleModules(let ids): "more than one module: \(ids.joined(separator: ", "))"
             case .httpStatus(let status): "HTTP \(status)"
+            case .checksumMismatch: "the download's SHA-256 is not the one Community Modules lists"
             case .cancelled: "cancelled"
             }
         }
@@ -88,7 +97,8 @@ public final class ExternalModuleInstaller {
     private let isAdded: @MainActor (String) -> Bool
     private let didInstall: @MainActor (ExternalModule) -> Void
     private let didUninstall: @MainActor (String) -> Void
-    private let session: URLSession
+    let session: URLSession
+    let catalog: CommunityCatalog
     private var staged: [UUID: Staged] = [:]
 
     /// - Parameters:
@@ -96,14 +106,16 @@ public final class ExternalModuleInstaller {
     ///   - isAdded: Whether the module with the id is added, as a placement next to it needs.
     ///   - didInstall: Adds the module installed, or retires the one with its id added already.
     ///   - didUninstall: Retires the module with the id.
-    ///   - session: Asks GitHub and downloads.
+    ///   - session: Asks GitHub and Community Modules, and downloads.
+    ///   - catalog: Where Community Modules comes from.
     public init(
         installed: InstalledModules,
         storage: URL?,
         isAdded: @escaping @MainActor (String) -> Bool,
         didInstall: @escaping @MainActor (ExternalModule) -> Void,
         didUninstall: @escaping @MainActor (String) -> Void,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        catalog: CommunityCatalog = CommunityCatalog()
     ) {
         self.installed = installed
         self.storage = storage
@@ -111,6 +123,7 @@ public final class ExternalModuleInstaller {
         self.didInstall = didInstall
         self.didUninstall = didUninstall
         self.session = session
+        self.catalog = catalog
     }
 
     /// Extracts and checks the `.flowmodule` at a file URL, or one a GitHub URL names (`GitHubRelease`), downloaded,
@@ -122,7 +135,7 @@ public final class ExternalModuleInstaller {
         if url.isFileURL { return try await prepare(url, source: PlayerModule.fileSource) }
         guard let release = GitHubRelease(url) else { throw .unsupportedURL }
         let asset = try await release.assetURL(using: session)
-        let file = try await GitHubRelease.download(asset, using: session, progress: progress)
+        let file = try await ModuleDownload.download(asset, using: session, progress: progress)
         defer { try? FileManager.default.removeItem(at: file) }
         guard !Task.isCancelled else { throw .cancelled }
         return try await prepare(file, source: release.source)
@@ -130,12 +143,18 @@ public final class ExternalModuleInstaller {
 
     /// Asks GitHub for the releases of each repository modules were installed from, once per repository, and offers the
     /// newest `<id>-<version>.flowmodule` of each module. A repository not found, or without such an asset for a module,
-    /// offers no update.
+    /// offers no update. Modules installed from Community Modules update to the version it lists, if newer.
     public func checkForUpdates() async throws(Failure) -> [Update] {
         var assets: [String: [GitHubRelease.Asset]] = [:]
+        var listed: [CatalogEntry]?
         var updates: [Update] = []
         for (id, receipt) in installed.receipts() {
-            guard let active = receipt.active, let repository = receipt.source.flatMap(GitHubRelease.init(source:)) else { continue }
+            guard let active = receipt.active else { continue }
+            if receipt.source == PlayerModule.catalogSource {
+                if let update = try await catalogUpdate(of: id, from: active, listed: &listed) { updates.append(update) }
+                continue
+            }
+            guard let repository = receipt.source.flatMap(GitHubRelease.init(source:)) else { continue }
             if assets[repository.source] == nil {
                 do {
                     assets[repository.source] = try await repository.releasedAssets(using: session)
@@ -150,16 +169,21 @@ public final class ExternalModuleInstaller {
                 continue
             }
             guard active.precedes(latest.version) else { continue }
-            updates.append(Update(id: id, version: active.description, newVersion: latest.version.description, url: latest.asset.url))
+            updates.append(Update(id: id, version: active.description, newVersion: latest.version.description, source: .url(latest.asset.url)))
         }
         return updates
     }
 
-    /// `source` goes into the receipt and `PlayerModule.source`.
-    private func prepare(_ file: URL, source: String) async throws(Failure) -> Prepared {
+    /// `source` goes into the receipt and `PlayerModule.source`; a module `listed` in Community Modules must be the file,
+    /// id, and version listed.
+    func prepare(_ file: URL, source: String, listed: CatalogEntry? = nil) async throws(Failure) -> Prepared {
         let preparation = UUID()
-        let (bundle, sha256) = try await Self.stage(file, at: installed.stagingEntry(preparation))
+        let (bundle, sha256) = try await Self.stage(file, at: installed.stagingEntry(preparation), sha256: listed?.sha256)
         let manifest = bundle.manifest
+        if let listed, manifest.id != listed.id || manifest.version.description != listed.version {
+            try? FileManager.default.removeItem(at: bundle.url)
+            throw .invalidModule("Community Modules lists \(listed.id) \(listed.version), not \(manifest.id) \(manifest.version)")
+        }
         let neighbor: String? = switch manifest.placement {
         case .before(let id), .after(let id): id
         case .first, .last: nil
@@ -273,85 +297,5 @@ public final class ExternalModuleInstaller {
         guard let storage else { return false }
         let items = try? FileManager.default.contentsOfDirectory(atPath: storage.appending(path: id).path(percentEncoded: false))
         return items?.isEmpty == false
-    }
-
-    /// Extracts `file` to `destination` and checks it, off the main actor: ditto, reading binaries, and checking
-    /// signatures take a while. Returns the bundle and the file's SHA-256.
-    @concurrent
-    private nonisolated static func stage(_ file: URL, at destination: URL) async throws(Failure) -> (ModuleBundle, String) {
-        // Hashing a large file takes about as long as extracting it.
-        async let digest = Result { try sha256(of: file) }
-        let bundle = Result { () throws(Failure) in try extract(file, to: destination) }
-        switch await digest {
-        case .success(let sha256):
-            return try (bundle.get(), sha256)
-        case .failure(let error):
-            try? FileManager.default.removeItem(at: destination)
-            throw .failed(error.localizedDescription)
-        }
-    }
-
-    private nonisolated static func extract(_ file: URL, to destination: URL) throws(Failure) -> ModuleBundle {
-        do {
-            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        } catch {
-            throw .failed(error.localizedDescription)
-        }
-        do {
-            try ModuleArchive.extract(file, to: destination)
-            let bundle = try ModuleBundle(at: destination)
-            try bundle.validate(for: .flow)
-            assessCode(of: bundle)
-            return bundle
-        } catch {
-            try? FileManager.default.removeItem(at: destination)
-            throw .invalidModule(error.description)
-        }
-    }
-
-    /// Asks library validation about each dylib, as dyld does before mapping one, so that the system assesses the new
-    /// bundle here, off the main actor: the first `dlopen` waits for that (25 ms, 330 ms with 64 MiB of resources), and
-    /// it would run when the module activates. The system keeps the assessment, also once renamed; the answer is not
-    /// needed.
-    private nonisolated static func assessCode(of bundle: ModuleBundle) {
-        for file in bundle.imageFiles() {
-            let path = file.path(percentEncoded: false)
-            // Not while quarantined, which `install` removes.
-            guard getxattr(path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) < 0 else { continue }
-            let descriptor = open(path, O_RDONLY | O_CLOEXEC)
-            guard descriptor >= 0 else { continue }
-            // At 0 also for a universal file, whose arm64 slice dyld names: the system assesses the file either way.
-            var check = fchecklv_t(lv_file_start: 0, lv_error_message_size: 0, lv_error_message: nil)
-            _ = fcntl(descriptor, F_CHECK_LV, &check)
-            close(descriptor)
-        }
-    }
-
-    /// Lowercase hex, read in chunks.
-    private nonisolated static func sha256(of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var context = CC_SHA256_CTX()
-        CC_SHA256_Init(&context)
-        // Each chunk's Data is autoreleased: without a pool per chunk, the whole file stays in memory.
-        while let chunk = try autoreleasepool(invoking: { try handle.read(upToCount: 1 << 20) }), !chunk.isEmpty {
-            chunk.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG($0.count)) }
-        }
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
-        CC_SHA256_Final(&digest, &context)
-        return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// Gatekeeper may refuse quarantined code that is not notarized when `dlopen` loads it.
-    private static func removeQuarantine(under root: URL) {
-        var urls = [root]
-        if let items = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
-            for case let url as URL in items {
-                urls.append(url)
-            }
-        }
-        for url in urls {
-            removexattr(url.path(percentEncoded: false), "com.apple.quarantine", XATTR_NOFOLLOW)
-        }
     }
 }

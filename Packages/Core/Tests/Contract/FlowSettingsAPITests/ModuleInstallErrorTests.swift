@@ -15,12 +15,12 @@ struct ModuleInstallErrorTests {
         This repository or release has more than one module: com.example.a, com.example.b. \
         Use the URL of a module’s folder or .flowmodule file.
         """)
-        #expect(Self.message(.httpStatus(404), "zh-Hant-TW") == "GitHub 傳回 HTTP 404。")
+        #expect(Self.message(.httpStatus(404), "zh-Hant-TW") == "伺服器傳回 HTTP 404。")
     }
 
     @Test(arguments: [
         ModuleInstallError.invalidModule("x"), .notPrepared, .notInstalled("x"), .failed("x"), .unsupportedURL, .noModuleAsset,
-        .multipleModules(["x"]), .httpStatus(403), .network("x"), .cancelled,
+        .multipleModules(["x"]), .httpStatus(403), .network("x"), .checksumMismatch, .cancelled,
     ])
     func everyErrorIsTranslated(error: ModuleInstallError) {
         let chinese = Self.message(error, "zh-Hant-TW")

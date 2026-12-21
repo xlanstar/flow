@@ -244,7 +244,7 @@ test.describe("HTTP", () => {
     test("Markdown and text files have their content types", async ({ request, page }) => {
         const docs = (await sitemapPaths(page)).filter((path) => path.startsWith("/docs"));
         const markdown = docs.map((path) => (path === "/docs" ? "/docs/index.md" : `${path}.md`));
-        for (const path of [...markdown, "/benchmark.md"]) {
+        for (const path of [...markdown, "/benchmark.md", "/modules.md"]) {
             const response = await request.get(path);
             expect(response.status(), path).toBe(200);
             expect(response.headers()["content-type"], path).toBe("text/markdown; charset=utf-8");
@@ -256,6 +256,11 @@ test.describe("HTTP", () => {
         }
         expect((await request.get("/sitemap.xml")).headers()["content-type"]).toMatch(/^application\/xml/);
         expect(JSON.parse(await (await request.get("/api/search.json")).text())).toBeTruthy();
+        // Flow's Modules page reads it, revalidating by its ETag.
+        const catalog = await request.get("/modules.json");
+        expect(catalog.headers()["content-type"]).toMatch(/^application\/json/);
+        expect(catalog.headers()["etag"]).toBeTruthy();
+        expect(Array.isArray(JSON.parse(await catalog.text()).modules)).toBe(true);
     });
 
     test("Accept: text/markdown returns the Markdown version", async ({ request }) => {

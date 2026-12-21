@@ -15,6 +15,7 @@ enum Invocation: Equatable {
     case install(FlowInstallHandoff)
     case test(ConformanceTest)
     case checksum([URL])
+    case catalogLint(CatalogLint)
 
     /// Relative paths resolve against `currentDirectory`.
     init(arguments: [String], currentDirectory: URL) throws(UsageError) {
@@ -99,6 +100,11 @@ enum Invocation: Equatable {
             let options = try Options(rest)
             guard !options.positionals.isEmpty else { throw UsageError("checksum needs a file") }
             return .checksum(options.positionals.map { path($0, false) })
+        case .catalog:
+            let options = try Options(rest, flags: ["--offline"])
+            guard options.positionals.first == "lint" else { throw UsageError("catalog needs a subcommand: lint") }
+            let file = try options.positional(atMost: 2).dropFirst().first ?? "community/modules.json"
+            return .catalogLint(CatalogLint(file: path(file, false), offline: options.flags.contains("--offline")))
         }
     }
 

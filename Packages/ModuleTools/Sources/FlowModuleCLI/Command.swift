@@ -10,6 +10,7 @@ enum Command: String, CaseIterable {
     case install
     case pack
     case checksum
+    case catalog
 
     static let usage = """
     Usage: flow-module <command> [<options>]
@@ -34,6 +35,7 @@ enum Command: String, CaseIterable {
         case .install: "Open a module in Flow, which asks you to confirm installing it"
         case .pack: "Pack a module built otherwise"
         case .checksum: "Print SHA-256 checksums"
+        case .catalog: "Check the Community Modules list and the modules it lists"
         }
     }
 
@@ -48,6 +50,7 @@ enum Command: String, CaseIterable {
         case .install: "[--app <Flow.app>] [--package-path <dir> | <file.flowmodule>]"
         case .pack: "--binary <dylib> --manifest <file> [<bundle options>] [--output <file>]"
         case .checksum: "<file>..."
+        case .catalog: "lint [--offline] [<file>]"
         }
         return "flow-module \(rawValue) \(arguments)"
     }
@@ -140,6 +143,13 @@ enum Command: String, CaseIterable {
             """
         case .checksum:
             "Prints the SHA-256 checksum of each file."
+        case .catalog:
+            """
+            lint: checks the Community Modules list <file> (default: community/modules.json), then downloads each module it
+            lists, checks its SHA-256, checks it as verify does, and compares its flowmodule.json with the entry.
+
+              --offline              Check the list only
+            """
         }
     }
 }

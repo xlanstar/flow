@@ -45,6 +45,8 @@ do throws(ToolError) {
         for file in files {
             try print("\(Checksum.sha256(of: file))  \(file.path)")
         }
+    case .catalogLint(let lint):
+        try lint.run()
     }
 } catch {
     fail(error.description, status: 1)

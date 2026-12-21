@@ -58,6 +58,15 @@ function MobileMenu({ nav }: { nav: readonly NavSection[] }) {
                                 Benchmark
                             </Link>
                         </li>
+                        <li>
+                            <Link
+                                to="/modules"
+                                className="hover:bg-accent block rounded-md px-2.5 py-1.5 text-sm"
+                                onClick={close}
+                            >
+                                模組
+                            </Link>
+                        </li>
                     </ul>
                     <Sidebar nav={nav} onNavigate={close} className="flex-1" />
                 </SheetPanel>
@@ -87,6 +96,9 @@ export function Header({ nav }: { nav: readonly NavSection[] }) {
                     </Link>
                     <Link to="/benchmark" className={navLinkClass}>
                         Benchmark
+                    </Link>
+                    <Link to="/modules" className={navLinkClass}>
+                        模組
                     </Link>
                 </nav>
                 <div className="ms-auto flex items-center gap-1.5">

@@ -671,6 +671,7 @@ flow-module test     # 或 flow-module test <檔案>
 | `flow-module install [<檔案>]` | 在 Flow 開啟 `.flowmodule`，確認後安裝（同在 Finder 開啟） |
 | `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 以其他方式建置時打包 |
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
+| `flow-module catalog lint [<清單>]` | 檢查 Community Modules 的清單與其中每個模組（見 [Community Modules](#community-modules)） |
 | `flow-module help <指令>` | 印出指令的選項 |
 | `flow-module --version` | 印出 ABI、`init` 所用的 SDK 版本與支援的 capability |
 
@@ -744,6 +745,34 @@ Contents/
     - `…/tree/<ref>/<path>`：模組的資料夾，以其中 `flowmodule.json` 的 id 安裝最新版本；適用於多個模組的 repository。`<ref>` 不可含 `/`，分支名含 `/` 時改用 tag 或 commit SHA。
     - `…/releases/download/<tag>/<file>.flowmodule`：該附件。
 - 檔名不是 `<id>-<version>.flowmodule` 的附件只能以 release 或附件網址安裝，且須為該 release 唯一的 `.flowmodule`；「檢查更新」不會找到它。
+
+## Community Modules
+
+列入 [Community Modules](https://flow.lanstar.dev/modules) 的模組，使用者可在「設定 › 模組」直接安裝。
+
+1. 依[發布](#發布)把 `.flowmodule` 附到 release；附件網址須為 https，之後不再變動。
+2. 以 PR 在 `community/modules.json` 的 `modules` 加入一筆：
+
+    ```json
+    {
+      "id": "com.example.hello",
+      "name": "Hello",
+      "description": "Says hello in the console.",
+      "version": "0.1.0",
+      "abi": 0,
+      "url": "https://github.com/example/hello/releases/download/v0.1.0/com.example.hello-0.1.0.flowmodule",
+      "sha256": "<flow-module checksum 的輸出>",
+      "repository": "https://github.com/example/hello",
+      "license": "MIT"
+    }
+    ```
+
+    - `id`、`name`、`version`、`abi`、`license`、`repository` 與模組的 `flowmodule.json` 相同（manifest 須有 `license` 與 `repository`）。
+    - `description` 為一句英文。
+3. 以 `flow-module catalog lint` 檢查：下載清單上的每個模組，比對 SHA-256 並以 `verify` 的規則檢查；`--offline` 只檢查清單。PR 的 CI 也會執行。
+
+- 每筆釘住一個版本；發布新版本時以 PR 更新 `version`、`url` 與 `sha256`。從清單安裝的模組只依清單更新。
+- 列入只表示經過審查，不是簽章；模組仍以 Flow 的權限執行。
 
 ## 版本
 

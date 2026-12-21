@@ -2,6 +2,10 @@
 
 export const benchmarkUrl = "/benchmark";
 export const benchmarkMarkdownUrl = "/benchmark.md";
+export const modulesUrl = "/modules";
+export const modulesMarkdownUrl = "/modules.md";
+/** The Community Modules list Flow reads (docs/architecture/modules.md#community-modules). */
+export const catalogUrl = "/modules.json";
 export const llmsUrl = "/llms.txt";
 export const llmsFullUrl = "/llms-full.txt";
 export const searchIndexUrl = "/api/search.json";
@@ -42,6 +46,7 @@ export function seriesUrl(baseline: string, target: string): string {
 export function alternateMarkdown(pathname: string): string | undefined {
     const path = pathname.replace(/\/+$/, "") || "/";
     if (path === benchmarkUrl) return benchmarkMarkdownUrl;
+    if (path === modulesUrl) return modulesMarkdownUrl;
     if (path === docsUrl("")) return markdownUrl("");
     const match = /^\/docs\/(.+)$/.exec(path);
     if (match?.[1] && !match[1].includes(".")) return markdownUrl(match[1]);

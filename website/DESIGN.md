@@ -7,6 +7,7 @@
 - 首頁：介紹 Flow、提供下載。
 - 文件頁：內容就是 `docs/*.md`，Sidebar 另外設計，內部技術與規格文件放在最下方的 `Reference` 區塊。
 - Benchmark 頁：以 `Benchmarks/History/*.jsonl` 畫出各機器的歷史趨勢；與 IINA、mpv、VLC、QuickTime Player 的比較在文件 `docs/compete.md`（§7.7）。
+- 模組頁：列出 `community/modules.json` 的 Community Modules，並發布 Flow 讀取的 `/modules.json`（§6.6）。
 - 對 AI 友善：每頁都有 Markdown 版本（`.md` 後綴或 `Accept: text/markdown`），並提供 `llms.txt` 與 `llms-full.txt`。
 - 全站靜態輸出，部署到 Cloudflare Workers Static Assets，只用一個小型 Worker 處理 Markdown 協商。
 - 不做 i18n，只有繁體中文。
@@ -161,6 +162,15 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 - 配色依 `docs/brand.md`。favicon、apple-touch-icon、og.png 與 Logo 的圖形由 `scripts/generate-brand.py` 產生，不手改；og.png 的副標取自 `src/lib/site.ts` 的 `tagline`。
 - 分享預覽：`lib/seo.ts` 為每頁輸出 Open Graph 與 X card（`summary_large_image`），`twitter:*` 與 `og:*` 的標題、描述、圖片相同，圖片皆為 og.png 並附尺寸與替代文字。
 
+### 6.6 模組 `/modules`
+
+`community/modules.json`（Community Modules，見 `docs/architecture/modules.md#community-modules`）的列表頁，頁首與頁尾的導覽為「模組」。
+
+- 建置時以 `lib/modules/catalog.ts` 的 valibot schema 檢查（`strictObject`：不認得的 key 也拒絕，id 不分大小寫不重複），不符即建置失敗；`bun test` 另檢查同一個檔案。規則同 `FlowModuleFormat` 的 `ModuleCatalog`，改一邊時兩邊一起改。
+- 每個模組一張卡片：名稱、說明、id、版本與 ABI、授權、SHA-256、repository 與 `.flowmodule` 的連結，依名稱排序；清單為空時顯示空狀態。頁首說明安裝方式，並連到 `/docs/module-sdk#community-modules` 與 GitHub 上的 `community/modules.json`。
+- `/modules.json`：檢查後的清單（JSON 重新序列化），Flow 的「模組」頁面讀取；由 Static Assets 回應，以其 ETag 重新驗證。
+- `/modules.md`：Markdown 表格（§8）。
+
 ## 7. Benchmark
 
 方法與指標定義見 `docs/benchmark.md`；本頁只呈現結果，並連到 `/docs/benchmark` 與 `/docs/compete`。
@@ -242,9 +252,10 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 | `/docs/<slug>.md`                                       | `# <title>`、`URL: https://flow.lanstar.dev/docs/<slug>`、處理後的 Markdown                                          | `text/markdown; charset=utf-8` |
 | `/docs/index.md`                                        | 文件總覽                                                                                                             | 同上                           |
 | `/benchmark.md`                                         | 每台機器：環境、最新一次各 target、test、metric 的 方向、p50、p90 與相對前一次的變化；附原始檔的 GitHub 連結         | 同上                           |
-| `/llms.txt`                                             | 依 [llmstxt.org](https://llmstxt.org) 格式：`# Flow`、摘要、依 Sidebar 分節的 `.md` 連結與描述，最後一節為 Benchmark | `text/plain; charset=utf-8`    |
+| `/modules.md`                                           | Community Modules 的表格：名稱與 id、說明、版本、ABI、授權、原始碼、下載與 SHA-256                                   | 同上                           |
+| `/llms.txt`                                             | 依 [llmstxt.org](https://llmstxt.org) 格式：`# Flow`、摘要、依 Sidebar 分節的 `.md` 連結與描述，最後兩節為 Benchmark 與 Community Modules | `text/plain; charset=utf-8`    |
 | `/llms-full.txt`                                        | 所有文件依 Sidebar 順序串接（不含 Benchmark）                                                                        | 同上                           |
-| `/docs/<slug>`、`/benchmark` 加 `Accept: text/markdown` | 與對應的 `.md` 相同，加 `Vary: Accept`                                                                               | `text/markdown; charset=utf-8` |
+| `/docs/<slug>`、`/benchmark`、`/modules` 加 `Accept: text/markdown` | 與對應的 `.md` 相同，加 `Vary: Accept`                                                                               | `text/markdown; charset=utf-8` |
 
 - 「處理後的 Markdown」已套用 §4.3、§4.4：移除 H1、改寫連結。
 - Accept 判斷用 `fumadocs-core/negotiation` 的 `isMarkdownPreferred`：只有 Markdown 的權重高於 HTML 才回傳 Markdown，瀏覽器的預設 Accept 一律拿到 HTML。
@@ -263,7 +274,7 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 - `autoSubfolderIndex: false` 讓頁面輸出為 `docs/<slug>.html`、`404.html`；預設的 `<path>/index.html` 會讓 `auto-trailing-slash` 把 `/docs/<slug>` 307 到結尾 `/`，也不會產生 `404.html`。
 - 自動探索會把 `benchmark/index.tsx` 另外輸出為 `/benchmark/`，以 `prerender.filter` 排除。
 - `failOnError: true`：任一頁 prerender 失敗即建置失敗。
-- prerender 只會沿頁面連結找頁面，`extraPages` 要補上：所有 `.md`、`/docs/index.md`、`/benchmark.md`、每個 `/benchmark/<baseline>/<target>.json`、`llms*.txt`、`api/search.json`、`sitemap.xml`、`robots.txt`、`404`。
+- prerender 只會沿頁面連結找頁面，`extraPages` 要補上：所有 `.md`、`/docs/index.md`、`/benchmark.md`、`/modules.md`、`/modules.json`、每個 `/benchmark/<baseline>/<target>.json`、`llms*.txt`、`api/search.json`、`sitemap.xml`、`robots.txt`、`404`。
 - `redact()` 用預設 preset，不關任何功能（Dialog、Sheet 需要 portal）。
 - `elkjs`（EPL-2.0 OR GPL-3.0-or-later）以 stub 取代。Mermaid 12 的預設 `layout` 是 `elk`，所以 `mermaid.initialize` 必須設 `layout: "dagre"`（§4.6）；用到 stub 時圖會渲染失敗，由 §10.6 的測試擋下；Mermaid 改用別的路徑匯入 elkjs 時 alias 會失效，由 `src/lib/elk-stub.test.ts` 擋下。
 - `build` script 為 `bun --bun vite build`。`vite` 的 shebang 是 Node，不加 `--bun` 時 prerender 跑在 runner 的 Node 上（`start-static-server-functions` 需 Node ≥ 22.12）。
@@ -273,7 +284,7 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 靜態部署沒有伺服器，client 端換頁時呼叫一般 server function 會失敗。規則：
 
 - route loader 呼叫的 server function 一律加上 `staticFunctionMiddleware`（`@tanstack/start-static-server-functions`，放在最後一個），在 prerender 時把結果存成靜態 JSON。
-- 讀取檔案（`docs/`、`Benchmarks/`、`project.yml`）只在 server function、server route 與 `vite.config.ts` 中進行。
+- 讀取檔案（`docs/`、`Benchmarks/`、`community/`、`project.yml`）只在 server function、server route 與 `vite.config.ts` 中進行。
 - `History/` 與 `docs/` 的解析結果以 `lib/file-memo.ts` 快取到檔案修改為止：prerender 的每個 route 不重複解析，`vite dev` 仍看得到修改。
 - 大型資料（Benchmark 序列、搜尋索引）不經 loader，改由 client 端 fetch 靜態檔。
 - 文件頁不用 server function：loader 直接載入該頁編譯後的 chunk（`lib/doc-modules.ts`），標題與描述取自其 `frontmatter`，換頁只需一個請求。
@@ -289,7 +300,7 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 `worker.ts` 的行為：
 
 1. `*.md`、`/llms*.txt`：從 `ASSETS` 取檔，設定 §8 的 Content-Type。
-2. `/docs`、`/docs/<slug>`、`/benchmark` 且 `isMarkdownPreferred`：改取對應的 `.md`，加上 `Vary: Accept`。
+2. `/docs`、`/docs/<slug>`、`/benchmark`、`/modules` 且 `isMarkdownPreferred`：改取對應的 `.md`，加上 `Vary: Accept`。
 3. 其他：從 `ASSETS` 取檔，加上 `Vary: Accept` 與 `Link: <對應的 .md>; rel="alternate"; type="text/markdown"`。
 
 其他路徑不經過 Worker，直接由 Static Assets 回應；`public/_redirects` 只對這些路徑生效（§7.7）。
@@ -310,5 +321,5 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 
 ### 10.6 測試
 
-- `bun test`：單元測試、`worker.ts`，以及 `docs/compete.md` 與 `History/Compete/` 一致（§7.7）。
-- `bun run e2e`：Playwright 以 `wrangler dev` 服務建置產物，淺色、深色各跑一次。檔名為 `*.e2e.ts`，避免被 `bun test` 載入。檢查每頁無 console 錯誤（含 CSP 違規）、mermaid 有渲染、Benchmark 圖表、搜尋、§8 的協商與 §10.3 的 header。
+- `bun test`：單元測試、`worker.ts`，以及 `docs/compete.md` 與 `History/Compete/` 一致（§7.7）、`community/modules.json` 符合 schema（§6.6）。
+- `bun run e2e`：Playwright 以 `wrangler dev` 服務建置產物，淺色、深色各跑一次。檔名為 `*.e2e.ts`，避免被 `bun test` 載入。檢查每頁無 console 錯誤（含 CSP 違規）、mermaid 有渲染、Benchmark 圖表、搜尋、§8 的協商、§10.3 的 header 與 `/modules.json` 的 ETag。

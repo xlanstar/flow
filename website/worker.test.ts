@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { benchmarkMarkdownUrl, benchmarkUrl, llmsFullUrl, llmsUrl } from "./src/lib/urls";
+import {
+    benchmarkMarkdownUrl,
+    benchmarkUrl,
+    llmsFullUrl,
+    llmsUrl,
+    modulesMarkdownUrl,
+    modulesUrl,
+} from "./src/lib/urls";
 import worker from "./worker";
 
 const markdownType = "text/markdown; charset=utf-8";
@@ -31,6 +38,7 @@ const files = {
     "/docs/architecture.md": { body: "# Architecture", type: "application/octet-stream" },
     "/docs/index.md": { body: "# 文件", type: "application/octet-stream" },
     "/benchmark.md": { body: "# Flow Benchmark", type: "application/octet-stream" },
+    "/modules.md": { body: "# Community Modules", type: "application/octet-stream" },
     "/llms.txt": { body: "# Flow", type: "application/octet-stream" },
 };
 
@@ -62,11 +70,12 @@ describe("worker", () => {
         expect(await response.text()).toBe("# Architecture");
     });
 
-    test("maps /docs and the benchmark page to their Markdown", async () => {
+    test("maps /docs, the benchmark page and the modules page to their Markdown", async () => {
         const { env, fetched } = assets(files);
         await worker.fetch(get("/docs", "text/markdown"), env);
         await worker.fetch(get("/benchmark/", "text/markdown"), env);
-        expect(fetched).toEqual(["/docs/index.md", "/benchmark.md"]);
+        await worker.fetch(get("/modules", "text/markdown"), env);
+        expect(fetched).toEqual(["/docs/index.md", "/benchmark.md", "/modules.md"]);
     });
 
     test("serves HTML to browsers with Vary and a Link to the Markdown", async () => {
@@ -91,7 +100,16 @@ describe("worker", () => {
             assets: { run_worker_first: string[] };
         };
         expect(config.assets.run_worker_first.toSorted()).toEqual(
-            ["/docs", "/docs/*", benchmarkUrl, benchmarkMarkdownUrl, llmsUrl, llmsFullUrl].toSorted(),
+            [
+                "/docs",
+                "/docs/*",
+                benchmarkUrl,
+                benchmarkMarkdownUrl,
+                modulesUrl,
+                modulesMarkdownUrl,
+                llmsUrl,
+                llmsFullUrl,
+            ].toSorted(),
         );
     });
 

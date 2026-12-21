@@ -3,8 +3,8 @@ public import FlowSettingsAPI
 public import Foundation
 import Observation
 
-/// The Modules page's installs, updates, and uninstalls through `ModuleInstaller` (docs/architecture/modules.md#安裝):
-/// `prepare(_:)` checks a module, which installs once the user confirms. The app makes it, so a `.flowmodule` opened
+/// The Modules page's installs, updates, and uninstalls through `ModuleInstaller` (docs/architecture/modules.md#安裝),
+/// and Community Modules: `prepare(_:)` checks a module, which installs once the user confirms. The app makes it, so a `.flowmodule` opened
 /// in Finder reaches it before the settings window opens:
 ///
 /// ```swift
@@ -37,6 +37,14 @@ public final class ModuleInstallModel {
         }
     }
 
+    /// Community Modules, as the page shows it.
+    enum Catalog: Equatable {
+        case loading
+        case loaded([CatalogModule])
+        /// Neither the list nor a cached copy could be read.
+        case failed(ModuleInstallError)
+    }
+
     @ObservationIgnored let installer: any ModuleInstaller
     private(set) var phase = Phase.idle
     /// Set to `nil` to dismiss.
@@ -44,6 +52,8 @@ public final class ModuleInstallModel {
     /// From the last check, less the modules installed or uninstalled since; `nil` before the first check.
     private(set) var updates: [ModuleUpdate]?
     private(set) var isCheckingForUpdates = false
+    /// `nil` until the page first asks for it.
+    private(set) var catalog: Catalog?
     /// Uninstalled while Flow runs: `modules.list` shows them until a restart.
     private(set) var uninstalled: Set<String> = []
     /// The settings window shows the Modules page, then clears it.
@@ -55,6 +65,7 @@ public final class ModuleInstallModel {
     /// Tests await these.
     @ObservationIgnored private(set) var preparation: Task<Void, Never>?
     @ObservationIgnored private(set) var updateCheck: Task<Void, Never>?
+    @ObservationIgnored private(set) var catalogLoad: Task<Void, Never>?
 
     public init(installer: any ModuleInstaller) {
         self.installer = installer
@@ -72,13 +83,24 @@ public final class ModuleInstallModel {
 
     /// Checks the `.flowmodule` at `url`, a file or GitHub URL, for the user to confirm; replaces an install in progress.
     public func prepare(_ url: URL) {
+        prepare { [installer] progress throws(ModuleInstallError) in try await installer.prepare(url, progress: progress) }
+    }
+
+    /// Downloads and checks a module of Community Modules for the user to confirm, as `prepare(_:)` a URL.
+    func prepare(_ module: CatalogModule) {
+        prepare { [installer] progress throws(ModuleInstallError) in try await installer.prepare(module, progress: progress) }
+    }
+
+    private func prepare(
+        _ operation: @escaping @MainActor (@escaping @MainActor (ModuleDownloadProgress) -> Void) async throws(ModuleInstallError) -> PreparedModule
+    ) {
         cancel()
         phase = .preparing(nil)
         preparationCount += 1
         let count = preparationCount
         preparation = Task {
             do throws(ModuleInstallError) {
-                let module = try await installer.prepare(url) { [self] progress in
+                let module = try await operation { [self] progress in
                     guard preparationCount == count, case .preparing = phase else { return }
                     phase = .preparing(progress)
                 }
@@ -146,7 +168,30 @@ public final class ModuleInstallModel {
         }
     }
 
-    /// Asks GitHub for newer releases of the modules installed from there.
+    /// Loads Community Modules unless it has, or is; again after it failed.
+    func loadCatalog() {
+        switch catalog {
+        case .loading, .loaded: return
+        case .failed, nil: break
+        }
+        catalog = .loading
+        catalogLoad = Task {
+            do throws(ModuleInstallError) {
+                catalog = try await .loaded(installer.catalog())
+            } catch {
+                catalog = .failed(error)
+            }
+        }
+    }
+
+    /// What the page offers for `module` given the installed `modules`: `nil` to install it.
+    func installedVersion(of module: CatalogModule, in modules: [PlayerModule]) -> String? {
+        guard !uninstalled.contains(module.id) else { return nil }
+        return modules.first { $0.id == module.id }?.version
+    }
+
+    /// Asks GitHub for newer releases of the modules installed from there, and Community Modules for those installed
+    /// from it.
     func checkForUpdates() {
         guard !isCheckingForUpdates else { return }
         isCheckingForUpdates = true
@@ -172,7 +217,10 @@ public final class ModuleInstallModel {
 
     /// Prepares the newer release, for the user to confirm like any install.
     func install(_ update: ModuleUpdate) {
-        prepare(update.url)
+        switch update.source {
+        case .url(let url): prepare(url)
+        case .catalog(let module): prepare(module)
+        }
     }
 
     func dataFolder(of id: String) -> URL? {

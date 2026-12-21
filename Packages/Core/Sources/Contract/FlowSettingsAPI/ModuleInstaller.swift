@@ -20,7 +20,15 @@ public protocol ModuleInstaller: AnyObject {
     /// Removes the installed version of the module `id`: off now, gone at the next launch. Its data and where it came
     /// from stay.
     func uninstall(_ id: String) throws(ModuleInstallError)
-    /// The modules installed from GitHub whose newest `<id>-<version>.flowmodule` there is newer.
+    /// Downloads `module` from Community Modules, which must be the file the list pins by SHA-256, then checks it as
+    /// `prepare(_:progress:)` does a URL.
+    func prepare(
+        _ module: CatalogModule, progress: @escaping @MainActor (ModuleDownloadProgress) -> Void
+    ) async throws(ModuleInstallError) -> PreparedModule
+    /// Community Modules that this Flow loads, from flow.lanstar.dev, or the copy fetched last when it can't be reached.
+    func catalog() async throws(ModuleInstallError) -> [CatalogModule]
+    /// The modules installed from GitHub whose newest `<id>-<version>.flowmodule` there is newer, and those installed
+    /// from Community Modules that it lists in a newer version.
     func checkForUpdates() async throws(ModuleInstallError) -> [ModuleUpdate]
     /// The module `id`'s data folder, `ModuleContext.storage`, to show in Finder; `nil` while it has none.
     func dataFolder(of id: String) -> URL?
@@ -44,7 +52,7 @@ public struct PreparedModule: Sendable, Equatable {
     public let name: String
     /// SemVer.
     public let version: String
-    /// Where it came from, as `PlayerModule.source`: `file` or `github:<owner>/<repo>`.
+    /// Where it came from, as `PlayerModule.source`: `file`, `github:<owner>/<repo>`, or `catalog`.
     public let source: String
     /// Capabilities it needs from Flow.
     public let requires: [String]
@@ -102,21 +110,58 @@ public struct ModuleDownloadProgress: Sendable, Equatable {
     }
 }
 
-/// An installed module whose GitHub repository has a newer release, which `prepare(_:progress:)` then installs.
+/// A module of Community Modules (docs/architecture/modules.md#community-modules), pinned to one version by the
+/// SHA-256 of its `.flowmodule`.
+public struct CatalogModule: Sendable, Equatable, Identifiable {
+    /// As `PlayerModule.id`.
+    public let id: String
+    public let name: String
+    /// One sentence, in English.
+    public let summary: String
+    /// SemVer.
+    public let version: String
+    /// SPDX license expression.
+    public let license: String
+    public let repository: URL
+    /// The `.flowmodule` to download.
+    public let url: URL
+    /// Of the `.flowmodule` file, lowercase hex.
+    public let sha256: String
+
+    public init(id: String, name: String, summary: String, version: String, license: String, repository: URL, url: URL, sha256: String) {
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.version = version
+        self.license = license
+        self.repository = repository
+        self.url = url
+        self.sha256 = sha256
+    }
+}
+
+/// An installed module with a newer version where it came from, which `ModuleInstaller` then prepares.
 public struct ModuleUpdate: Sendable, Equatable {
+    /// What to prepare.
+    public enum Source: Sendable, Equatable {
+        /// A GitHub release's `.flowmodule` asset, for `prepare(_:progress:)`.
+        case url(URL)
+        /// The version Community Modules lists, for `prepare(_:progress:)`.
+        case catalog(CatalogModule)
+    }
+
     public let id: String
     /// Installed now.
     public let version: String
-    /// The newest `<id>-<version>.flowmodule` on GitHub.
+    /// The newest `<id>-<version>.flowmodule` on GitHub, or Community Modules' version.
     public let newVersion: String
-    /// The release's `.flowmodule` asset.
-    public let url: URL
+    public let source: Source
 
-    public init(id: String, version: String, newVersion: String, url: URL) {
+    public init(id: String, version: String, newVersion: String, source: Source) {
         self.id = id
         self.version = version
         self.newVersion = newVersion
-        self.url = url
+        self.source = source
     }
 }
 
@@ -136,11 +181,13 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
     case noModuleAsset
     /// The GitHub repository or release has more than one module, by id.
     case multipleModules([String])
-    /// GitHub answered with an HTTP error, e.g. 404 for a repository, release, or asset not found, or 403 when rate
-    /// limited.
+    /// GitHub or the download's server answered with an HTTP error, e.g. 404 for a repository, release, or asset not
+    /// found, or 403 when rate limited.
     case httpStatus(Int)
-    /// Reaching GitHub failed, e.g. offline, or its answer did not read.
+    /// Reaching GitHub, Community Modules, or the download's server failed, e.g. offline, or its answer did not read.
     case network(String)
+    /// The download from Community Modules is not the file it pins by SHA-256.
+    case checksumMismatch
     /// The task was cancelled.
     case cancelled
 
@@ -158,8 +205,9 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
             .flowSettingsAPI(
                 "This repository or release has more than one module: \(ids.joined(separator: ", ")). Use the URL of a module’s folder or .flowmodule file."
             )
-        case .httpStatus(let status): .flowSettingsAPI("GitHub returned HTTP \(status).")
-        case .network(let reason): .flowSettingsAPI("GitHub can’t be reached: \(reason)")
+        case .httpStatus(let status): .flowSettingsAPI("The server returned HTTP \(status).")
+        case .network(let reason): .flowSettingsAPI("The server can’t be reached: \(reason)")
+        case .checksumMismatch: .flowSettingsAPI("The download isn’t the file Community Modules lists. Try again later.")
         case .cancelled: .flowSettingsAPI("Canceled.")
         }
     }

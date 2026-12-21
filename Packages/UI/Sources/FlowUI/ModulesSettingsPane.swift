@@ -4,9 +4,9 @@ import FlowSettingsAPI
 import SwiftUI
 
 /// The Modules page: a restart while a module waits for one, a switch per module of `modules.list`, written to
-/// `modules.disabled` in settings.json, then installing third-party modules (docs/architecture/modules.md#安裝), then the
-/// modules' settings panels (`UIPlacement.settingsPanel`), one section each; a panel revoked with its module goes away
-/// (docs/architecture/modules.md#module-ui).
+/// `modules.disabled` in settings.json, then Community Modules and installing third-party modules
+/// (docs/architecture/modules.md#安裝), then the modules' settings panels (`UIPlacement.settingsPanel`), one section
+/// each; a panel revoked with its module goes away (docs/architecture/modules.md#module-ui).
 struct ModulesSettingsPane: View {
     let model: SettingsModel
     let catalog: (any ModuleViewCatalog)?
@@ -28,6 +28,7 @@ struct ModulesSettingsPane: View {
                     .foregroundStyle(.secondary)
             }
             if let install {
+                CommunityModulesSection(install: install, modules: model.player.value(of: .modulesList))
                 ModuleInstallSection(install: install)
             }
             if let catalog {

@@ -9,7 +9,16 @@
         "html_handling": "auto-trailing-slash",
         "not_found_handling": "404-page",
         // Markdown negotiation and Content-Type; other paths skip the Worker.
-        "run_worker_first": ["/docs", "/docs/*", "/benchmark", "/benchmark.md", "/llms.txt", "/llms-full.txt"],
+        "run_worker_first": [
+            "/docs",
+            "/docs/*",
+            "/benchmark",
+            "/benchmark.md",
+            "/modules",
+            "/modules.md",
+            "/llms.txt",
+            "/llms-full.txt",
+        ],
     },
     "routes": [{ "pattern": "flow.lanstar.dev", "custom_domain": true }],
     // Pull request previews (.github/workflows/website-preview.yml).

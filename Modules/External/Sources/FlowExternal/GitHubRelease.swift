@@ -162,38 +162,9 @@ struct GitHubRelease: Sendable {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw Self.failure(error)
+            throw ModuleDownload.failure(error)
         }
-        try Self.check(response)
+        try ModuleDownload.check(response)
         return data
-    }
-
-    /// Downloads `url` to a temporary file, which the caller removes; `progress` as `DownloadProgressReporter` tells it.
-    static func download(
-        _ url: URL, using session: URLSession, progress: @escaping @MainActor (Int64, Int64?) -> Void
-    ) async throws(ExternalModuleInstaller.Failure) -> URL {
-        let file: URL
-        let response: URLResponse
-        do {
-            (file, response) = try await session.download(for: URLRequest(url: url), delegate: DownloadProgressReporter(progress))
-        } catch {
-            throw failure(error)
-        }
-        do {
-            try check(response)
-        } catch {
-            try? FileManager.default.removeItem(at: file)
-            throw error
-        }
-        return file
-    }
-
-    private static func check(_ response: URLResponse) throws(ExternalModuleInstaller.Failure) {
-        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) { throw .httpStatus(status) }
-    }
-
-    private static func failure(_ error: any Error) -> ExternalModuleInstaller.Failure {
-        if error is CancellationError || (error as? URLError)?.code == .cancelled { return .cancelled }
-        return .network(error.localizedDescription)
     }
 }
