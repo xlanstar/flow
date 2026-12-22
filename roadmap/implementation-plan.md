@@ -47,15 +47,12 @@
         8. **多語言 SDK**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`SDK/abi`、副本同步、layout 快照與只追加的檢查、conformance 規格（`SDK/conformance/SPEC.md`）、情境與 `flow-module test`、`flow-module` 的多語言 `init`／`build` 與 runner 隨 `flow-module` 發行已完成（見 [SDK](../docs/architecture/modules.md#sdk)）；Rust SDK（`SDK/rust`）的 5 種媒體元件、`metal4` 節點、SPEC 範例與 crates.io 的發布流程已完成（見 [SDK](../docs/architecture/modules.md#sdk)）；header 偏向 Swift 或不利綁定的設計記到第 9 步，不在此改 ABI。
         9. **凍結 ABI 1**：處理第 8 步記下的項目（Rust SDK：整數常數為無型別的 `#define`，綁定須各自對應所填欄位的型別，如 `FLOW_CHROMA_*` 為 `uint8_t`、`FLOW_TRACK_*` 為 `int32_t`；`passthrough_format` 的 `output->passthrough` 須有效到 `destroy`，SDK 只得為每個名稱保留一份）；`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數、場序與時間格線（`FlowVideoFormat.field_order`、`time_grid`，`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行，外部 demuxer 沒有 `timeGrid`）後凍結，各 SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
     - 官方模組（`github.com/xlanstar/flow-modules`，設計見[官方模組](architecture.md#官方模組)）：依序進行；第 1～4 步在凍結 ABI 1 之前完成，發現的 SDK 問題記到「第三方模組」第 9 步。
-        1. **建立 repository**：把 `flow-module-anime4k`（本機的獨立專案，未發布）連同歷史搬入 `flow-modules` 的 `Anime4K/`。
-        2. **Anime4K**（`dev.lanstar.anime4k`）：23 個 shader 已改寫為 Metal 並與 mpv 比對，Mode A（HQ）以固定節點註冊。其餘：
-            - 跟上 SDK：plugin 已由 `FlowModuleShaders` 改名為 `FlowMetalLibrary`，現在建置失敗；另補 `moduleAliases`。
-            - 固定節點改為一個 Display 節點類型，參數為模式（A、B、C、A+A、B+B、C+A）與品質（HQ、Fast）。
-            - 重跑與 mpv 的比對，並在 Flow 中實際播放，量各模式每幀的 GPU 時間。
-        3. **CI**：以已發行的 SDK 與 Flow 的 `main` 各建置、測試一次。
+        1. **建立 repository**：本機已建立並含歷史，尚未推送；CI 對 Flow 的 `main` 建置，故先推送 Flow。
+        2. **Anime4K**（`dev.lanstar.anime4k`）：已完成，官方 12 種組合為一個節點類型的 `mode` 與 `quality`；未在 Flow.app 實際播放。
+        3. **CI**：已完成（`scripts/check.sh`，CI 與本機共用），未在 GitHub 執行過；SDK 0.3.0 發行後在 matrix 加上已發行的 SDK。
         4. **發布**：待 Flow 與 SDK 發行新版（0.1.0 沒有 Display 節點），之後發 release 並加入 `community/modules.json`；同時在清單與官網標示官方模組。
-        5. **ArtCNN**（`dev.lanstar.artcnn`）：把 Anime4K 的轉換腳本改為共用，選定收錄的模型與大小，確認授權，與 mpv 比對並量 GPU 時間。結果用來決定 AI-01 是否仍需 Core ML 的實作。
-        6. **補幀**（AI-04）：先研究，再排程。比較 DRBA、RIFE 等的程式碼與模型授權、能否轉為 Core ML 或 Metal、在 M 系列上能否即時（1080p 24 → 60、120 fps）與記憶體用量。可行時設計[時間窗與改幀率](architecture.md#metal)與[輸出幀率](architecture.md#時間)，核心與 `FlowMetal` 支援後開放給 SDK；演算法與模型優先放在 `flow-modules`，AI-04 要求不需安裝即可使用時才內建。
+        5. **ArtCNN**（`dev.lanstar.artcnn`）：已完成，C4F16、C4F32 與其 DS、DN；1080p 放大到 2160p 在 M4 Max 每幀 2.8 ms、11.5 ms。未在 Flow.app 實際播放，也未在其他晶片量測。
+        6. **補幀**（AI-04）：原型（DistilDRBA v2_lite，Metal kernel、半精度）證實即時可行：M4 Max 的 1080p 每張合成幀 2.0 ms，24 → 60 fps 約佔 GPU 10%（滿頻），記憶體 109～148 MB；依算力推算 M4 約 40%、M1 約 61%。以抽掉的幀比對時，畫質在 10 個情境中有 8 個不如 RIFE 4.22 lite（推算約佔 38%）。下一步：以同一組 kernel 移植 RIFE 4.22 lite，兩者在實際播放中以眼睛比較後選定；之後設計[時間窗與改幀率](architecture.md#metal)與[輸出幀率](architecture.md#時間)，核心與 `FlowMetal` 支援後開放給 SDK。演算法與模型優先放在 `flow-modules`，AI-04 要求不需安裝即可使用時才內建。原版 DRBA、GMFSS 含限學術用途的 softsplat，不採用；Apple 的 `VTLowLatencyFrameInterpolation` 只有 2、4 倍，無法均勻輸出 60 fps。
     - 網路來源的後續（PLAY-05 已勾選，見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)；HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)，帳號見[平台整合](architecture.md#平台整合)，SMB 與 WebDAV 的實機驗證見[待實機驗證](#待實機驗證)）：
         - `PacketSource` 的 demux 快取（見[狀態機與 Seek](architecture.md#狀態機與-seek)）：目前前向只有 `HTTPSource` 的 16 MiB、`SMBSource` 的 3 個區塊與各軌的 packet ring，往回超出保留的範圍即重新請求。
         - ADTS `.aac` 的 seek 從已記錄的幀往後讀到目標（見 [FFmpeg](../docs/architecture/modules.md#ffmpeg)），網路來源上遠的目標要讀很久，改為依位元率估計位置、再往後讀校正。
@@ -68,7 +65,7 @@
         - Deinterlace／IVTC 節點（VID-10）：前置已完成（場序與 soft telecine 見[核心協定](../docs/architecture/engine.md#核心協定)；VideoToolbox 不硬解交錯式 H.264，由 FFmpeg 軟解）。其後：
             - Soft telecine 改為影片時間：現依場的格線（`timeGrid`，59.94 Hz）以 3:2 顯示；改為輸出均勻的 24000/1001 PTS、去掉 `timeGrid` 後，在 24／120 Hz 上每幀等長。需 `FlowModuleAPI` 的共用時間軸（`FlowFFmpeg`、`FlowVideoToolbox` 共用）與混合內容（如廣告為 29.97i）時重新錨定；開檔時的偵測已有（見[核心協定](../docs/architecture/engine.md#核心協定)），Matroska（索引只有關鍵幀）與 HLS 尚未偵測。
             - HEVC 以場為畫面（`field_seq_flag`）時每場解成一張半高的畫面，待節點配對成幀；沒有樣本，未驗證。
-    - AI-01～03、VID-07：Frame Graph 已就緒，可開始；AI-01 待 ArtCNN 模組的畫質與耗時（見「官方模組」）再決定做法；Governor（AI-03）依各段與 Display 節點的計時決定品質層級。
+    - AI-01～03、VID-07：Frame Graph 已就緒，可開始；AI-01 的即時超解析已有 ArtCNN 模組（見「官方模組」），是否另做 Core ML 的較大模型待決定；Governor（AI-03）依各段與 Display 節點的計時決定品質層級。
 3. **合成成本優化**（不用 AVPlayer、`AVSampleBufferDisplayLayer`，原因與數據見 [Presenter](architecture.md#presenter)；量測見[合成](../docs/benchmark.md#合成)）：`MetalLayerPresenter` 的畫面每幀由 `WindowServer` 以 GPU 合成（M4 Max、1280×720 pt：1080p24 約 1.75%、4K HDR10 60p 約 4.5%），QuickTime Player 則由顯示硬體直接疊合、幾乎為 0。逐項以探針 A/B，`WindowServer` GPU、GPU 能耗與 DRAM 頻寬下降，且 pass 數、pacing 與畫質不退步才採用；不擋「逐步擴展」。
     - **探針**：`Compositing` 已有 `--engine`、`--fullscreen`；另加 `CAMetalLayer` 的 drawable 格式、寫入方式與尺寸變體，並以 IOReport 免 root 讀 GPU 能耗（`Energy Model`）與 GPU 的 DRAM 頻寬（`PMP`／`DCS BW` 的 `AGX`；顯示、解碼等硬體的頻寬需 root）。
     - **全螢幕**：控制列、OSD 出現時是否仍直接疊合（全螢幕的結果見[合成](../docs/benchmark.md#合成)）。
@@ -100,6 +97,7 @@
 
 ### 效能與量測
 
+- **`Metal4DisplayPipeline.render.sampled` 的配置次數會浮動**：同一個 build 的 p0 為 4 或 6（`e812c35` 與 `d819c18` 各跑 6 次，分布相同），門檻為 0 故 `micro` 時常誤報；找出偶爾多出的 2 次，或改 gate p50。
 - **PERF-02 的餘裕**：`warm` 的 `firstFrame` p90 約 286 ms（預算 300，M4 Max），與 ScreenCaptureKit 量到的上屏時間相差約 10 ms。p50 分段：dyld 到 `Activate` 約 76 ms；模組啟用到影片 view 進入視窗約 120 ms，多為 AppKit 與 SwiftUI（主選單約 20 ms、建立視窗約 20 ms）；`History` 約 14 ms，查詢本身約 1 ms，其餘是 main actor 在做視窗的第一次 CA commit，預先開啟 store 無效；`Load` 到第一次 `Render` 約 20 ms，其中 VideoToolbox 建 HEVC session 與 `AVAudioEngine` 的 output 並行、各約 7～8 ms，只縮短其一無效（HEVC warm-up 加上不等音訊輸出再 bind）；`Render` 到上屏約 25 ms。不在首幀路徑上：bind 前調整視窗（第一次 `Render` 等的是 vsync）、延後建立控制列（在首幀上屏之後）、Effects 縮放器的準備（此情境不發生）。
 - **`279996b` 之後的退步（未完成，續查）**：`cff31fa` 的 `open-2160p60-hevc-hdr10` 已以 `fc04cf3`（worker 在量測前啟動 VideoToolbox，`5144175` 起）與 `799baf7`（offscreen presenter 的首幀如 `MetalLayerPresenter`，`ecc420f` 起）修正，同機 A/B 的 `open` 54.7／54.7 ms、`firstFrame` 101.6／102.0 ms（`279996b` 對修正後）。對 History 其餘的增量來自本機：新行程第一次呼叫 Core Audio HAL 約 50 ms（幾乎都在等 `coreaudiod`，其中兩次 `tccd` 查詢各 12～15 ms），`279996b` 本身現在 `open` 54～58 ms（History 33.8 ms），重記 baseline 即吸收。剩下：
     - 指令（同機 A/B，`279996b` → `cff31fa`，三輪皆同）：`MockFrameSegment.next` 1516 → 1550、`FrameReorder.receive` 2726 → 2761、`RenderLoop.catchUp` 1497 → 1516、`SyntheticDecoder.decode.direct` 857 → 867、`DisplayProgram.uniforms` 240.1 → 246.2、`DisplayGraph.compile` 9911 → 9983。已知的 overhead：`FrameFields.progressive` 是跨 module 的 `static let`，`VideoFrame.init` 的預設參數、`PictureParser.picture`、`VTVideoDecoder.decode`、`FrameSinkBridge.push` 等每次都呼叫它的 addressor 並為此保存暫存器（`FrameReorderProbe.announce` 由 22 增為 39 條）；改為 `@inlinable` 的計算屬性（連同 `init`）後重量。`MockFrameSegment.next` 另有 `39bd60d` 的兩個 atomic，可把 epoch 改為 atomic、只在 `failsAtFrame` 時計數 pull、`MockRootSource` 的位置改為 atomic，省去每幀三次上鎖。`DisplayProgram.uniforms` 的函式本身逐條相同，差異在 benchmark 的 closure，未查明。
