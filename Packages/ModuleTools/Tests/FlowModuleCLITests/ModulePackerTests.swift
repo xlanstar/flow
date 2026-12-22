@@ -28,6 +28,20 @@ struct ModulePackerTests {
         try run("/usr/bin/codesign", ["--verify", "--strict", bundle.binary.path])
     }
 
+    /// `pack` leaves the binary's symbols, as it may be a debug build; `build` strips only the copy.
+    @Test func stripsOnlyTheCopyOfABuild() throws {
+        let directory = try TemporaryDirectory()
+        let source = moduleSource(calling: "helper") + "\n__attribute__((noinline, visibility(\"hidden\"))) int helper(void) { return 0; }"
+        let binary = try directory.compile(source, to: "Packed.dylib", arguments: ["-g"])
+        var packer = try ModulePacker(binary: binary, manifest: directory.writeManifest())
+        let bundle = try packer.makeBundle(at: directory.url("bundle"))
+        #expect(try Symbols(of: bundle.binary).localFunctions == ["_helper"])
+        packer.stripsLocalSymbols = true
+        let stripped = try packer.makeBundle(at: directory.url("stripped"))
+        #expect(try Symbols(of: stripped.binary).localFunctions.isEmpty)
+        #expect(try Symbols(of: binary).localFunctions == ["_helper"])
+    }
+
     @Test func copiesResourcesAndFrameworks() throws {
         let directory = try TemporaryDirectory()
         let helper = try directory.compile(

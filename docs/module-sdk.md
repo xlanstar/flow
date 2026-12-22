@@ -680,6 +680,7 @@ flow-module test     # 或 flow-module test <檔案>
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
 - `run` 與 `install` 以 `--app` 指定 Flow.app。
 - `build` 把專案根目錄的 `LICENSE`、`LICENSE.txt` 或 `LICENSE.md` 放進 `Contents/Resources/`：MIT 等授權要求每份副本附上聲明，模組帶有第三方的程式碼或權重時，把它們的聲明也寫進去。`pack` 以 `--resources` 放入。
+- `build` 以 `strip -x` 去掉打包的 dylib 的 local symbol（建置系統的輸出不變），Swift 的約小一半，並把符號留在旁邊的 `<id>-<version>.dSYM`。使用者的 crash report 只有模組內的位移（`libHello.dylib` 那行 `+` 之後的數字），以 `atos -arch arm64 -o <id>-<version>.dSYM -offset $(printf 0x%x <位移>)`（位移須為十六進位）查出函式，建置時有除錯資訊者（SwiftPM 預設有）另有檔名與行號。重新建置同一版本會取代它，所以發布時與 `.flowmodule` 一起保存，但不必附到 release。`pack` 不 strip，可用於 debug 建置的 dylib。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。
 
 `verify` 檢查以下各項；Flow 以 `--module` 載入時只檢查 `abi` 與 `requires`，自行打包的 bundle 發布前請先跑 `verify`。

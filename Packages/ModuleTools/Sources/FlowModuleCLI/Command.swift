@@ -90,6 +90,8 @@ enum Command: String, CaseIterable {
             flowmodule.json and LICENSE (or LICENSE.txt, LICENSE.md) into .build/flow-module/<id>-<version>.flowmodule,
             replacing those of other versions.
 
+            The packed library has no local symbols: <id>-<version>.dSYM next to it keeps them, to symbolicate crash reports.
+
               --package-path <dir>   The project (default: .)
               --product <name>       The dynamic library, if the project has several
               --output <file>        Where to write the .flowmodule

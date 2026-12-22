@@ -12,6 +12,9 @@ struct TemplateBuild {
     let binary: String
     /// The packed binary's bytes.
     let binaryData: Data
+    /// The packed binary's symbols and UUID, and those `build` kept for crash reports.
+    let symbols: Symbols
+    let keptSymbols: Symbols
     let verifiedName: String
     let entries: [String]
 
@@ -22,6 +25,9 @@ struct TemplateBuild {
         self.bundle = bundle.url
         binary = bundle.binary.lastPathComponent
         binaryData = try Data(contentsOf: bundle.binary)
+        symbols = try Symbols(of: bundle.binary)
+        let dSYM = "\(bundle.manifest.id)-\(bundle.manifest.version).dSYM/Contents/Resources/DWARF/\(bundle.binary.lastPathComponent)"
+        keptSymbols = try Symbols(of: archive.deletingLastPathComponent().appending(path: dSYM))
         verifiedName = try ModuleVerifier.verify(archive).name
         entries = try ModuleArchive.entries(of: archive).map(\.name)
     }

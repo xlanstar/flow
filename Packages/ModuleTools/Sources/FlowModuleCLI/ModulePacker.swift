@@ -18,6 +18,9 @@ struct ModulePacker: Equatable {
     var binary: URL
     var manifest: URL
     var contents = BundleContents()
+    /// Strips the copy of `binary` of its local symbols, which only crash reports and debuggers use; exported ones, and the
+    /// ObjC and Swift metadata, which are not symbols, stay.
+    var stripsLocalSymbols = false
 
     /// Reads and checks the manifest.
     static func readManifest(_ url: URL) throws(ToolError) -> ModuleManifest {
@@ -52,7 +55,6 @@ struct ModulePacker: Equatable {
         let contentsDirectory = directory.appending(path: "Contents", directoryHint: .isDirectory)
         let module = contentsDirectory.appending(path: "MacOS/\(binary.lastPathComponent)")
         let frameworksDirectory = contentsDirectory.appending(path: "Frameworks", directoryHint: .isDirectory)
-        let resourcesDirectory = contentsDirectory.appending(path: "Resources", directoryHint: .isDirectory)
         do {
             try? files.removeItem(at: directory)
             try files.createDirectory(at: module.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -62,20 +64,27 @@ struct ModulePacker: Equatable {
             for framework in frameworks {
                 try files.copyItem(at: framework, to: frameworksDirectory.appending(path: framework.lastPathComponent))
             }
-            if let resources = contents.resources { try files.copyItem(at: resources, to: resourcesDirectory) }
-            if !resourceFiles.isEmpty { try files.createDirectory(at: resourcesDirectory, withIntermediateDirectories: true) }
-            for file in resourceFiles {
-                // Such as the LICENSE of a repository's root, linked from each module's folder.
-                try files.copyItem(at: file.resolvingSymlinksInPath(), to: resourcesDirectory.appending(path: file.lastPathComponent))
-            }
+            try copyResources(resourceFiles, to: contentsDirectory.appending(path: "Resources", directoryHint: .isDirectory))
         } catch {
             throw ToolError("cannot write \(directory.path): \(error.localizedDescription)")
         }
+        if stripsLocalSymbols { try Tool.run("/usr/bin/strip", ["-x", module.path]) }
         // Re-signed after the copy, which a build may have changed (or never signed); dependencies before the binary.
         for file in frameworks.map({ frameworksDirectory.appending(path: $0.lastPathComponent) }) + [module] {
             try Tool.run("/usr/bin/codesign", ["--force", "--sign", "-", file.path])
         }
         return try Self.validate(directory, for: host)
+    }
+
+    /// Copies `contents.resources` as `directory`, and `resourceFiles` into it.
+    private func copyResources(_ resourceFiles: [URL], to directory: URL) throws {
+        let files = FileManager.default
+        if let resources = contents.resources { try files.copyItem(at: resources, to: directory) }
+        if !resourceFiles.isEmpty { try files.createDirectory(at: directory, withIntermediateDirectories: true) }
+        for file in resourceFiles {
+            // Such as the LICENSE of a repository's root, linked from each module's folder.
+            try files.copyItem(at: file.resolvingSymlinksInPath(), to: directory.appending(path: file.lastPathComponent))
+        }
     }
 
     /// Packs into `output`, or `<id>-<version>.flowmodule` in `defaultDirectory`; returns the bundle and the archive.

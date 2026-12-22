@@ -46,6 +46,7 @@
 - `flow-module init` 建立的 Swift 模組以 `moduleAliases` 依模組 id 為 SDK 改名：同時載入多個 Swift 模組時不再出現「Class … is implemented in both」的警告，10 個模組的啟用由約 17 ms 縮短為 7 ms。`flow-module build` 遇到未改名的 Swift 模組時警告，並印出要補的設定
 - `flow-module` 每次呼叫 `ditto`、`codesign`、`swift`、`cargo` 等工具後不再多等約 65 ms：`verify` 約快 4 倍、`pack` 約快 3 倍，Cargo 專案未變更時的 `build` 約快 2.5 倍；`checksum` 大檔時的記憶體用量降為約二十分之一
 - `flow-module build` 把專案根目錄的 `LICENSE`（或 `LICENSE.txt`、`LICENSE.md`）放進 `.flowmodule`，使每份副本都附上授權聲明；`verify` 在模組沒有它時警告，列入 Community Modules 則必須有
+- `flow-module build` 去掉模組 dylib 的 local symbol，Swift 模組約小一半，並把符號留在 `.build/flow-module/<id>-<version>.dSYM`，供查出 crash report 中的函式（見 `docs/module-sdk.md#建置與打包`）
 - `flow_module.h` 的 `FLOW_STR` 改為可直接作引數的運算式（C 不再需要 `(FlowStr)` 轉型，原寫法無法編譯）；說明改以 C 的語意撰寫，開頭附註冊的範例
 - 模組的字幕 capability 改名為 `subtitle.decoder`（`FLOW_CAP_SUBTITLE_DECODER`、Swift `.subtitleDecoder`、Rust `Capability::SUBTITLE_DECODER`）；Flow 拒絕註冊時說明修法（缺的是 Flow 還是模組的 `uses`、id 須以哪個前綴開頭、vtable 的 `size` 未設），錯誤代碼以名稱顯示，如 `(incompatible)`
 - MCP `status` 的 `modules.list` 列出第三方模組的版本（`version`）、來源（`source`）與偏好順序（`placement`）

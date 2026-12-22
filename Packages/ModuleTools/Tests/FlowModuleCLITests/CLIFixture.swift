@@ -60,19 +60,39 @@ func moduleSource(entry: Bool = true, calling function: String? = nil) -> String
     """
 }
 
-/// Runs `executable`; throws its standard error if it fails.
-func run(_ executable: String, _ arguments: [String], in directory: URL? = nil) throws {
+/// What nm and dwarfdump list of a Mach-O file.
+struct Symbols {
+    /// Functions only crash reports name, `t` in nm.
+    let localFunctions: Set<String>
+    let uuid: String
+
+    init(of file: URL) throws {
+        let lines = try run("/usr/bin/nm", [file.path]).split(separator: "\n").map { $0.split(separator: " ") }
+        localFunctions = Set(lines.filter { $0.count == 3 && $0[1] == "t" }.map { String($0[2]) })
+        // UUID: <uuid> (arm64) <path>
+        uuid = try String(run("/usr/bin/dwarfdump", ["--uuid", file.path]).split(separator: " ")[1])
+    }
+}
+
+/// Runs `executable` and returns its standard output; throws its standard error if it fails.
+@discardableResult
+func run(_ executable: String, _ arguments: [String], in directory: URL? = nil) throws -> String {
     let process = Process()
     process.executableURL = URL(filePath: executable)
     process.arguments = arguments
     process.currentDirectoryURL = directory
     let errors = Pipe()
     process.standardError = errors
-    process.standardOutput = FileHandle.nullDevice
+    // A file, which a tool that also fills the errors' pipe never blocks on.
+    let outputFile = FileManager.default.temporaryDirectory.appending(path: "FlowModuleCLITests-\(UUID().uuidString).log")
+    FileManager.default.createFile(atPath: outputFile.path, contents: nil)
+    defer { try? FileManager.default.removeItem(at: outputFile) }
+    process.standardOutput = try FileHandle(forWritingTo: outputFile)
     try process.run()
-    let output = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     process.waitUntilExit()
-    guard process.terminationStatus == 0 else { throw FixtureError(message: "\(executable) \(arguments.first ?? ""): \(output)") }
+    guard process.terminationStatus == 0 else { throw FixtureError(message: "\(executable) \(arguments.first ?? ""): \(message)") }
+    return try String(decoding: Data(contentsOf: outputFile), as: UTF8.self)
 }
 
 struct FixtureError: Error, CustomStringConvertible {

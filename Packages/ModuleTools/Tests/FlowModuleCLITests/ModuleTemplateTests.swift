@@ -312,12 +312,15 @@ struct ModuleTemplateTests {
         }
     }
 
-    /// Expects `built` where `build` puts it, with `binary`, and verified.
+    /// Expects `built` where `build` puts it, with `binary`, verified, and without the local symbols, which its `.dSYM` has.
     private func expectBuild(_ built: TemplateBuild, binary: String) {
         #expect(built.archive == built.project.appending(path: ".build/flow-module/com.example.template-0.1.0.flowmodule"))
         #expect(built.bundle == built.project.appending(path: ".build/flow-module/com.example.template").standardizedFileURL)
         #expect(built.binary == binary)
         #expect(built.verifiedName == "Hello Av1")
+        #expect(built.symbols.localFunctions.isEmpty)
+        #expect(!built.keptSymbols.localFunctions.isEmpty)
+        #expect(built.keptSymbols.uuid == built.symbols.uuid)
     }
 
     /// A shader that includes the Shader ABI and a header of its own `Shaders/Include/`.

@@ -38,6 +38,7 @@ struct PackageBuilder: Equatable {
     /// versions there; returns the bundle, left in `.build/flow-module/<id>/`, and the archive. The `.metallib` files go
     /// into `Contents/Resources/`: those of the SwiftPM product's targets' resource bundles, such as `FlowMetalLibrary`'s,
     /// or else the project's `Shaders/*.metal` compiled into `<library>.metallib`; and so does the project's LICENSE.
+    /// The bundle's binary has no local symbols; `writeSymbols` keeps them.
     func build(output: URL?, host: HostSupport = .flow) throws(ToolError) -> (bundle: ModuleBundle, archive: URL) {
         let manifestURL = packagePath.appending(path: Self.manifestName)
         // Before the build, which takes longer than a bad manifest needs to fail.
@@ -60,7 +61,8 @@ struct PackageBuilder: Equatable {
             contents.metalLibraries += try compileShaders(binary)
         }
 
-        let packer = ModulePacker(binary: binary, manifest: manifestURL, contents: contents)
+        try writeSymbols(of: binary, manifest: manifest)
+        let packer = ModulePacker(binary: binary, manifest: manifestURL, contents: contents, stripsLocalSymbols: true)
         let bundle = try packer.makeBundle(at: self.output.appending(path: manifest.id, directoryHint: .isDirectory), host: host)
         let archive = output ?? Self.archiveURL(for: bundle.manifest, in: packagePath)
         if output == nil { removeArchives(of: manifest.id) }
@@ -71,6 +73,19 @@ struct PackageBuilder: Equatable {
     /// Where `build` writes the archive of `manifest` for the project at `directory`.
     static func archiveURL(for manifest: ModuleManifest, in directory: URL) -> URL {
         ModulePacker.archiveURL(for: manifest, in: directory.appending(path: outputDirectory, directoryHint: .isDirectory))
+    }
+
+    /// Keeps the symbols `build` strips as `.build/flow-module/<id>-<version>.dSYM`, by which a crash report of that build is
+    /// symbolicated; those of other versions stay. Without debug information, it has the names of functions only.
+    private func writeSymbols(of binary: URL, manifest: ModuleManifest) throws(ToolError) {
+        let symbols = output.appending(path: "\(manifest.id)-\(manifest.version).dSYM", directoryHint: .isDirectory)
+        do {
+            try? FileManager.default.removeItem(at: symbols)
+            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        } catch {
+            throw ToolError("cannot write \(symbols.path): \(error.localizedDescription)")
+        }
+        try Tool.run("/usr/bin/dsymutil", [binary.path, "-o", symbols.path])
     }
 
     /// What to add when `binary` has FlowModuleSDK's classes under the SDK's own name, as a project from before `init`
