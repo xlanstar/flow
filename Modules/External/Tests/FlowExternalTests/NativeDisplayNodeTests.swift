@@ -77,6 +77,7 @@ struct NativeDisplayNodeTests {
         ]
         let context = NodeContext(
             hook: .postKernel,
+            sourceSize: PixelSize(width: 640, height: 360),
             scaledSize: PixelSize(width: 1920, height: 1080),
             properties: properties,
             sourcePeak: 1000,
@@ -86,6 +87,7 @@ struct NativeDisplayNodeTests {
         let json = try JSONSerialization.jsonObject(with: Data(context.abiJSON().utf8)) as? NSDictionary
         let expected: NSDictionary = [
             "hook": "post-kernel",
+            "sourceSize": ["width": 640, "height": 360],
             "scaledSize": ["width": 1920, "height": 1080],
             "properties": properties.mapValues(\.jsonObject),
             "sourcePeak": 1000,
@@ -98,7 +100,7 @@ struct NativeDisplayNodeTests {
     }
 
     @Test func contextOutsideJSONFails() {
-        let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 1, height: 1), properties: ["x": .double(.nan)])
+        let context = NodeContext(hook: .main, size: PixelSize(width: 1, height: 1), properties: ["x": .double(.nan)])
         #expect(throws: NativeModuleError.invalid("the node context is not valid JSON")) { try context.abiJSON() }
     }
 
@@ -168,7 +170,7 @@ struct NativeDisplayNodeTests {
         let library = fixture.bundle.url.appending(path: "Contents/Resources/Invert.metallib")
         #expect(fixture.text("library") == library.path(percentEncoded: false))
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
-        let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2))
+        let context = NodeContext(hook: .main, size: PixelSize(width: 2, height: 2))
         #expect(try registrar.node("com.example.synthetic.invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: library)
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
@@ -192,10 +194,8 @@ struct NativeDisplayNodeTests {
             transform: TextureTransform(offset: SIMD2(0, 0.125))
         )
         let context = NodeContext(
-            hook: .scaled,
-            scaledSize: PixelSize(width: 1280, height: 720),
-            properties: ["com.example.strength": .int(40)],
-            bindings: [.main: input]
+            hook: .scaled, sourceSize: PixelSize(width: 640, height: 360), scaledSize: PixelSize(width: 1280, height: 720),
+            properties: ["com.example.strength": .int(40)], bindings: [.main: input]
         )
         let textures = try registrar.node("com.example.synthetic.probe").configure(input: input, context: context)
         #expect(textures == NodeTextures(
@@ -220,7 +220,7 @@ struct NativeDisplayNodeTests {
     @Test func moreScratchTexturesThanRoomFail() async throws {
         let (_, registrar) = try await Self.activate()
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 33, height: 4), pixelFormat: .rgba16Float))
-        let context = NodeContext(hook: .scaled, scaledSize: input.texture.size, bindings: [.main: input, .native: input])
+        let context = NodeContext(hook: .scaled, size: input.texture.size, bindings: [.main: input, .native: input])
         #expect(throws: NativeModuleError.invalid("33 scratch textures, room for 32")) {
             try registrar.node("com.example.synthetic.probe").configure(input: input, context: context)
         }
@@ -264,7 +264,7 @@ struct NativeDisplayNodeTests {
         let failure = NativeModuleError.prepareFailed("broken on purpose (failed)")
         #expect(throws: failure) { try broken.prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
-        #expect(throws: failure) { try broken.configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
+        #expect(throws: failure) { try broken.configure(input: spec, context: NodeContext(hook: .main, size: spec.texture.size)) }
         #expect(throws: failure) { try broken.prepare(device: device) }
         #expect(fixture.counter("broken_prepare") == 1)
         #expect(failure.description == "prepare failed: broken on purpose (failed)")
@@ -299,7 +299,7 @@ struct NativeDisplayNodeTests {
         let probe = try #require(registrar.node("com.example.synthetic.probe") as? any Metal4ShaderNode)
         func configure(width: Int) throws -> NodeTextures {
             let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: width, height: 4), pixelFormat: .rgba16Float))
-            return try probe.configure(input: input, context: NodeContext(hook: .scaled, scaledSize: input.texture.size))
+            return try probe.configure(input: input, context: NodeContext(hook: .scaled, size: input.texture.size))
         }
         var first: NodeTextures? = try configure(width: 8)
         let second = try configure(width: 16)
@@ -396,7 +396,7 @@ extension NativeDisplayNodeTests {
         let failure = NativeModuleError.prepareFailed("\(reason) (failed)")
         #expect(throws: failure) { try node.prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
-        #expect(throws: failure) { try node.configure(input: spec, context: NodeContext(hook: .scaled, scaledSize: spec.texture.size)) }
+        #expect(throws: failure) { try node.configure(input: spec, context: NodeContext(hook: .scaled, size: spec.texture.size)) }
         #expect(throws: failure) { try node.prepare(device: device) }
         #expect(stub.prepares.load(ordering: .relaxed) == 1)
     }
@@ -464,5 +464,12 @@ final class NodeHolder: @unchecked Sendable {
     func release() -> Bool {
         nodes = []
         return !Thread.isMainThread
+    }
+}
+
+extension NodeContext {
+    /// A source of `size` that fills the output.
+    init(hook: Hook, size: PixelSize, properties: [String: PropertyValue] = [:], bindings: [DisplayTextureName: NodeSpec] = [:]) {
+        self.init(hook: hook, sourceSize: size, scaledSize: size, properties: properties, bindings: bindings)
     }
 }

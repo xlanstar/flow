@@ -128,13 +128,13 @@ struct PlaneHookTests {
         }
     }
 
-    @Test("A plane's nodes and bindings read it in its channels, decoded or not")
-    func planeInputFormats() throws {
+    @Test("Nodes know the source's size, whatever nodes before them wrote, and a plane's channels, decoded or not")
+    func contextAndInputs() throws {
         let doubled = PixelSize(width: 3840, height: 2160)
         func node(_ id: String, at hook: Hook, reads expected: TextureFormat, output: PixelSize) -> StubNode {
             StubNode(id, at: hook, bindings: hook == .plane(.luma) ? [] : [.luma]) { input, context in
                 let isLuma = hook == .plane(.luma) || context.bindings[.luma]?.texture == TextureSpec(size: doubled, pixelFormat: .r16Float)
-                guard input.texture.pixelFormat == expected, isLuma else { throw StubNode.Failure() }
+                guard context.sourceSize == Self.source, input.texture.pixelFormat == expected, isLuma else { throw StubNode.Failure() }
                 return NodeSpec(texture: TextureSpec(size: output, pixelFormat: expected))
             }
         }

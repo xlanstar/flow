@@ -40,6 +40,7 @@ struct SDKDisplayNodeTests {
         // Every kind of value, as Flow encodes it; configure gets them all, the scheduler's filter aside.
         let context = NodeContext(
             hook: .scaled,
+            sourceSize: PixelSize(width: 1920, height: 1080),
             scaledSize: PixelSize(width: 1280, height: 720),
             properties: [
                 "com.example.strength": .int(40), "double": .double(0.5), "whole": .double(2), "bool": .bool(true),
@@ -61,7 +62,7 @@ struct SDKDisplayNodeTests {
             ]
         ))
         #expect(module.fixture.text("probe_context") == [
-            "input 640x360 rg32Float 0.0,0.125", "hook scaled scaled 1280x720",
+            "input 640x360 rg32Float 0.0,0.125", "hook scaled source 1920x1080 scaled 1280x720",
             #"properties array=[int(1),string("a")] bool=bool(true) com.example.strength=int(40) double=double(0.5) "#
                 + #"null=null size={height:int(9),width:int(7)} string=string("s") time=double(1.5) whole=int(2)"#,
             "peaks 1000.0 203.5", "MAIN 320x180 rg16Float 0.5,-0.25",
@@ -86,7 +87,7 @@ struct SDKDisplayNodeTests {
         let library = module.fixture.bundle.url.appending(path: "Contents/Resources/Invert.metallib")
         #expect(module.fixture.text("library") == library.path(percentEncoded: false))
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
-        let context = NodeContext(hook: .main, scaledSize: spec.texture.size)
+        let context = NodeContext(hook: .main, size: spec.texture.size)
         #expect(try module.node("invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: library)
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: "no Invert.metallib")) {
@@ -110,7 +111,7 @@ struct SDKDisplayNodeTests {
         let failure = NativeModuleError.prepareFailed("broken on purpose (failed)")
         #expect(throws: failure) { try module.node("broken").prepare(device: device) }
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
-        #expect(throws: failure) { try module.node("broken").configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
+        #expect(throws: failure) { try module.node("broken").configure(input: spec, context: NodeContext(hook: .main, size: spec.texture.size)) }
         #expect(module.fixture.counter("broken_prepare") == 1)
     }
 

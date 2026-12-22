@@ -378,8 +378,10 @@ impl ShaderNode for ProbeNode {
             &[
                 format!("input {}", describe_spec(input)),
                 format!(
-                    "hook {} scaled {}x{}",
+                    "hook {} source {}x{} scaled {}x{}",
                     swift_case(format!("{:?}", context.hook)),
+                    context.source_size.width,
+                    context.source_size.height,
                     context.scaled_size.width,
                     context.scaled_size.height
                 ),

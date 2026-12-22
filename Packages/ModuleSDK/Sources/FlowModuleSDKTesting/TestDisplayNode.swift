@@ -223,10 +223,11 @@ public final class TestDisplayNode: @unchecked Sendable {
     public func render(
         _ image: TestImage,
         properties: [String: PropertyValue] = [:],
+        sourceSize: PixelSize? = nil,
         scaledSize: PixelSize? = nil,
         bindings: [String: TestImage] = [:]
     ) throws(ModuleError) -> TestImage {
-        let frame = try frame(image, properties: properties, scaledSize: scaledSize, bindings: bindings)
+        let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
         let spec = frame.textures.output
         let unwritten = TestImage(width: spec.size.width, height: spec.size.height, fill: SIMD4(repeating: .nan))
         let output = try unwritten.texture(on: frame.input.texture.device, format: spec.pixelFormat)
@@ -242,10 +243,11 @@ public final class TestDisplayNode: @unchecked Sendable {
     public func encodeAllocations(
         _ image: TestImage,
         properties: [String: PropertyValue] = [:],
+        sourceSize: PixelSize? = nil,
         scaledSize: PixelSize? = nil,
         bindings: [String: TestImage] = [:]
     ) throws(ModuleError) -> Int {
-        let frame = try frame(image, properties: properties, scaledSize: scaledSize, bindings: bindings)
+        let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
         return try encodeAllocations(input: frame.input, textures: frame.textures, bindings: frame.bindings)
     }
 
@@ -262,6 +264,7 @@ public final class TestDisplayNode: @unchecked Sendable {
     private func frame(
         _ image: TestImage,
         properties: [String: PropertyValue],
+        sourceSize: PixelSize?,
         scaledSize: PixelSize?,
         bindings: [String: TestImage]
     ) throws(ModuleError) -> Frame {
@@ -275,7 +278,8 @@ public final class TestDisplayNode: @unchecked Sendable {
             try textures.append(Metal4NodeTexture(texture: binding.texture(on: device, format: format)))
         }
         let context = NodeContext(
-            hook: descriptor.hook, scaledSize: scaledSize ?? image.size, properties: properties, bindings: specs, arguments: arguments
+            hook: descriptor.hook, sourceSize: sourceSize ?? image.size, scaledSize: scaledSize ?? image.size,
+            properties: properties, bindings: specs, arguments: arguments
         )
         let format = descriptor.hook.pictureFormat
         let configured = try configure(input: image.spec(format), context: context)

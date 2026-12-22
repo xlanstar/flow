@@ -202,6 +202,9 @@ public enum PropertyValue: Sendable, Hashable {
 /// What `ShaderNode.configure` knows of the graph.
 public struct NodeContext: Sendable, Hashable {
     public var hook: Hook
+    /// Size of the decoded picture, before any node: mpv's `NATIVE` unless a node at a plane hook resized luma. Binding
+    /// `NATIVE` for it would make Flow merge the planes into a texture each frame.
+    public var sourceSize: PixelSize
     /// The video's size in the output, in the stored picture's orientation: what `scale` resamples to.
     public var scaledSize: PixelSize
     /// Values of `NodeDescriptor.properties`; a Property not registered is missing.
@@ -218,6 +221,7 @@ public struct NodeContext: Sendable, Hashable {
 
     public init(
         hook: Hook,
+        sourceSize: PixelSize,
         scaledSize: PixelSize,
         properties: [String: PropertyValue] = [:],
         sourcePeak: Double? = nil,
@@ -226,6 +230,7 @@ public struct NodeContext: Sendable, Hashable {
         arguments: [String: PropertyValue] = [:]
     ) {
         self.hook = hook
+        self.sourceSize = sourceSize
         self.scaledSize = scaledSize
         self.properties = properties
         self.sourcePeak = sourcePeak

@@ -57,6 +57,7 @@ extension NodeContext {
     package init(json: String) throws(ModuleError) {
         let fields = try JSONFields(json, "context", nullIsMissing: true)
         guard let hookName = try fields.string("hook"), let hook = Hook(abiName: hookName) else { throw fields.error("hook") }
+        guard let sourceSize = try fields.object("sourceSize").flatMap(PixelSize.init(json:)) else { throw fields.error("sourceSize") }
         guard let scaledSize = try fields.object("scaledSize").flatMap(PixelSize.init(json:)) else { throw fields.error("scaledSize") }
         var bindings: [String: NodeSpec] = [:]
         for (name, value) in try fields.object("bindings") ?? [:] {
@@ -65,6 +66,7 @@ extension NodeContext {
         }
         try self.init(
             hook: hook,
+            sourceSize: sourceSize,
             scaledSize: scaledSize,
             properties: (fields.object("properties") ?? [:]).mapValues(PropertyValue.init(json:)),
             sourcePeak: fields.double("sourcePeak"),
@@ -78,6 +80,7 @@ extension NodeContext {
     package var abiJSON: String {
         jsonText([
             "hook": hook.abiName ?? "",
+            "sourceSize": sourceSize.json,
             "scaledSize": scaledSize.json,
             "properties": properties.mapValues(\.json),
             "sourcePeak": sourcePeak ?? NSNull(),

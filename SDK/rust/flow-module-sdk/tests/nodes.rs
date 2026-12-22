@@ -186,7 +186,7 @@ fn configure_passes_the_context_and_reads_the_textures() {
             NodeSpec { size: size(320, 180), pixel_format: TextureFormat::Rg16Float, offset: [0.5, -0.25] },
         )]
         .into(),
-        ..NodeContext::new(Hook::Scaled, size(1280, 720))
+        ..NodeContext::new(Hook::Scaled, size(1920, 1080), size(1280, 720))
     };
     let textures = probe.configure(&input, &context).unwrap();
     assert_eq!(CONFIGURED.lock().unwrap().take(), Some((input, context.clone())));
@@ -300,7 +300,7 @@ fn configure_refuses_a_format_without_the_pictures_channels() {
     let configure = |name: &str, pixel_format| {
         let node = host.display_node(name).unwrap();
         let input = NodeSpec { size: PixelSize { width: 4, height: 4 }, pixel_format, offset: [0.0; 2] };
-        node.configure(&input, &NodeContext::new(node.descriptor.hook, input.size))
+        node.configure(&input, &NodeContext::new(node.descriptor.hook, input.size, input.size))
             .map(|textures| textures.output.pixel_format)
     };
     assert_eq!(configure("luma", TextureFormat::R16Float).unwrap(), TextureFormat::R16Float);
@@ -446,7 +446,7 @@ fn samplers_give_their_function_and_write_uniforms() {
     assert_eq!(host.display_node("missing").unwrap().prepare(&device), Err(missing));
     let size = PixelSize { width: 2, height: 2 };
     let input = NodeSpec { size, pixel_format: TextureFormat::Rgba16Float, offset: [0.0; 2] };
-    let textures = sampler.configure(&input, &NodeContext::new(Hook::Scaled, size)).unwrap();
+    let textures = sampler.configure(&input, &NodeContext::new(Hook::Scaled, size, size)).unwrap();
     let mut uniforms = [0u8; 256];
     sampler.encode_uniforms(&mut uniforms, 1.0, &textures);
     assert_eq!(uniforms[..16], [0.5f32; 4].map(f32::to_ne_bytes).concat()[..]);

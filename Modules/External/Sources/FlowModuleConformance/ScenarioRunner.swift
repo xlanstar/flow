@@ -275,7 +275,7 @@ final class ScenarioSession {
         let spec = NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float))
         let source = try runner.texture(width: 4, height: 4) { _, _ in input }
         let target = try runner.texture(width: 4, height: 4)
-        let textures = try node.configure(input: spec, context: NodeContext(hook: .main, scaledSize: size))
+        let textures = try node.configure(input: spec, context: NodeContext(hook: .main, sourceSize: size, scaledSize: size))
         if let sampler = node as? any Metal4SamplerNode {
             let pipeline = try runner.samplerPipeline(sampler)
             runner.encodeUniforms(sampler, state: textures.state)

@@ -23,16 +23,27 @@ struct TestDisplayNodeTests {
         #expect(saved == TestImage(width: 2, height: 1, fill: SIMD4(0.375, 0.25, 0, 2)))
     }
 
+    /// The source and the video in the output have the image's size unless given.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func sizesDefaultToTheImages() throws {
+        let node = try #require(host.displayNode("luma"))
+        let image = TestImage(width: 2, height: 1)
+        _ = try node.render(image, sourceSize: PixelSize(width: 1, height: 1), bindings: ["CHROMA": image])
+        #expect(throws: ModuleError(.failed, "the source is larger")) {
+            try node.render(image, sourceSize: PixelSize(width: 4, height: 2), bindings: ["CHROMA": image])
+        }
+    }
+
     @Test func refusesAFormatWithoutThePicturesChannels() throws {
         let node = try #require(host.displayNode("main"))
         let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float)
         #expect(throws: ModuleError(.failed, "writes r16Float, which lacks channels of the picture at main")) {
-            try node.configure(input: input, context: NodeContext(hook: .main, scaledSize: input.size))
+            try node.configure(input: input, context: NodeContext(hook: .main, sourceSize: input.size, scaledSize: input.size))
         }
     }
 }
 
-/// Adds the texture it binds to its input, and writes the input's format, or `rgba32Float` for a saved texture.
+/// Adds the texture it binds to its input, and writes the input's format, or `rgba32Float` for a saved texture; leaves
+/// itself out for a source larger than the video in the output.
 private final class SumNode: Metal4ShaderNode {
     let descriptor: NodeDescriptor
     private let kernel = Metal4ComputeKernel(function: "sum", textures: 3)
@@ -42,6 +53,7 @@ private final class SumNode: Metal4ShaderNode {
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
+        guard context.sourceSize.width <= context.scaledSize.width else { throw ModuleError(.failed, "the source is larger") }
         var output = input
         if descriptor.savedTexture != nil { output.pixelFormat = .rgba32Float }
         return NodeTextures(output: output)

@@ -192,7 +192,9 @@ final class NodePassRunner {
     static func configure(_ node: any ShaderNode, hook: Hook) throws -> NodeTextures? {
         let input = NodeSpec(texture: input(at: hook))
         let bindings = Dictionary(node.descriptor.bindings.map { ($0, input) }) { first, _ in first }
-        let context = NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings)
+        let context = NodeContext(
+            hook: hook, sourceSize: input.texture.size, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings
+        )
         do {
             let textures = try node.configure(input: input, context: context)
             let format = textures.output.texture.pixelFormat

@@ -178,7 +178,10 @@ struct NodeTypeTests {
         #expect(nodes.map(\.id) == ["com.example.sample.recording"])
         #expect(nodes.first?.arguments == ["gain": .double(2)])
         let spec = NodeSpec(size: PixelSize(width: 4, height: 4), pixelFormat: .rgba16Float)
-        _ = try nodes.first?.configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.size, arguments: ["gain": .double(2)]))
+        _ = try nodes.first?.configure(
+            input: spec,
+            context: NodeContext(hook: .main, sourceSize: spec.size, scaledSize: spec.size, arguments: ["gain": .double(2)])
+        )
         #expect(type.configured.withLock { $0 } == ["gain": .double(2)])
     }
 

@@ -16,6 +16,7 @@ struct StepBuilderTests {
         StepBuilder(
             scheduler: NodeScheduler(
                 nodes.map { DisplayNodes(runtime: StubNode.runtime, nodes: $0) },
+                sourceSize: size,
                 scaledSize: PixelSize(width: 1280, height: 720),
                 outputSize: PixelSize(width: 1280, height: 720),
                 options: RenderOptions(),

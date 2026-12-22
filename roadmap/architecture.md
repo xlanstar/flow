@@ -482,7 +482,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 現況（匯入、每個檔案一個節點類型、兩種語言的編譯、快取、節點化與求值）見 [UserShaders](../docs/architecture/modules.md#usershaders)；`FlowGLSL` 只做語言前端（見 [GLSL](../docs/architecture/modules.md#glsl)），新增語言（如 Slang）只需新增對應的前端模組。以下為其餘：
 
 - **`.metal` 的 `//!BUFFER`**：MSL 的 struct 無法重現 std140（`float` 陣列元素間隔 16 bytes、`mat2` 的欄距 16 bytes）而不改變使用者看到的型別，須另訂 `.metal` 的配置規則（如資料依 MSL 的 struct 配置）；上線前略過該 shader。
-- **相容性**：`input_size`、`NATIVE_CROPPED` 等在裁切上線後帶入裁切。固定的 `//!OFFSET` 由 `scale` 依輸出的 offset 補償；libplacebo 在 1:1 時不重取樣 luma、改移其他平面（實測），差異待查。運算式為了尺寸綁定未 `//!BIND` 的 `NATIVE` 等會多出合併的 pass，若成本可觀改由 `NodeContext` 帶各紋理的尺寸（契約變更）。
+- **相容性**：`input_size`、`NATIVE_CROPPED` 等在裁切上線後帶入裁切。固定的 `//!OFFSET` 由 `scale` 依輸出的 offset 補償；libplacebo 在 1:1 時不重取樣 luma、改移其他平面（實測），差異待查。運算式為了尺寸綁定未 `//!BIND` 的 `NATIVE` 等會多出合併的 pass，若成本可觀改由 `NodeContext` 帶各紋理的尺寸（契約變更；`sourceSize` 不含 plane hook 節點改變的尺寸，不能代替 `NATIVE`）。
 - **`.metal`**：放進產生的 struct 故不能宣告 threadgroup 記憶體與 program scope 常數；需要時改為由 kernel 傳入。
 - **Pipeline**：首幀不等待：以 `Metal4DisplayRuntime` 的 pipeline cache 背景編譯。
 - **與 mpv 的差異**：只掛在 Display Graph；`MAINPRESUB` 等同 `MAIN`（字幕於 `overlay` 合成）；`OUTPUT` 在 `overlay` 之前，不作用於字幕與 OSD（同 vo_gpu；libplacebo 在之後）。

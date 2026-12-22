@@ -378,6 +378,7 @@ extension NodeContext {
     func abiJSON() throws(NativeModuleError) -> String {
         let object: [String: Any] = [
             "hook": NativeDisplayNode.hooks.first { $0.hook == hook }?.name ?? hook.description,
+            "sourceSize": ["width": sourceSize.width, "height": sourceSize.height],
             "scaledSize": ["width": scaledSize.width, "height": scaledSize.height],
             "properties": properties.mapValues(\.jsonObject),
             "sourcePeak": sourcePeak ?? NSNull(),

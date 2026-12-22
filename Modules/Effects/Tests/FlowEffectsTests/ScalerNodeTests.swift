@@ -137,7 +137,9 @@ struct ScalerNodeTests {
     func configure() throws {
         let node = try ScalerNode(.lanczos)
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 1920, height: 1080), pixelFormat: .rgba16Float))
-        let output = node.configure(input: input, context: NodeContext(hook: .scale, scaledSize: PixelSize(width: 3840, height: 2160))).output
+        let output = node.configure(input: input, context: NodeContext(
+            hook: .scale, sourceSize: input.texture.size, scaledSize: PixelSize(width: 3840, height: 2160)
+        )).output
         #expect(output == NodeSpec(texture: TextureSpec(size: PixelSize(width: 3840, height: 2160), pixelFormat: .rgba16Float)))
         #expect(node.descriptor.placement == .display(.scale))
         #expect(node.descriptor.isSampler)

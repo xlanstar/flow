@@ -311,6 +311,9 @@ public struct ScratchTexture: Sendable, Equatable {
 public struct NodeContext: Sendable, Equatable {
     /// Where the node runs.
     public var hook: Hook
+    /// Size of the decoded picture, before any node: mpv's `NATIVE` unless a node at a plane hook resized luma. Binding
+    /// `NATIVE` for it would merge the planes into a texture each frame.
+    public var sourceSize: PixelSize
     /// The video's size in the output, in the stored picture's orientation: what a `scale` node resamples to; rotation
     /// and placement follow it.
     public var scaledSize: PixelSize
@@ -330,6 +333,7 @@ public struct NodeContext: Sendable, Equatable {
 
     public init(
         hook: Hook,
+        sourceSize: PixelSize,
         scaledSize: PixelSize,
         properties: [String: PropertyValue] = [:],
         sourcePeak: Double? = nil,
@@ -338,6 +342,7 @@ public struct NodeContext: Sendable, Equatable {
         arguments: [String: PropertyValue] = [:]
     ) {
         self.hook = hook
+        self.sourceSize = sourceSize
         self.scaledSize = scaledSize
         self.properties = properties
         self.sourcePeak = sourcePeak
