@@ -28,9 +28,9 @@ struct TestDisplayNodeTests {
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func sizesDefaultToTheImages() throws {
         let node = try #require(host.displayNode("luma"))
         let image = TestImage(width: 2, height: 1)
-        _ = try node.render(image, sourceSize: PixelSize(width: 1, height: 1), bindings: ["CHROMA": image])
+        _ = try node.render(image, nativeSize: PixelSize(width: 1, height: 1), bindings: ["CHROMA": image])
         #expect(throws: ModuleError(.failed, "the source is larger")) {
-            try node.render(image, sourceSize: PixelSize(width: 4, height: 2), bindings: ["CHROMA": image])
+            try node.render(image, nativeSize: PixelSize(width: 4, height: 2), bindings: ["CHROMA": image])
         }
     }
 
@@ -48,7 +48,7 @@ struct TestDisplayNodeTests {
         let node = try #require(host.displayNode("main"))
         let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float)
         #expect(throws: ModuleError(.failed, "writes r16Float, which lacks channels of the picture at main")) {
-            try node.configure(input: input, context: NodeContext(hook: .main, sourceSize: input.size, scaledSize: input.size))
+            try node.configure(input: input, context: NodeContext(hook: .main, nativeSize: input.size, scaledSize: input.size))
         }
     }
 }
@@ -67,7 +67,7 @@ private final class SumNode: Metal4ShaderNode {
     }
 
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures {
-        guard context.sourceSize.width <= context.scaledSize.width else { throw ModuleError(.failed, "the source is larger") }
+        guard context.nativeSize.width <= context.scaledSize.width else { throw ModuleError(.failed, "the source is larger") }
         var output = input
         if descriptor.savedTexture != nil { output.pixelFormat = .rgba32Float }
         return NodeTextures(output: output)

@@ -180,7 +180,7 @@ struct NodeTypeTests {
         let spec = NodeSpec(size: PixelSize(width: 4, height: 4), pixelFormat: .rgba16Float)
         _ = try nodes.first?.configure(
             input: spec,
-            context: NodeContext(hook: .main, sourceSize: spec.size, scaledSize: spec.size, arguments: ["gain": .double(2)])
+            context: NodeContext(hook: .main, nativeSize: spec.size, scaledSize: spec.size, arguments: ["gain": .double(2)])
         )
         #expect(type.configured.withLock { $0 } == ["gain": .double(2)])
     }

@@ -150,7 +150,7 @@ public enum DisplayGraph {
         var builder = StepBuilder(
             scheduler: NodeScheduler(
                 nodes,
-                sourceSize: input.source.size,
+                nativeSize: input.source.size,
                 scaledSize: scaledSize,
                 outputSize: input.outputSize,
                 options: options,

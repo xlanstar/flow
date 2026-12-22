@@ -77,7 +77,7 @@ final class ShaderRunner {
         let luma = NodeSpec(texture: TextureSpec(size: source.size(ofPlane: 0), pixelFormat: .rgba16Float))
         let context = context ?? NodeContext(
             hook: .main,
-            sourceSize: size,
+            nativeSize: size,
             scaledSize: size,
             bindings: Dictionary(uniqueKeysWithValues: node.descriptor.bindings.map { ($0, luma) })
         )

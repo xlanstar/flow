@@ -215,7 +215,7 @@ public final class TestDisplayNode: @unchecked Sendable {
     }
 
     /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as an
-    /// input of the hook's channels (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`), `sourceSize` and
+    /// input of the hook's channels (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`), `nativeSize` and
     /// `scaledSize` (by default the image's size), `properties`, the node's `arguments`, and an image for each of
     /// `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of the output unwritten, and
     /// `.incompatible` without Metal 4.
@@ -226,11 +226,11 @@ public final class TestDisplayNode: @unchecked Sendable {
     public func render(
         _ image: TestImage,
         properties: [String: PropertyValue] = [:],
-        sourceSize: PixelSize? = nil,
+        nativeSize: PixelSize? = nil,
         scaledSize: PixelSize? = nil,
         bindings: [String: TestImage] = [:]
     ) throws(ModuleError) -> TestImage {
-        let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
+        let frame = try frame(image, properties: properties, nativeSize: nativeSize, scaledSize: scaledSize, bindings: bindings)
         let spec = frame.textures.output
         let (width, height) = (spec.size.width, spec.size.height)
         let output = try makeTexture(spec, on: frame.input.texture.device)
@@ -249,11 +249,11 @@ public final class TestDisplayNode: @unchecked Sendable {
     public func encodeAllocations(
         _ image: TestImage,
         properties: [String: PropertyValue] = [:],
-        sourceSize: PixelSize? = nil,
+        nativeSize: PixelSize? = nil,
         scaledSize: PixelSize? = nil,
         bindings: [String: TestImage] = [:]
     ) throws(ModuleError) -> Int {
-        let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
+        let frame = try frame(image, properties: properties, nativeSize: nativeSize, scaledSize: scaledSize, bindings: bindings)
         return try encodeAllocations(input: frame.input, textures: frame.textures, bindings: frame.bindings)
     }
 
@@ -268,12 +268,12 @@ public final class TestDisplayNode: @unchecked Sendable {
     public func gpuTimes(
         _ image: TestImage,
         properties: [String: PropertyValue] = [:],
-        sourceSize: PixelSize? = nil,
+        nativeSize: PixelSize? = nil,
         scaledSize: PixelSize? = nil,
         bindings: [String: TestImage] = [:],
         frames: Int
     ) throws(ModuleError) -> [Duration] {
-        let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
+        let frame = try frame(image, properties: properties, nativeSize: nativeSize, scaledSize: scaledSize, bindings: bindings)
         let output = try makeTexture(frame.textures.output, on: frame.input.texture.device, storage: .private)
         return try encode(input: frame.input, textures: frame.textures, bindings: frame.bindings, output: output, frames: frames) { $0() }
     }
@@ -291,7 +291,7 @@ public final class TestDisplayNode: @unchecked Sendable {
     private func frame(
         _ image: TestImage,
         properties: [String: PropertyValue],
-        sourceSize: PixelSize?,
+        nativeSize: PixelSize?,
         scaledSize: PixelSize?,
         bindings: [String: TestImage]
     ) throws(ModuleError) -> Frame {
@@ -305,7 +305,7 @@ public final class TestDisplayNode: @unchecked Sendable {
             try textures.append(Metal4NodeTexture(texture: binding.texture(on: device, format: format)))
         }
         let context = NodeContext(
-            hook: descriptor.hook, sourceSize: sourceSize ?? image.size, scaledSize: scaledSize ?? image.size,
+            hook: descriptor.hook, nativeSize: nativeSize ?? image.size, scaledSize: scaledSize ?? image.size,
             properties: properties, bindings: specs, arguments: arguments
         )
         let format = descriptor.hook.pictureFormat

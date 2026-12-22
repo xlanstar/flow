@@ -212,9 +212,11 @@ impl PropertyValue {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeContext {
     pub hook: Hook,
-    /// Size of the decoded picture, before any node: mpv's `NATIVE` unless a node at a plane hook resized luma. Binding
-    /// `NATIVE` for it would make Flow merge the planes into a texture each frame.
-    pub source_size: PixelSize,
+    /// Size of `NATIVE`, without binding it, which would make Flow merge the planes into a texture each frame: that of
+    /// the picture the Display Graph gets, which a Frame Graph node may have resized, unless a node before this one at
+    /// `plane(luma)` or `native` resized it. At a plane hook, luma's size so far. The size before those nodes is each
+    /// frame's `FlowFrameInfo.size`.
+    pub native_size: PixelSize,
     /// The video's size in the output, in the stored picture's orientation: what `Hook::Scale` resamples to.
     pub scaled_size: PixelSize,
     /// Values of `NodeDescriptor::properties`; a Property not registered is missing.
@@ -231,11 +233,11 @@ pub struct NodeContext {
 }
 
 impl NodeContext {
-    /// At `hook`, for a picture of `source_size` shown at `scaled_size`, with no properties, peaks, bindings, or arguments; set those as fields.
-    pub fn new(hook: Hook, source_size: PixelSize, scaled_size: PixelSize) -> Self {
+    /// At `hook`, for a picture of `native_size`, shown at `scaled_size`, with no properties, peaks, bindings, or arguments; set those as fields.
+    pub fn new(hook: Hook, native_size: PixelSize, scaled_size: PixelSize) -> Self {
         Self {
             hook,
-            source_size,
+            native_size,
             scaled_size,
             properties: BTreeMap::new(),
             source_peak: None,
@@ -1126,7 +1128,7 @@ mod tests {
         let input =
             FlowNodeSpec { width: 640, height: 360, pixel_format: FLOW_TEXTURE_FORMAT_RG32F, ..FlowNodeSpec::empty() };
         let scaled =
-            r#"{"hook": "scaled", "sourceSize": {"width": 1, "height": 1}, "scaledSize": {"width": 1, "height": 1}"#;
+            r#"{"hook": "scaled", "nativeSize": {"width": 1, "height": 1}, "scaledSize": {"width": 1, "height": 1}"#;
         assert_eq!(configure(&node, input, &format!("{scaled}}}"), 0), Ok((ptr::null_mut(), None)));
         let failures = [
             (input, r#"{"hook": "nowhere"}"#.to_owned(), "context: hook"),
@@ -1153,7 +1155,7 @@ mod tests {
             ..FlowNodeSpec::empty()
         };
         let context =
-            r#"{"hook": "main", "sourceSize": {"width": 1, "height": 1}, "scaledSize": {"width": 1, "height": 1}}"#;
+            r#"{"hook": "main", "nativeSize": {"width": 1, "height": 1}, "scaledSize": {"width": 1, "height": 1}}"#;
         let (state, release) = configure(&node, input, context, 0).unwrap();
         let held = unsafe { &*state.cast::<NodeState>() };
         assert_eq!(held.downcast_ref::<i32>(), Some(&640));
@@ -1202,7 +1204,7 @@ mod tests {
             pixel_format: FLOW_TEXTURE_FORMAT_RGBA16F,
             ..FlowNodeSpec::empty()
         };
-        let context = r#"{"hook": "main", "sourceSize": {"width": 1, "height": 1}, "scaledSize": {"width": 1, "height": 1}, "arguments": {"gain": 2, "other": 2}}"#;
+        let context = r#"{"hook": "main", "nativeSize": {"width": 1, "height": 1}, "scaledSize": {"width": 1, "height": 1}, "arguments": {"gain": 2, "other": 2}}"#;
         configure(&node, input, context, 0).unwrap();
         let expected =
             BTreeMap::from([("gain".into(), PropertyValue::Double(2.0)), ("other".into(), PropertyValue::Int(2))]);

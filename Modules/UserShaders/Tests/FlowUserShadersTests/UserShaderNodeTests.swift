@@ -166,20 +166,20 @@ struct UserShaderNodeTests {
         vec4 hook() { return HOOKED_tex(HOOKED_pos); }
         """).first)
         let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 100, height: 50), pixelFormat: .rgba16Float))
-        let upscaling = NodeContext(hook: .plane(.luma), sourceSize: PixelSize(width: 100, height: 50), scaledSize: PixelSize(width: 200, height: 100))
+        let upscaling = NodeContext(hook: .plane(.luma), nativeSize: PixelSize(width: 100, height: 50), scaledSize: PixelSize(width: 200, height: 100))
         #expect(try node.configure(input: input, context: upscaling).output.texture.size == PixelSize(width: 200, height: 100))
         let tripled = NodeContext(
             hook: .plane(.luma),
-            sourceSize: PixelSize(width: 100, height: 50),
+            nativeSize: PixelSize(width: 100, height: 50),
             scaledSize: PixelSize(width: 200, height: 100),
             arguments: ["scale": .int(3)]
         )
         #expect(try node.configure(input: input, context: tripled).output.texture.size == PixelSize(width: 300, height: 100))
-        let same = NodeContext(hook: .plane(.luma), sourceSize: PixelSize(width: 100, height: 50), scaledSize: PixelSize(width: 100, height: 50))
+        let same = NodeContext(hook: .plane(.luma), nativeSize: PixelSize(width: 100, height: 50), scaledSize: PixelSize(width: 100, height: 50))
         #expect(throws: UserShaderNode.Skip.self) { try node.configure(input: input, context: same) }
         let off = NodeContext(
             hook: .plane(.luma),
-            sourceSize: PixelSize(width: 100, height: 50),
+            nativeSize: PixelSize(width: 100, height: 50),
             scaledSize: PixelSize(width: 200, height: 100),
             arguments: ["scale": .int(0)]
         )
@@ -211,7 +211,7 @@ struct UserShaderNodeTests {
         let input = try runner.texture(width: 2, height: 2) { _, _ in SIMD4(0.25, 0, 0, 1) }
         let defaults = try runner.run(node, input: input)
         #expect(defaults.pixels.allSatisfy { isClose($0, SIMD4(0.25, 3, 0, 1)) })
-        let context = NodeContext(hook: .main, sourceSize: PixelSize(width: 2, height: 2), scaledSize: PixelSize(width: 2, height: 2), arguments: [
+        let context = NodeContext(hook: .main, nativeSize: PixelSize(width: 2, height: 2), scaledSize: PixelSize(width: 2, height: 2), arguments: [
             "gain": .double(9), "offset": .int(-2), "mode": .string("bright"),
         ])
         let set = try runner.run(node, input: input, context: context)
@@ -220,7 +220,7 @@ struct UserShaderNodeTests {
 
         // Each plan's state keeps its values: a pipeline of the plan before keeps drawing with them.
         let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .rgba16Float))
-        let unset = NodeContext(hook: .main, sourceSize: PixelSize(width: 2, height: 2), scaledSize: PixelSize(width: 2, height: 2))
+        let unset = NodeContext(hook: .main, nativeSize: PixelSize(width: 2, height: 2), scaledSize: PixelSize(width: 2, height: 2))
         let before = try #require(node.configure(input: spec, context: unset).state as? UserShaderNode.State)
         let after = try #require(node.configure(input: spec, context: context).state as? UserShaderNode.State)
         #expect(before.parameterBits != after.parameterBits)

@@ -40,7 +40,7 @@ struct SDKDisplayNodeTests {
         // Every kind of value, as Flow encodes it; configure gets them all, the scheduler's filter aside.
         let context = NodeContext(
             hook: .scaled,
-            sourceSize: PixelSize(width: 1920, height: 1080),
+            nativeSize: PixelSize(width: 1920, height: 1080),
             scaledSize: PixelSize(width: 1280, height: 720),
             properties: [
                 "com.example.strength": .int(40), "double": .double(0.5), "whole": .double(2), "bool": .bool(true),

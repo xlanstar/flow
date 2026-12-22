@@ -77,7 +77,7 @@ struct NativeDisplayNodeTests {
         ]
         let context = NodeContext(
             hook: .postKernel,
-            sourceSize: PixelSize(width: 640, height: 360),
+            nativeSize: PixelSize(width: 640, height: 360),
             scaledSize: PixelSize(width: 1920, height: 1080),
             properties: properties,
             sourcePeak: 1000,
@@ -87,7 +87,7 @@ struct NativeDisplayNodeTests {
         let json = try JSONSerialization.jsonObject(with: Data(context.abiJSON().utf8)) as? NSDictionary
         let expected: NSDictionary = [
             "hook": "post-kernel",
-            "sourceSize": ["width": 640, "height": 360],
+            "nativeSize": ["width": 640, "height": 360],
             "scaledSize": ["width": 1920, "height": 1080],
             "properties": properties.mapValues(\.jsonObject),
             "sourcePeak": 1000,
@@ -194,7 +194,7 @@ struct NativeDisplayNodeTests {
             transform: TextureTransform(offset: SIMD2(0, 0.125))
         )
         let context = NodeContext(
-            hook: .scaled, sourceSize: PixelSize(width: 640, height: 360), scaledSize: PixelSize(width: 1280, height: 720),
+            hook: .scaled, nativeSize: PixelSize(width: 640, height: 360), scaledSize: PixelSize(width: 1280, height: 720),
             properties: ["com.example.strength": .int(40)], bindings: [.main: input]
         )
         let textures = try registrar.node("com.example.synthetic.probe").configure(input: input, context: context)
@@ -470,6 +470,6 @@ final class NodeHolder: @unchecked Sendable {
 extension NodeContext {
     /// A source of `size` that fills the output.
     init(hook: Hook, size: PixelSize, properties: [String: PropertyValue] = [:], bindings: [DisplayTextureName: NodeSpec] = [:]) {
-        self.init(hook: hook, sourceSize: size, scaledSize: size, properties: properties, bindings: bindings)
+        self.init(hook: hook, nativeSize: size, scaledSize: size, properties: properties, bindings: bindings)
     }
 }

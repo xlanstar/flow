@@ -237,7 +237,7 @@ final class SDKProbeNode: CountedNode, Metal4ShaderNode, @unchecked Sendable {
         let main = context.bindings["MAIN"]
         store("probe_context", text: [
             "input \(input.size.width)x\(input.size.height) \(input.pixelFormat) \(input.offset.x),\(input.offset.y)",
-            "hook \(context.hook) source \(context.sourceSize.width)x\(context.sourceSize.height) scaled \(context.scaledSize.width)x\(context.scaledSize.height)",
+            "hook \(context.hook) source \(context.nativeSize.width)x\(context.nativeSize.height) scaled \(context.scaledSize.width)x\(context.scaledSize.height)",
             "properties \(context.properties.sorted { $0.key < $1.key }.map { "\($0.key)=\(describe($0.value))" }.joined(separator: " "))",
             "peaks \(context.sourcePeak.map { "\($0)" } ?? "none") \(context.targetPeak.map { "\($0)" } ?? "none")",
             "MAIN \(main.map { "\($0.size.width)x\($0.size.height) \($0.pixelFormat) \($0.offset.x),\($0.offset.y)" } ?? "none")",

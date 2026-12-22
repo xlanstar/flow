@@ -136,8 +136,8 @@ struct NodeScheduler {
     /// `NodeTextures.state` of each of `bound`.
     private(set) var states: [(any NodeState)?] = []
     private(set) var skipped: [SkippedNode] = []
-    /// `NodeContext.sourceSize`.
-    let sourceSize: PixelSize
+    /// `NodeContext.nativeSize`: `StepBuilder` keeps it at what the nodes that resize `NATIVE` wrote.
+    var nativeSize: PixelSize
     /// `NodeContext.scaledSize`.
     let scaledSize: PixelSize
     let outputSize: PixelSize
@@ -151,13 +151,13 @@ struct NodeScheduler {
     /// `offered` `nil`: no nodes, so every hook keeps its built-in steps.
     init(
         _ offered: DisplayNodes?,
-        sourceSize: PixelSize,
+        nativeSize: PixelSize,
         scaledSize: PixelSize,
         outputSize: PixelSize,
         options: RenderOptions,
         toneMapPeaks: (source: Double, target: Double?)?
     ) {
-        self.sourceSize = sourceSize
+        self.nativeSize = nativeSize
         self.scaledSize = scaledSize
         self.outputSize = outputSize
         properties = offered?.properties ?? [String: PropertyValue]()
@@ -351,7 +351,7 @@ struct NodeScheduler {
             let peaks = hook == .tonemap ? toneMapPeaks : nil
             textures = try node.configure(input: input, context: NodeContext(
                 hook: hook,
-                sourceSize: sourceSize,
+                nativeSize: nativeSize,
                 scaledSize: scaledSize,
                 properties: values,
                 sourcePeak: peaks?.source,

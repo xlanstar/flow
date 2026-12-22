@@ -194,7 +194,7 @@ final class NodePassRunner {
         let input = NodeSpec(texture: input(at: hook))
         let bindings = Dictionary(node.descriptor.bindings.map { ($0, input) }) { first, _ in first }
         let context = NodeContext(
-            hook: hook, sourceSize: input.texture.size, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings, arguments: arguments
+            hook: hook, nativeSize: input.texture.size, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings, arguments: arguments
         )
         let textures: NodeTextures
         do {

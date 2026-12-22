@@ -286,7 +286,7 @@ Swift 與 Rust 以 `host.makeShaderLibrary(device:)`／`host.make_shader_library
 
 - **三個呼叫**：`configure`（主執行緒，每次畫面組成改變）回傳輸出的規格，失敗即略過這個節點；`prepare`（Render 以外的任一執行緒，可能同時）為該 device 建立 pipeline state，同一個 device 只建一次，不可依賴 `configure`（`flow-module test` 也 `prepare` 略過的節點）；`encode`（Render 執行緒，每幀）綁定、dispatch，**不可阻塞或配置記憶體**，須寫滿 `pass.output`。
 - **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。順序依模式而變時，依位置註冊節點，由 `configure` 決定該位置做什麼，不需要時失敗略過。
-- **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 只能是 `context.scaledSize`，之後的 hook 只能是輸入的尺寸（整個輸出畫面，含黑邊，不是 `scaledSize`）且沒有 offset，否則 Flow 略過節點；來源的尺寸為 `context.sourceSize`（不計之前的節點），不必為它綁定 `NATIVE`，否則 Flow 每幀多一個合併平面的 pass。格式（`TextureFormat`，中間紋理亦同）為 16 或 32-bit 浮點的 1、2 或 4 通道，不可少於畫面的通道，否則 Flow 略過節點：掛在 luma 平面的用 `r16Float`、chroma 用 `rg16Float`，記憶體與頻寬為 `rgba16Float` 的 1/4、1/2，沿用 `input.pixelFormat` 即是；以 `savedTexture` 存下的不限，如單通道的統計。讀取格式沒有的通道得到 0，alpha 為 1。
+- **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 只能是 `context.scaledSize`，之後的 hook 只能是輸入的尺寸（整個輸出畫面，含黑邊，不是 `scaledSize`）且沒有 offset，否則 Flow 略過節點；`NATIVE` 的尺寸（即來源的，除非之前的節點在 `plane(luma)` 或 `native` 改變了它，如放大 luma）為 `context.nativeSize`，不必為它綁定 `NATIVE`，否則 Flow 每幀多一個合併平面的 pass。格式（`TextureFormat`，中間紋理亦同）為 16 或 32-bit 浮點的 1、2 或 4 通道，不可少於畫面的通道，否則 Flow 略過節點：掛在 luma 平面的用 `r16Float`、chroma 用 `rg16Float`，記憶體與頻寬為 `rgba16Float` 的 1/4、1/2，沿用 `input.pixelFormat` 即是；以 `savedTexture` 存下的不限，如單通道的統計。讀取格式沒有的通道得到 0，alpha 為 1。
 - **略過**：`configure` 失敗時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
 - **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（Swift 為 `encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`，Rust 為 `encoder.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions(MTLStages::Dispatch, MTLStages::Dispatch, MTL4VisibilityOptions::Device)`，需 `use` `objc2_metal` 的 `MTL4CommandEncoder`、`MTLStages` 與 `MTL4VisibilityOptions`）。每次 dispatch 可各用一個 `Metal4ComputeKernel`，`size` 為該次寫入的紋理（如 `pass.scratch[0]`）。
 - **跨 hook 的紋理**：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後（含其他 hook）的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。綁定先找同一模組存下者，再找任何節點最後存下者（同 mpv 跨檔案的 `//!BIND`），名稱因此不必加前綴。
@@ -584,7 +584,7 @@ struct HelloTests {
 
 - `capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`storage` 為 `storageDirectory()` 的資料夾；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowMetalLibrary` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - `mediaSource("source")`、`demuxer(_:)`、`videoDecoder(_:)`、`audioDecoder(_:)`、`subtitleDecoder(_:)`、`displayNode(_:)`、`nodeType(_:)` 以不含模組 id 的名稱取得註冊的元件，`mediaSources` 等為全部；`open(_:)` 同 Flow 依 scheme 選 media source。decoder 會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
-- `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`hook` 取自 descriptor，`TestImage` 為該 hook 的輸入（luma 平面為 `r16Float`、chroma 為 `rg16Float`，只取前 1、2 個通道，其餘為 `rgba16Float`），`sourceSize`、`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿輸出即失敗。sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel 執行，同 Flow 的 1:1 取樣。
+- `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`hook` 取自 descriptor，`TestImage` 為該 hook 的輸入（luma 平面為 `r16Float`、chroma 為 `rg16Float`，只取前 1、2 個通道，其餘為 `rgba16Float`），`nativeSize`、`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿輸出即失敗。sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel 執行，同 Flow 的 1:1 取樣。
 - `encodeAllocations` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
 - `gpuTimes(_:frames:)` 以 `render` 的參數把同一幀跑 `frames` 次，回傳每幀的 GPU 時間，供模組的 benchmark 使用；`TestFilterNode.gpuTimes` 同。每次等前一幀完成，紋理與 uniforms 只建一次，輸出不讀回；比較最小值或中位數（前幾幀較慢），量測時關閉 Metal 的 validation。多個節點依序以 `render` 的輸出作為下一個的輸入，各自量測後相加：
 
@@ -639,7 +639,7 @@ fn reads_hello_urls() -> Result<(), ModuleError> {
     }
     ```
 
-- `NodeContext::new(hook, source_size, scaled_size)` 之外的欄位（`properties`、`bindings` 等）直接設定。
+- `NodeContext::new(hook, native_size, scaled_size)` 之外的欄位（`properties`、`bindings` 等）直接設定。
 
 ### C++
 

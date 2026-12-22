@@ -85,7 +85,7 @@ impl NodeContext {
             self.properties.iter().map(|(name, value)| (name.clone(), Value::from(value))).collect();
         json!({
             "hook": self.hook.abi_name(),
-            "sourceSize": size(self.source_size),
+            "nativeSize": size(self.native_size),
             "scaledSize": size(self.scaled_size),
             "properties": properties,
             "sourcePeak": self.source_peak,
@@ -118,8 +118,8 @@ impl NodeContext {
     pub(crate) fn from_json(json: &[u8]) -> Result<Self, ModuleError> {
         let fields = Fields::new(json)?;
         let hook = fields.string("hook")?.and_then(Hook::from_abi_name).ok_or_else(|| fields.error("hook"))?;
-        let source_size =
-            fields.object("sourceSize")?.and_then(pixel_size).ok_or_else(|| fields.error("sourceSize"))?;
+        let native_size =
+            fields.object("nativeSize")?.and_then(pixel_size).ok_or_else(|| fields.error("nativeSize"))?;
         let scaled_size =
             fields.object("scaledSize")?.and_then(pixel_size).ok_or_else(|| fields.error("scaledSize"))?;
         let mut bindings = BTreeMap::new();
@@ -130,7 +130,7 @@ impl NodeContext {
         let properties = fields.object("properties")?.into_iter().flatten();
         Ok(Self {
             hook,
-            source_size,
+            native_size,
             scaled_size,
             properties: properties.map(|(name, value)| (name.clone(), PropertyValue::from(value))).collect(),
             source_peak: fields.number("sourcePeak")?,

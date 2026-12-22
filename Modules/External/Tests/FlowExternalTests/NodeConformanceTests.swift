@@ -72,8 +72,8 @@ struct NodeConformanceTests {
         let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_NO_BROKEN"])
         let spec = #"{"height":64,"offset":{"x":0,"y":0},"pixelFormat":2,"width":64}"#
         let context = """
-        {"arguments":{},"bindings":{"MAIN":\(spec),"NATIVE":\(spec)},"hook":"scaled","properties":{},\
-        "scaledSize":{"height":128,"width":128},"sourcePeak":null,"sourceSize":{"height":64,"width":64},"targetPeak":null}
+        {"arguments":{},"bindings":{"MAIN":\(spec),"NATIVE":\(spec)},"hook":"scaled",\
+        "nativeSize":{"height":64,"width":64},"properties":{},"scaledSize":{"height":128,"width":128},"sourcePeak":null,"targetPeak":null}
         """
         let text = try String(decoding: JSONEncoder().encode(context), as: UTF8.self)
         let scenario = try scenario(steps: #"{"do": "activate"}, {"do": "prepare", "texts": {"probe_context": \#(text)}}"#)

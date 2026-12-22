@@ -284,7 +284,7 @@ final class ScenarioSession {
         let spec = NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float))
         let source = try runner.texture(width: 4, height: 4) { _, _ in input }
         let target = try runner.texture(width: 4, height: 4)
-        let context = NodeContext(hook: .main, sourceSize: size, scaledSize: size, arguments: arguments)
+        let context = NodeContext(hook: .main, nativeSize: size, scaledSize: size, arguments: arguments)
         let textures = try node.configure(input: spec, context: context)
         if let sampler = node as? any Metal4SamplerNode {
             let pipeline = try runner.samplerPipeline(sampler)

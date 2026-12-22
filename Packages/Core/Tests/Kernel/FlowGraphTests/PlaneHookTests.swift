@@ -1,6 +1,7 @@
 @testable import FlowGraph
 import FlowMedia
 import FlowModuleAPI
+import Synchronization
 import Testing
 
 /// Nodes at `plane`, `plane-scaled`, and `native`, and the merges they need (docs/architecture/rendering.md#hook-points).
@@ -128,13 +129,14 @@ struct PlaneHookTests {
         }
     }
 
-    @Test("Nodes know the source's size, whatever nodes before them wrote, and a plane's channels, decoded or not")
+    @Test("Nodes know NATIVE's size after the plane nodes before them, and a plane's channels, decoded or not")
     func contextAndInputs() throws {
         let doubled = PixelSize(width: 3840, height: 2160)
         func node(_ id: String, at hook: Hook, reads expected: TextureFormat, output: PixelSize) -> StubNode {
             StubNode(id, at: hook, bindings: hook == .plane(.luma) ? [] : [.luma]) { input, context in
                 let isLuma = hook == .plane(.luma) || context.bindings[.luma]?.texture == TextureSpec(size: doubled, pixelFormat: .r16Float)
-                guard context.sourceSize == Self.source, input.texture.pixelFormat == expected, isLuma else { throw StubNode.Failure() }
+                let nativeSize = hook == .plane(.luma) ? Self.source : doubled
+                guard context.nativeSize == nativeSize, input.texture.pixelFormat == expected, isLuma else { throw StubNode.Failure() }
                 return NodeSpec(texture: TextureSpec(size: output, pixelFormat: expected))
             }
         }
@@ -144,6 +146,38 @@ struct PlaneHookTests {
             node("main", at: .main, reads: .rgba16Float, output: doubled),
         ])
         #expect(compiled.skipped.isEmpty)
+    }
+
+    /// As mpv's `NATIVE.w`, of which Anime4K after a luma doubler picks its downscaler.
+    @Test("nativeSize is that of a bound NATIVE, without the merge it needs, after each node that resizes it", arguments: [
+        ([], 1), ([Hook.plane(.luma)], 2), ([.plane(.luma), .plane(.luma)], 4), ([.native], 2), ([.plane(.luma), .native, .native], 8),
+        ([.main], 1), ([.plane(.chroma)], 1),
+    ])
+    func nativeSize(doubling hooks: [Hook], factor: Int) throws {
+        let configured = Mutex([PixelSize]())
+        let doublers = hooks.map { hook in
+            StubNode("doubler", at: hook) { input, context in
+                configured.withLock { $0.append(context.nativeSize) }
+                let size = PixelSize(width: input.texture.size.width * 2, height: input.texture.size.height * 2)
+                return NodeSpec(texture: TextureSpec(size: size, pixelFormat: input.texture.pixelFormat))
+            }
+        }
+        func reader(bindings: [DisplayTextureName]) -> StubNode {
+            StubNode("reader", at: .main, bindings: bindings) { input, context in
+                configured.withLock { $0 += [context.nativeSize] + context.bindings.values.map(\.texture.size) }
+                return input
+            }
+        }
+        let expected = PixelSize(width: Self.source.width * factor, height: Self.source.height * factor)
+        let plan = try Self.compile(doublers + [reader(bindings: [])]).plan
+        // Each node on the way sees what those before it left.
+        let resizing = hooks.filter { $0 == .plane(.luma) || $0 == .native }.count
+        let seen = hooks.indices.map { min($0, resizing) }.map { PixelSize(width: Self.source.width << $0, height: Self.source.height << $0) }
+        #expect(configured.withLock(\.self) == seen + [expected])
+        #expect(hooks.contains(.native) || plan.texture(.native) == nil)
+        configured.withLock { $0 = [] }
+        _ = try Self.compile(doublers + [reader(bindings: [.native])])
+        #expect(configured.withLock(\.self) == seen + [expected, expected])
     }
 
     @Test("Cb and Cr in two planes merge into one texture, only for a chroma node or binding", arguments: [

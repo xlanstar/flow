@@ -770,10 +770,13 @@ typedef struct FlowNodeTextures_r2 {
 /// `descriptor` and `context` are JSON objects (NodeDescriptor, NodeContext), sizes `{width, height}`:
 ///   {"hook": "main", "isPointwise": true, "isSampler": false, "readsInput": true, "colorSpace": "nonlinearRGB",
 ///    "qualityLevels": 1, "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
-///   {"hook": "scaled", "sourceSize": {"width": 1920, "height": 1080}, "scaledSize": {"width": 3840, "height": 2160},
+///   {"hook": "scaled", "nativeSize": {"width": 1920, "height": 1080}, "scaledSize": {"width": 3840, "height": 2160},
 ///    "properties": {"com.example.strength": 40}, "sourcePeak": null, "targetPeak": null, "arguments": {"passes": 2},
 ///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 2, "offset": {"x": 0, "y": 0}}}}
-/// `sourceSize` is the decoded picture's, for which no node needs to bind NATIVE (which merges the planes each frame).
+/// `nativeSize` is NATIVE's, without binding it, which would merge the planes into a texture each frame: that of the
+/// picture the Display Graph gets, which a Frame Graph node may have resized, unless a node before this one at
+/// plane(luma) or native resized it. At a plane hook it is luma's size so far. The size before those nodes is each
+/// frame's FlowFrameInfo.size.
 /// `arguments` are those of the FlowNodeType entry that made the node, {} for a registered node. In the descriptor,
 /// only `hook` is required; the others default to false, false, true, the hook's color space, 1, [], [], and none.
 /// A sampler ("isSampler") is the fetch of a pass of Flow's (docs/architecture/rendering.md#hook-points): at `scale`,

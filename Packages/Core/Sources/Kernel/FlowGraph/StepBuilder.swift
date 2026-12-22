@@ -87,6 +87,7 @@ struct StepBuilder {
             append(node, input: plane.ref, output: hook.boundTexture)
             if node.savedTexture == nil, let index = lastStepIndex {
                 plane = Picture(ref: .step(index), spec: node.output)
+                if hook == .plane(.luma) || hook == .native { scheduler.nativeSize = node.output.texture.size }
                 if let name = hook.boundTexture { namespace[name] = plane }
             }
         }

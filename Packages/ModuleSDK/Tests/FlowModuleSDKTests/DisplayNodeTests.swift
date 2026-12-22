@@ -103,7 +103,7 @@ struct DisplayNodeTests {
 
     @Test func configureAsksForTheOutputAndScratchTextures() throws {
         let input = NodeSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .rgba32Float, offset: SIMD2(0, 0.125))
-        let context = NodeContext(hook: .scaled, sourceSize: input.size, scaledSize: PixelSize(width: 1280, height: 720))
+        let context = NodeContext(hook: .scaled, nativeSize: input.size, scaledSize: PixelSize(width: 1280, height: 720))
         let textures = try node("probe").configure(input: input, context: context)
         #expect(textures == NodeTextures(
             output: NodeSpec(size: PixelSize(width: 1280, height: 360), pixelFormat: .rgba16Float, offset: SIMD2(0.25, -0.5)),
@@ -121,7 +121,7 @@ struct DisplayNodeTests {
 
     @Test func resourcesComeFromTheHost() throws {
         let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .rgba32Float)
-        let context = NodeContext(hook: .main, sourceSize: input.size, scaledSize: input.size)
+        let context = NodeContext(hook: .main, nativeSize: input.size, scaledSize: input.size)
         #expect(try node("invert").configure(input: input, context: context) == NodeTextures(output: input))
 
         let without = try TestHost(SampleModule.self)
@@ -134,7 +134,7 @@ struct DisplayNodeTests {
     @Test func contextRoundTrips() throws {
         let context = NodeContext(
             hook: .planeScaled(.chroma),
-            sourceSize: PixelSize(width: 1920, height: 1080),
+            nativeSize: PixelSize(width: 1920, height: 1080),
             scaledSize: PixelSize(width: 3840, height: 2160),
             properties: [
                 "null": .null, "bool": .bool(true), "int": .int(-3), "double": .double(0.5), "string": .string("s"),
@@ -309,7 +309,7 @@ struct DisplayNodeTests {
     @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func runPassesScratchTexturesAndUniforms() throws {
         let probe = try node("probe")
         let spec = NodeSpec(size: PixelSize(width: 4, height: 4), pixelFormat: .rgba16Float)
-        let textures = try probe.configure(input: spec, context: NodeContext(hook: .scaled, sourceSize: spec.size, scaledSize: spec.size))
+        let textures = try probe.configure(input: spec, context: NodeContext(hook: .scaled, nativeSize: spec.size, scaledSize: spec.size))
         let input = try texture(width: 4, height: 4, [SIMD4<Float16>](repeating: .zero, count: 16))
         let uniforms = try #require(input.device.makeBuffer(length: 256, options: .storageModeShared))
         var frameInfo = [UInt8](repeating: 0, count: Metal4NodePass.frameInfoLength)
@@ -327,7 +327,7 @@ struct DisplayNodeTests {
         let probe = try node("probe")
         func configure(width: Int) throws -> NodeTextures {
             let spec = NodeSpec(size: PixelSize(width: width, height: 4), pixelFormat: .rgba16Float)
-            return try probe.configure(input: spec, context: NodeContext(hook: .scaled, sourceSize: spec.size, scaledSize: spec.size))
+            return try probe.configure(input: spec, context: NodeContext(hook: .scaled, nativeSize: spec.size, scaledSize: spec.size))
         }
         let (first, _) = try (configure(width: 8), configure(width: 16))
         let input = try texture(width: 4, height: 4, [SIMD4<Float16>](repeating: .zero, count: 16))

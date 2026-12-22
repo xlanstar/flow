@@ -17,7 +17,7 @@ struct SharpenNodeTests {
     func context(strength: Int?) -> NodeContext {
         NodeContext(
             hook: .scaled,
-            sourceSize: PixelSize(width: 16, height: 16),
+            nativeSize: PixelSize(width: 16, height: 16),
             scaledSize: PixelSize(width: 16, height: 16),
             properties: strength.map { ["render.sharpen": .int($0)] } ?? [:]
         )

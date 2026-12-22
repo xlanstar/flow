@@ -42,7 +42,7 @@ struct UserShaderPositionTests {
             texture: TextureSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rgba16Float),
             transform: TextureTransform(offset: SIMD2(-0.0625, 0))
         )
-        let context = NodeContext(hook: .plane(.chroma), sourceSize: PixelSize(width: 8, height: 4), scaledSize: PixelSize(width: 8, height: 4))
+        let context = NodeContext(hook: .plane(.chroma), nativeSize: PixelSize(width: 8, height: 4), scaledSize: PixelSize(width: 8, height: 4))
         let offsets = try nodes.map { try $0.configure(input: input, context: context).output.transform.offset }
         #expect(offsets == [SIMD2(-0.0625 - 0.125, 0.5), .zero, .zero, SIMD2(-0.0625, 0)])
     }
@@ -76,7 +76,7 @@ struct UserShaderPositionTests {
         let native = NodeSpec(texture: TextureSpec(size: PixelSize(width: 6, height: 8), pixelFormat: .rgba16Float))
         let context = NodeContext(
             hook: .main,
-            sourceSize: PixelSize(width: 8, height: 8),
+            nativeSize: PixelSize(width: 8, height: 8),
             scaledSize: PixelSize(width: 8, height: 8),
             bindings: [.luma: native, .native: native]
         )
@@ -85,7 +85,7 @@ struct UserShaderPositionTests {
         #expect(throws: UserShaderNode.Skip.self) {
             try node.configure(
                 input: input,
-                context: NodeContext(hook: .main, sourceSize: PixelSize(width: 8, height: 8), scaledSize: PixelSize(width: 8, height: 8))
+                context: NodeContext(hook: .main, nativeSize: PixelSize(width: 8, height: 8), scaledSize: PixelSize(width: 8, height: 8))
             )
         }
     }
