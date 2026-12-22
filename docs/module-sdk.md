@@ -284,7 +284,7 @@ Swift 與 Rust 以 `host.makeShaderLibrary(device:)`／`host.make_shader_library
 
 ### 規則
 
-- **三個呼叫**：`configure`（主執行緒，每次畫面組成改變）回傳輸出的規格，失敗即略過這個節點；`prepare`（Render 以外的任一執行緒，可能同時）為該 device 建立 pipeline state，同一個 device 只建一次；`encode`（Render 執行緒，每幀）綁定、dispatch，**不可阻塞或配置記憶體**，須寫滿 `pass.output`。
+- **三個呼叫**：`configure`（主執行緒，每次畫面組成改變）回傳輸出的規格，失敗即略過這個節點；`prepare`（Render 以外的任一執行緒，可能同時）為該 device 建立 pipeline state，同一個 device 只建一次，不可依賴 `configure`（`flow-module test` 也 `prepare` 略過的節點）；`encode`（Render 執行緒，每幀）綁定、dispatch，**不可阻塞或配置記憶體**，須寫滿 `pass.output`。
 - **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。順序依模式而變時，依位置註冊節點，由 `configure` 決定該位置做什麼，不需要時失敗略過。
 - **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
 - **略過**：`configure` 失敗時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
@@ -651,8 +651,8 @@ flow-module test     # 或 flow-module test <檔案>
 | --- | --- |
 | `activate` | 載入並啟用，Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊；停用後再啟用註冊相同的元件 |
 | `destroy` | 解除安裝後 Flow 放開一切，模組的 `destroy` 執行（模組未殘留自己的 `FlowRef`） |
-| `nodes` | 各 Metal 4 節點與 sampler 以 64×64 放大到 128×128 的輸入 `configure` 與 `prepare` 不失敗 |
-| `encode` | 各沒有 `bindings` 的 Metal 4 節點經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
+| `nodes` | 各 Metal 4 節點與 sampler，含 Display Graph 節點類型以每種選項（choice 與布林參數的組合，超過 64 種時每個值各一次）`make` 的，以 64×64 放大到 128×128 的輸入 `configure`（`bindings` 皆與輸入同規格），再 `prepare` 不失敗。`configure` 失敗即[略過](#規則)，仍會 `prepare` 以檢查 shader；預設值以外的選項可在 `make` 失敗 |
+| `encode` | 各沒有 `bindings` 且 `configure` 未略過的 Metal 4 節點（節點類型只取預設參數）經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
 | `frame-encode` | 各 Frame Graph 節點類型以預設參數 `make` 的節點在 Flow 的段跑一幀，開啟 Metal 的 API 與 shader validation 時沒有錯誤 |
 | `requires` | manifest 的 `requires` 有 Flow 缺少的 capability 時不載入 |
 

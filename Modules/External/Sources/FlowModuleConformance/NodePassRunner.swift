@@ -1,4 +1,5 @@
 import AllocationCounter
+import FlowExternal
 import FlowMedia
 import FlowMetal
 import FlowModuleAPI
@@ -175,16 +176,25 @@ final class NodePassRunner {
         guard event.wait(untilSignaledValue: submitted, timeoutMS: 5000) else { throw RunnerError.timedOut }
     }
 
-    /// Configures `node` at `hook` for a 64 × 64 `rgba16Float` input scaled to 128 × 128, prepares it, and encodes a frame
-    /// as Flow does, with the scratch textures it asks for, a sampler in a kernel of `samplerPipeline`; throws if the GPU
-    /// reports an error, an `rgba16Float` output is left partly unwritten, or, if `countsAllocations`, a second encode in
-    /// the same encoder (a sampler's, of its uniforms) allocates on this thread.
+    /// What `node` returns at `hook` for a 64 × 64 `rgba16Float` input scaled to 128 × 128, its bindings of the input's
+    /// spec; `nil` if it fails, by which a node leaves itself out of the plan. Throws for a return outside the ABI.
+    static func configure(_ node: any ShaderNode, hook: Hook) throws -> NodeTextures? {
+        let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: .rgba16Float))
+        let bindings = Dictionary(node.descriptor.bindings.map { ($0, input) }) { first, _ in first }
+        let context = NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings)
+        do {
+            return try node.configure(input: input, context: context)
+        } catch NativeModuleError.failed {
+            return nil
+        }
+    }
+
+    /// Configures `node` as `configure`, prepares it, and encodes a frame as Flow does, with the scratch textures it asks
+    /// for, a sampler in a kernel of `samplerPipeline`; throws if the GPU reports an error, an `rgba16Float` output is left
+    /// partly unwritten, or, if `countsAllocations`, a second encode in the same encoder (a sampler's, of its uniforms)
+    /// allocates on this thread. Does nothing for a node that leaves itself out.
     func encodeFrame(_ node: any ShaderNode, hook: Hook, countsAllocations: Bool) throws {
-        let size = PixelSize(width: 64, height: 64)
-        let textures = try node.configure(
-            input: NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float)),
-            context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128))
-        )
+        guard let textures = try Self.configure(node, hook: hook) else { return }
         let shader = node as? any Metal4ShaderNode
         let sampler = node as? any Metal4SamplerNode
         let samplerState = try sampler.map(samplerPipeline)

@@ -1,7 +1,7 @@
 import FlowModuleABI
 
 /// Why loading a module or calling it failed.
-enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
+package enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
     /// Made with `init()`, which has no bundle to load.
     case noBundle
     /// The manifest's `abi` is a major Flow has no adapter for.
@@ -25,7 +25,7 @@ enum NativeModuleError: Error, Sendable, Equatable, CustomStringConvertible {
     /// The module was retired (uninstalled or upgraded) in this process, so its binary is not activated again.
     case retired
 
-    var description: String {
+    package var description: String {
         switch self {
         case .noBundle: "no bundle"
         case .unsupportedABI(let major): "ABI \(major) is not supported"

@@ -113,7 +113,7 @@ enum Command: String, CaseIterable {
             """
             Loads the module through Flow's loader, each check in a process of its own, and runs the checks every module
             passes: it activates, Flow refuses none of its registrations, it registers the same when activated again, it
-            releases everything once retired, and its Metal 4 nodes configure, prepare, and encode a frame.
+            releases everything once retired, and its Metal 4 nodes prepare and encode a frame.
 
             \(Self.projectModule)
               --runner <path>        flow-module-conformance (default: next to flow-module, else in PATH)

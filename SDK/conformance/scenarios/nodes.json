@@ -1,5 +1,5 @@
 {
-  "summary": "Each Metal 4 node or sampler the module registers, or that each of its node types makes with its defaults, configures at its hook for a 64 × 64 input scaled to 128 × 128, and prepares.",
+  "summary": "Each Metal 4 node or sampler the module registers, or that each of its Display Graph node types makes with its defaults and with its other choices, configures at its hook for a 64 × 64 input scaled to 128 × 128, or fails to leave itself out, and prepares either way.",
   "uses": ["display.node.metal4"],
   "steps": [{ "do": "activate" }, { "do": "prepare" }]
 }

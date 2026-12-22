@@ -60,6 +60,8 @@
 | `sampler` | `{"hook": "scaled", "isSampler": true}` | configure 同 `invert`；prepare：交出 `Invert.metallib` 的 `flow_invert_sample`（同 `Modules/External/TestModules/InvertSample.metal`），之後換 device 失敗「made for another device」；encode：uniforms 開頭寫 float4 (1, 1, 1, 1)，dylib 範例不配置 |
 | `broken` | `{"hook": "main"}` | configure：輸出同輸入；prepare 失敗「broken on purpose」 |
 
+`configure` 失敗表示節點不在這個 plan 內，不是錯誤：通用情境 `nodes` 仍 `prepare` 它，`encode` 不執行它；回傳 ABI 以外的值才不通過。`nodes` 給 `configure` 的 `bindings` 皆與輸入同規格，並以節點類型的每種選項（choice 與布林參數的組合）`make`，預設值以外的組合可失敗。
+
 節點類型 `inversion`：title「Inversion」，Display，參數 `passes`（integer，1–3，預設 1）與 `label`（choice `a`、`b`，預設 `a`）；`make` 交出 `passes` 個同 `invert` 的節點（id `<id>.inversion`），`update` 在節點數等於新的 `passes` 時沿用。
 
 節點類型 `frame-inversion`：title「Frame Inversion」，Frame，無參數；`make` 交出一個 Frame Graph 節點 `<id>.frame-invert`（`frame.node.metal4`）：排列依序為 NV12、P010；prepare：以 `flow_invert` 建 pipeline（同 `invert`，換 device 失敗），輸出同輸入；encode：每個平面一次 dispatch。

@@ -13,10 +13,12 @@
 // fail, TEST_ACTIVATE_CRASHES crash, and TEST_ACTIVATE_HANGS never return; TEST_LOADING_RECORD, a quoted path, counts
 // in "loading_recorded" each entry and activate call during which that file holds the module's id and a process id;
 // TEST_NODE also uses the capabilities of nodes and node types and registers the nodes and the types; with
-// TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out, and with
-// TEST_NO_SAMPLER all but the sampler, which adds one, and whose function the library lacks with
-// TEST_SAMPLER_NO_FUNCTION; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
-// TEST_INVERT_ONLY, only invert, whose encode allocates with TEST_INVERT_ALLOCATES, writes nothing with
+// TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out, with
+// TEST_NO_BROKEN all but broken, and with TEST_NO_SAMPLER all but the sampler, which adds one, and whose function the
+// library lacks with TEST_SAMPLER_NO_FUNCTION; inversion makes broken nodes for label b with TEST_LABEL_B_BREAKS, and
+// fails for it with TEST_LABEL_B_FAILS; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
+// TEST_INVERT_ONLY, only invert, whose configure fails with TEST_INVERT_LEFT_OUT and returns an output Flow refuses with
+// TEST_INVERT_EMPTY_OUTPUT, and whose encode allocates with TEST_INVERT_ALLOCATES, writes nothing with
 // TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with TEST_INVERT_BARRIERS, and never returns without Metal's validation
 // with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never releases it, so
 // FlowModule.destroy never runs; TEST_WRITES_STORAGE makes activate write a file into its storage directory, failing if

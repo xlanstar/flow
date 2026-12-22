@@ -143,7 +143,13 @@ static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr co
     (void)context;
     synthetic_check_alive();
     if (library_path[0] == 0 || access(library_path, R_OK) != 0) return fail(error, "no Invert.metallib");
+#ifdef TEST_INVERT_LEFT_OUT
+    return fail(error, "left out on purpose");
+#endif
     copy_spec(input, textures);
+#ifdef TEST_INVERT_EMPTY_OUTPUT
+    textures->output->width = 0;
+#endif
     return FLOW_OK;
 }
 
@@ -445,12 +451,17 @@ static const FlowDisplayNode sampler_node = {
 
 #ifndef TEST_INVERT_ONLY
 
+/// The value of an entry's argument `name`; nil if missing.
+static id inversion_argument(FlowStr arguments, NSString *name) {
+    NSData *data = [NSData dataWithBytes:arguments.data length:(NSUInteger)arguments.length];
+    id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    return [object isKindOfClass:[NSDictionary class]] ? object[name] : nil;
+}
+
 /// `passes` of an entry's arguments; 0 if missing.
 static int64_t inversion_passes(FlowStr arguments) {
     @autoreleasepool {
-        NSData *data = [NSData dataWithBytes:arguments.data length:(NSUInteger)arguments.length];
-        id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        id passes = [object isKindOfClass:[NSDictionary class]] ? object[@"passes"] : nil;
+        id passes = inversion_argument(arguments, @"passes");
         return [passes isKindOfClass:[NSNumber class]] ? [passes longLongValue] : 0;
     }
 }
@@ -461,10 +472,21 @@ static int32_t inversion_make(void *ctx, FlowStr arguments, const FlowNodeSink *
     count(COUNTER_INVERSION_MAKE);
     int64_t passes = inversion_passes(arguments);
     store(COUNTER_INVERSION_PASSES, passes);
+    const FlowDisplayNode *node = &invert_node;
+#if defined(TEST_LABEL_B_BREAKS) || defined(TEST_LABEL_B_FAILS)
+    @autoreleasepool {
+        if ([inversion_argument(arguments, @"label") isEqual:@"b"]) {
+#ifdef TEST_LABEL_B_FAILS
+            return fail(error, "no b on purpose");
+#endif
+            node = &broken_node;
+        }
+    }
+#endif
     for (int64_t index = 0; index < passes; index++) {
-        int32_t result = sink->add_display_node(sink->ctx, FLOW_STR("com.example.synthetic.inversion"), &invert_node, error);
+        int32_t result = sink->add_display_node(sink->ctx, FLOW_STR("com.example.synthetic.inversion"), node, error);
         if (result != FLOW_OK) {
-            invert_node.destroy(invert_node.ctx);
+            node->destroy(node->ctx);
             return result;
         }
     }
@@ -635,7 +657,11 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
 #ifndef TEST_NO_SAMPLER
     store(COUNTER_REGISTER_SAMPLER, register_node("com.example.synthetic.sampler", &sampler_node, 1));
 #endif
+#ifdef TEST_NO_BROKEN
+    (void)broken_node;
+#else
     store(COUNTER_REGISTER_BROKEN, register_node("com.example.synthetic.broken", &broken_node, 1));
+#endif
     store(COUNTER_REGISTER_UNKNOWN_RUNTIME,
           register_node("com.example.synthetic.unknown-runtime", &unknown_runtime_node, 0));
     store(COUNTER_REGISTER_BAD_DESCRIPTOR, register_node("com.example.synthetic.bad-descriptor", &bad_descriptor_node, 0));

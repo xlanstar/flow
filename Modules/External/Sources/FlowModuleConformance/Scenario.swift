@@ -96,12 +96,14 @@ struct ScenarioStep: Decodable {
         /// Runs the nodes of the last `make`, of a Frame Graph type, through Flow's Metal 4 segment on a 4 × 4 frame of
         /// its first node's first layout, whose samples are `input`.
         case filter
-        /// Configures every Metal 4 node, registered or made by each node type with its defaults, at its hook for a
-        /// 64 × 64 input scaled to 128 × 128, and prepares it.
+        /// Configures every Metal 4 node, registered or made by each Display Graph node type with each of
+        /// `choiceArguments`, at its hook for a 64 × 64 input scaled to 128 × 128, each binding of the input's spec, and
+        /// prepares it, also when `configure` fails, by which a node leaves itself out of the plan. An entry other than
+        /// the defaults may fail to `make`: Flow leaves it out.
         case prepare
-        /// As `prepare`, then encodes a frame of each node without bindings through Flow's adapter: no GPU error, every
-        /// pixel of an `rgba16Float` output written, and no allocation on the calling thread in a second encode in the
-        /// same encoder.
+        /// Configures as `prepare`, node types with their defaults only, then prepares and encodes a frame of each node
+        /// that has no bindings and does not leave itself out, through Flow's adapter: no GPU error, every pixel of an
+        /// `rgba16Float` output written, and no allocation on the calling thread in a second encode in the same encoder.
         case encode
         /// Runs a frame through the nodes each Frame Graph type makes with its defaults, as `filter`.
         case encodeFrameNodes

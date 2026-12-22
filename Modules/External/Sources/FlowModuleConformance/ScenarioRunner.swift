@@ -8,7 +8,6 @@ import FlowModuleFormat
 import FlowPlayerAPI
 import FlowTestSupport
 import Foundation
-import Metal
 import Synchronization
 
 /// How a scenario ended.
@@ -108,13 +107,13 @@ struct ScenarioFailure: Error, CustomStringConvertible {
 }
 
 /// Ends the scenario as skipped.
-private struct SkippedStep: Error {
+struct SkippedStep: Error {
     let reason: String
 }
 
 /// One scenario's module copy, and what Flow holds of it.
 @MainActor
-private final class ScenarioSession {
+final class ScenarioSession {
     let bundle: ModuleBundle
     /// The original manifest id, for `{id}`.
     let id: String
@@ -122,13 +121,13 @@ private final class ScenarioSession {
     /// Every activation's `ModuleContext.storage`: Flow keeps one per module, and the host its first path.
     let storage: TemporaryModuleStorage
     private var module: NativeModule?
-    private var registrar: RecordingComponentRegistrar?
+    private(set) var registrar: RecordingComponentRegistrar?
     /// An `activate` step that expected no error threw.
     private(set) var activationFailed = false
     /// The ids the activation before the last registered, by capability.
     private var previousRegistrations: [String: [String]]?
     /// The type of the last `make`, and the nodes it made.
-    private var made: (type: any NodeType, nodes: [any RenderNode])?
+    var made: (type: any NodeType, nodes: [any RenderNode])?
 
     init(bundle: ModuleBundle, id: String, capabilities: Set<String>, storage: URL) {
         self.bundle = bundle
@@ -301,57 +300,6 @@ private final class ScenarioSession {
         }
     }
 
-    private func prepareNodes() async throws {
-        let nodes = try await allNodes()
-        guard !nodes.isEmpty else { return }
-        guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw SkippedStep(reason: "no Metal 4 GPU") }
-        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: .rgba16Float))
-        for node in nodes {
-            guard case .display(let hook) = node.descriptor.placement else { continue }
-            do {
-                _ = try node.configure(input: spec, context: NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128)))
-                if let sampler = node as? any Metal4SamplerNode { _ = try sampler.prepare(device: device) }
-                try (node as? any Metal4ShaderNode)?.prepare(device: device)
-            } catch {
-                throw ScenarioFailure("\(node.descriptor.id): \(error)")
-            }
-        }
-    }
-
-    private func encodeNodes() async throws {
-        let nodes = try await allNodes()
-        guard !nodes.isEmpty else { return }
-        let runner: NodePassRunner
-        do {
-            runner = try NodePassRunner()
-        } catch {
-            throw SkippedStep(reason: "no Metal 4 GPU")
-        }
-        // Metal's debug layer allocates in every call.
-        let countsAllocations = !["MTL_DEBUG_LAYER", "MTL_SHADER_VALIDATION"].contains { ProcessInfo.processInfo.environment[$0] == "1" }
-        // Flow binds a node's bindings, which this pass cannot make.
-        for node in nodes where node.descriptor.bindings.isEmpty {
-            guard case .display(let hook) = node.descriptor.placement else { continue }
-            do {
-                try runner.encodeFrame(node, hook: hook, countsAllocations: countsAllocations)
-            } catch {
-                throw ScenarioFailure("\(node.descriptor.id): \(error)")
-            }
-        }
-    }
-
-    private func encodeFrameNodes() async throws {
-        for type in registrar?.nodeTypes ?? [] where type.graph == .frame {
-            do {
-                _ = try await FrameSegmentRunner.run(Self.make(type, [:]), input: [0.5, 0.5, 0.5])
-            } catch NodePassRunner.RunnerError.noMetal4 {
-                throw SkippedStep(reason: "no Metal 4 GPU")
-            } catch {
-                throw ScenarioFailure("\(type.id): \(error)")
-            }
-        }
-    }
-
     private func retire(_ step: ScenarioStep) async throws {
         guard let image = LoadedImage.loaded(bundle) else { throw ScenarioFailure("the module is not loaded") }
         weak let lifetime = image.lifetime
@@ -454,72 +402,6 @@ private final class ScenarioSession {
 
     private static func color(_ values: [Float]) -> SIMD4<Float>? {
         values.count == 4 ? SIMD4(values) : nil
-    }
-}
-
-// MARK: Node types
-
-extension ScenarioSession {
-    func make(_ step: ScenarioStep) async throws {
-        guard let name = step.type else { throw ScenarioFailure("make needs a type") }
-        guard let type = registrar?.nodeTypes.first(where: { $0.id == "\(id).\(name)" }) else {
-            throw ScenarioFailure("no node type \(id).\(name) registered")
-        }
-        let nodes = try await Self.make(type, step.arguments?.mapValues(\.value) ?? [:])
-        made = (type, nodes)
-        if let expected = step.nodes?.map({ "\(id).\($0)" }), nodes.map(\.descriptor.id) != expected {
-            throw ScenarioFailure("made \(nodes.map(\.descriptor.id)), expected \(expected)")
-        }
-    }
-
-    /// An entry of `type` with `arguments` normalized as Flow does, made off the main actor as Flow makes it.
-    private static func make(_ type: any NodeType, _ arguments: [String: PropertyValue]) async throws -> [any RenderNode] {
-        let normalized = normalize(arguments, of: type)
-        return try await Task.detached { try type.make(normalized) }.value
-    }
-
-    private static func normalize(_ arguments: [String: PropertyValue], of type: any NodeType) -> [String: PropertyValue] {
-        Dictionary(uniqueKeysWithValues: type.parameters.map { parameter in
-            (parameter.name, arguments[parameter.name].flatMap(parameter.normalize) ?? parameter.defaultValue)
-        })
-    }
-
-    func update(_ step: ScenarioStep) throws {
-        guard let made else { throw ScenarioFailure("update needs a make before") }
-        let updated = made.type.update(made.nodes, with: Self.normalize(step.arguments?.mapValues(\.value) ?? [:], of: made.type))
-        if let expected = step.result, expected.value != (updated ? 1 : 0) {
-            throw ScenarioFailure("update returned \(updated), expected \(expected.value)")
-        }
-    }
-
-    func filter(_ step: ScenarioStep) async throws {
-        guard let made, made.type.graph == .frame else { throw ScenarioFailure("filter needs a make of a Frame Graph type before") }
-        guard let input = step.input else { throw ScenarioFailure("filter needs an input") }
-        let output: [Float]
-        do {
-            output = try await FrameSegmentRunner.run(made.nodes, input: input).values
-        } catch NodePassRunner.RunnerError.noMetal4 {
-            throw SkippedStep(reason: "no Metal 4 GPU")
-        }
-        guard let expected = step.output else { return }
-        if output.count != expected.count || zip(output, expected).contains(where: { abs($0 - $1) > 2.0 / 255 }) {
-            throw ScenarioFailure("output \(output), expected \(expected)")
-        }
-    }
-
-    /// The registered Metal 4 nodes and samplers, then those each node type makes with its defaults.
-    func allNodes() async throws -> [any ShaderNode] {
-        var nodes = registrar?.renderNodes ?? []
-        for type in registrar?.nodeTypes ?? [] {
-            do {
-                try await nodes += Self.make(type, [:])
-            } catch {
-                throw ScenarioFailure("\(type.id): \(error)")
-            }
-        }
-        return nodes.compactMap { node in
-            node is any Metal4ShaderNode || node is any Metal4SamplerNode ? node as? any ShaderNode : nil
-        }
     }
 }
 
