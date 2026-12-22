@@ -37,6 +37,8 @@ struct StepBuilder {
 
     mutating func append(_ step: LogicalStep, references: StepReferences? = nil) {
         if let references { self.references[entries.count] = references }
+        // A built-in step after a node writes its own format, whatever the node's.
+        if references?.output == nil { spec.texture.pixelFormat = step.format }
         entries.append(.step(step))
     }
 

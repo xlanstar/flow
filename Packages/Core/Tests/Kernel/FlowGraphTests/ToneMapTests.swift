@@ -100,6 +100,27 @@ struct ToneMapTests {
         #expect(Self.toneMap(plan)?.sourcePeak == min(operation.peak(after: 1000), 10_000))
     }
 
+    @Test("A node's input and bindings are of the textures' formats, also where a built-in step wrote them after a node", arguments: [
+        (Self.input(headroom: 1, toneMapper: .node("tonemap")), ["scaled", "tonemap", "output"]),
+        (DisplayNodeTests.input(), ["main", "linear", "pre-kernel", "scale", "post-kernel", "scaled", "output"]),
+    ])
+    func specsAreThoseOfTheTextures(input: DisplayGraphInput, hooks: [String]) throws {
+        let configured = Mutex([String: [TextureFormat]]())
+        let nodes = Hook.allCases.filter { hooks.contains($0.description) }.map { hook in
+            StubNode(hook.description, at: hook, bindings: hook > .main ? [.main] : []) { input, context in
+                configured.withLock { $0[hook.description] = ([input] + context.bindings.values).map(\.texture.pixelFormat) }
+                let size = hook == .scale ? context.scaledSize : input.texture.size
+                return NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba32Float))
+            }
+        }
+        let plan = try Self.compile(input, nodes: nodes).plan
+        #expect(DisplayNodeTests.nodeIDs(plan) == hooks)
+        for case .node(let pass) in plan.passes {
+            let formats = ([pass.input] + pass.bindings).map { plan.texture($0)?.pixelFormat }
+            #expect(configured.withLock { $0[pass.node.id] } == formats, "\(pass.node.id) reads \(pass.input) and \(pass.bindings)")
+        }
+    }
+
     @Test("SDR has nothing to tone map whatever render.tonemap says")
     func sdr() throws {
         let compiled = try Self.compile(Self.input(.bt709, toneMapper: .bt2390))
