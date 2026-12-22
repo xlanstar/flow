@@ -402,6 +402,7 @@ flowchart LR
 
 `NodeType`、`FlowNodeSink`、sampler 與 Frame Graph 的節點見[外部模組](../docs/architecture/modules.md#外部模組)。
 
+- **時間窗與改幀率**：`FlowMetal4FilterNode` 一幀進、一幀出；[Metal](#metal) 的節點支援後以新的 capability 開放，補幀才能做成外部模組。
 - **Frame Graph 節點的品質**：`FlowFrameNode` 沒有 `set_quality`（Flow 目前不對節點呼叫 `setQuality`，Frame 節點也沒有 descriptor 宣告品質層級）；需要時以新的 capability 連同 `quality_levels` 追加。
 
 ##### Display
@@ -434,6 +435,17 @@ flowchart LR
     - **分層**：每個 SDK 分原始綁定（由 header 產生）、bridge（vtable、所有權、錯誤與 panic／exception 的轉換）與慣用 API（命名對齊 Swift SDK）三層。
     - **檢查**：各 SDK 的綁定以測試比對 layout 快照，並實作標準範例模組，以 `flow-module test --spec` 跑同一組情境（見 [SDK](../docs/architecture/modules.md#sdk)）；capability × 語言的矩陣由 conformance 的結果產生。
     - **語言**：適合不需 GC、可匯出 C 符號者：C、C++、Rust、Zig、Swift。Go 與帶 GC 的語言不直接支援（自帶的 runtime 難以在一個行程載入多份，且跨邊界的呼叫有成本）；腳本語言改由嵌入其 runtime 的模組執行。
+
+#### 官方模組
+
+Flow 維護、但不隨 App 出貨的模組，放在 `github.com/xlanstar/flow-modules`，同第三方模組以 SDK 開發，經 [Community Modules](../docs/architecture/modules.md#community-modules) 安裝（ADR 31）。
+
+- **放哪裡**：沒有它 Flow 就不完整，或需要 SDK 沒有的能力者放 `Modules/`；特定風格或選配的效果（如 Anime4K、ArtCNN）放 `flow-modules`。SDK 缺的能力若第三方也用得到，先補 SDK，不為此內建。
+- **結構**：每個模組一個資料夾，各有自己的 package、`flowmodule.json` 與版本；GLSL 轉 Metal 的腳本、與 mpv 比對的測試工具與 CI 共用。
+- **id**：`dev.lanstar.<名稱>`；`dev.lanstar.flow.` 保留給內建模組。
+- **發布**：每個模組各自發 release（tag 為 `<名稱>-v<version>`），再以 PR 更新 `community/modules.json`。GitHub 網址的「檢查更新」只看最近 100 個 release，故以清單為主要的安裝方式。
+- **相容**：CI 以已發行的 SDK 建置與測試，另定期以 Flow 的 `main` 建置並執行 `flow-module test`，在 Flow 發行前發現 SDK 或 ABI 0 的變更弄壞模組。
+- **標示**：清單與官網依 `repository` 標出官方模組，不另加欄位；安裝前的確認與第三方模組相同。
 
 ### Module API
 
@@ -568,6 +580,7 @@ protocol ComponentRegistry {                    // 另加 register(_:) overload
 | --- | ----------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | 29  | 第三方模組經 C ABI（`flow_module.h`）在行程內載入，major 加 capability 字串 | Swift library evolution 凍結 `FlowModuleAPI`；ExtensionKit／XPC；wasm | 不限語言；`FlowModuleAPI` 仍可隨時重構，只改 adapter；熱路徑只多一次函式指標呼叫；能力以字串取交集，不比較 minor |
 | 30  | C ABI 的控制平面用 JSON，資料平面與媒體描述用 struct | 全部用 C struct 或 tagged union | 控制平面的型別多且常變（`PropertyValue`、`DisplayPlan`），JSON 只增加 key 即可相容，並沿用 `settings.json` 與 MCP 的編碼；資料平面不得配置 |
+| 31  | 選配的效果做成官方模組，放在另一個 repository，以 SDK 開發 | 全部放 `Modules/` 內建；每個模組一個 repository | App 不因少數人使用的 shader 與模型變大（Anime4K 的 metallib 即 2.6 MB）；各自發行；SDK 有真實的使用者，凍結 ABI 1 前先發現缺陷；共用轉換、測試與 CI。代價為 ABI 0 期間須隨 Flow 更新，以 CI 對 `main` 檢查 |
 
 ---
 
