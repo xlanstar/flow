@@ -33,7 +33,7 @@ do throws(ToolError) {
     case .pack(let packer, let output):
         try print(packer.pack(to: output, defaultDirectory: currentDirectory).archive.path)
     case .verify(let module):
-        let manifest = try ModuleVerifier.verify(module.url())
+        let manifest = try ModuleVerifier.verify(module.url(), warn: Tool.warn)
         print("\(manifest.id) \(manifest.version): ok")
     case .run(let launcher):
         try launcher.run()

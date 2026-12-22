@@ -11,10 +11,16 @@ struct CatalogLintTests {
         let archive: URL
         let sha256: String
 
-        init(manifest: [String: any Sendable] = ["license": "MIT", "repository": "https://github.com/example/packed"]) throws {
+        init(
+            manifest: [String: any Sendable] = ["license": "MIT", "repository": "https://github.com/example/packed"],
+            carriesLicense: Bool = true
+        ) throws {
             directory = try TemporaryDirectory()
             let manifest = try directory.writeManifest(manifest)
-            let packer = try ModulePacker(binary: directory.compile(moduleSource(), to: "Packed.dylib"), manifest: manifest)
+            let licenses = try carriesLicense ? [directory.write("MIT", to: "LICENSE")] : []
+            let packer = try ModulePacker(
+                binary: directory.compile(moduleSource(), to: "Packed.dylib"), manifest: manifest, contents: BundleContents(licenses: licenses)
+            )
             archive = try packer.pack(to: nil, defaultDirectory: directory.url).archive
             sha256 = try Checksum.sha256(of: archive)
         }
@@ -59,6 +65,16 @@ struct CatalogLintTests {
         license MIT, repository none
         """)) {
             try fixture.lint(entries)
+        }
+    }
+
+    @Test func rejectsAModuleWithoutItsLicense() throws {
+        let fixture = try Fixture(carriesLicense: false)
+        #expect(throws: ToolError("""
+        com.example.packed 1.2.3: no LICENSE in Contents/Resources, whose notice most licenses require in every copy; \
+        flow-module build copies the project's LICENSE, LICENSE.txt, or LICENSE.md
+        """)) {
+            try fixture.lint([fixture.entry()])
         }
     }
 

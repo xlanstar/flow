@@ -2,8 +2,8 @@ import FlowModuleFormat
 import Foundation
 
 /// `flow-module catalog lint`: checks Community Modules' list and, unless offline, downloads each module it lists to
-/// check its SHA-256, check it as `verify` does, and compare its manifest with the entry
-/// (docs/architecture/modules.md#community-modules).
+/// check its SHA-256, check it as `verify` does, whose warnings are problems here: a listed module names a license, so it
+/// carries it; and compare its manifest with the entry (docs/architecture/modules.md#community-modules).
 struct CatalogLint: Equatable {
     let file: URL
     /// Checks the list only.
@@ -41,7 +41,9 @@ struct CatalogLint: Equatable {
         try download(entry.url, archive)
         let sha256 = try Checksum.sha256(of: archive)
         guard sha256 == entry.sha256 else { throw ToolError("the download's SHA-256 is \(sha256)") }
-        let manifest = try ModuleVerifier.verify(archive)
+        var warnings: [String] = []
+        let manifest = try ModuleVerifier.verify(archive) { warnings.append($0) }
+        guard warnings.isEmpty else { throw ToolError(warnings.joined(separator: "; ")) }
         var mismatches: [String] = []
         func compare(_ key: String, _ listed: String, _ actual: String?) {
             if actual != listed { mismatches.append("\(key) \(actual ?? "none")") }

@@ -7,6 +7,8 @@ struct BundleContents: Equatable {
     var resources: URL?
     /// Copied into `Contents/Resources/`, e.g. the targets' `<target>.metallib` that `build` finds.
     var metalLibraries: [URL] = []
+    /// Copied into `Contents/Resources/`: the project's `LicenseFile.files`.
+    var licenses: [URL] = []
     /// Dylibs the binary loads through `@loader_path/../Frameworks/`, copied into `Contents/Frameworks/`.
     var frameworks: [URL] = []
 }
@@ -41,7 +43,8 @@ struct ModulePacker: Equatable {
         let frameworks = contents.frameworks.map { $0.resolvingSymlinksInPath() }
         let names = frameworks.map(\.lastPathComponent)
         if let duplicate = Self.duplicate(in: names) { throw ToolError("two frameworks named \(duplicate)") }
-        let resourceNames = contents.metalLibraries.map(\.lastPathComponent)
+        let resourceFiles = contents.metalLibraries + contents.licenses
+        let resourceNames = resourceFiles.map(\.lastPathComponent)
             + (contents.resources.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? [])
         if let duplicate = Self.duplicate(in: resourceNames) { throw ToolError("two resources named \(duplicate)") }
 
@@ -60,9 +63,10 @@ struct ModulePacker: Equatable {
                 try files.copyItem(at: framework, to: frameworksDirectory.appending(path: framework.lastPathComponent))
             }
             if let resources = contents.resources { try files.copyItem(at: resources, to: resourcesDirectory) }
-            if !contents.metalLibraries.isEmpty { try files.createDirectory(at: resourcesDirectory, withIntermediateDirectories: true) }
-            for library in contents.metalLibraries {
-                try files.copyItem(at: library, to: resourcesDirectory.appending(path: library.lastPathComponent))
+            if !resourceFiles.isEmpty { try files.createDirectory(at: resourcesDirectory, withIntermediateDirectories: true) }
+            for file in resourceFiles {
+                // Such as the LICENSE of a repository's root, linked from each module's folder.
+                try files.copyItem(at: file.resolvingSymlinksInPath(), to: resourcesDirectory.appending(path: file.lastPathComponent))
             }
         } catch {
             throw ToolError("cannot write \(directory.path): \(error.localizedDescription)")

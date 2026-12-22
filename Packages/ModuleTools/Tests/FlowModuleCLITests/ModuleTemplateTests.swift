@@ -188,9 +188,11 @@ struct ModuleTemplateTests {
         let template = try writeTemplate(.rust, to: directory.url("hello-av1"))
         try Self.writeShaders(to: directory.url("hello-av1/Shaders"))
         try Self.lockToSDKCrates(template.directory)
+        try directory.write("MIT", to: "hello-av1/LICENSE.txt")
         let built = try TemplateBuild(template)
         expectBuild(built, binary: "libhello_av1.dylib")
         #expect(built.entries.contains("Contents/Resources/hello_av1.metallib"))
+        #expect(built.entries.contains("Contents/Resources/LICENSE.txt"))
         try run("/usr/bin/env", ["cargo", "test", "--offline", "--manifest-path", directory.url("hello-av1/Cargo.toml").path])
     }
 
@@ -211,7 +213,10 @@ struct ModuleTemplateTests {
     @Test(.enabled(if: installed("cmake"))) func buildsACMakeModuleThatVerifies() throws {
         let directory = try TemporaryDirectory()
         let template = try writeTemplate(.cpp, to: directory.url("hello-av1"))
-        try expectBuild(TemplateBuild(template), binary: "libHelloAv1.dylib")
+        try directory.write("MIT", to: "hello-av1/LICENSE.md")
+        let built = try TemplateBuild(template)
+        expectBuild(built, binary: "libHelloAv1.dylib")
+        #expect(built.entries.contains("Contents/Resources/LICENSE.md"))
         try run("/usr/bin/env", ["ctest", "--test-dir", directory.url("hello-av1/.build/cmake").path, "--output-on-failure"])
     }
 
@@ -223,6 +228,7 @@ struct ModuleTemplateTests {
         let projects = try #require(TemplateProjects.current)
         let built = try await projects.withTemplate(language) { template in
             try Self.writeShaders(to: template.directory.appending(path: "Sources/HelloAv1/Shaders"))
+            try "MIT".write(to: template.directory.appending(path: "LICENSE"), atomically: true, encoding: .utf8)
             let resources = language == .swift ? """
             let resources = try #require(Bundle.module.resourceURL)
             """ : """
@@ -249,6 +255,7 @@ struct ModuleTemplateTests {
             return try await (built, tested).0
         }
         #expect(built.entries.contains("Contents/Resources/HelloAv1.metallib"))
+        #expect(built.entries.contains("Contents/Resources/LICENSE"))
     }
 
     /// A new version replaces the archives of others, which `verify` and `test` would not tell apart.

@@ -189,6 +189,40 @@ struct ModulePackerTests {
         }
     }
 
+    /// A project's LICENSE, here linked from its repository's root, as a file; not a folder of that name.
+    @Test func copiesTheLicense() throws {
+        let directory = try TemporaryDirectory()
+        try directory.write("MIT", to: "LICENSE")
+        try directory.write("", to: "project/LICENSE.md/notes")
+        try FileManager.default.createSymbolicLink(atPath: directory.url("project/LICENSE").path, withDestinationPath: "../LICENSE")
+        let licenses = LicenseFile.files(in: directory.url("project"))
+        #expect(licenses.map(\.lastPathComponent) == ["LICENSE"])
+
+        let binary = try directory.compile(moduleSource(), to: "Packed.dylib")
+        let packer = try ModulePacker(binary: binary, manifest: directory.writeManifest(), contents: BundleContents(licenses: licenses))
+        let bundle = try packer.makeBundle(at: directory.url("bundle"))
+        #expect(try Data(contentsOf: bundle.url.appending(path: "Contents/Resources/LICENSE")) == Data("MIT".utf8))
+    }
+
+    @Test func warnsOfAModuleWithoutALicense() throws {
+        let directory = try TemporaryDirectory()
+        let packer = try ModulePacker(binary: directory.compile(moduleSource(), to: "Packed.dylib"), manifest: directory.writeManifest())
+        let (_, archive) = try packer.pack(to: nil, defaultDirectory: directory.url)
+        var warnings: [String] = []
+        _ = try ModuleVerifier.verify(archive) { warnings.append($0) }
+        let warning = """
+        no LICENSE in Contents/Resources, whose notice most licenses require in every copy; \
+        flow-module build copies the project's LICENSE, LICENSE.txt, or LICENSE.md
+        """
+        #expect(warnings == [warning])
+        warnings = []
+        let bundle = directory.url("bundle")
+        _ = try packer.makeBundle(at: bundle)
+        try directory.write("MIT", to: "bundle/Contents/Resources/LICENSE.txt")
+        _ = try ModuleVerifier.verify(bundle) { warnings.append($0) }
+        #expect(warnings.isEmpty)
+    }
+
     @Test func opensANewFlowThatItWaitsFor() {
         let bundle = URL(filePath: "/tmp/m", directoryHint: .isDirectory)
         let module = FlowLauncher.Source.module(bundle)

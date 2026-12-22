@@ -679,6 +679,7 @@ flow-module test     # 或 flow-module test <檔案>
 - 有多個 dynamic library 時，`build` 以 `--product` 指定（SwiftPM 的 product、Rust 的 library、CMake 的 target）。Cargo 的 `version` 須與 manifest 的相同。CMake 建置在 `.build/cmake/`。
 - `--output` 指定輸出路徑；`--resources <資料夾>` 放進 `Contents/Resources/`；`--framework <dylib>`（可重複）放進 `Contents/Frameworks/`，以 `@loader_path/../Frameworks/` 連結。
 - `run` 與 `install` 以 `--app` 指定 Flow.app。
+- `build` 把專案根目錄的 `LICENSE`、`LICENSE.txt` 或 `LICENSE.md` 放進 `Contents/Resources/`：MIT 等授權要求每份副本附上聲明，模組帶有第三方的程式碼或權重時，把它們的聲明也寫進去。`pack` 以 `--resources` 放入。
 - 打包時自動以 `codesign -s -` 重簽並執行 `verify`。
 
 `verify` 檢查以下各項；Flow 以 `--module` 載入時只檢查 `abi` 與 `requires`，自行打包的 bundle 發布前請先跑 `verify`。
@@ -689,6 +690,7 @@ flow-module test     # 或 flow-module test <檔案>
 - 每個 dylib 都有完整的簽章（ad hoc 即可）。
 - `Contents/Resources/` 的 `.metallib` 為一般檔案且是 Metal library。
 - zip 內沒有絕對路徑、`..`、重複名稱或 symlink 之下的項目。
+- `Contents/Resources/` 沒有 `LICENSE`、`LICENSE.txt` 或 `LICENSE.md` 時只警告，仍通過；列入 [Community Modules](#community-modules) 則必須有。
 
 ## Manifest
 
@@ -730,7 +732,7 @@ Contents/
 ├── flowmodule.json
 ├── MacOS/<binary>.dylib   # 模組本體，此目錄只能有一個 dylib
 ├── Frameworks/            # 自帶的 dylib（選用）
-└── Resources/             # 資源（選用）
+└── Resources/             # 資源（選用），如 metallib 與 LICENSE
 ```
 
 ## 發布
@@ -767,7 +769,7 @@ Contents/
     }
     ```
 
-    `description` 為一句英文；`id`、`name`、`version`、`abi`、`license`、`repository` 與模組的 `flowmodule.json` 相同（其中須有 `license` 與 `repository`）。
+    `description` 為一句英文；`id`、`name`、`version`、`abi`、`license`、`repository` 與模組的 `flowmodule.json` 相同（其中須有 `license` 與 `repository`），且模組須帶 `LICENSE`（見[建置與打包](#建置與打包)）。
 3. 在 repo 根目錄以 `flow-module catalog lint` 檢查，PR 的 CI 也會執行。
 
 - 發布新版本時以 PR 更新 `version`、`url` 與 `sha256`。從清單安裝的模組只依清單更新。

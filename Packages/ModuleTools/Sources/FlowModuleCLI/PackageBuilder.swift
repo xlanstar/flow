@@ -37,13 +37,14 @@ struct PackageBuilder: Equatable {
     /// Builds and packs into `output`, or else `.build/flow-module/<id>-<version>.flowmodule`, removing those of other
     /// versions there; returns the bundle, left in `.build/flow-module/<id>/`, and the archive. The `.metallib` files go
     /// into `Contents/Resources/`: those of the SwiftPM product's targets' resource bundles, such as `FlowMetalLibrary`'s,
-    /// or else the project's `Shaders/*.metal` compiled into `<library>.metallib`.
+    /// or else the project's `Shaders/*.metal` compiled into `<library>.metallib`; and so does the project's LICENSE.
     func build(output: URL?, host: HostSupport = .flow) throws(ToolError) -> (bundle: ModuleBundle, archive: URL) {
         let manifestURL = packagePath.appending(path: Self.manifestName)
         // Before the build, which takes longer than a bad manifest needs to fail.
         let manifest = try ModulePacker.readManifest(manifestURL)
         try ModulePacker.check(manifest, for: host)
         var contents = contents
+        contents.licenses += LicenseFile.files(in: packagePath)
         let binary: URL
         switch try BuildSystem(of: packagePath) {
         case .swiftPM:

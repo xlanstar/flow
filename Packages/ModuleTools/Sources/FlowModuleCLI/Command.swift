@@ -87,7 +87,8 @@ enum Command: String, CaseIterable {
             """
             Builds the project's dynamic library for arm64 in release with SwiftPM, Cargo, or CMake (by its Package.swift,
             Cargo.toml, or CMakeLists.txt), compiles Shaders/*.metal of Cargo and CMake projects, and packs them with its
-            flowmodule.json into .build/flow-module/<id>-<version>.flowmodule, replacing those of other versions.
+            flowmodule.json and LICENSE (or LICENSE.txt, LICENSE.md) into .build/flow-module/<id>-<version>.flowmodule,
+            replacing those of other versions.
 
               --package-path <dir>   The project (default: .)
               --product <name>       The dynamic library, if the project has several
@@ -105,7 +106,7 @@ enum Command: String, CaseIterable {
             """
         case .verify:
             """
-            Checks a module as Flow of this version does when installing it.
+            Checks a module as Flow of this version does when installing it, and warns if it carries no LICENSE.
 
             \(Self.projectModule)
             """
@@ -146,7 +147,8 @@ enum Command: String, CaseIterable {
         case .catalog:
             """
             lint: checks the Community Modules list <file> (default: community/modules.json), then downloads each module it
-            lists, checks its SHA-256, checks it as verify does, and compares its flowmodule.json with the entry.
+            lists, checks its SHA-256, checks it as verify does, that it carries its LICENSE, and compares its
+            flowmodule.json with the entry.
 
               --offline              Check the list only
             """
