@@ -14,11 +14,12 @@ extension ScenarioSession {
         let types = (registrar?.nodeTypes ?? []).filter { $0.graph == .display }
         guard !nodes.isEmpty || !types.isEmpty else { return }
         guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw SkippedStep(reason: "no Metal 4 GPU") }
-        try Self.prepare(nodes, device: device)
+        try Self.prepare(nodes, arguments: [:], device: device)
         for type in types {
             for arguments in choiceArguments(of: type.parameters) {
                 do {
-                    try await Self.prepare(Self.metal4Nodes(Self.make(type, arguments)), device: device)
+                    let entry = Self.normalize(arguments, of: type)
+                    try await Self.prepare(Self.metal4Nodes(Self.make(type, entry)), arguments: entry, device: device)
                 } catch NativeModuleError.failed where !arguments.isEmpty {
                     // Flow leaves the entry out too, e.g. for choices that do not go together.
                 } catch {
@@ -29,12 +30,13 @@ extension ScenarioSession {
         }
     }
 
-    /// Also a node that leaves itself out here, as it is in plans of other sizes: its shaders are checked all the same.
-    private static func prepare(_ nodes: [any ShaderNode], device: any MTLDevice) throws {
+    /// `nodes` of an entry of `arguments`; also a node that leaves itself out here, as it is in plans of other sizes: its
+    /// shaders are checked all the same.
+    private static func prepare(_ nodes: [any ShaderNode], arguments: [String: PropertyValue], device: any MTLDevice) throws {
         for node in nodes {
             guard case .display(let hook) = node.descriptor.placement else { continue }
             do {
-                _ = try NodePassRunner.configure(node, hook: hook)
+                _ = try NodePassRunner.configure(node, hook: hook, arguments: arguments)
                 if let sampler = node as? any Metal4SamplerNode { _ = try sampler.prepare(device: device) }
                 try (node as? any Metal4ShaderNode)?.prepare(device: device)
             } catch {
@@ -55,10 +57,10 @@ extension ScenarioSession {
         // Metal's debug layer allocates in every call.
         let countsAllocations = !["MTL_DEBUG_LAYER", "MTL_SHADER_VALIDATION"].contains { ProcessInfo.processInfo.environment[$0] == "1" }
         // Flow binds a node's bindings, which this pass cannot make.
-        for node in nodes where node.descriptor.bindings.isEmpty {
+        for (node, arguments) in nodes where node.descriptor.bindings.isEmpty {
             guard case .display(let hook) = node.descriptor.placement else { continue }
             do {
-                try runner.encodeFrame(node, hook: hook, countsAllocations: countsAllocations)
+                try runner.encodeFrame(node, hook: hook, arguments: arguments, countsAllocations: countsAllocations)
             } catch {
                 throw ScenarioFailure("\(node.descriptor.id): \(error)")
             }
@@ -68,7 +70,7 @@ extension ScenarioSession {
     func encodeFrameNodes() async throws {
         for type in registrar?.nodeTypes ?? [] where type.graph == .frame {
             do {
-                _ = try await FrameSegmentRunner.run(Self.make(type, [:]), input: [0.5, 0.5, 0.5])
+                _ = try await FrameSegmentRunner.run(Self.make(type, Self.normalize([:], of: type)), input: [0.5, 0.5, 0.5])
             } catch NodePassRunner.RunnerError.noMetal4 {
                 throw SkippedStep(reason: "no Metal 4 GPU")
             } catch {
@@ -84,19 +86,20 @@ extension ScenarioSession {
         guard let type = registrar?.nodeTypes.first(where: { $0.id == "\(id).\(name)" }) else {
             throw ScenarioFailure("no node type \(id).\(name) registered")
         }
-        let nodes = try await Self.make(type, step.arguments?.mapValues(\.value) ?? [:])
-        made = (type, nodes)
+        let arguments = Self.normalize(step.arguments?.mapValues(\.value) ?? [:], of: type)
+        let nodes = try await Self.make(type, arguments)
+        made = NodeEntry(type: type, nodes: nodes, arguments: arguments)
         if let expected = step.nodes?.map({ "\(id).\($0)" }), nodes.map(\.descriptor.id) != expected {
             throw ScenarioFailure("made \(nodes.map(\.descriptor.id)), expected \(expected)")
         }
     }
 
-    /// An entry of `type` with `arguments` normalized as Flow does, made off the main actor as Flow makes it.
+    /// An entry of `type` with normalized `arguments`, made off the main actor as Flow makes it.
     private static func make(_ type: any NodeType, _ arguments: [String: PropertyValue]) async throws -> [any RenderNode] {
-        let normalized = normalize(arguments, of: type)
-        return try await Task.detached { try type.make(normalized) }.value
+        try await Task.detached { try type.make(arguments) }.value
     }
 
+    /// As Flow does before an entry's `make` and `update`.
     private static func normalize(_ arguments: [String: PropertyValue], of type: any NodeType) -> [String: PropertyValue] {
         Dictionary(uniqueKeysWithValues: type.parameters.map { parameter in
             (parameter.name, arguments[parameter.name].flatMap(parameter.normalize) ?? parameter.defaultValue)
@@ -105,7 +108,9 @@ extension ScenarioSession {
 
     func update(_ step: ScenarioStep) throws {
         guard let made else { throw ScenarioFailure("update needs a make before") }
-        let updated = made.type.update(made.nodes, with: Self.normalize(step.arguments?.mapValues(\.value) ?? [:], of: made.type))
+        let arguments = Self.normalize(step.arguments?.mapValues(\.value) ?? [:], of: made.type)
+        let updated = made.type.update(made.nodes, with: arguments)
+        if updated { self.made?.arguments = arguments }
         if let expected = step.result, expected.value != (updated ? 1 : 0) {
             throw ScenarioFailure("update returned \(updated), expected \(expected.value)")
         }
@@ -126,17 +131,19 @@ extension ScenarioSession {
         }
     }
 
-    /// The registered Metal 4 nodes and samplers, then those each node type makes with its defaults.
-    func allNodes() async throws -> [any ShaderNode] {
-        var nodes = registrar?.renderNodes ?? []
+    /// The registered Metal 4 nodes and samplers, then those each node type makes with its defaults, each with the
+    /// arguments of its entry.
+    func allNodes() async throws -> [(node: any ShaderNode, arguments: [String: PropertyValue])] {
+        var nodes = Self.metal4Nodes(registrar?.renderNodes ?? []).map { (node: $0, arguments: [String: PropertyValue]()) }
         for type in registrar?.nodeTypes ?? [] {
+            let arguments = Self.normalize([:], of: type)
             do {
-                try await nodes += Self.make(type, [:])
+                nodes += try await Self.metal4Nodes(Self.make(type, arguments)).map { ($0, arguments) }
             } catch {
                 throw ScenarioFailure("\(type.id): \(error)")
             }
         }
-        return Self.metal4Nodes(nodes)
+        return nodes
     }
 
     static func metal4Nodes(_ nodes: [any RenderNode]) -> [any ShaderNode] {

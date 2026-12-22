@@ -26,6 +26,47 @@ struct NodeConformanceTests {
         #expect(await ScenarioRunner(bundle: fixture.bundle.url).run(scenario) == failure.map { .failed($0) } ?? .passed)
     }
 
+    /// The output `scale` and the hooks after it leave a node: the plan leaves out one of another size or offset
+    /// (docs/architecture/rendering.md#hook-points). One that saves its output, such as probe, may write any.
+    @Test(.requiresMetal4, arguments: [
+        ("main", ["TEST_INVERT_SCALED"], nil), ("main", ["TEST_INVERT_OFFSET"], nil),
+        ("scale", ["TEST_INVERT_SCALED"], nil), ("scale", [], "64 × 64 at scale, not scaledSize, 128 × 128"),
+        ("scaled", [], nil), ("scaled", ["TEST_INVERT_SCALED"], "128 × 128 at scaled, not its input's 64 × 64"),
+        ("output", ["TEST_INVERT_OFFSET"], "an offset at output"),
+    ])
+    func checksTheOutputFromScaleOn(hook: String, defines: [String], failure: String?) async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_INVERT_ONLY", #"TEST_INVERT_HOOK="\#(hook)""#] + defines)
+        let failure = failure.map { Outcome.failed("step 2 (prepare): com.example.synthetic.invert: configure returned \($0)") }
+        #expect(try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario("nodes")) == failure ?? .passed)
+    }
+
+    /// A node gets the arguments of its entry, as in Flow, with each of its type's choices, and after an update the new.
+    @Test(.requiresMetal4) func configuresWithTheArgumentsOfItsEntry() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_NO_BROKEN", "TEST_LABEL_CHECKED"])
+        let runner = ScenarioRunner(bundle: fixture.bundle.url)
+        #expect(try await runner.run(scenario("nodes")) == .passed)
+        #expect(try await runner.run(scenario("encode")) == .passed)
+        let render = #""do": "render", "node": "inversion", "input": [0.25, 0.5, 0.75, 1]"#
+        let made = try scenario(steps: """
+        {"do": "activate"}, {"do": "make", "type": "inversion", "arguments": {"label": "b"}}, {\(render), "output": [0.75, 0.5, 0.25, 1]},
+        {"do": "update", "arguments": {"label": "a"}, "result": 1}, {\(render), "error": "output size 0 × 4"}
+        """)
+        #expect(await runner.run(made) == .passed)
+    }
+
+    /// A module of samplers uses `display.sampler.metal4`, not `display.node.metal4`, and is checked all the same.
+    @Test(.requiresMetal4, arguments: [
+        ("nodes", [], nil), ("encode", [], nil),
+        ("nodes", ["TEST_SAMPLER_NO_FUNCTION"], "step 2 (prepare)"), ("encode", ["TEST_SAMPLER_NO_FUNCTION"], "step 2 (encode)"),
+    ])
+    func checksAModuleOfSamplersOnly(name: String, defines: [String], step: String?) async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_SAMPLER_ONLY"] + defines)
+        let failure = step.map { step in
+            Outcome.failed("\(step): com.example.synthetic.sampler: prepare failed: the library has no function flow_no_such_sample (failed)")
+        }
+        #expect(try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario(name)) == failure ?? .passed)
+    }
+
     /// Each binding of a node is of its input's spec.
     @Test(.requiresMetal4) func configuresWithTheBindings() async throws {
         let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_NO_BROKEN"])
@@ -50,8 +91,7 @@ struct NodeConformanceTests {
     ])
     func preparesTheNodesOfEachChoice(define: String, failure: String?) async throws {
         let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_NO_BROKEN", define])
-        let nodes = try #require(Scenario.all().first { $0.name == "nodes" }).scenario
-        #expect(await ScenarioRunner(bundle: fixture.bundle.url).run(nodes) == failure.map { .failed($0) } ?? .passed)
+        #expect(try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario("nodes")) == failure.map { .failed($0) } ?? .passed)
     }
 
     /// Every combination of choices and booleans, the defaults first; over the limit, each value with the others' defaults.
@@ -65,6 +105,11 @@ struct NodeConformanceTests {
         #expect(choiceArguments(of: parameters) == [[:], first, last, slow, first.merging(slow) { $1 }, last.merging(slow) { $1 }])
         #expect(choiceArguments(of: parameters, limit: 5) == [[:], first, last, slow])
         #expect(choiceArguments(of: []) == [[:]])
+    }
+
+    /// The built-in scenario `name`.
+    private func scenario(_ name: String) throws -> Scenario {
+        try #require(Scenario.all().first { $0.name == name }).scenario
     }
 
     /// A scenario of `steps`, JSON objects.

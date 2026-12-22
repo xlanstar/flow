@@ -253,10 +253,11 @@ pub trait ShaderNode: Send + Sync + 'static {
     /// Read once, at registration.
     fn descriptor(&self) -> NodeDescriptor;
     /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node: the output for
-    /// `input`, e.g. twice its size to upscale (from `Hook::Scale` on, only `scaled_size`), and the scratch textures its
-    /// pass uses. Fail to leave the node out of this plan, e.g. when `context.scaled_size` needs no upscaling; check
-    /// here what needs no device, such as the shader library in `ModuleHost::resources_directory`. `prepare` must not
-    /// depend on it: `flow-module test` also prepares a node left out.
+    /// `input`, e.g. twice its size to upscale (at `Hook::Scale`, only `scaled_size`; after it, only the input's size,
+    /// without an offset), and the scratch textures its pass uses. Fail to leave the node out of this plan, e.g. when
+    /// `context.scaled_size` needs no upscaling; check here what needs no device, such as the shader library in
+    /// `ModuleHost::resources_directory`. `prepare` must not depend on it: `flow-module test` also prepares a node left
+    /// out.
     fn configure(&self, input: &NodeSpec, context: &NodeContext) -> Result<NodeTextures, ModuleError>;
     /// Render thread, between two frames: the level to run at, 0 the highest, below `quality_levels`; levels keep the
     /// output. Must not block or allocate.

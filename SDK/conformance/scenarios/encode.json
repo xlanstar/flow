@@ -1,5 +1,5 @@
 {
-  "summary": "Each Metal 4 node or sampler the module registers or its node types make with their defaults, without bindings, configures as in nodes, and unless it leaves itself out, prepares and encodes a frame through Flow's adapter, a sampler linked into a kernel as into Flow's pass, with Metal's validation: no GPU error, every pixel of an rgba16Float output written, and no heap allocation on the Render thread in a second encode in the same encoder.",
-  "uses": ["display.node.metal4"],
+  "summary": "Each Metal 4 node or sampler the module registers or its node types make with their defaults, without bindings, configures as in nodes, and unless it leaves itself out, prepares and encodes a frame through Flow's adapter, a sampler linked into a kernel as into Flow's pass, with Metal's validation: no GPU error, every pixel of the output written, and no heap allocation on the Render thread in a second encode in the same encoder.",
+  "uses": ["display.node"],
   "steps": [{ "do": "activate" }, { "do": "encode" }]
 }

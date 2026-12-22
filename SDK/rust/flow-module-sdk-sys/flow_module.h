@@ -788,11 +788,12 @@ typedef struct FlowDisplayNode_r1 {
     FlowStr runtime;
     /// Read once at registration; its id is FlowComponentInfo.id.
     FlowStr descriptor;
-    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node for an earlier plan:
-    /// the output for `input` and `context`, any scratch textures, and with FLOW_CAP_DISPLAY_NODE_STATE what `encode`
-    /// reads in this plan, into `textures`; keep the plan's values there, not in the node the plans share. Fail to leave
-    /// the node out of this plan; check here what needs no device, e.g. that the shader library exists. The runtime's
-    /// `prepare` must not depend on it: `flow-module test` also prepares a node left out.
+    /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node for an earlier
+    /// plan: the output for `input` and `context` (at `scale`, only `scaledSize`; after it, only the input's size,
+    /// without an offset), any scratch textures, and with FLOW_CAP_DISPLAY_NODE_STATE what `encode` reads in this plan,
+    /// into `textures`; keep the plan's values there, not in the node the plans share. Fail to leave the node out of
+    /// this plan; check here what needs no device, e.g. that the shader library exists. The runtime's `prepare` must
+    /// not depend on it: `flow-module test` also prepares a node left out.
     int32_t (*configure)(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures, FlowError *error);
     /// Picks a quality level below "qualityLevels" (0 is the best) between two frames, when Flow is short of GPU time;
     /// must not block or allocate. NULL with one quality level.

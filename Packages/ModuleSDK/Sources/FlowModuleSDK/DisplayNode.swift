@@ -251,11 +251,12 @@ public protocol ShaderNode: RenderNode {
     /// Read once, at registration.
     var descriptor: NodeDescriptor { get }
     /// Main thread, each time the graph compiles, possibly while the Render thread encodes the node for an earlier plan:
-    /// the output for `input`, e.g. twice its size to upscale (from `scale` on, only `scaledSize`), the scratch textures
-    /// its pass uses, and in `state` what `encode` reads in this plan, rather than in the node the plans share. Throw to
-    /// leave the node out of this plan, e.g. when `context.scaledSize` needs no upscaling; check here what needs no
-    /// device, such as the shader library in `ModuleHost.resourcesDirectory()`. `prepare` must not depend on it:
-    /// `flow-module test` also prepares a node left out.
+    /// the output for `input`, e.g. twice its size to upscale (at `scale`, only `scaledSize`; after it, only the input's
+    /// size, without an offset), the scratch textures its pass uses, and in `state` what `encode` reads in this plan,
+    /// rather than in the node the plans share. Throw to leave the node out of this plan, e.g. when `context.scaledSize`
+    /// needs no upscaling; check here what needs no device, such as the shader library in
+    /// `ModuleHost.resourcesDirectory()`. `prepare` must not depend on it: `flow-module test` also prepares a node left
+    /// out.
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
     /// Render thread, between two frames: the level to run at, 0 the highest, below `descriptor.qualityLevels`; levels
     /// keep the output. Must not block or allocate.

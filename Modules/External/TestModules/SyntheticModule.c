@@ -16,13 +16,16 @@
 // TEST_NO_PROBE, all but probe, whose NATIVE binding adds a pass to the plan even where it is left out, with
 // TEST_NO_BROKEN all but broken, and with TEST_NO_SAMPLER all but the sampler, which adds one, and whose function the
 // library lacks with TEST_SAMPLER_NO_FUNCTION; inversion makes broken nodes for label b with TEST_LABEL_B_BREAKS, and
-// fails for it with TEST_LABEL_B_FAILS; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
-// TEST_INVERT_ONLY, only invert, whose configure fails with TEST_INVERT_LEFT_OUT and returns an output Flow refuses with
-// TEST_INVERT_EMPTY_OUTPUT or TEST_INVERT_ONE_CHANNEL, and whose encode allocates with TEST_INVERT_ALLOCATES, writes
-// nothing with TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with TEST_INVERT_BARRIERS, and never returns without
-// Metal's validation with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never releases
-// it, so FlowModule.destroy never runs; TEST_WRITES_STORAGE makes activate write a file into its storage directory,
-// failing if it cannot.
+// fails for it with TEST_LABEL_B_FAILS, and with TEST_LABEL_CHECKED its nodes return an empty output unless configure's
+// context has the label of their entry; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
+// TEST_SAMPLER_ONLY, only the sampler, using no capability of the other nodes; with TEST_INVERT_ONLY, only invert, at
+// TEST_INVERT_HOOK, a quoted hook, instead of main, whose configure fails with TEST_INVERT_LEFT_OUT, returns the
+// context's scaledSize with TEST_INVERT_SCALED and an output Flow refuses with TEST_INVERT_EMPTY_OUTPUT,
+// TEST_INVERT_ONE_CHANNEL, or after `scale` TEST_INVERT_OFFSET, and whose encode allocates with TEST_INVERT_ALLOCATES,
+// writes nothing with TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with TEST_INVERT_BARRIERS, and never returns
+// without Metal's validation with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never
+// releases it, so FlowModule.destroy never runs; TEST_WRITES_STORAGE makes activate write a file into its storage
+// directory, failing if it cannot.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"
@@ -902,9 +905,11 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
         FLOW_STR(FLOW_CAP_AUDIO_DECODER), FLOW_STR(FLOW_CAP_SUBTITLE_DECODER), FLOW_STR(FLOW_CAP_VOCABULARY_PROPERTY),
         FLOW_STR("x-unknown-to-flow"),
 #ifdef TEST_NODE
-        FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4), FLOW_STR(FLOW_CAP_DISPLAY_NODE_STATE),
-        FLOW_STR(FLOW_CAP_DISPLAY_SAMPLER_METAL4), FLOW_STR(FLOW_CAP_NODE_TYPE), FLOW_STR(FLOW_CAP_FRAME_NODE),
-        FLOW_STR(FLOW_CAP_FRAME_NODE_METAL4),
+        FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_SAMPLER_METAL4),
+#ifndef TEST_SAMPLER_ONLY
+        FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4), FLOW_STR(FLOW_CAP_DISPLAY_NODE_STATE), FLOW_STR(FLOW_CAP_NODE_TYPE),
+        FLOW_STR(FLOW_CAP_FRAME_NODE), FLOW_STR(FLOW_CAP_FRAME_NODE_METAL4),
+#endif
 #endif
     };
     count(COUNTER_ENTRY);

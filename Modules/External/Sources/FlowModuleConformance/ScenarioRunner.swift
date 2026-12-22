@@ -106,6 +106,14 @@ struct ScenarioFailure: Error, CustomStringConvertible {
     }
 }
 
+/// An entry of a node type.
+struct NodeEntry {
+    let type: any NodeType
+    let nodes: [any RenderNode]
+    /// What `make` or a later `update` got, normalized.
+    var arguments: [String: PropertyValue]
+}
+
 /// Ends the scenario as skipped.
 struct SkippedStep: Error {
     let reason: String
@@ -126,8 +134,8 @@ final class ScenarioSession {
     private(set) var activationFailed = false
     /// The ids the activation before the last registered, by capability.
     private var previousRegistrations: [String: [String]]?
-    /// The type of the last `make`, and the nodes it made.
-    var made: (type: any NodeType, nodes: [any RenderNode])?
+    /// The entry of the last `make`.
+    var made: NodeEntry?
 
     init(bundle: ModuleBundle, id: String, capabilities: Set<String>, storage: URL) {
         self.bundle = bundle
@@ -260,8 +268,9 @@ final class ScenarioSession {
     private func render(_ step: ScenarioStep) throws {
         guard let name = step.node, let input = step.input.flatMap(Self.color) else { throw ScenarioFailure("render needs a node and an input") }
         let nodeID = "\(id).\(name)"
-        let nodes = (registrar?.renderNodes ?? []) + (made?.nodes ?? [])
-        let found = nodes.first { $0.descriptor.id == nodeID }
+        let registered = registrar?.renderNodes.first { $0.descriptor.id == nodeID }
+        let found = registered ?? made?.nodes.first { $0.descriptor.id == nodeID }
+        let arguments = registered == nil ? made?.arguments ?? [:] : [:]
         guard let node = found as? any ShaderNode, node is any Metal4ShaderNode || node is any Metal4SamplerNode else {
             throw ScenarioFailure("no Metal 4 node \(nodeID) registered or made")
         }
@@ -275,7 +284,8 @@ final class ScenarioSession {
         let spec = NodeSpec(texture: TextureSpec(size: size, pixelFormat: .rgba16Float))
         let source = try runner.texture(width: 4, height: 4) { _, _ in input }
         let target = try runner.texture(width: 4, height: 4)
-        let textures = try node.configure(input: spec, context: NodeContext(hook: .main, sourceSize: size, scaledSize: size))
+        let context = NodeContext(hook: .main, sourceSize: size, scaledSize: size, arguments: arguments)
+        let textures = try node.configure(input: spec, context: context)
         if let sampler = node as? any Metal4SamplerNode {
             let pipeline = try runner.samplerPipeline(sampler)
             runner.encodeUniforms(sampler, state: textures.state)

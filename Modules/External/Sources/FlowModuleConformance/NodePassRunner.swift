@@ -3,6 +3,7 @@ import FlowExternal
 import FlowMedia
 import FlowMetal
 import FlowModuleAPI
+import FlowPlayerAPI
 import Foundation
 import Metal
 import Synchronization
@@ -186,33 +187,52 @@ final class NodePassRunner {
         return TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: format)
     }
 
-    /// What `node` returns at `hook` for `input(at:)` scaled to 128 × 128, its bindings of the input's spec; `nil` if it
-    /// fails, by which a node leaves itself out of the plan. Throws for a return outside the ABI, or an output format for
-    /// which Flow leaves the node out.
-    static func configure(_ node: any ShaderNode, hook: Hook) throws -> NodeTextures? {
+    /// What `node`, of an entry of `arguments` (empty for a registered node), returns at `hook` for `input(at:)` scaled to
+    /// 128 × 128, its bindings of the input's spec; `nil` if it fails, by which a node leaves itself out of the plan.
+    /// Throws for a return outside the ABI, or an output for which Flow leaves the node out.
+    static func configure(_ node: any ShaderNode, hook: Hook, arguments: [String: PropertyValue]) throws -> NodeTextures? {
         let input = NodeSpec(texture: input(at: hook))
         let bindings = Dictionary(node.descriptor.bindings.map { ($0, input) }) { first, _ in first }
         let context = NodeContext(
-            hook: hook, sourceSize: input.texture.size, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings
+            hook: hook, sourceSize: input.texture.size, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings, arguments: arguments
         )
+        let textures: NodeTextures
         do {
-            let textures = try node.configure(input: input, context: context)
-            let format = textures.output.texture.pixelFormat
-            guard node.descriptor.savedTexture != nil || format.channelCount >= input.texture.pixelFormat.channelCount else {
-                throw NodeFrameError("configure returned \(format), which lacks channels of the picture at \(hook)")
-            }
-            return textures
+            textures = try node.configure(input: input, context: context)
         } catch NativeModuleError.failed {
             return nil
         }
+        if let problem = problem(textures.output, of: node.descriptor, input: input, context: context) {
+            throw NodeFrameError("configure returned \(problem)")
+        }
+        return textures
     }
+
+    /// Why `NodeScheduler` leaves out a node of `descriptor` for `output`, whatever the picture; `nil` if it does not.
+    private static func problem(_ output: NodeSpec, of descriptor: NodeDescriptor, input: NodeSpec, context: NodeContext) -> String? {
+        guard descriptor.savedTexture == nil else { return nil }
+        let (hook, size, format) = (context.hook, output.texture.size, output.texture.pixelFormat)
+        if format.channelCount < input.texture.pixelFormat.channelCount {
+            return "\(format), which lacks channels of the picture at \(hook)"
+        }
+        if hook == .scale, size != context.scaledSize {
+            return "\(text(size)) at \(hook), not scaledSize, \(text(context.scaledSize))"
+        }
+        if hook > .scale, size != input.texture.size {
+            return "\(text(size)) at \(hook), not its input's \(text(input.texture.size))"
+        }
+        if hook > .scale || (hook == .scale && descriptor.isSampler), output.transform != .identity { return "an offset at \(hook)" }
+        return nil
+    }
+
+    private static func text(_ size: PixelSize) -> String { "\(size.width) × \(size.height)" }
 
     /// Configures `node` as `configure`, prepares it, and encodes a frame as Flow does, with the scratch textures it asks
     /// for, a sampler in a kernel of `samplerPipeline`; throws if the GPU reports an error, the output is left partly
     /// unwritten, or, if `countsAllocations`, a second encode in the same encoder (a sampler's, of its uniforms)
     /// allocates on this thread. Does nothing for a node that leaves itself out.
-    func encodeFrame(_ node: any ShaderNode, hook: Hook, countsAllocations: Bool) throws {
-        guard let textures = try Self.configure(node, hook: hook) else { return }
+    func encodeFrame(_ node: any ShaderNode, hook: Hook, arguments: [String: PropertyValue], countsAllocations: Bool) throws {
+        guard let textures = try Self.configure(node, hook: hook, arguments: arguments) else { return }
         let shader = node as? any Metal4ShaderNode
         let sampler = node as? any Metal4SamplerNode
         let samplerState = try sampler.map(samplerPipeline)

@@ -129,6 +129,13 @@ static void node_destroy(void *ctx) {
 /// Guards what prepare makes, as it may run on several threads at once.
 static os_unfair_lock lock = OS_UNFAIR_LOCK_INIT;
 
+/// The value of the JSON object `json` at `name`; nil if missing.
+static id json_value(FlowStr json, NSString *name) {
+    NSData *data = [NSData dataWithBytes:json.data length:(NSUInteger)json.length];
+    id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    return [object isKindOfClass:[NSDictionary class]] ? object[name] : nil;
+}
+
 // MARK: invert
 
 static id<MTLDevice> invert_device;
@@ -137,10 +144,9 @@ static id<MTL4ArgumentTable> invert_table;
 /// frame-invert's, as it may encode while invert does.
 static id<MTL4ArgumentTable> frame_invert_table;
 
+/// `ctx` is NULL, or the label of the entry that made the node.
 static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr context, FlowNodeTextures *textures,
                                 FlowError *error) {
-    (void)ctx;
-    (void)context;
     synthetic_check_alive();
     if (library_path[0] == 0 || access(library_path, R_OK) != 0) return fail(error, "no Invert.metallib");
 #ifdef TEST_INVERT_LEFT_OUT
@@ -153,6 +159,17 @@ static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr co
 #ifdef TEST_INVERT_ONE_CHANNEL
     textures->output->pixel_format = FLOW_TEXTURE_FORMAT_R16F;
 #endif
+#ifdef TEST_INVERT_OFFSET
+    textures->output->offset_x = 0.25;
+#endif
+    @autoreleasepool {
+#ifdef TEST_INVERT_SCALED
+        NSDictionary *size = json_value(context, @"scaledSize");
+        textures->output->width = [size[@"width"] intValue];
+        textures->output->height = [size[@"height"] intValue];
+#endif
+        if (ctx && ![json_value(context, @"arguments")[@"label"] isEqual:@((const char *)ctx)]) textures->output->width = 0;
+    }
     return FLOW_OK;
 }
 
@@ -229,8 +246,14 @@ static void invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, cons
 
 static const FlowMetal4Node invert_metal4 = {sizeof(FlowMetal4Node), invert_prepare, invert_encode, NULL};
 
+#ifdef TEST_INVERT_HOOK
+#define INVERT_DESCRIPTOR "{\"hook\": \"" TEST_INVERT_HOOK "\"}"
+#else
+#define INVERT_DESCRIPTOR "{\"hook\": \"main\", \"isPointwise\": true}"
+#endif
+
 static const FlowDisplayNode invert_node = {
-    sizeof(FlowDisplayNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), FLOW_STR("{\"hook\": \"main\", \"isPointwise\": true}"),
+    sizeof(FlowDisplayNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), FLOW_STR(INVERT_DESCRIPTOR),
     invert_configure,        NULL, &invert_metal4,               node_destroy,
 };
 
@@ -454,17 +477,10 @@ static const FlowDisplayNode sampler_node = {
 
 #ifndef TEST_INVERT_ONLY
 
-/// The value of an entry's argument `name`; nil if missing.
-static id inversion_argument(FlowStr arguments, NSString *name) {
-    NSData *data = [NSData dataWithBytes:arguments.data length:(NSUInteger)arguments.length];
-    id object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-    return [object isKindOfClass:[NSDictionary class]] ? object[name] : nil;
-}
-
 /// `passes` of an entry's arguments; 0 if missing.
 static int64_t inversion_passes(FlowStr arguments) {
     @autoreleasepool {
-        id passes = inversion_argument(arguments, @"passes");
+        id passes = json_value(arguments, @"passes");
         return [passes isKindOfClass:[NSNumber class]] ? [passes longLongValue] : 0;
     }
 }
@@ -478,13 +494,20 @@ static int32_t inversion_make(void *ctx, FlowStr arguments, const FlowNodeSink *
     const FlowDisplayNode *node = &invert_node;
 #if defined(TEST_LABEL_B_BREAKS) || defined(TEST_LABEL_B_FAILS)
     @autoreleasepool {
-        if ([inversion_argument(arguments, @"label") isEqual:@"b"]) {
+        if ([json_value(arguments, @"label") isEqual:@"b"]) {
 #ifdef TEST_LABEL_B_FAILS
             return fail(error, "no b on purpose");
 #endif
             node = &broken_node;
         }
     }
+#endif
+#ifdef TEST_LABEL_CHECKED
+    FlowDisplayNode labelled = invert_node;
+    @autoreleasepool {
+        labelled.ctx = [json_value(arguments, @"label") isEqual:@"b"] ? "b" : "a";
+    }
+    node = &labelled;
 #endif
     for (int64_t index = 0; index < passes; index++) {
         int32_t result = sink->add_display_node(sink->ctx, FLOW_STR("com.example.synthetic.inversion"), node, error);
@@ -629,6 +652,10 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
         strcpy(library_path + path.length, name);
     }
     host->error_clear(host->ctx, &error);
+#ifdef TEST_SAMPLER_ONLY
+    store(COUNTER_REGISTER_SAMPLER, register_node("com.example.synthetic.sampler", &sampler_node, 1));
+    return;
+#endif
 #ifndef TEST_INVERT_ONLY
     // A registry of a Flow before register_node_type ends before it.
     if (registry->size >= offsetof(FlowComponentRegistry, register_node_type) + sizeof(registry->register_node_type)) {
