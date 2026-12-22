@@ -1,5 +1,7 @@
 import * as v from "valibot";
 
+import { parseJson } from "../parse-json.ts";
+
 // looseObject: bench.sh may add fields later.
 const ResultSchema = v.looseObject({
     target: v.string(),
@@ -73,19 +75,7 @@ export function parseLaunchHistory(text: string, file: string): LaunchRun[] {
 function parseJsonl<T extends { date: string }>(text: string, file: string, schema: v.GenericSchema<unknown, T>): T[] {
     const runs: T[] = [];
     text.split("\n").forEach((line, index) => {
-        if (!line.trim()) return;
-        let json: unknown;
-        try {
-            json = JSON.parse(line);
-        } catch (error) {
-            throw new Error(`${file}:${index + 1}: ${(error as Error).message}`, { cause: error });
-        }
-        const parsed = v.safeParse(schema, json);
-        if (!parsed.success) {
-            const issues = parsed.issues.map((issue) => `${v.getDotPath(issue) ?? "(root)"}: ${issue.message}`);
-            throw new Error(`${file}:${index + 1}: ${issues.join("; ")}`);
-        }
-        runs.push(parsed.output);
+        if (line.trim()) runs.push(parseJson(line, `${file}:${index + 1}`, schema));
     });
     return runs.sort((a, b) => a.date.localeCompare(b.date));
 }

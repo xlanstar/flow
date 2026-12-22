@@ -1,4 +1,14 @@
+// Build time only: reads community/ of the checkout; the page imports only types.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import * as v from "valibot";
+
+import { markdownTable } from "../markdown-table.ts";
+import { parseJson } from "../parse-json.ts";
+import { repoRoot } from "../project.ts";
+import { siteUrl } from "../site.ts";
+import { docsUrl, modulesUrl } from "../urls.ts";
 
 // community/modules.json, the Community Modules list (docs/architecture/modules.md#community-modules). Same rules as
 // `ModuleCatalog` of FlowModuleFormat, which Flow and `flow-module catalog lint` read; strict here, so a misspelt key
@@ -11,19 +21,14 @@ const firstPartyPrefix = "dev.lanstar.flow.";
 const semver =
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][\dA-Za-z-]*))*))?(?:\+([\dA-Za-z-]+(?:\.[\dA-Za-z-]+)*))?$/;
 
-function isHttps(text: string): boolean {
-    try {
-        const url = new URL(text);
-        return url.protocol === "https:" && url.hostname !== "";
-    } catch {
-        return false;
-    }
-}
+const nonEmpty = v.pipe(v.string(), v.nonEmpty("must not be empty"));
+/** `new URL` alone also takes `HTTPS:`, `https:host`, and `https:///host`, which Flow rejects. */
+const https = v.pipe(
+    v.string(),
+    v.check((text) => /^https:\/\/[^/]/.test(text) && URL.canParse(text), "must be an https URL"),
+);
 
-const nonEmpty = v.pipe(v.string(), v.minLength(1, "must not be empty"));
-const https = v.pipe(v.string(), v.check(isHttps, "must be an https URL"));
-
-export const catalogEntrySchema = v.strictObject({
+const catalogEntrySchema = v.strictObject({
     id: v.pipe(
         v.string(),
         v.maxLength(255, "must be at most 255 characters"),
@@ -40,7 +45,7 @@ export const catalogEntrySchema = v.strictObject({
     license: nonEmpty,
 });
 
-export const catalogSchema = v.strictObject({
+const catalogSchema = v.strictObject({
     modules: v.pipe(
         v.array(catalogEntrySchema),
         v.check((modules) => {
@@ -55,21 +60,13 @@ export type Catalog = v.InferOutput<typeof catalogSchema>;
 
 /** Parses and checks the list; throws naming `file` and each problem's path. */
 export function parseCatalog(text: string, file: string): Catalog {
-    let json: unknown;
-    try {
-        json = JSON.parse(text);
-    } catch (error) {
-        throw new Error(`${file}: ${(error as Error).message}`, { cause: error });
-    }
-    const result = v.safeParse(catalogSchema, json);
-    if (!result.success) {
-        const problems = result.issues.map((issue) => {
-            const path = v.getDotPath(issue);
-            return path ? `${path}: ${issue.message}` : issue.message;
-        });
-        throw new Error(`${file}:\n${problems.join("\n")}`);
-    }
-    return result.output;
+    return parseJson(text, file, catalogSchema);
+}
+
+/** community/modules.json, checked; the build fails if it does not check out. */
+export function loadCatalog(): Catalog {
+    const file = "community/modules.json";
+    return parseCatalog(readFileSync(path.join(repoRoot, file), "utf8"), file);
 }
 
 /** By name, as the page lists them. */
@@ -79,35 +76,26 @@ export function sortedModules(catalog: Catalog): CatalogEntry[] {
     );
 }
 
-/** `https://github.com/owner/repo` → `github.com/owner/repo`. */
-export function displayUrl(url: string): string {
-    return url.replace(/^https:\/\//, "").replace(/\/$/, "");
-}
+/** `/modules.md`: how to install the modules, then a table of them. */
+export function catalogMarkdown(catalog: Catalog): string {
+    const header = ["模組", "說明", "版本", "ABI", "授權", "原始碼", "下載", "SHA-256"];
+    const rows = sortedModules(catalog).map((module) => [
+        `${module.name} (\`${module.id}\`)`,
+        module.description,
+        module.version,
+        String(module.abi),
+        module.license,
+        module.repository,
+        module.url,
+        `\`${module.sha256}\``,
+    ]);
+    const align = header.map(() => "left" as const);
+    return `# Community Modules
 
-/** `/modules.md`: a table of the modules, then how to install them. */
-export function catalogMarkdown(catalog: Catalog, pageUrl: string, docsUrl: string): string {
-    const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ");
-    const lines = [
-        "# Community Modules",
-        "",
-        `URL: ${pageUrl}`,
-        "",
-        `社群開發的 Flow 模組，以 PR 審查後列入；每個模組釘住版本與 SHA-256。在 Flow 的「設定 › 模組」安裝，或下載 \`.flowmodule\` 後以 Flow 開啟。提交方式見 ${docsUrl}。`,
-        "",
-    ];
-    const modules = sortedModules(catalog);
-    if (modules.length === 0) {
-        lines.push("目前沒有模組。");
-    } else {
-        lines.push(
-            "| 模組 | 說明 | 版本 | ABI | 授權 | 原始碼 | 下載 | SHA-256 |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- |",
-        );
-        for (const module of modules) {
-            lines.push(
-                `| ${cell(module.name)} (\`${module.id}\`) | ${cell(module.description)} | ${module.version} | ${module.abi} | ${cell(module.license)} | ${module.repository} | ${module.url} | \`${module.sha256}\` |`,
-            );
-        }
-    }
-    return `${lines.join("\n")}\n`;
+URL: ${siteUrl}${modulesUrl}
+
+社群開發的 Flow 模組，以 PR 審查後列入；每個模組釘住版本與 SHA-256。在 Flow 的「設定 › 模組」安裝，或下載 \`.flowmodule\` 後以 Flow 開啟。提交方式見 ${siteUrl}${docsUrl("module-sdk")}#community-modules。
+
+${rows.length > 0 ? markdownTable(header, rows, align) : "目前沒有模組。"}
+`;
 }

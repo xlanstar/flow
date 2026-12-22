@@ -164,12 +164,11 @@ Bun（版本記在 `.tool-versions`）、TanStack Start、TanStack Router、fuma
 
 ### 6.6 模組 `/modules`
 
-`community/modules.json`（Community Modules，見 `docs/architecture/modules.md#community-modules`）的列表頁，頁首與頁尾的導覽為「模組」。
+`community/modules.json`（Community Modules，見 `docs/architecture/modules.md#community-modules`）的列表頁。
 
-- 建置時以 `lib/modules/catalog.ts` 的 valibot schema 檢查（`strictObject`：不認得的 key 也拒絕，id 不分大小寫不重複），不符即建置失敗；`bun test` 另檢查同一個檔案。規則同 `FlowModuleFormat` 的 `ModuleCatalog`，改一邊時兩邊一起改。
-- 每個模組一張卡片：名稱、說明、id、版本與 ABI、授權、SHA-256、repository 與 `.flowmodule` 的連結，依名稱排序；清單為空時顯示空狀態。頁首說明安裝方式，並連到 `/docs/module-sdk#community-modules` 與 GitHub 上的 `community/modules.json`。
-- `/modules.json`：檢查後的清單（JSON 重新序列化），Flow 的「模組」頁面讀取；由 Static Assets 回應，以其 ETag 重新驗證。
-- `/modules.md`：Markdown 表格（§8）。
+- `lib/modules/catalog.ts` 以 valibot 檢查清單，不符即建置失敗；規則同 `FlowModuleFormat` 的 `ModuleCatalog`，改一邊時兩邊一起改，但不認得的 key 只在此拒絕，使拼錯的 key 無法通過 PR。
+- 每個模組一張卡片，依名稱排序；清單為空時顯示空狀態。頁首說明安裝方式，並連到 `/docs/module-sdk#community-modules` 與 GitHub 上的清單。
+- `/modules.json` 供 Flow 讀取，由 Static Assets 回應，Flow 以其 ETag 重新驗證。
 
 ## 7. Benchmark
 

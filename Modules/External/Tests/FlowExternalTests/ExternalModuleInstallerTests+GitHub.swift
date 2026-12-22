@@ -1,7 +1,7 @@
 @testable import FlowExternal
-import CryptoKit
 import FlowModuleAPI
 import FlowModuleFormat
+import FlowPlayerAPI
 import Foundation
 import Testing
 
@@ -73,12 +73,12 @@ extension ExternalModuleInstallerTests {
             #expect(!prepared.replacesOtherSource)
             installer.cancel(prepared.preparation)
         }
-        #expect(try !GitHubStub.requested(download(repository, tag: "v1.1.0", "notes.txt")))
+        #expect(try GitHubStub.requests(of: download(repository, tag: "v1.1.0", "notes.txt")).isEmpty)
 
         try await installer.install(installer.prepare(github(repository)).preparation)
         let receipt = try receipt()
         #expect(receipt.source == "github:\(repository)")
-        #expect(try receipt.sha256 == SHA256.hash(data: Data(contentsOf: file)).map { String(format: "%02x", $0) }.joined())
+        #expect(try receipt.sha256 == sha256(of: file))
         #expect(record.installed.map(\.source) == ["github:\(repository)"])
         #expect(staged.isEmpty)
     }
@@ -113,8 +113,8 @@ extension ExternalModuleInstallerTests {
             installer.cancel(prepared.preparation)
         }
         // GitHub answers a contents request with JSON and the file in base64 unless asked for the file as is.
-        #expect(try GitHubStub.accept(of: api(repository, "contents/Modules/Other/flowmodule.json?ref=main")) == "application/vnd.github.raw+json")
-        #expect(try GitHubStub.accept(of: api(repository, "releases?per_page=100")) == "application/vnd.github+json")
+        #expect(try GitHubStub.header("Accept", of: api(repository, "contents/Modules/Other/flowmodule.json?ref=main")) == "application/vnd.github.raw+json")
+        #expect(try GitHubStub.header("Accept", of: api(repository, "releases?per_page=100")) == "application/vnd.github+json")
         #expect(staged.isEmpty)
     }
 
@@ -228,9 +228,7 @@ extension ExternalModuleInstallerTests {
     @Test func checksGitHubForUpdates() async throws {
         let owner = "test-\(UUID().uuidString.lowercased())"
         func install(_ name: String, active: String?, source: String) throws {
-            let folder = directory.appending(path: "com.example.\(name)")
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try ModuleReceipt(active: active.flatMap(SemanticVersion.init), source: source).write(to: folder.appending(path: "receipt.json"))
+            try writeReceipt(of: "com.example.\(name)", active: active, source: source)
         }
         // Each unrouted, so a request for it fails the check.
         try install("file", active: "1.0.0", source: "file")
@@ -267,7 +265,7 @@ extension ExternalModuleInstallerTests {
                 source: .url(download("\(owner)/newer", tag: "v", "com.example.newer-1.1.0.flowmodule"))
             ),
         ])
-        #expect(try GitHubStub.requests(of: api(shared, "releases?per_page=100")) == 1)
+        #expect(try GitHubStub.requests(of: api(shared, "releases?per_page=100")).count == 1)
 
         try GitHubStub.route(api("\(owner)/gone", "releases?per_page=100"), .init(status: 403))
         await #expect(throws: Failure.httpStatus(403)) { try await installer.checkForUpdates() }

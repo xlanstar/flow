@@ -1,12 +1,21 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 
 import { ModulesPage } from "@/components/modules/modules-page";
-import { getCatalog } from "@/lib/modules/get-catalog";
+import type { CatalogEntry } from "@/lib/modules/catalog";
 import { pageHead } from "@/lib/seo";
 import { modulesMarkdownUrl, modulesUrl } from "@/lib/urls";
 
+const getModules = createServerFn({ method: "GET" })
+    .middleware([staticFunctionMiddleware])
+    .handler(async (): Promise<CatalogEntry[]> => {
+        const { loadCatalog, sortedModules } = await import("@/lib/modules/catalog");
+        return sortedModules(loadCatalog());
+    });
+
 export const Route = createFileRoute("/modules")({
-    loader: () => getCatalog(),
+    loader: () => getModules(),
     staleTime: Number.POSITIVE_INFINITY,
     head: () =>
         pageHead({
@@ -15,5 +24,5 @@ export const Route = createFileRoute("/modules")({
             path: modulesUrl,
             markdown: modulesMarkdownUrl,
         }),
-    component: () => <ModulesPage catalog={Route.useLoaderData()} />,
+    component: () => <ModulesPage modules={Route.useLoaderData()} />,
 });

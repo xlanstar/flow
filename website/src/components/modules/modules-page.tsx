@@ -4,15 +4,16 @@ import { BookOpenIcon, CodeIcon, DownloadIcon, PackageIcon } from "lucide-react"
 import { GitHubIcon } from "@/components/site/github-icon";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { type Catalog, type CatalogEntry, displayUrl, sortedModules } from "@/lib/modules/catalog";
+import type { CatalogEntry } from "@/lib/modules/catalog";
 import { githubBlob } from "@/lib/site";
 import { textLinkClass } from "@/lib/utils";
 
 const catalogFile = githubBlob("community/modules.json", "main");
 
-/** `/modules`: Community Modules, by name, with how to install and submit one. */
-export function ModulesPage({ catalog }: { catalog: Catalog }) {
-    const modules = sortedModules(catalog);
+const iconLinkClass = `inline-flex items-center gap-1.5 [&>svg]:size-4 [&>svg]:shrink-0 ${textLinkClass}`;
+
+/** `/modules`: Community Modules, with how to install and submit one. */
+export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
     return (
         <main className="mx-auto w-full max-w-screen-lg px-4 py-10 sm:px-6">
             <header className="flex flex-col gap-3">
@@ -27,13 +28,13 @@ export function ModulesPage({ catalog }: { catalog: Catalog }) {
                         to="/docs/$"
                         params={{ _splat: "module-sdk" }}
                         hash="community-modules"
-                        className={`inline-flex items-center gap-1.5 ${textLinkClass}`}
+                        className={iconLinkClass}
                     >
-                        <BookOpenIcon className="size-4" aria-hidden />
+                        <BookOpenIcon />
                         開發與提交模組
                     </Link>
-                    <a href={catalogFile} className={`inline-flex items-center gap-1.5 ${textLinkClass}`}>
-                        <GitHubIcon className="size-4" />
+                    <a href={catalogFile} className={iconLinkClass}>
+                        <GitHubIcon />
                         community/modules.json
                     </a>
                 </div>
@@ -62,6 +63,7 @@ export function ModulesPage({ catalog }: { catalog: Catalog }) {
 }
 
 function ModuleCard({ module }: { module: CatalogEntry }) {
+    const repository = module.repository.replace(/^https:\/\/|\/$/g, "");
     return (
         <Card className="h-full">
             <CardHeader>
@@ -84,20 +86,12 @@ function ModuleCard({ module }: { module: CatalogEntry }) {
                     <dd className="font-mono text-xs break-all">{module.sha256}</dd>
                 </dl>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <a
-                        href={module.repository}
-                        rel="noopener"
-                        className={`inline-flex items-center gap-1.5 break-all ${textLinkClass}`}
-                    >
-                        {new URL(module.repository).hostname === "github.com" ? (
-                            <GitHubIcon className="size-4 shrink-0" />
-                        ) : (
-                            <CodeIcon className="size-4 shrink-0" aria-hidden />
-                        )}
-                        {displayUrl(module.repository)}
+                    <a href={module.repository} rel="noopener" className={`${iconLinkClass} break-all`}>
+                        {new URL(module.repository).hostname === "github.com" ? <GitHubIcon /> : <CodeIcon />}
+                        {repository}
                     </a>
-                    <a href={module.url} rel="noopener" className={`inline-flex items-center gap-1.5 ${textLinkClass}`}>
-                        <DownloadIcon className="size-4 shrink-0" aria-hidden />
+                    <a href={module.url} rel="noopener" className={iconLinkClass}>
+                        <DownloadIcon />
                         下載 .flowmodule
                     </a>
                 </div>

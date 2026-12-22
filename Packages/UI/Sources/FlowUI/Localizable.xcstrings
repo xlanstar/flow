@@ -1647,7 +1647,7 @@
       }
     },
     "Can’t Check for Updates" : {
-      "comment" : "Alert title: checking GitHub for newer module releases failed; the reason follows.",
+      "comment" : "Alert title: checking for newer versions of the installed modules failed; the reason follows.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1976,7 +1976,7 @@
       }
     },
     "Check for Updates" : {
-      "comment" : "Settings window, Modules page: button that asks GitHub for newer releases of the modules installed from there.",
+      "comment" : "Settings window, Modules page: button that checks for newer versions of the modules installed from GitHub or Community Modules.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7286,49 +7286,49 @@
         }
       }
     },
-    "Modules aren’t signed or reviewed and run with Flow’s permissions, including access you gave Flow to files, the camera, or the microphone." : {
-      "comment" : "Module install confirmation: warning shown for every module.",
+    "Modules aren’t signed, and Flow can’t vouch for what they do. They run with Flow’s permissions, including access you gave Flow to files, the camera, or the microphone." : {
+      "comment" : "Module install confirmation: warning shown for every module, also one from Community Modules, which are reviewed but not vouched for.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Module werden weder signiert noch geprüft und laufen mit den Berechtigungen von Flow, einschließlich des Zugriffs auf Dateien, Kamera oder Mikrofon, den du Flow erlaubt hast."
+            "value" : "Module sind nicht signiert, und Flow kann nicht dafür bürgen, was sie tun. Sie laufen mit den Berechtigungen von Flow, einschließlich des Zugriffs auf Dateien, Kamera oder Mikrofon, den du Flow erlaubt hast."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los módulos no están firmados ni revisados y se ejecutan con los permisos de Flow, incluido el acceso a archivos, la cámara o el micrófono que hayas concedido a Flow."
+            "value" : "Los módulos no están firmados y Flow no puede responder de lo que hacen. Se ejecutan con los permisos de Flow, incluido el acceso a archivos, la cámara o el micrófono que hayas concedido a Flow."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les modules ne sont ni signés ni vérifiés et s’exécutent avec les autorisations de Flow, y compris l’accès aux fichiers, à la caméra ou au micro que vous avez accordé à Flow."
+            "value" : "Les modules ne sont pas signés et Flow ne peut pas se porter garant de ce qu’ils font. Ils s’exécutent avec les autorisations de Flow, y compris l’accès aux fichiers, à la caméra ou au micro que vous avez accordé à Flow."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "モジュールは署名も審査もされておらず、Flowの権限（Flowに許可したファイル、カメラ、マイクへのアクセスを含む）で実行されます。"
+            "value" : "モジュールは署名されておらず、Flowはその動作を保証できません。モジュールはFlowの権限（Flowに許可したファイル、カメラ、マイクへのアクセスを含む）で実行されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "모듈은 서명되거나 검토되지 않으며 Flow의 권한(Flow에 허용한 파일, 카메라, 마이크 접근 포함)으로 실행됩니다."
+            "value" : "모듈은 서명되지 않았으며 Flow는 모듈의 동작을 보증할 수 없습니다. 모듈은 Flow의 권한(Flow에 허용한 파일, 카메라, 마이크 접근 포함)으로 실행됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "模块未经签名或审核，以 Flow 的权限运行，包括你授予 Flow 的文件、摄像头或麦克风访问权限。"
+            "value" : "模块未经签名，Flow 无法保证其行为。模块以 Flow 的权限运行，包括你授予 Flow 的文件、摄像头或麦克风访问权限。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "模組未經簽署或審查，以 Flow 的權限執行，包括你授予 Flow 的檔案、相機或麥克風取用權限。"
+            "value" : "模組未經簽署，Flow 無法保證其行為。模組以 Flow 的權限執行，包括你授予 Flow 的檔案、相機或麥克風取用權限。"
           }
         }
       }
@@ -14055,7 +14055,7 @@
       }
     },
     "Update to %@" : {
-      "comment" : "Settings window, Modules page: button beside a module with a newer release on GitHub; the new version.",
+      "comment" : "Settings window, Modules page: button beside a module with a newer version on GitHub or in Community Modules; the new version.",
       "localizations" : {
         "de" : {
           "stringUnit" : {

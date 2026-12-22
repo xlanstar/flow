@@ -110,61 +110,6 @@ public struct ModuleDownloadProgress: Sendable, Equatable {
     }
 }
 
-/// A module of Community Modules (docs/architecture/modules.md#community-modules), pinned to one version by the
-/// SHA-256 of its `.flowmodule`.
-public struct CatalogModule: Sendable, Equatable, Identifiable {
-    /// As `PlayerModule.id`.
-    public let id: String
-    public let name: String
-    /// One sentence, in English.
-    public let summary: String
-    /// SemVer.
-    public let version: String
-    /// SPDX license expression.
-    public let license: String
-    public let repository: URL
-    /// The `.flowmodule` to download.
-    public let url: URL
-    /// Of the `.flowmodule` file, lowercase hex.
-    public let sha256: String
-
-    public init(id: String, name: String, summary: String, version: String, license: String, repository: URL, url: URL, sha256: String) {
-        self.id = id
-        self.name = name
-        self.summary = summary
-        self.version = version
-        self.license = license
-        self.repository = repository
-        self.url = url
-        self.sha256 = sha256
-    }
-}
-
-/// An installed module with a newer version where it came from, which `ModuleInstaller` then prepares.
-public struct ModuleUpdate: Sendable, Equatable {
-    /// What to prepare.
-    public enum Source: Sendable, Equatable {
-        /// A GitHub release's `.flowmodule` asset, for `prepare(_:progress:)`.
-        case url(URL)
-        /// The version Community Modules lists, for `prepare(_:progress:)`.
-        case catalog(CatalogModule)
-    }
-
-    public let id: String
-    /// Installed now.
-    public let version: String
-    /// The newest `<id>-<version>.flowmodule` on GitHub, or Community Modules' version.
-    public let newVersion: String
-    public let source: Source
-
-    public init(id: String, version: String, newVersion: String, source: Source) {
-        self.id = id
-        self.version = version
-        self.newVersion = newVersion
-        self.source = source
-    }
-}
-
 /// Why `ModuleInstaller` did not install or uninstall a module; details in English.
 public enum ModuleInstallError: Error, Sendable, Equatable {
     /// Not a module Flow loads, e.g. built for another ABI.

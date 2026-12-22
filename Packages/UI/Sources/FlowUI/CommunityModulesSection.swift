@@ -3,7 +3,7 @@ import FlowSettingsAPI
 import SwiftUI
 
 /// The Modules page's Community Modules (docs/architecture/modules.md#community-modules): each module listed, by name,
-/// with a button to install it, or its version once installed.
+/// with a button to install it unless that version is installed. The page loads the list.
 struct CommunityModulesSection: View {
     let install: ModuleInstallModel
     /// `modules.list`, for what is installed.
@@ -12,32 +12,27 @@ struct CommunityModulesSection: View {
     var body: some View {
         Section {
             switch install.catalog {
-            case nil, .loading?:
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(Text("Loading Community Modules", bundle: #bundle))
-                    Spacer()
-                }
-            case .failed(let error)?:
+            case nil:
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel(Text("Loading Community Modules", bundle: #bundle))
+                    .frame(maxWidth: .infinity)
+            case .failure(let error)?:
                 LabeledContent {
-                    Button(action: install.loadCatalog) {
+                    Button {
+                        Task { await install.loadCatalog() }
+                    } label: {
                         Text("Try Again", bundle: #bundle)
                     }
                 } label: {
                     Text("Can’t Load Community Modules", bundle: #bundle)
                     Text(error.message)
                 }
-            case .loaded(let catalog)?:
-                if catalog.isEmpty {
-                    Text("No modules are listed yet.", bundle: #bundle)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(catalog.sorted(by: Self.byName)) { module in
-                        row(module)
-                    }
-                }
+            case .success([])?:
+                Text("No modules are listed yet.", bundle: #bundle)
+                    .foregroundStyle(.secondary)
+            case .success(let listed)?:
+                ForEach(listed, content: row)
             }
         } header: {
             Text("Community Modules", bundle: #bundle)
@@ -45,18 +40,17 @@ struct CommunityModulesSection: View {
             Text("Listed after review, each pinned to one version of its file. They still run with Flow’s permissions.", bundle: #bundle)
                 .foregroundStyle(.secondary)
         }
-        .task { install.loadCatalog() }
     }
 
     private func row(_ module: CatalogModule) -> some View {
         LabeledContent {
-            if install.installedVersion(of: module, in: modules) == module.version {
+            if install.isInstalled(module, in: modules) {
                 Text("Installed", bundle: #bundle)
                     .foregroundStyle(.secondary)
             } else {
                 // Another version installed: the confirmation tells an update from a downgrade.
                 Button {
-                    install.prepare(module)
+                    install.prepare(.catalog(module))
                 } label: {
                     Text("Install", bundle: #bundle)
                 }
@@ -69,14 +63,6 @@ struct CommunityModulesSection: View {
             Text(verbatim: module.summary)
             Text(verbatim: "\(module.version) · \(module.license)")
             Link(ModuleDescription.repository(module.repository), destination: module.repository)
-        }
-    }
-
-    private static func byName(_ a: CatalogModule, _ b: CatalogModule) -> Bool {
-        switch a.name.localizedStandardCompare(b.name) {
-        case .orderedAscending: true
-        case .orderedDescending: false
-        case .orderedSame: a.id < b.id
         }
     }
 }

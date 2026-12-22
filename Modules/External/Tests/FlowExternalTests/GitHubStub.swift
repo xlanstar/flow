@@ -27,30 +27,19 @@ final class GitHubStub: URLProtocol {
     }()
 
     private static let routes = Mutex<[URL: Response]>([:])
-    private static let requestCounts = Mutex<[URL: Int]>([:])
-    private static let accepts = Mutex<[URL: String]>([:])
-    private static let tags = Mutex<[URL: String]>([:])
+    private static let received = Mutex<[URL: [URLRequest]]>([:])
 
     static func route(_ url: URL, _ response: Response) {
         routes.withLock { $0[url] = response }
     }
 
-    static func requested(_ url: URL) -> Bool {
-        requests(of: url) > 0
+    static func requests(of url: URL) -> [URLRequest] {
+        received.withLock { $0[url] ?? [] }
     }
 
-    static func requests(of url: URL) -> Int {
-        requestCounts.withLock { $0[url, default: 0] }
-    }
-
-    /// The `Accept` header of the last request for `url`.
-    static func accept(of url: URL) -> String? {
-        accepts.withLock { $0[url] }
-    }
-
-    /// The `If-None-Match` header of the last request for `url`.
-    static func ifNoneMatch(of url: URL) -> String? {
-        tags.withLock { $0[url] }
+    /// The header `name` of the last request for `url`.
+    static func header(_ name: String, of url: URL) -> String? {
+        requests(of: url).last?.value(forHTTPHeaderField: name)
     }
 
     /// A release in the GitHub REST API's answer, with `assets` each downloaded from `…/releases/download/<tag>/<name>`.
@@ -71,9 +60,7 @@ final class GitHubStub: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url else { return }
-        Self.requestCounts.withLock { $0[url, default: 0] += 1 }
-        Self.accepts.withLock { $0[url] = request.value(forHTTPHeaderField: "Accept") }
-        Self.tags.withLock { $0[url] = request.value(forHTTPHeaderField: "If-None-Match") }
+        Self.received.withLock { $0[url, default: []].append(request) }
         let response = Self.routes.withLock { $0[url] } ?? Response(status: 599)
         if let failure = response.failure {
             client?.urlProtocol(self, didFailWithError: URLError(failure))

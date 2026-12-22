@@ -63,6 +63,7 @@ struct ModuleManifestTests {
     }
 
     @Test(arguments: [
+        ("id", ""),
         ("name", ""),
         ("version", "1.0"),
         ("version", "v1.0.0"),

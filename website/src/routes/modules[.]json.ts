@@ -6,7 +6,7 @@ export const Route = createFileRoute("/modules.json")({
     server: {
         handlers: {
             GET: async () => {
-                const { loadCatalog } = await import("@/lib/modules/load");
+                const { loadCatalog } = await import("@/lib/modules/catalog");
                 return Response.json(loadCatalog());
             },
         },

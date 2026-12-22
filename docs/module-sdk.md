@@ -671,7 +671,7 @@ flow-module test     # 或 flow-module test <檔案>
 | `flow-module install [<檔案>]` | 在 Flow 開啟 `.flowmodule`，確認後安裝（同在 Finder 開啟） |
 | `flow-module pack --binary <dylib> --manifest <flowmodule.json>` | 以其他方式建置時打包 |
 | `flow-module checksum <檔案>` | 印出 SHA-256 |
-| `flow-module catalog lint [<清單>]` | 檢查 Community Modules 的清單與其中每個模組（見 [Community Modules](#community-modules)） |
+| `flow-module catalog lint [<清單>]` | 檢查 [Community Modules](#community-modules) 的清單，並下載其中每個模組，比對 SHA-256 與 manifest、同 `verify` 檢查；`--offline` 只檢查清單 |
 | `flow-module help <指令>` | 印出指令的選項 |
 | `flow-module --version` | 印出 ABI、`init` 所用的 SDK 版本與支援的 capability |
 
@@ -767,11 +767,10 @@ Contents/
     }
     ```
 
-    - `id`、`name`、`version`、`abi`、`license`、`repository` 與模組的 `flowmodule.json` 相同（manifest 須有 `license` 與 `repository`）。
-    - `description` 為一句英文。
-3. 以 `flow-module catalog lint` 檢查：下載清單上的每個模組，比對 SHA-256 並以 `verify` 的規則檢查；`--offline` 只檢查清單。PR 的 CI 也會執行。
+    `description` 為一句英文；`id`、`name`、`version`、`abi`、`license`、`repository` 與模組的 `flowmodule.json` 相同（其中須有 `license` 與 `repository`）。
+3. 在 repo 根目錄以 `flow-module catalog lint` 檢查，PR 的 CI 也會執行。
 
-- 每筆釘住一個版本；發布新版本時以 PR 更新 `version`、`url` 與 `sha256`。從清單安裝的模組只依清單更新。
+- 發布新版本時以 PR 更新 `version`、`url` 與 `sha256`。從清單安裝的模組只依清單更新。
 - 列入只表示經過審查，不是簽章；模組仍以 Flow 的權限執行。
 
 ## 版本

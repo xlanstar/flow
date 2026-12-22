@@ -1,6 +1,7 @@
 // `<!-- chart <type> [key=value…] -->` above a Markdown table (DESIGN.md §4.7).
 import * as v from "valibot";
 
+import { describeIssues } from "../parse-json.ts";
 import { type ChartTable, parseTable, seriesNames } from "./data.ts";
 
 /** Bars per row; each series is one bar. */
@@ -73,13 +74,7 @@ export function chartData(
         throw new Error(`chart type "${comment.type ?? ""}" is not one of ${chartTypes.join(", ")}`);
     }
     const result = v.safeParse(ChartSpecSchema, { ...comment.options, type: comment.type });
-    if (!result.success) {
-        const issues = result.issues.map((issue) => {
-            const key = v.getDotPath(issue);
-            return key ? `${key}: ${issue.message}` : issue.message;
-        });
-        throw new Error(`chart ${comment.type}: ${issues.join("; ")}`);
-    }
+    if (!result.success) throw new Error(`chart ${comment.type}: ${describeIssues(result.issues)}`);
     const spec = result.output;
     const table = parseTable(rows);
     const check = checks[spec.type] as (spec: ChartSpec, table: ChartTable) => string[];

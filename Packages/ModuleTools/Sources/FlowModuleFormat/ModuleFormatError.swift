@@ -2,10 +2,10 @@
 public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertible {
     /// `Contents/flowmodule.json` is missing, unreadable, or not a JSON object.
     case unreadableManifest(String)
-    /// A required manifest key is missing.
-    case missingField(String)
-    /// A manifest value has the wrong type or form.
-    case invalidField(String)
+    /// A required key of the manifest, or of the `ModuleCatalog` entry `in` names, is missing.
+    case missingField(String, in: String = "flowmodule.json")
+    /// A value of the manifest, or of the `ModuleCatalog` entry `in` names, has the wrong type or form.
+    case invalidField(String, in: String = "flowmodule.json")
     /// Not a reverse DNS name of one path segment.
     case invalidID(String)
     /// Starts with the first-party prefix `dev.lanstar.flow.`.
@@ -37,8 +37,15 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
     /// The Community Modules list, or an entry of it, does not check out (`ModuleCatalog`).
     case invalidCatalog(String)
 
-    /// The form of manifest values an author may get wrong.
+    /// The form of values an author may get wrong.
     private static let formats = [
+        "id": "use reverse DNS, e.g. com.example.hello",
+        "name": "use a non-empty string",
+        "description": "use a non-empty string",
+        "abi": "use an ABI major, e.g. 0",
+        "license": "use an SPDX license expression, e.g. MIT",
+        "url": "use an https URL",
+        "sha256": "use 64 lowercase hex digits",
         "version": "use SemVer, e.g. 1.2.0",
         "placement": #"use "first", "last", {"before": "<id>"}, or {"after": "<id>"}"#,
         "repository": "use an https URL",
@@ -47,8 +54,8 @@ public enum ModuleFormatError: Error, Sendable, Equatable, CustomStringConvertib
     public var description: String {
         switch self {
         case .unreadableManifest(let detail): "unreadable Contents/flowmodule.json: \(detail)"
-        case .missingField(let key): "flowmodule.json lacks \(key)"
-        case .invalidField(let key): "flowmodule.json has an invalid \(key)\(Self.formats[key].map { ": \($0)" } ?? "")"
+        case .missingField(let key, let source): "\(source) lacks \(key)"
+        case .invalidField(let key, let source): "\(source) has an invalid \(key)\(Self.formats[key].map { ": \($0)" } ?? "")"
         case .invalidID(let id): "invalid module id \(id): use reverse DNS, e.g. com.example.hello (letters, digits, and -, with dots)"
         case .reservedID(let id): "module id \(id) uses the reserved prefix dev.lanstar.flow."
         case .unsupportedABI(let abi): "ABI \(abi) is not supported"

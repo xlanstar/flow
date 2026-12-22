@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { MenuIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -12,6 +12,7 @@ import { repoUrl } from "@/lib/site";
 
 import { GitHubIcon } from "./github-icon";
 import { Logo } from "./logo";
+import { siteLinks } from "./site-links";
 import { ThemeToggle } from "./theme";
 
 const navLinkClass =
@@ -39,34 +40,17 @@ function MobileMenu({ nav }: { nav: readonly NavSection[] }) {
                 </SheetHeader>
                 <SheetPanel className="flex min-h-full flex-col gap-6">
                     <ul className="flex flex-col gap-0.5 border-b pb-6">
-                        <li>
-                            <Link
-                                to="/docs/$"
-                                params={{ _splat: "" }}
-                                className="hover:bg-accent block rounded-md px-2.5 py-1.5 text-sm"
-                                onClick={close}
-                            >
-                                文件
-                            </Link>
-                        </li>
-                        <li>
-                            <Link
-                                to="/benchmark"
-                                className="hover:bg-accent block rounded-md px-2.5 py-1.5 text-sm"
-                                onClick={close}
-                            >
-                                Benchmark
-                            </Link>
-                        </li>
-                        <li>
-                            <Link
-                                to="/modules"
-                                className="hover:bg-accent block rounded-md px-2.5 py-1.5 text-sm"
-                                onClick={close}
-                            >
-                                模組
-                            </Link>
-                        </li>
+                        {siteLinks.map(({ label, ...link }) => (
+                            <li key={label}>
+                                <Link
+                                    {...link}
+                                    className="hover:bg-accent block rounded-md px-2.5 py-1.5 text-sm"
+                                    onClick={close}
+                                >
+                                    {label}
+                                </Link>
+                            </li>
+                        ))}
                     </ul>
                     <Sidebar nav={nav} onNavigate={close} className="flex-1" />
                 </SheetPanel>
@@ -76,7 +60,6 @@ function MobileMenu({ nav }: { nav: readonly NavSection[] }) {
 }
 
 export function Header({ nav }: { nav: readonly NavSection[] }) {
-    const pathname = useRouterState({ select: (state) => state.location.pathname });
     return (
         <header className="bg-background/80 sticky top-0 z-40 border-b backdrop-blur-lg">
             <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-2 px-4 sm:px-6">
@@ -85,21 +68,11 @@ export function Header({ nav }: { nav: readonly NavSection[] }) {
                     <Logo />
                 </Link>
                 <nav aria-label="主要" className="flex items-center gap-1 max-lg:hidden">
-                    <Link
-                        to="/docs/$"
-                        params={{ _splat: "" }}
-                        className={navLinkClass}
-                        data-status={pathname.startsWith("/docs") ? "active" : undefined}
-                        aria-current={pathname.startsWith("/docs") ? "page" : undefined}
-                    >
-                        文件
-                    </Link>
-                    <Link to="/benchmark" className={navLinkClass}>
-                        Benchmark
-                    </Link>
-                    <Link to="/modules" className={navLinkClass}>
-                        模組
-                    </Link>
+                    {siteLinks.map(({ label, ...link }) => (
+                        <Link key={label} {...link} className={navLinkClass}>
+                            {label}
+                        </Link>
+                    ))}
                 </nav>
                 <div className="ms-auto flex items-center gap-1.5">
                     <Search />

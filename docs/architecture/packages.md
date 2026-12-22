@@ -87,7 +87,7 @@ Core 的層即 `Sources/` 下的目錄，`check-deps.sh` 據此判定 target 所
 | --- | --- |
 | `FlowMedia` | 媒體與時間：`Track`（`CodecID`、`VideoFormat`、`ChromaFormat`）、`ColorInfo`、`HDRMetadata`、色彩標準公式（`ColorPrimaries.rgbToXYZ`、`PerceptualQuantizer`）、`OutputColor`、`FrameGeometry`、`MediaTime`、`HostTime`／`HostClock`、`FrameRate`、`SeekMode` |
 | `FlowDiagnostics` | Log、signpost、計數器（含 display runtime 回報的 `DisplayCounters`） |
-| `FlowPlayerAPI` | 前端操作與讀取播放器：Command、Property、Event、統計、縮圖、按鍵綁定、內建名稱；登記它們的 `VocabularyRegistry` 與 `RegistrationError` |
+| `FlowPlayerAPI` | 前端操作與讀取播放器：Command、Property、Event、統計、縮圖、按鍵綁定、內建名稱；登記它們的 `VocabularyRegistry` 與 `RegistrationError`；`FlowExternal` 也用的 `CatalogModule`、`ModuleUpdate`（模組看不到 `FlowSettingsAPI`） |
 | `FlowSettingsAPI` | 前端讀寫使用者的設定檔：`UserSettings`、`SettingsIssue`、`SettingsError`；安裝模組：`ModuleInstaller`；崩潰的提示：`CrashNotice`；模組看不到 |
 | `FlowModuleAPI` | 實作間交換資料：`FlowModule`、擴充點協定、`ComponentRegistry`、`Packet`、`VideoFrame`、`VideoPixelFormat`、`StreamSpec`、`PCMFormat`、`DisplayPlan`、`SPSCRing`、`LatestMailbox`、`OutputTimeline`、`PacketTimeline`、`PixelBufferPool` |
 

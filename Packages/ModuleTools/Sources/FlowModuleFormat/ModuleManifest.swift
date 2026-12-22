@@ -61,23 +61,16 @@ public struct ModuleManifest: Sendable, Equatable {
             throw .unreadableManifest(error.localizedDescription)
         }
         guard let object = parsed as? [String: Any] else { throw .unreadableManifest("not a JSON object") }
-        let fields = Fields(object: object)
-        id = try fields.string("id")
-        try Self.checkID(id)
+        let fields = JSONFields(object: object, source: "flowmodule.json")
+        id = try fields.id()
         name = try fields.string("name")
-        guard !name.isEmpty else { throw .invalidField("name") }
-        guard let version = try SemanticVersion(fields.string("version")) else { throw .invalidField("version") }
-        self.version = version
-        abi = try fields.integer("abi")
-        guard abi >= 0 else { throw .invalidField("abi") }
+        version = try fields.version()
+        abi = try fields.abi()
         requires = try fields.strings("requires", in: object) ?? []
         provides = try fields.provides()
         placement = try fields.placement()
         license = try fields.optionalString("license")
-        repository = try fields.optionalString("repository").map { text throws(ModuleFormatError) in
-            guard let url = URL(string: text), url.scheme == "https", url.host() != nil else { throw .invalidField("repository") }
-            return url
-        }
+        repository = object["repository"] == nil ? nil : try fields.https("repository")
     }
 
     /// Reads `Contents/flowmodule.json` of the bundle at `bundle`.
@@ -103,30 +96,57 @@ public struct ModuleManifest: Sendable, Equatable {
     }
 }
 
-/// Typed reads of a manifest's JSON object.
-private struct Fields {
+/// Typed reads of the JSON object of a manifest or of a `ModuleCatalog` entry.
+struct JSONFields {
     let object: [String: Any]
+    /// What errors call the object.
+    let source: String
 
+    /// A non-empty string.
     func string(_ key: String) throws(ModuleFormatError) -> String {
-        guard let value = try optionalString(key) else { throw .missingField(key) }
+        guard let value = try optionalString(key) else { throw .missingField(key, in: source) }
+        guard !value.isEmpty else { throw invalid(key) }
         return value
     }
 
     func optionalString(_ key: String) throws(ModuleFormatError) -> String? {
         guard let value = object[key] else { return nil }
-        guard let string = value as? String else { throw .invalidField(key) }
+        guard let string = value as? String else { throw invalid(key) }
         return string
     }
 
-    func integer(_ key: String) throws(ModuleFormatError) -> Int {
-        guard let value = object[key] else { throw .missingField(key) }
-        // JSON `true` bridges to an NSNumber that `as? Int` accepts.
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let integer = value as? Int else {
-            throw .invalidField(key)
-        }
-        return integer
+    func https(_ key: String) throws(ModuleFormatError) -> URL {
+        guard let url = try URL(string: string(key)), url.scheme == "https", url.host() != nil else { throw invalid(key) }
+        return url
     }
 
+    func id() throws(ModuleFormatError) -> String {
+        let id = try string("id")
+        try ModuleManifest.checkID(id)
+        return id
+    }
+
+    func version() throws(ModuleFormatError) -> SemanticVersion {
+        guard let version = try SemanticVersion(string("version")) else { throw invalid("version") }
+        return version
+    }
+
+    func abi() throws(ModuleFormatError) -> Int {
+        guard let value = object["abi"] else { throw .missingField("abi", in: source) }
+        // JSON `true` bridges to an NSNumber that `as? Int` accepts.
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let abi = value as? Int, abi >= 0 else {
+            throw invalid("abi")
+        }
+        return abi
+    }
+
+    func invalid(_ key: String) -> ModuleFormatError {
+        .invalidField(key, in: source)
+    }
+}
+
+/// A manifest's other keys.
+private extension JSONFields {
     /// A list of non-empty strings at `key` of `object`, this one or a nested one.
     func strings(_ key: String, in object: [String: Any]) throws(ModuleFormatError) -> [String]? {
         guard let value = object[key] else { return nil }

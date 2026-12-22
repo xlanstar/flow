@@ -17,9 +17,8 @@ enum ModuleDescription {
 
     /// A repository without its scheme: `github.com/owner/repo`.
     static func repository(_ url: URL) -> String {
-        let text = url.absoluteString
-        let bare = text.hasPrefix("https://") ? text.dropFirst("https://".count) : Substring(text)
-        return String(bare.hasSuffix("/") ? bare.dropLast() : bare)
+        // `path`, unlike `path()`, has no trailing slash.
+        (url.host() ?? "") + (url.port.map { ":\($0)" } ?? "") + url.path
     }
 
     /// Where `placement` puts the module among the others, which `name` gives a name by id; `nil` for `.last`, the
@@ -34,8 +33,10 @@ enum ModuleDescription {
     }
 
     /// The confirmation's note for every module; permissions include those the user gave Flow in Privacy & Security.
-    static let permissions: LocalizedStringResource =
-        .flowUI("Modules aren’t signed or reviewed and run with Flow’s permissions, including access you gave Flow to files, the camera, or the microphone.")
+    static let permissions: LocalizedStringResource = .flowUI("""
+    Modules aren’t signed, and Flow can’t vouch for what they do. They run with Flow’s permissions, \
+    including access you gave Flow to files, the camera, or the microphone.
+    """)
 
     /// The confirmation's title.
     static func title(_ module: PreparedModule) -> LocalizedStringResource {

@@ -31,15 +31,15 @@ struct ModuleCatalogTests {
     @Test(arguments: [
         (["id": "av1"], "invalid module id av1: use reverse DNS, e.g. com.example.hello (letters, digits, and -, with dots)"),
         (["id": "dev.lanstar.flow.av1"], "module id dev.lanstar.flow.av1 uses the reserved prefix dev.lanstar.flow."),
-        (["name": ""], "name is not a non-empty string"),
-        (["version": "1.0"], "version is not SemVer, e.g. 1.2.0"),
-        (["abi": true], "abi is not an ABI major, e.g. 0"),
-        (["abi": -1], "abi is not an ABI major, e.g. 0"),
-        (["sha256": String(repeating: "AB", count: 32)], "sha256 is not 64 lowercase hex digits"),
-        (["sha256": "ab"], "sha256 is not 64 lowercase hex digits"),
-        (["url": "http://example.com/a.flowmodule"], "url is not an https URL"),
-        (["repository": "github.com/example/av1"], "repository is not an https URL"),
-        (["license": 1], "license is not a non-empty string"),
+        (["name": ""], "the entry has an invalid name: use a non-empty string"),
+        (["version": "1.0"], "the entry has an invalid version: use SemVer, e.g. 1.2.0"),
+        (["abi": true], "the entry has an invalid abi: use an ABI major, e.g. 0"),
+        (["abi": -1], "the entry has an invalid abi: use an ABI major, e.g. 0"),
+        (["sha256": String(repeating: "AB", count: 32)], "the entry has an invalid sha256: use 64 lowercase hex digits"),
+        (["sha256": "ab"], "the entry has an invalid sha256: use 64 lowercase hex digits"),
+        (["url": "http://example.com/a.flowmodule"], "the entry has an invalid url: use an https URL"),
+        (["repository": "github.com/example/av1"], "the entry has an invalid repository: use an https URL"),
+        (["license": 1], "the entry has an invalid license: use an SPDX license expression, e.g. MIT"),
     ] as [([String: any Sendable], String)])
     func leavesOutAnInvalidEntry(fields: [String: any Sendable], problem: String) throws {
         let list = try catalog([entry(fields), entry(["id": "com.example.other"])])
@@ -50,7 +50,7 @@ struct ModuleCatalogTests {
     @Test func rejectsARepeatedIDOrAMissingKey() throws {
         let list = try catalog([entry(), entry(["id": "Com.Example.AV1"]), entry(removing: "description"), "x"])
         #expect(list.modules.count == 1)
-        #expect(list.problems == ["modules[1]: Com.Example.AV1 is listed twice", "modules[2]: lacks description", "modules[3]: not a JSON object"])
+        #expect(list.problems == ["modules[1]: Com.Example.AV1 is listed twice", "modules[2]: the entry lacks description", "modules[3]: not a JSON object"])
     }
 
     @Test func rejectsAnotherShape() {

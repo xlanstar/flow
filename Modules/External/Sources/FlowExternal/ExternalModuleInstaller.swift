@@ -30,23 +30,6 @@ public final class ExternalModuleInstaller {
         public let replacesOtherSource: Bool
     }
 
-    /// An installed module with a newer `<id>-<version>.flowmodule` in its repository's releases, or, installed from
-    /// Community Modules, a newer version there.
-    public struct Update: Sendable, Equatable {
-        public let id: String
-        public let version: String
-        public let newVersion: String
-        public let source: UpdateSource
-    }
-
-    /// What `prepare` takes for an `Update`.
-    public enum UpdateSource: Sendable, Equatable {
-        /// The release's `.flowmodule` asset, for `prepare(_:progress:)`.
-        case url(URL)
-        /// For `prepare(_:progress:)`.
-        case catalog(CatalogEntry)
-    }
-
     /// What installing does to the version installed now.
     public enum Change: Sendable, Equatable {
         case install
@@ -97,8 +80,8 @@ public final class ExternalModuleInstaller {
     private let isAdded: @MainActor (String) -> Bool
     private let didInstall: @MainActor (ExternalModule) -> Void
     private let didUninstall: @MainActor (String) -> Void
-    let session: URLSession
-    let catalog: CommunityCatalog
+    private let session: URLSession
+    private let catalog: CommunityCatalog
     private var staged: [UUID: Staged] = [:]
 
     /// - Parameters:
@@ -132,56 +115,37 @@ public final class ExternalModuleInstaller {
     public func prepare(
         _ url: URL, progress: @escaping @MainActor (_ received: Int64, _ total: Int64?) -> Void
     ) async throws(Failure) -> Prepared {
-        if url.isFileURL { return try await prepare(url, source: PlayerModule.fileSource) }
+        if url.isFileURL { return try await prepare(file: url, source: PlayerModule.fileSource) }
         guard let release = GitHubRelease(url) else { throw .unsupportedURL }
-        let asset = try await release.assetURL(using: session)
-        let file = try await ModuleDownload.download(asset, using: session, progress: progress)
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard !Task.isCancelled else { throw .cancelled }
-        return try await prepare(file, source: release.source)
+        return try await prepare(download: release.assetURL(using: session), source: release.source, progress: progress)
     }
 
-    /// Asks GitHub for the releases of each repository modules were installed from, once per repository, and offers the
-    /// newest `<id>-<version>.flowmodule` of each module. A repository not found, or without such an asset for a module,
-    /// offers no update. Modules installed from Community Modules update to the version it lists, if newer.
-    public func checkForUpdates() async throws(Failure) -> [Update] {
-        var assets: [String: [GitHubRelease.Asset]] = [:]
-        var listed: [CatalogEntry]?
-        var updates: [Update] = []
-        for (id, receipt) in installed.receipts() {
-            guard let active = receipt.active else { continue }
-            if receipt.source == PlayerModule.catalogSource {
-                if let update = try await catalogUpdate(of: id, from: active, listed: &listed) { updates.append(update) }
-                continue
-            }
-            guard let repository = receipt.source.flatMap(GitHubRelease.init(source:)) else { continue }
-            if assets[repository.source] == nil {
-                do {
-                    assets[repository.source] = try await repository.releasedAssets(using: session)
-                } catch {
-                    guard case .httpStatus(404) = error else { throw error }
-                    FlowLog.modules.failure(.default, "checking \(repository.source) for updates", error)
-                    assets[repository.source] = []
-                }
-            }
-            guard let latest = GitHubRelease.latest(of: id, in: assets[repository.source] ?? []) else {
-                FlowLog.modules.publish(.default, "checking \(id) for updates: no \(id)-<version>.flowmodule in \(repository.source)")
-                continue
-            }
-            guard active.precedes(latest.version) else { continue }
-            updates.append(Update(id: id, version: active.description, newVersion: latest.version.description, source: .url(latest.asset.url)))
-        }
-        return updates
+    /// Downloads `module`'s `.flowmodule` as `prepare(_:progress:)` does a GitHub URL; extracts it only if its SHA-256 is
+    /// the one Community Modules pins, and checks that it is the module and version listed.
+    public func prepare(
+        _ module: CatalogModule, progress: @escaping @MainActor (_ received: Int64, _ total: Int64?) -> Void
+    ) async throws(Failure) -> Prepared {
+        try await prepare(download: module.url, source: PlayerModule.catalogSource, listed: module, progress: progress)
+    }
+
+    private func prepare(
+        download url: URL, source: String, listed: CatalogModule? = nil, progress: @escaping @MainActor (Int64, Int64?) -> Void
+    ) async throws(Failure) -> Prepared {
+        let file = try await ModuleDownload.download(url, using: session, progress: progress)
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard !Task.isCancelled else { throw .cancelled }
+        return try await prepare(file: file, source: source, listed: listed)
     }
 
     /// `source` goes into the receipt and `PlayerModule.source`; a module `listed` in Community Modules must be the file,
     /// id, and version listed.
-    func prepare(_ file: URL, source: String, listed: CatalogEntry? = nil) async throws(Failure) -> Prepared {
+    private func prepare(file: URL, source: String, listed: CatalogModule? = nil) async throws(Failure) -> Prepared {
         let preparation = UUID()
         let (bundle, sha256) = try await Self.stage(file, at: installed.stagingEntry(preparation), sha256: listed?.sha256)
         let manifest = bundle.manifest
+        // Only if refused below.
+        defer { if staged[preparation] == nil { try? FileManager.default.removeItem(at: bundle.url) } }
         if let listed, manifest.id != listed.id || manifest.version.description != listed.version {
-            try? FileManager.default.removeItem(at: bundle.url)
             throw .invalidModule("Community Modules lists \(listed.id) \(listed.version), not \(manifest.id) \(manifest.version)")
         }
         let neighbor: String? = switch manifest.placement {
@@ -190,7 +154,6 @@ public final class ExternalModuleInstaller {
         }
         // Adding it would fail now and at every launch.
         if let neighbor, !isAdded(neighbor) {
-            try? FileManager.default.removeItem(at: bundle.url)
             throw .invalidModule("placement names \(neighbor), which is not added")
         }
         staged[preparation] = Staged(bundle: bundle, source: source, sha256: sha256)
@@ -216,6 +179,53 @@ public final class ExternalModuleInstaller {
             hasOtherSourceData: receipt?.source != source && hasData(manifest.id),
             replacesOtherSource: receipt?.active != nil && receipt?.source != source
         )
+    }
+
+    /// Community Modules whose ABI this Flow loads, in the list's order.
+    public func catalogModules() async throws(Failure) -> [CatalogModule] {
+        try await catalog.entries(using: session).map(CatalogModule.init)
+    }
+
+    /// Asks GitHub for the releases of each repository modules were installed from and offers the newest
+    /// `<id>-<version>.flowmodule` of each module, and offers those installed from Community Modules the version it lists,
+    /// each if newer. A repository not found, or without such an asset for a module, offers no update.
+    public func checkForUpdates() async throws(Failure) -> [ModuleUpdate] {
+        // Each repository, and the list, is asked once, and only if a module is from it.
+        var released: [String: [GitHubRelease.Asset]] = [:]
+        var listed: [ModuleCatalog.Entry]?
+        var updates: [ModuleUpdate] = []
+        for (id, receipt) in installed.receipts() {
+            guard let active = receipt.active else { continue }
+            let latest: (version: SemanticVersion, source: ModuleUpdate.Source)?
+            if receipt.source == PlayerModule.catalogSource {
+                let entries = if let listed { listed } else { try await catalog.entries(using: session) }
+                listed = entries
+                latest = entries.first { $0.id == id }.map { ($0.version, .catalog(CatalogModule($0))) }
+            } else if let repository = receipt.source.flatMap(GitHubRelease.init(source:)) {
+                let assets = if let known = released[repository.source] { known } else { try await releasedAssets(of: repository) }
+                released[repository.source] = assets
+                latest = GitHubRelease.latest(of: id, in: assets).map { ($0.version, .url($0.asset.url)) }
+                if latest == nil {
+                    FlowLog.modules.publish(.default, "checking \(id) for updates: no \(id)-<version>.flowmodule in \(repository.source)")
+                }
+            } else {
+                continue
+            }
+            guard let latest, active.precedes(latest.version) else { continue }
+            updates.append(ModuleUpdate(id: id, version: active.description, newVersion: latest.version.description, source: latest.source))
+        }
+        return updates
+    }
+
+    /// None for a repository not found, which must not stop the check of the others.
+    private func releasedAssets(of repository: GitHubRelease) async throws(Failure) -> [GitHubRelease.Asset] {
+        do {
+            return try await repository.releasedAssets(using: session)
+        } catch {
+            guard error == .httpStatus(404) else { throw error }
+            FlowLog.modules.failure(.default, "checking \(repository.source) for updates", error)
+            return []
+        }
     }
 
     /// Moves the module of `preparation` into place, then tells `didInstall`.

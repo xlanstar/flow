@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 
-import { repoRoot } from "../project.ts";
-import { catalogMarkdown, parseCatalog, sortedModules } from "./catalog.ts";
+import { catalogMarkdown, loadCatalog, parseCatalog, sortedModules } from "./catalog.ts";
 
 const valid = {
     id: "com.example.av1",
@@ -21,11 +18,8 @@ function parse(modules: unknown[], extra: Record<string, unknown> = {}) {
     return parseCatalog(JSON.stringify({ modules, ...extra }), "modules.json");
 }
 
-describe("community/modules.json", () => {
-    test("checks out", () => {
-        const file = path.join(repoRoot, "community", "modules.json");
-        expect(() => parseCatalog(readFileSync(file, "utf8"), "community/modules.json")).not.toThrow();
-    });
+test("community/modules.json checks out", () => {
+    expect(loadCatalog).not.toThrow();
 });
 
 describe("parseCatalog", () => {
@@ -43,6 +37,10 @@ describe("parseCatalog", () => {
         [{ abi: 0.5 }, "modules.0.abi"],
         [{ sha256: "AB".repeat(32) }, "modules.0.sha256: must be 64 lowercase hex digits"],
         [{ url: "http://example.com/a.flowmodule" }, "modules.0.url: must be an https URL"],
+        [{ url: "HTTPS://example.com/a.flowmodule" }, "modules.0.url: must be an https URL"],
+        [{ url: "https:example.com/a.flowmodule" }, "modules.0.url: must be an https URL"],
+        [{ url: "https:///a.flowmodule" }, "modules.0.url: must be an https URL"],
+        [{ url: "https://exa mple.com/a.flowmodule" }, "modules.0.url: must be an https URL"],
         [{ repository: "github.com/example/av1" }, "modules.0.repository: must be an https URL"],
         [{ licence: "MIT" }, "modules.0.licence"],
     ])("rejects %o", (fields, message) => {
@@ -63,12 +61,14 @@ describe("catalogMarkdown", () => {
     test("lists the modules by name", () => {
         const catalog = parse([valid, { ...valid, id: "com.example.ass", name: "ass | subs" }]);
         expect(sortedModules(catalog).map((module) => module.name)).toEqual(["ass | subs", "AV1"]);
-        const markdown = catalogMarkdown(catalog, "https://flow.lanstar.dev/modules", "https://flow.lanstar.dev/docs");
+        // Columns are padded.
+        const markdown = catalogMarkdown(catalog).replaceAll(/ +/g, " ");
         expect(markdown).toContain("| ass \\| subs (`com.example.ass`) | Decodes AV1. | 1.0.0 | 0 | MIT |");
         expect(markdown.indexOf("com.example.ass")).toBeLessThan(markdown.indexOf("com.example.av1"));
+        expect(markdown).toContain("https://flow.lanstar.dev/docs/module-sdk#community-modules");
     });
 
     test("says when there is none", () => {
-        expect(catalogMarkdown(parse([]), "u", "d")).toContain("目前沒有模組。");
+        expect(catalogMarkdown(parse([]))).toContain("目前沒有模組。");
     });
 });

@@ -26,26 +26,21 @@ public struct ModuleCatalog: Sendable, Equatable {
         /// SPDX license expression.
         public var license: String
 
-        public init(
-            id: String,
-            name: String,
-            description: String,
-            version: SemanticVersion,
-            abi: Int,
-            url: URL,
-            sha256: String,
-            repository: URL,
-            license: String
-        ) {
-            self.id = id
-            self.name = name
-            self.description = description
-            self.version = version
-            self.abi = abi
-            self.url = url
-            self.sha256 = sha256
-            self.repository = repository
-            self.license = license
+        init(_ value: Any) throws(ModuleFormatError) {
+            guard let object = value as? [String: Any] else { throw .invalidCatalog("not a JSON object") }
+            let fields = JSONFields(object: object, source: "the entry")
+            id = try fields.id()
+            name = try fields.string("name")
+            description = try fields.string("description")
+            version = try fields.version()
+            abi = try fields.abi()
+            url = try fields.https("url")
+            sha256 = try fields.string("sha256")
+            guard sha256.utf8.count == 64, sha256.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }) else {
+                throw fields.invalid("sha256")
+            }
+            repository = try fields.https("repository")
+            license = try fields.string("license")
         }
     }
 
@@ -70,47 +65,12 @@ public struct ModuleCatalog: Sendable, Equatable {
         var ids: Set<String> = []
         for (index, value) in entries.enumerated() {
             do throws(ModuleFormatError) {
-                let entry = try Self.entry(value)
+                let entry = try Entry(value)
                 guard ids.insert(entry.id.lowercased()).inserted else { throw .invalidCatalog("\(entry.id) is listed twice") }
                 modules.append(entry)
             } catch {
                 problems.append("modules[\(index)]: \(error)")
             }
         }
-    }
-
-    private static func entry(_ value: Any) throws(ModuleFormatError) -> Entry {
-        guard let object = value as? [String: Any] else { throw .invalidCatalog("not a JSON object") }
-        func string(_ key: String) throws(ModuleFormatError) -> String {
-            guard let value = object[key] else { throw .invalidCatalog("lacks \(key)") }
-            guard let string = value as? String, !string.isEmpty else { throw .invalidCatalog("\(key) is not a non-empty string") }
-            return string
-        }
-        func https(_ key: String) throws(ModuleFormatError) -> URL {
-            let text = try string(key)
-            guard let url = URL(string: text), url.scheme == "https", url.host() != nil else { throw .invalidCatalog("\(key) is not an https URL") }
-            return url
-        }
-        let id = try string("id")
-        try ModuleManifest.checkID(id)
-        guard let version = try SemanticVersion(string("version")) else { throw .invalidCatalog("version is not SemVer, e.g. 1.2.0") }
-        // JSON `true` bridges to an NSNumber that `as? Int` accepts.
-        guard let number = object["abi"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let abi = object["abi"] as? Int,
-              abi >= 0 else { throw .invalidCatalog("abi is not an ABI major, e.g. 0") }
-        let sha256 = try string("sha256")
-        guard sha256.utf8.count == 64, sha256.utf8.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }) else {
-            throw .invalidCatalog("sha256 is not 64 lowercase hex digits")
-        }
-        return try Entry(
-            id: id,
-            name: string("name"),
-            description: string("description"),
-            version: version,
-            abi: abi,
-            url: https("url"),
-            sha256: sha256,
-            repository: https("repository"),
-            license: string("license")
-        )
     }
 }

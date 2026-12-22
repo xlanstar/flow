@@ -421,7 +421,7 @@ flowchart LR
 
 ##### 安裝
 
-現況（`ModuleInstaller`、GitHub URL、檢查更新、「模組」頁面、確認與開啟 `.flowmodule`）見[安裝](../docs/architecture/modules.md#安裝)，Community Modules 見 [Community Modules](../docs/architecture/modules.md#community-modules)。
+現況（`ModuleInstaller`、GitHub URL、檢查更新、「模組」頁面、確認與開啟 `.flowmodule`）見[安裝](../docs/architecture/modules.md#安裝)與 [Community Modules](../docs/architecture/modules.md#community-modules)。
 
 - **格式**：`Contents/Resources/` 的 String Catalog，`LocalizedStringResource` 以該 bundle 解析（其餘見[模組開發](../docs/module-sdk.md#flowmodule)）。
 

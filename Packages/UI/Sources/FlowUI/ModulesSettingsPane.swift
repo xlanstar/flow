@@ -42,6 +42,7 @@ struct ModulesSettingsPane: View {
             }
         }
         .formStyle(.grouped)
+        .task { await install?.loadCatalog() }
         .dropDestination(for: URL.self) { urls, _ in
             guard let install, let file = urls.first(where: ModuleInstallModel.isModuleFile) else { return false }
             install.prepare(file)

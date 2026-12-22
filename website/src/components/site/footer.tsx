@@ -4,6 +4,7 @@ import { repoUrl } from "@/lib/site";
 import { llmsUrl } from "@/lib/urls";
 
 import { Mark } from "./logo";
+import { siteLinks } from "./site-links";
 
 // WCAG 2.5.8: 24px targets once links wrap on phones.
 const linkClass =
@@ -21,15 +22,11 @@ export function Footer() {
                     <a href={repoUrl} className={linkClass} target="_blank" rel="noopener noreferrer">
                         GitHub
                     </a>
-                    <Link to="/docs/$" params={{ _splat: "" }} className={linkClass}>
-                        文件
-                    </Link>
-                    <Link to="/benchmark" className={linkClass}>
-                        Benchmark
-                    </Link>
-                    <Link to="/modules" className={linkClass}>
-                        模組
-                    </Link>
+                    {siteLinks.map(({ label, ...link }) => (
+                        <Link key={label} {...link} className={linkClass}>
+                            {label}
+                        </Link>
+                    ))}
                     <a href={llmsUrl} className={linkClass}>
                         llms.txt
                     </a>

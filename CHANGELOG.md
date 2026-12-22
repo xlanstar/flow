@@ -24,7 +24,7 @@
 - 設定視窗的 VapourSynth 頁面可直接編輯已匯入的腳本（⌘S 儲存）；播放中的影片到節點清單改變或開啟其他影片時才套用
 - 設定視窗的 VapourSynth 頁面可列出 VapourSynth 載入的 plugin（名稱、版本與檔案）；按下「List Plugins」時才載入 VapourSynth
 - 使用者 shader 支援 `//!BUFFER`（uniform block 與 `//!STORAGE` 的 storage block）與 `//!STORAGE` 的 `//!TEXTURE`，與 mpv 的輸出一致：storage 的內容跨 pass 與幀保留（如逐幀累積的統計），到重新加入 shader 或 `CONSTANT`／`DEFINE` 參數改變時重設；`.metal` 也可使用 `//!TEXTURE`（`.metal` 的 `//!BUFFER` 尚不支援，含它的 shader 略過）
-- Community Modules：設定視窗「模組」頁面列出經審查的社群模組（說明、版本、授權與原始碼連結），按「安裝」經確認後安裝；每個模組釘住一個版本，下載的檔案與清單的 SHA-256 不符時不安裝，「檢查更新」依清單更新從這裡安裝的模組。官網的 [Community Modules](https://flow.lanstar.dev/modules) 頁面列出同一份清單；模組作者以 PR 加入 `community/modules.json`，`flow-module catalog lint` 下載並檢查清單上的每個模組
+- Community Modules：設定視窗「模組」頁面列出經審查的社群模組，經確認後安裝；每個模組釘住一個版本，檔案與清單的 SHA-256 不符時不安裝，「檢查更新」依清單更新從這裡安裝的模組。官網的 [Community Modules](https://flow.lanstar.dev/modules) 列出同一份清單；模組作者以 PR 加入 `community/modules.json`，以 `flow-module catalog lint` 檢查
 - 在設定視窗「模組」頁面安裝、更新與解除安裝第三方模組：選擇或拖放 `.flowmodule`、輸入 GitHub 網址（repository、release 或模組的資料夾），安裝前確認版本、來源與需要的能力，並提醒模組以 Flow 的權限執行；在 Finder 開啟 `.flowmodule` 或執行 `flow-module install` 也會進入確認
 - 第三方模組可經 `flow_module.h` 或 Swift 的 `FlowModuleSDK`（模組 SDK 0.3.0）註冊 Display Graph 節點：以 bundle 的 `Contents/Resources/` 中自帶的 metallib 在 Flow 的 Metal 4 runtime 上執行，可讀取 Property；一個節點可有多次 dispatch，其間的中間紋理（含單通道）由 Flow 依畫面尺寸配置，並與其他時候使用的紋理共用記憶體；SDK 附 Flow 的 shader 標頭與把 target 的 `Shaders/` 編成 metallib 的 plugin `FlowMetalLibrary`（`flow-module build` 把編好的 metallib 放進 `.flowmodule`，`verify` 檢查它），`FlowModuleSDKTesting` 可在 GPU 上跑節點測試（可指定輸出紋理與 uniforms），並檢查節點每幀的 `encode` 不配置記憶體
 - 第三方模組使 Flow 崩潰時，下次啟動提示：載入中崩潰的模組已停用；執行中崩潰的可選擇停用；啟動後不久連續崩潰時可改以安全模式重新啟動（或啟動時按住 ⇧）

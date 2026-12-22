@@ -1,5 +1,6 @@
 import FlowDiagnostics
 import FlowModuleFormat
+import FlowPlayerAPI
 public import Foundation
 import os
 
@@ -8,90 +9,88 @@ import os
 public struct CommunityCatalog: Sendable {
     public static let defaultURL = URL(string: "https://flow.lanstar.dev/modules.json")!
 
-    /// `~/Library/Caches/dev.lanstar.flow/`: fetched again when purged.
-    public static var defaultCacheDirectory: URL? {
+    /// `~/Library/Caches/dev.lanstar.flow/community-modules`: fetched again when purged.
+    public static var defaultCacheFile: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appending(path: "dev.lanstar.flow", directoryHint: .isDirectory)
+            .appending(path: "dev.lanstar.flow/community-modules", directoryHint: .notDirectory)
     }
 
     let url: URL
-    /// Holds `modules.json` and its `modules.json.etag`; `nil` caches nothing.
-    let cacheDirectory: URL?
+    /// The ETag, empty if none, on a line of its own, then the list: in one file, so neither goes with another's.
+    /// `nil` caches nothing.
+    let cacheFile: URL?
 
-    public init(url: URL = Self.defaultURL, cacheDirectory: URL? = Self.defaultCacheDirectory) {
+    public init(url: URL = Self.defaultURL, cacheFile: URL? = Self.defaultCacheFile) {
         self.url = url
-        self.cacheDirectory = cacheDirectory
+        self.cacheFile = cacheFile
     }
 
-    private var cacheFile: URL? {
-        cacheDirectory?.appending(path: "modules.json")
-    }
-
-    private var tagFile: URL? {
-        cacheDirectory?.appending(path: "modules.json.etag")
-    }
-
-    /// The list; the cached copy when the server answers 304, or when it fails and there is a copy. Entries that do
-    /// not read are logged and left out.
-    func load(using session: URLSession) async throws(ExternalModuleInstaller.Failure) -> ModuleCatalog {
-        let cached = cacheFile.flatMap { try? Data(contentsOf: $0) }
+    /// The modules listed whose ABI this Flow loads; from the cached copy when the server answers 304, or when it fails
+    /// and there is a copy. Entries that do not read are logged and left out.
+    func entries(using session: URLSession) async throws(ExternalModuleInstaller.Failure) -> [ModuleCatalog.Entry] {
+        let cached = cached()
+        let list: ModuleCatalog
         do {
-            let catalog = try await fetch(cached: cached, using: session)
-            for problem in catalog.problems {
-                FlowLog.modules.publish(.default, "Community Modules: \(problem)")
-            }
-            return catalog
+            list = try await fetch(cachedTag: cached?.tag, using: session)
         } catch {
-            guard let cached, let catalog = try? ModuleCatalog(json: cached) else { throw error }
-            FlowLog.modules.failure(.default, "loading Community Modules; using the cached copy", error)
-            return catalog
+            guard let cached, error != .cancelled else { throw error }
+            if error != .httpStatus(304) {
+                FlowLog.modules.failure(.default, "loading Community Modules; using the cached copy", error)
+            }
+            list = cached.list
         }
+        for problem in list.problems {
+            FlowLog.modules.publish(.default, "Community Modules: \(problem)")
+        }
+        let abis = HostSupport.flow.abiMajors
+        return list.modules.filter { abis.contains($0.abi) }
     }
 
-    private func fetch(cached: Data?, using session: URLSession) async throws(ExternalModuleInstaller.Failure) -> ModuleCatalog {
+    /// The list from the server, then cached; throws `.httpStatus(304)` if it is still the one of `cachedTag`.
+    private func fetch(cachedTag: String?, using session: URLSession) async throws(ExternalModuleInstaller.Failure) -> ModuleCatalog {
         // Revalidated here, not by URLCache, whose copy may be purged apart from this one.
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        if cached != nil, let tag = tagFile.flatMap({ try? String(contentsOf: $0, encoding: .utf8) }) {
-            request.setValue(tag, forHTTPHeaderField: "If-None-Match")
-        }
-        let data: Data
-        let response: URLResponse
+        if let cachedTag, !cachedTag.isEmpty { request.setValue(cachedTag, forHTTPHeaderField: "If-None-Match") }
+        let (body, tag) = try await ModuleDownload.data(for: request, using: session)
+        let list: ModuleCatalog
         do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw ModuleDownload.failure(error)
-        }
-        let http = response as? HTTPURLResponse
-        if http?.statusCode == 304, let cached {
-            do {
-                return try ModuleCatalog(json: cached)
-            } catch {
-                throw .network("Community Modules: \(error)")
-            }
-        }
-        try ModuleDownload.check(response)
-        let catalog: ModuleCatalog
-        do {
-            catalog = try ModuleCatalog(json: data)
+            list = try ModuleCatalog(json: body)
         } catch {
             throw .network("Community Modules: \(error)")
         }
-        store(data, tag: http?.value(forHTTPHeaderField: "ETag"))
-        return catalog
+        store(body, tag: tag)
+        return list
     }
 
-    private func store(_ data: Data, tag: String?) {
-        guard let cacheDirectory, let cacheFile, let tagFile else { return }
+    /// `nil` unless the list reads: revalidating one that does not would keep it.
+    private func cached() -> (tag: String, list: ModuleCatalog)? {
+        guard let cacheFile, let data = try? Data(contentsOf: cacheFile), let lineEnd = data.firstIndex(of: UInt8(ascii: "\n")),
+              let list = try? ModuleCatalog(json: data[(lineEnd + 1)...]) else { return nil }
+        return (String(decoding: data[..<lineEnd], as: UTF8.self), list)
+    }
+
+    private func store(_ body: Data, tag: String?) {
+        guard let cacheFile else { return }
         do {
-            try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-            try data.write(to: cacheFile, options: .atomic)
-            if let tag {
-                try Data(tag.utf8).write(to: tagFile, options: .atomic)
-            } else {
-                try? FileManager.default.removeItem(at: tagFile)
-            }
+            try FileManager.default.createDirectory(at: cacheFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try (Data("\(tag ?? "")\n".utf8) + body).write(to: cacheFile, options: .atomic)
         } catch {
             FlowLog.modules.failure(.default, "caching Community Modules", error)
         }
+    }
+}
+
+extension CatalogModule {
+    init(_ entry: ModuleCatalog.Entry) {
+        self.init(
+            id: entry.id,
+            name: entry.name,
+            summary: entry.description,
+            version: entry.version.description,
+            license: entry.license,
+            repository: entry.repository,
+            url: entry.url,
+            sha256: entry.sha256
+        )
     }
 }

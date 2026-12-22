@@ -9,28 +9,19 @@ extension ExternalModuleInstaller {
     /// signatures take a while. Returns the bundle and the file's SHA-256, which must be `expected` if given.
     @concurrent
     nonisolated static func stage(
-        _ file: URL, at destination: URL, sha256 expected: String? = nil
+        _ file: URL, at destination: URL, sha256 expected: String?
     ) async throws(Failure) -> (ModuleBundle, String) {
-        if let expected {
-            // A file other than the one listed is not even extracted.
-            let digest: String
-            do {
-                digest = try sha256(of: file)
-            } catch {
-                throw .failed(error.localizedDescription)
-            }
-            guard digest == expected else { throw .checksumMismatch }
-            return try (extract(file, to: destination), digest)
-        }
-        // Hashing a large file takes about as long as extracting it.
-        async let digest = Result { try sha256(of: file) }
+        async let hash = Result { () throws(Failure) in try sha256(of: file) }
+        // A file other than the one listed is not even extracted; otherwise extracted while hashing, which takes about
+        // as long for a large file.
+        if let expected, try await hash.get() != expected { throw .checksumMismatch }
         let bundle = Result { () throws(Failure) in try extract(file, to: destination) }
-        switch await digest {
-        case .success(let sha256):
-            return try (bundle.get(), sha256)
-        case .failure(let error):
+        do {
+            let digest = try await hash.get()
+            return try (bundle.get(), digest)
+        } catch {
             try? FileManager.default.removeItem(at: destination)
-            throw .failed(error.localizedDescription)
+            throw error
         }
     }
 
@@ -47,7 +38,6 @@ extension ExternalModuleInstaller {
             assessCode(of: bundle)
             return bundle
         } catch {
-            try? FileManager.default.removeItem(at: destination)
             throw .invalidModule(error.description)
         }
     }
@@ -71,14 +61,18 @@ extension ExternalModuleInstaller {
     }
 
     /// Lowercase hex, read in chunks.
-    private nonisolated static func sha256(of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
+    private nonisolated static func sha256(of file: URL) throws(Failure) -> String {
         var context = CC_SHA256_CTX()
         CC_SHA256_Init(&context)
-        // Each chunk's Data is autoreleased: without a pool per chunk, the whole file stays in memory.
-        while let chunk = try autoreleasepool(invoking: { try handle.read(upToCount: 1 << 20) }), !chunk.isEmpty {
-            chunk.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG($0.count)) }
+        do {
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            // Each chunk's Data is autoreleased: without a pool per chunk, the whole file stays in memory.
+            while let chunk = try autoreleasepool(invoking: { try handle.read(upToCount: 1 << 20) }), !chunk.isEmpty {
+                chunk.withUnsafeBytes { _ = CC_SHA256_Update(&context, $0.baseAddress, CC_LONG($0.count)) }
+            }
+        } catch {
+            throw .failed(error.localizedDescription)
         }
         var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         CC_SHA256_Final(&digest, &context)

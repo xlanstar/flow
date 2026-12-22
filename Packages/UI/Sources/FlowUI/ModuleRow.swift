@@ -17,7 +17,7 @@ struct ModuleRow: View {
             HStack {
                 if let update = install?.update(for: module.id) {
                     Button {
-                        install?.install(update)
+                        install?.prepare(update.source)
                     } label: {
                         Text("Update to \(update.newVersion)", bundle: #bundle)
                     }

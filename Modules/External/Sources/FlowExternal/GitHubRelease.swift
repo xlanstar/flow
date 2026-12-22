@@ -157,14 +157,6 @@ struct GitHubRelease: Sendable {
         var request = URLRequest(url: url)
         request.setValue(raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch {
-            throw ModuleDownload.failure(error)
-        }
-        try ModuleDownload.check(response)
-        return data
+        return try await ModuleDownload.data(for: request, using: session).body
     }
 }

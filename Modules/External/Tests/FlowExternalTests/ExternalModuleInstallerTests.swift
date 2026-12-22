@@ -26,7 +26,7 @@ final class ExternalModuleInstallerTests {
     let id = "com.example.synthetic"
     /// Community Modules, apart from other tests' routes; unrouted unless a test routes it.
     let catalogURL = URL(string: "https://flow.test/")!.appending(path: "\(UUID().uuidString)/modules.json")
-    var catalogCache: URL { root.appending(path: "Caches", directoryHint: .isDirectory) }
+    var catalogCache: URL { root.appending(path: "Caches/community-modules") }
 
     init() {
         let record = record
@@ -37,7 +37,7 @@ final class ExternalModuleInstallerTests {
             didInstall: { record.installed.append($0) },
             didUninstall: { record.uninstalled.append($0) },
             session: GitHubStub.session,
-            catalog: CommunityCatalog(url: catalogURL, cacheDirectory: root.appending(path: "Caches", directoryHint: .isDirectory))
+            catalog: CommunityCatalog(url: catalogURL, cacheFile: root.appending(path: "Caches/community-modules"))
         )
     }
 
@@ -53,6 +53,17 @@ final class ExternalModuleInstallerTests {
         let file = root.appending(path: "\(UUID().uuidString).flowmodule")
         try await TestModule.run("ditto", ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--noacl", fixture.root.path, file.path])
         return file
+    }
+
+    func sha256(of file: URL) throws -> String {
+        try SHA256.hash(data: Data(contentsOf: file)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Records the module `id` as installed from `source`, or uninstalled without an `active` version.
+    func writeReceipt(of id: String, active: String?, source: String) throws {
+        let folder = directory.appending(path: id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try ModuleReceipt(active: active.flatMap(SemanticVersion.init), source: source).write(to: folder.appending(path: "receipt.json"))
     }
 
     func receipt() throws -> ModuleReceipt {
@@ -89,7 +100,7 @@ final class ExternalModuleInstallerTests {
         let receipt = try receipt()
         #expect(receipt.active?.description == "1.0.0")
         #expect(receipt.source == "file")
-        #expect(try receipt.sha256 == SHA256.hash(data: Data(contentsOf: file)).map { String(format: "%02x", $0) }.joined())
+        #expect(try receipt.sha256 == sha256(of: file))
         #expect(receipt.added != nil)
         #expect(staged.isEmpty)
         #expect(record.installed.map(\.id) == [id])
@@ -227,10 +238,7 @@ final class ExternalModuleInstallerTests {
     func flagsDataOfAnotherSource(recorded: String?, flagged: Bool) async throws {
         try FileManager.default.createDirectory(at: storage.appending(path: id), withIntermediateDirectories: true)
         try Data().write(to: storage.appending(path: "\(id)/data"))
-        if let recorded {
-            try FileManager.default.createDirectory(at: directory.appending(path: id), withIntermediateDirectories: true)
-            try ModuleReceipt(source: recorded).write(to: directory.appending(path: "\(id)/receipt.json"))
-        }
+        if let recorded { try writeReceipt(of: id, active: nil, source: recorded) }
         #expect(try await installer.prepare(moduleFile()).hasOtherSourceData == flagged)
     }
 
