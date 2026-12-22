@@ -214,10 +214,10 @@ public final class TestDisplayNode: @unchecked Sendable {
         return Int(allocations)
     }
 
-    /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as an
-    /// input of the hook's channels (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`), `nativeSize` and
-    /// `scaledSize` (by default the image's size), `properties`, the node's `arguments`, and an image for each of
-    /// `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of the output unwritten, and
+    /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as its
+    /// input (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`, unless `TestImage.storage` says another),
+    /// `nativeSize` and `scaledSize` (by default the image's size), `properties`, the node's `arguments`, and an image for
+    /// each of `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of the output unwritten, and
     /// `.incompatible` without Metal 4.
     ///
     /// ```swift
@@ -302,15 +302,20 @@ public final class TestDisplayNode: @unchecked Sendable {
             guard let binding = bindings[name] else { throw ModuleError(.failed, "no image for binding \(name)") }
             let format = Self.planeFormats[name] ?? .rgba16Float
             specs[name] = binding.spec(format)
-            try textures.append(Metal4NodeTexture(texture: binding.texture(on: device, format: format)))
+            try textures.append(binding.texture(on: device, format: format))
         }
         let context = NodeContext(
             hook: descriptor.hook, nativeSize: nativeSize ?? image.size, scaledSize: scaledSize ?? image.size,
             properties: properties, bindings: specs, arguments: arguments
         )
         let format = descriptor.hook.pictureFormat
-        let configured = try configure(input: image.spec(format), context: context)
-        return try Frame(input: Metal4NodeTexture(texture: image.texture(on: device, format: format)), textures: configured, bindings: textures)
+        let input = image.spec(format)
+        // E.g. what a node at a plane hook wrote, which Flow merges and converts before `main`.
+        guard input.pixelFormat.channelCount >= format.channelCount else {
+            throw ModuleError(.failed, "the image is \(input.pixelFormat), which lacks channels of the picture at \(descriptor.hook)")
+        }
+        let configured = try configure(input: input, context: context)
+        return try Frame(input: image.texture(on: device, format: format), textures: configured, bindings: textures)
     }
 
     /// `prepare`, then calls `body` in a compute encoder for each of `frames`, or once without committing for 0, with a
