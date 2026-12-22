@@ -70,7 +70,7 @@ public struct Metal4NodePass {
     /// `NodeTextures.scratch`, in its order: private storage, shader read and write, whose contents are undefined when
     /// the pass starts.
     public let scratch: [any MTLTexture]
-    /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
+    /// Its `NodeSpec` size; the drawable when the node runs last.
     public let output: any MTLTexture
     /// `uniformLength` bytes of shared memory the GPU reads only for this frame, so the node may write them each frame;
     /// bind them at `uniformAddress`.

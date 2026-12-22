@@ -487,7 +487,7 @@ pub struct Metal4NodePass<'a> {
     pub bindings: Metal4NodeBindings<'a>,
     /// The textures of `NodeTextures::scratch`, in its order.
     pub scratch: &'a [&'a ProtocolObject<dyn MTLTexture>],
-    /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
+    /// Its `NodeSpec` size; the drawable when the node runs last.
     pub output: &'a ProtocolObject<dyn MTLTexture>,
     /// The address of `uniform_length` bytes of shared memory the GPU reads only for this frame, which
     /// `store_frame_info` and `store_uniform` write.

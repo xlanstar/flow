@@ -424,7 +424,7 @@ public struct Metal4NodePass {
     public let bindings: Metal4NodeBindings
     /// The textures of `NodeTextures.scratch`, in its order.
     public let scratch: Metal4ScratchTextures
-    /// Its `NodeSpec` size, or the drawable when the node runs last, which may then differ while the window resizes.
+    /// Its `NodeSpec` size; the drawable when the node runs last.
     public let output: any MTLTexture
     /// `uniformLength` bytes of shared memory the GPU reads only for this frame; bind them at `uniformAddress`.
     public let uniforms: UnsafeMutableRawPointer

@@ -64,11 +64,16 @@ public final class Metal4ComputeKernel: Sendable {
     /// From `Metal4ShaderNode.encode`: lets `bind` fill the argument table, then dispatches one thread per pixel of
     /// `size`. Does nothing before `prepare`.
     public func dispatch(_ encoder: any MTL4ComputeCommandEncoder, size: any MTLTexture, bind: (any MTL4ArgumentTable) -> Void) {
+        dispatch(encoder, width: size.width, height: size.height, bind: bind)
+    }
+
+    /// The same for `width` × `height` threads, e.g. for a part of a texture or one thread for several of its pixels.
+    public func dispatch(_ encoder: any MTL4ComputeCommandEncoder, width: Int, height: Int, bind: (any MTL4ArgumentTable) -> Void) {
         guard let prepared = loadPrepared() else { return }
         bind(prepared.table)
         encoder.setComputePipelineState(prepared.state)
         encoder.setArgumentTable(prepared.table)
-        encoder.dispatchThreads(threadsPerGrid: MTLSize(width: size.width, height: size.height, depth: 1), threadsPerThreadgroup: prepared.group)
+        encoder.dispatchThreads(threadsPerGrid: MTLSize(width: width, height: height, depth: 1), threadsPerThreadgroup: prepared.group)
     }
 }
 

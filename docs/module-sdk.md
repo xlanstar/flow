@@ -380,7 +380,7 @@ impl Metal4ShaderNode for InvertNode {
 }
 ```
 
-- `dispatch` 的 `table` 以 `set_texture`、`set_address`（如 `pass.uniform_address`）綁定，索引須小於 `Metal4ComputeKernel::new` 給的數量，否則 panic。`pass.scratch` 為紋理的 slice，`pass.bindings` 以 `get`、`iter` 讀取；寫 uniforms 時 `encode` 取 `mut pass`。
+- `dispatch` 依紋理的尺寸執行，`dispatch_threads`（Swift 為 `dispatch(_:width:height:)`）依指定的執行緒數，如只算紋理的一部分。`table` 以 `set_texture`、`set_address`（如 `pass.uniform_address`）綁定，索引須小於 `Metal4ComputeKernel::new` 給的數量，否則 panic。`pass.scratch` 為紋理的 slice，`pass.bindings` 以 `get`、`iter` 讀取；寫 uniforms 時 `encode` 取 `mut pass`。
 - 自己的 residency set、buffer 與 texture 存在 `Metal4NodeObject`（如 `Metal4NodeObject<dyn MTLResidencySet>`），`prepare` 中以 `self.residency.prepare(device, || …)` 建立一次，`residency_set` 回傳 `self.residency.get()`；它是 `Send + Sync`，節點不必寫 `unsafe`。
 - crate re-export 已開節點所需 feature 的 `objc2`、`objc2_metal`、`objc2_foundation`；用到其他 Metal API 時才自行依賴 `objc2-metal` 0.3.2 以上並開所需的 feature。
 
@@ -601,7 +601,7 @@ struct HelloTests {
     print(times.min() ?? .zero)
     ```
 
-- 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如尺寸不同的 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。
+- 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 
 ### Rust

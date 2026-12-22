@@ -94,14 +94,22 @@ impl Metal4ComputeKernel {
         size: &ProtocolObject<dyn MTLTexture>,
         bind: impl FnOnce(&Metal4KernelTable<'_>),
     ) {
+        self.dispatch_threads(encoder, size.width(), size.height(), bind);
+    }
+
+    /// The same for `width` × `height` threads, e.g. for a part of a texture or one thread for several of its pixels.
+    pub fn dispatch_threads(
+        &self,
+        encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>,
+        width: usize,
+        height: usize,
+        bind: impl FnOnce(&Metal4KernelTable<'_>),
+    ) {
         let Some(prepared) = self.prepared.get() else { return };
         bind(&Metal4KernelTable { table: &prepared.table, textures: self.textures, buffers: self.buffers });
         encoder.setComputePipelineState(&prepared.state);
         encoder.setArgumentTable(Some(&prepared.table));
-        encoder.dispatchThreads_threadsPerThreadgroup(
-            MTLSize { width: size.width(), height: size.height(), depth: 1 },
-            prepared.group,
-        );
+        encoder.dispatchThreads_threadsPerThreadgroup(MTLSize { width, height, depth: 1 }, prepared.group);
     }
 }
 

@@ -829,7 +829,7 @@ typedef struct FlowMetal4NodePass_r2 {
     /// The descriptor's "bindings", in order; pointers, so the element struct can grow.
     const FlowMetal4NodeTexture *const *bindings;
     uint32_t binding_count;
-    /// Its FlowNodeSpec size, or the drawable when the node runs last, which may then differ while the window resizes.
+    /// Its FlowNodeSpec size; the drawable when the node runs last.
     FlowMTLTexture output;
     /// `uniform_length` bytes of shared memory the GPU reads only for this frame; bind them at `uniform_address`.
     void *uniforms;
