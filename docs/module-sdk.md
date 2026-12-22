@@ -586,6 +586,13 @@ struct HelloTests {
 - `mediaSource("source")`、`demuxer(_:)`、`videoDecoder(_:)`、`audioDecoder(_:)`、`subtitleDecoder(_:)`、`displayNode(_:)`、`nodeType(_:)` 以不含模組 id 的名稱取得註冊的元件，`mediaSources` 等為全部；`open(_:)` 同 Flow 依 scheme 選 media source。decoder 會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
 - `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`hook` 取自 descriptor，`TestImage` 為該 hook 的輸入（luma 平面為 `r16Float`、chroma 為 `rg16Float`，只取前 1、2 個通道，其餘為 `rgba16Float`），`sourceSize`、`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿輸出即失敗。sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel 執行，同 Flow 的 1:1 取樣。
 - `encodeAllocations` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
+- `gpuTimes(_:frames:)` 以 `render` 的參數把同一幀跑 `frames` 次，回傳每幀的 GPU 時間，供模組的 benchmark 使用；`TestFilterNode.gpuTimes` 同。每次等前一幀完成，紋理與 uniforms 只建一次，輸出不讀回；比較最小值或中位數（前幾幀較慢），量測時關閉 Metal 的 validation。多個節點依序以 `render` 的輸出作為下一個的輸入，各自量測後相加：
+
+    ```swift
+    let times = try node.gpuTimes(TestImage(width: 1920, height: 1080), scaledSize: PixelSize(width: 3840, height: 2160), frames: 60)
+    print(times.min() ?? .zero)
+    ```
+
 - 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如尺寸不同的 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
 

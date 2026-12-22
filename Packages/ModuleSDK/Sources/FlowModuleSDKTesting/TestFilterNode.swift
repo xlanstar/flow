@@ -66,6 +66,25 @@ public final class TestFilterNode: @unchecked Sendable {
     /// its planes into those of a new IOSurface-backed buffer of the output's spec, which it returns once the GPU
     /// finished. Throws `.incompatible` without Metal 4.
     public func run(_ input: CVPixelBuffer, color: ColorInfo = ColorInfo(), frameRate: Rational? = nil) throws(ModuleError) -> CVPixelBuffer {
+        try encode(input, color: color, frameRate: frameRate, frames: 1).output
+    }
+
+    /// GPU time of each of `frames` frames of the node, for a benchmark: what `run` runs, as `TestDisplayNode.gpuTimes`.
+    public func gpuTimes(
+        _ input: CVPixelBuffer,
+        color: ColorInfo = ColorInfo(),
+        frameRate: Rational? = nil,
+        frames: Int
+    ) throws(ModuleError) -> [Duration] {
+        try encode(input, color: color, frameRate: frameRate, frames: frames).times
+    }
+
+    private func encode(
+        _ input: CVPixelBuffer,
+        color: ColorInfo,
+        frameRate: Rational?,
+        frames: Int
+    ) throws(ModuleError) -> (output: CVPixelBuffer, times: [Duration]) {
         guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw ModuleError(.incompatible, "no Metal 4 GPU") }
         let type = CVPixelBufferGetPixelFormatType(input)
         guard let format = pixelFormats.first(where: { $0.rawValue == type || $0.fullRangeType == type }) else {
@@ -74,24 +93,23 @@ public final class TestFilterNode: @unchecked Sendable {
         let size = PixelSize(width: CVPixelBufferGetWidth(input), height: CVPixelBufferGetHeight(input))
         let spec = try prepare(input: StreamSpec(size: size, pixelFormat: format, color: color, frameRate: frameRate), device: device)
         let output = try Self.makeBuffer(spec)
-        let inputPlanes = try Self.planes(of: input, format: format, device: device)
-        let outputPlanes = try Self.planes(of: output, format: spec.pixelFormat, device: device)
+        let inputPlanes: [(any MTLTexture)?] = try Self.planes(of: input, format: format, device: device)
+        let outputPlanes: [(any MTLTexture)?] = try Self.planes(of: output, format: spec.pixelFormat, device: device)
         let gpu = try GPUPass(uniforms: nil)
         let (ctx, encode) = (node.vtable.ctx, filter.encode)
-        try gpu.run(resident: inputPlanes + outputPlanes, residencySet: residencySet, commits: true) { encoder in
-            let input: [(any MTLTexture)?] = inputPlanes, output: [(any MTLTexture)?] = outputPlanes
-            input.withUnsafeBufferPointer { input in
-                output.withUnsafeBufferPointer { output in
-                    var pass = FlowMetal4FramePass.empty()
-                    pass.input = input.baseAddress
-                    pass.input_count = UInt32(input.count)
-                    pass.output = output.baseAddress
-                    pass.output_count = UInt32(output.count)
+        let times = try inputPlanes.withUnsafeBufferPointer { input throws(ModuleError) in
+            try outputPlanes.withUnsafeBufferPointer { output throws(ModuleError) in
+                var pass = FlowMetal4FramePass.empty()
+                pass.input = input.baseAddress
+                pass.input_count = UInt32(input.count)
+                pass.output = output.baseAddress
+                pass.output_count = UInt32(output.count)
+                return try gpu.run(resident: (inputPlanes + outputPlanes).compactMap(\.self), residencySet: residencySet, frames: frames) { encoder in
                     encode?(ctx, encoder, &pass)
                 }
             }
         }
-        return output
+        return (output, times)
     }
 
     /// An IOSurface-backed buffer of `spec`, of CoreVideo's full-range type for a full-range spec where one exists.

@@ -1,6 +1,7 @@
 import FlowModuleSDK
 import FlowModuleSDKTesting
 import Metal
+import Synchronization
 import Testing
 
 /// What `TestDisplayNode` gives a node at its hook, and what it refuses (docs/module-sdk.md#測試).
@@ -33,6 +34,16 @@ struct TestDisplayNodeTests {
         }
     }
 
+    /// Every frame encodes the node, and runs it on the GPU.
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func gpuTimesRunEveryFrame() throws {
+        let node = try #require(host.displayNode("main"))
+        let image = TestImage(width: 1024, height: 1024)
+        let times = try node.gpuTimes(image, bindings: ["CHROMA": image], frames: 5)
+        #expect(times.count == 5)
+        #expect(times.allSatisfy { $0 > .zero && $0 < .seconds(1) }, "\(times)")
+        #expect(SumNode.mainEncodes.load(ordering: .relaxed) == 5)
+    }
+
     @Test func refusesAFormatWithoutThePicturesChannels() throws {
         let node = try #require(host.displayNode("main"))
         let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float)
@@ -45,6 +56,9 @@ struct TestDisplayNodeTests {
 /// Adds the texture it binds to its input, and writes the input's format, or `rgba32Float` for a saved texture; leaves
 /// itself out for a source larger than the video in the output.
 private final class SumNode: Metal4ShaderNode {
+    /// Encodes of the node at `main`, which one test runs.
+    static let mainEncodes = Atomic(0)
+
     let descriptor: NodeDescriptor
     private let kernel = Metal4ComputeKernel(function: "sum", textures: 3)
 
@@ -71,6 +85,7 @@ private final class SumNode: Metal4ShaderNode {
     }
 
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4NodePass) {
+        if descriptor.hook == .main { Self.mainEncodes.wrappingAdd(1, ordering: .relaxed) }
         kernel.dispatch(encoder, size: pass.output) { table in
             table.setTexture(pass.input.texture.gpuResourceID, index: 0)
             table.setTexture(pass.bindings[0].texture.gpuResourceID, index: 1)

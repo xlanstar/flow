@@ -182,9 +182,11 @@ public final class TestDisplayNode: @unchecked Sendable {
         headroom: Double = 1,
         frameInfo: [UInt8] = []
     ) throws(ModuleError) -> any MTLTexture {
+        let output = if let output { output } else { try makeTexture(textures.output, on: input.texture.device) }
         try encode(
             input: input, textures: textures, bindings: bindings, output: output, uniforms: uniforms, headroom: headroom, frameInfo: frameInfo
         ) { $0() }
+        return output
     }
 
     /// Heap allocations of one `encode` on the calling thread, which Flow forbids: as `run`, but `encode` runs twice into
@@ -199,7 +201,8 @@ public final class TestDisplayNode: @unchecked Sendable {
         uniforms: (any MTLBuffer)? = nil
     ) throws(ModuleError) -> Int {
         var allocations: UInt64?
-        try encode(input: input, textures: textures, bindings: bindings, output: output, uniforms: uniforms, commits: false) { encode in
+        let output = if let output { output } else { try makeTexture(textures.output, on: input.texture.device) }
+        try encode(input: input, textures: textures, bindings: bindings, output: output, uniforms: uniforms, frames: 0) { encode in
             encode()
             allocations = allocationCounting.withLock { _ in
                 guard flow_sdk_allocations_start() == 0 else { return nil }
@@ -212,10 +215,10 @@ public final class TestDisplayNode: @unchecked Sendable {
     }
 
     /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as an
-    /// input of the hook's channels (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`), `scaledSize` (by default the image's size),
-    /// `properties`, the node's `arguments`, and an
-    /// image for each of `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of the output unwritten,
-    /// and `.incompatible` without Metal 4.
+    /// input of the hook's channels (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`), `sourceSize` and
+    /// `scaledSize` (by default the image's size), `properties`, the node's `arguments`, and an image for each of
+    /// `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of the output unwritten, and
+    /// `.incompatible` without Metal 4.
     ///
     /// ```swift
     /// let output = try host.displayNode("invert")?.render(TestImage(width: 2, height: 1, fill: SIMD4(1, 0, 0, 1)))
@@ -229,8 +232,11 @@ public final class TestDisplayNode: @unchecked Sendable {
     ) throws(ModuleError) -> TestImage {
         let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
         let spec = frame.textures.output
-        let unwritten = TestImage(width: spec.size.width, height: spec.size.height, fill: SIMD4(repeating: .nan))
-        let output = try unwritten.texture(on: frame.input.texture.device, format: spec.pixelFormat)
+        let (width, height) = (spec.size.width, spec.size.height)
+        let output = try makeTexture(spec, on: frame.input.texture.device)
+        // Every bit set is NaN at 16 and 32 bits; 16 bytes a pixel, the most of any format, are a row for each.
+        let unwritten = [UInt8](repeating: 0xFF, count: width * height * 16)
+        output.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: unwritten, bytesPerRow: width * 16)
         _ = try run(input: frame.input, textures: frame.textures, bindings: frame.bindings, output: output)
         let result = TestImage(output, format: spec.pixelFormat)
         if result.pixels.contains(where: { any($0 .!= $0) }) {
@@ -249,6 +255,27 @@ public final class TestDisplayNode: @unchecked Sendable {
     ) throws(ModuleError) -> Int {
         let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
         return try encodeAllocations(input: frame.input, textures: frame.textures, bindings: frame.bindings)
+    }
+
+    /// GPU time of each of `frames` frames of the node, for a benchmark: the frame `render` runs, encoded into one command
+    /// buffer after another, each once the GPU finished the last, with one set of textures; the output is private as
+    /// Flow's, and is not read back. Compare the minimum, or the median: the first frames, and those other work on the
+    /// GPU slows, take longer, as do all under Metal's validation.
+    ///
+    /// ```swift
+    /// let times = try node.gpuTimes(TestImage(width: 1920, height: 1080), scaledSize: PixelSize(width: 3840, height: 2160), frames: 60)
+    /// ```
+    public func gpuTimes(
+        _ image: TestImage,
+        properties: [String: PropertyValue] = [:],
+        sourceSize: PixelSize? = nil,
+        scaledSize: PixelSize? = nil,
+        bindings: [String: TestImage] = [:],
+        frames: Int
+    ) throws(ModuleError) -> [Duration] {
+        let frame = try frame(image, properties: properties, sourceSize: sourceSize, scaledSize: scaledSize, bindings: bindings)
+        let output = try makeTexture(frame.textures.output, on: frame.input.texture.device, storage: .private)
+        return try encode(input: frame.input, textures: frame.textures, bindings: frame.bindings, output: output, frames: frames) { $0() }
     }
 
     /// One frame's textures on the default device, and what `configure` returned for them.
@@ -286,72 +313,67 @@ public final class TestDisplayNode: @unchecked Sendable {
         return try Frame(input: Metal4NodeTexture(texture: image.texture(on: device, format: format)), textures: configured, bindings: textures)
     }
 
-    /// `prepare`, then calls `body` in a compute encoder with a function that encodes the node's pass once; returns the
-    /// output texture.
+    /// `prepare`, then calls `body` in a compute encoder for each of `frames`, or once without committing for 0, with a
+    /// function that encodes the node's pass once; returns each frame's GPU time.
     @discardableResult
     private func encode(
         input: Metal4NodeTexture,
         textures: NodeTextures,
         bindings: [Metal4NodeTexture],
-        output: (any MTLTexture)? = nil,
+        output: any MTLTexture,
         uniforms: (any MTLBuffer)? = nil,
         headroom: Double = 1,
         frameInfo: [UInt8] = [],
-        commits: Bool = true,
+        frames: Int = 1,
         _ body: (() -> Void) -> Void
-    ) throws(ModuleError) -> any MTLTexture {
+    ) throws(ModuleError) -> [Duration] {
         let gpu = try GPUPass(uniforms: uniforms)
-        let target: any MTLTexture = if let output { output } else { try gpu.texture(textures.output) }
-        let state = (textures.state as? TestNodeState)?.pointer
+        let (ctx, state) = (node.vtable.ctx, (textures.state as? TestNodeState)?.pointer)
         if isSampler {
-            let dispatch = try samplerDispatch(input: input.texture, target: target, gpu: gpu)
-            let (ctx, encode, contents, length) = (node.vtable.ctx, sampler.encode, gpu.uniforms.contents(), UInt32(gpu.uniforms.length))
-            try gpu.run(resident: [input.texture, target], residencySet: residencySet, commits: commits) { encoder in
+            let dispatch = try samplerDispatch(input: input.texture, target: output, gpu: gpu)
+            let (encode, contents, length) = (sampler.encode, gpu.uniforms.contents(), UInt32(gpu.uniforms.length))
+            return try gpu.run(resident: [input.texture, output], residencySet: residencySet, frames: frames) { encoder in
                 body { encode?(ctx, contents, length, headroom, state) }
                 dispatch(encoder)
             }
-            return target
         }
         try prepare(device: gpu.device)
-        var scratch: [any MTLTexture] = []
+        var scratch: [(any MTLTexture)?] = []
         for texture in textures.scratch {
             try scratch.append(gpu.texture(texture))
         }
-        let resident = [input.texture, target] + bindings.map(\.texture) + scratch
-        try gpu.run(resident: resident, residencySet: residencySet, commits: commits) { encoder in
-            let abiBindings = bindings.map(\.abi)
-            let abiScratch: [(any MTLTexture)?] = scratch
-            abiBindings.withUnsafeBufferPointer { textures in
-                let pointers = (0..<textures.count).map { textures.baseAddress.map(UnsafePointer.init)?.advanced(by: $0) }
-                pointers.withUnsafeBufferPointer { pointers in
-                    abiScratch.withUnsafeBufferPointer { abiScratch in
-                        frameInfo.withUnsafeBytes { frameInfo in
-                            var pass = FlowMetal4NodePass.empty()
-                            pass.input = .passUnretained(input.texture)
-                            pass.input_offset_x = input.offset.x
-                            pass.input_offset_y = input.offset.y
-                            pass.input_multiplier = input.multiplier
-                            pass.bindings = pointers.baseAddress
-                            pass.binding_count = UInt32(pointers.count)
-                            pass.output = .passUnretained(target)
-                            pass.uniforms = gpu.uniforms.contents()
-                            pass.uniform_address = gpu.uniforms.gpuAddress
-                            pass.uniform_length = UInt32(gpu.uniforms.length)
-                            pass.headroom = headroom
-                            pass.frame_info = frameInfo.baseAddress
-                            pass.frame_info_length = UInt32(frameInfo.count)
-                            pass.scratch = abiScratch.baseAddress
-                            pass.scratch_count = UInt32(abiScratch.count)
-                            pass.state = state
-                            let ctx = node.vtable.ctx
-                            let encode = metal4.encode
+        let resident = [input.texture, output] + bindings.map(\.texture) + scratch.compactMap(\.self)
+        // Filled once, so that a frame allocates nothing of its own.
+        let encode = metal4.encode
+        return try bindings.map(\.abi).withUnsafeBufferPointer { textures throws(ModuleError) in
+            let pointers = textures.indices.map { textures.baseAddress.map(UnsafePointer.init)?.advanced(by: $0) }
+            return try pointers.withUnsafeBufferPointer { pointers throws(ModuleError) in
+                try scratch.withUnsafeBufferPointer { scratch throws(ModuleError) in
+                    try frameInfo.withUnsafeBufferPointer { frameInfo throws(ModuleError) in
+                        var pass = FlowMetal4NodePass.empty()
+                        pass.input = .passUnretained(input.texture)
+                        pass.input_offset_x = input.offset.x
+                        pass.input_offset_y = input.offset.y
+                        pass.input_multiplier = input.multiplier
+                        pass.bindings = pointers.baseAddress
+                        pass.binding_count = UInt32(pointers.count)
+                        pass.output = .passUnretained(output)
+                        pass.uniforms = gpu.uniforms.contents()
+                        pass.uniform_address = gpu.uniforms.gpuAddress
+                        pass.uniform_length = UInt32(gpu.uniforms.length)
+                        pass.headroom = headroom
+                        pass.frame_info = UnsafeRawPointer(frameInfo.baseAddress)
+                        pass.frame_info_length = UInt32(frameInfo.count)
+                        pass.scratch = scratch.baseAddress
+                        pass.scratch_count = UInt32(scratch.count)
+                        pass.state = state
+                        return try gpu.run(resident: resident, residencySet: residencySet, frames: frames) { encoder in
                             body { encode?(ctx, encoder, &pass) }
                         }
                     }
                 }
             }
         }
-        return target
     }
 }
 
@@ -437,7 +459,7 @@ extension Metal4NodeTexture {
     }
 }
 
-/// One command buffer on a queue of its own, as Flow's for a frame.
+/// Frames on a queue of their own, a command buffer each, as Flow's.
 struct GPUPass {
     /// Bytes of uniforms Flow gives a node.
     static let uniformLength = 256
@@ -453,50 +475,70 @@ struct GPUPass {
         self.uniforms = uniforms
     }
 
-    func texture(_ spec: NodeSpec) throws(ModuleError) -> any MTLTexture {
-        try makeTexture(spec, on: device)
-    }
-
     /// Private, as Flow's.
     func texture(_ scratch: ScratchTexture) throws(ModuleError) -> any MTLTexture {
-        try texture(scratch.format.metal, scratch.size, storage: .private)
+        try makeTexture(NodeSpec(size: scratch.size, pixelFormat: scratch.format), on: device, storage: .private)
     }
 
-    private func texture(_ format: MTLPixelFormat, _ size: PixelSize, storage: MTLStorageMode) throws(ModuleError) -> any MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size.width, height: size.height, mipmapped: false)
-        descriptor.usage = [.shaderRead, .shaderWrite]
-        descriptor.storageMode = storage
-        guard let texture = device.makeTexture(descriptor: descriptor) else { throw ModuleError(.failed, "cannot make a texture") }
-        return texture
-    }
-
-    /// Runs `encode` in one compute encoder with `resident` and `residencySet` resident, and waits for the GPU; or
-    /// without `commits`, ends the command buffer unused.
+    /// Runs `encode` in one compute encoder for each of `frames`, with `resident` and `residencySet` resident, and waits
+    /// for the GPU each time; returns each frame's GPU time. For no frames, encodes one that never runs.
+    @discardableResult
     func run(
         resident: [any MTLTexture],
         residencySet: (any MTLResidencySet)?,
-        commits: Bool,
+        frames: Int,
         _ encode: (any MTL4ComputeCommandEncoder) -> Void
-    ) throws(ModuleError) {
+    ) throws(ModuleError) -> [Duration] {
         guard let queue = device.makeMTL4CommandQueue(),
               let allocator = device.makeCommandAllocator(),
               let commandBuffer = device.makeCommandBuffer(),
-              let event = device.makeSharedEvent(),
               let residency = try? device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
         else { throw ModuleError(.failed, "cannot make a command queue") }
         residency.addAllocations(resident + [uniforms])
         residency.commit()
-        commandBuffer.beginCommandBuffer(allocator: allocator)
-        commandBuffer.useResidencySet(residency)
-        if let residencySet { commandBuffer.useResidencySet(residencySet) }
-        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw ModuleError(.failed, "cannot make an encoder") }
-        encode(encoder)
-        encoder.endEncoding()
-        commandBuffer.endCommandBuffer()
-        guard commits else { return }
-        queue.commit([commandBuffer])
-        queue.signalEvent(event, value: 1)
-        guard event.wait(untilSignaledValue: 1, timeoutMS: 10_000) else { throw ModuleError(.failed, "the GPU timed out") }
+        // Made once: only Metal allocates in a frame.
+        let commandBuffers = [commandBuffer]
+        let feedback = FrameFeedback()
+        let options = MTL4CommitOptions()
+        let finish: MTL4CommitFeedbackHandler = { feedback.finish($0) }
+        var times: [Duration] = []
+        times.reserveCapacity(frames)
+        for _ in 0..<max(frames, 1) {
+            allocator.reset()
+            commandBuffer.beginCommandBuffer(allocator: allocator)
+            commandBuffer.useResidencySet(residency)
+            if let residencySet { commandBuffer.useResidencySet(residencySet) }
+            guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw ModuleError(.failed, "cannot make an encoder") }
+            encode(encoder)
+            encoder.endEncoding()
+            commandBuffer.endCommandBuffer()
+            guard frames > 0 else { break }
+            // A commit takes the handlers of its options.
+            options.addFeedbackHandler(finish)
+            queue.commit(commandBuffers, options: options)
+            try times.append(feedback.wait())
+        }
+        return times
+    }
+}
+
+/// What the GPU reports of the frame it last finished.
+private final class FrameFeedback: Sendable {
+    private let done = DispatchSemaphore(value: 0)
+    private let result = Mutex<(time: Duration, error: String?)>((.zero, nil))
+
+    func finish(_ feedback: any MTL4CommitFeedback) {
+        let time = Duration.seconds(feedback.gpuEndTime - feedback.gpuStartTime)
+        let error = feedback.error.map(\.localizedDescription)
+        result.withLock { $0 = (time, error) }
+        done.signal()
+    }
+
+    func wait() throws(ModuleError) -> Duration {
+        guard done.wait(timeout: .now() + 10) == .success else { throw ModuleError(.failed, "the GPU timed out") }
+        let (time, error) = result.withLock(\.self)
+        if let error { throw ModuleError(.failed, "the GPU failed: \(error)") }
+        return time
     }
 }
 

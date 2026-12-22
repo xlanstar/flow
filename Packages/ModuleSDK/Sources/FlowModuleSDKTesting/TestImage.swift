@@ -69,13 +69,13 @@ public struct TestImage: Sendable, Hashable {
     }
 }
 
-/// A shared texture of `spec` the GPU reads and writes.
-func makeTexture(_ spec: NodeSpec, on device: any MTLDevice) throws(ModuleError) -> any MTLTexture {
+/// A texture of `spec` the GPU reads and writes.
+func makeTexture(_ spec: NodeSpec, on device: any MTLDevice, storage: MTLStorageMode = .shared) throws(ModuleError) -> any MTLTexture {
     let descriptor = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: spec.pixelFormat.metal, width: spec.size.width, height: spec.size.height, mipmapped: false
     )
     descriptor.usage = [.shaderRead, .shaderWrite]
-    descriptor.storageMode = .shared
+    descriptor.storageMode = storage
     guard let texture = device.makeTexture(descriptor: descriptor) else { throw ModuleError(.failed, "cannot make a texture") }
     return texture
 }

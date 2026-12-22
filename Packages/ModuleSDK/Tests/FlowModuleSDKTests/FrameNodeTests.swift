@@ -144,4 +144,13 @@ struct FrameNodeTests {
         #expect(try samples(of: output, plane: 1) == [127, 63])
         #expect(host.logs.filter { ["frame_inversion_make", "frame_invert_prepare"].contains($0.message) }.count == 2)
     }
+
+    @Test(.enabled(if: TestDisplayNode.supportsMetal4)) func gpuTimesRunEveryFrame() throws {
+        let resources = try SampleResources()
+        let host = try TestHost(SampleModule.self, resources: resources.directory)
+        try host.activate()
+        let node = try #require(host.nodeType("frame-inversion")?.makeFilterNodes().first)
+        let times = try node.gpuTimes(nv12(width: 64, height: 64, y: 64, cb: 128, cr: 192), frames: 3)
+        #expect(times.count == 3 && times.allSatisfy { $0 > .zero && $0 < .seconds(1) }, "\(times)")
+    }
 }
