@@ -106,10 +106,10 @@ enum PlanePlans {
         plan.source.pixelFormat.chromaSubsampling?.chromaSize(for: plan.source.size) ?? plan.source.size
     }
 
-    /// A node at `plane(luma)` writing `factor` times the luma.
-    static func luma(_ plan: DisplayPlan, factor: Int) -> DisplayPlan {
+    /// A node at `plane(luma)` writing `factor` times the luma in `format`.
+    static func luma(_ plan: DisplayPlan, factor: Int, format: TextureFormat = .r16Float) -> DisplayPlan {
         let size = plan.source.size
-        let luma = DisplayTexture(name: .luma, size: PixelSize(width: size.width * factor, height: size.height * factor), pixelFormat: .rgba16Float)
+        let luma = DisplayTexture(name: .luma, size: PixelSize(width: size.width * factor, height: size.height * factor), pixelFormat: format)
         let upsample = factor == 1 ? upsample(plan) : DisplayStep.ChromaUpsample(subsampling: .yuv420, location: plan.source.color.chromaLocation)
         return with(
             plan,
@@ -129,7 +129,7 @@ enum PlanePlans {
             return with(
                 plan,
                 passes: [.node(NodePass(node: copy, input: .plane(1), output: .texture(.chroma)))],
-                textures: [DisplayTexture(name: .chroma, size: size, pixelFormat: .rgba16Float, transform: transform)],
+                textures: [DisplayTexture(name: .chroma, size: size, pixelFormat: .rg16Float, transform: transform)],
                 planes: .separate(luma: .plane(0), chroma: .chroma),
                 chromaUpsample: upsample(plan)
             )
@@ -142,7 +142,7 @@ enum PlanePlans {
                 .fused(FusedPass(fetch: .planes(merge), output: .texture(.chroma))),
                 .node(NodePass(node: copy, input: .chroma, output: .texture(chroma2))),
             ],
-            textures: [.chroma, chroma2].map { DisplayTexture(name: $0, size: size, pixelFormat: .rgba16Float, transform: transform) },
+            textures: [.chroma, chroma2].map { DisplayTexture(name: $0, size: size, pixelFormat: .rg16Float, transform: transform) },
             planes: .separate(luma: .plane(0), chroma: chroma2),
             chromaUpsample: upsample(plan)
         )
@@ -159,7 +159,7 @@ enum PlanePlans {
                 .fused(FusedPass(fetch: .planes(merge), output: .texture(name))),
                 .node(NodePass(node: copy, input: name, output: .texture(copied))),
             ],
-            textures: [name, copied].map { DisplayTexture(name: $0, size: plan.source.size, pixelFormat: .rgba16Float) },
+            textures: [name, copied].map { DisplayTexture(name: $0, size: plan.source.size, pixelFormat: output == .native ? .rgba16Float : .rg16Float) },
             planes: output == .native ? .native(copied) : .separate(luma: .plane(0), chroma: copied),
             chromaUpsample: nil
         )
@@ -208,9 +208,12 @@ extension Metal4Tests {
             (VideoPixelFormat.nv12, 1), (.p010, 1), (.yuv420p10, 1), (.nv12, 2), (.yuv420p10, 2),
         ])
         func lumaNode(format: VideoPixelFormat, factor: Int) throws {
-            let node = try PlaneCopyNode("copy", at: .plane(.luma), factor: factor)
-            try Self.expectMinimal(PlanePlans.luma(Self.minimal(format), factor: factor), nodes: [node], format: format)
-            #expect(node.multipliers.withLock(\.self) == [DisplayProgram.decodedMultiplier(format)])
+            for textureFormat in [TextureFormat.r16Float, .rgba16Float] {
+                let node = try PlaneCopyNode("copy", at: .plane(.luma), factor: factor)
+                let plan = PlanePlans.luma(Self.minimal(format), factor: factor, format: textureFormat)
+                try Self.expectMinimal(plan, nodes: [node], format: format)
+                #expect(node.multipliers.withLock(\.self) == [DisplayProgram.decodedMultiplier(format)])
+            }
         }
 
         @Test("A node's frame constants: the source and video sizes, the source's transfer, frames counted")

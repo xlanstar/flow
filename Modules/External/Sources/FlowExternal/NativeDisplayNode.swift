@@ -398,15 +398,15 @@ extension NodeSpec {
         [
             "width": texture.size.width,
             "height": texture.size.height,
-            "pixelFormat": Int(FlowNodeSpec.code(of: texture.pixelFormat)),
+            "pixelFormat": Int(texture.pixelFormat.abiCode),
             "offset": ["x": transform.offset.x, "y": transform.offset.y],
         ]
     }
 
-    /// The node's output: a positive size and a FLOW_DISPLAY_FORMAT_*.
+    /// The node's output: a positive size and a FLOW_TEXTURE_FORMAT_*.
     init(_ spec: FlowNodeSpec) throws(NativeModuleError) {
         guard spec.width > 0, spec.height > 0 else { throw .invalid("output size \(spec.width) × \(spec.height)") }
-        guard let format = DisplayPixelFormat.allCases.first(where: { FlowNodeSpec.code(of: $0) == spec.pixel_format }) else {
+        guard let format = TextureFormat(abiCode: spec.pixel_format) else {
             throw .invalid("output pixel format \(spec.pixel_format)")
         }
         self.init(
@@ -417,46 +417,41 @@ extension NodeSpec {
 }
 
 extension ScratchTexture {
-    /// What configure wrote: a positive size and a FLOW_SCRATCH_FORMAT_*.
+    /// What configure wrote: a positive size and a FLOW_TEXTURE_FORMAT_*.
     init(_ texture: FlowScratchTexture) throws(NativeModuleError) {
         guard texture.width > 0, texture.height > 0 else { throw .invalid("scratch size \(texture.width) × \(texture.height)") }
-        guard let format = Format.allCases.first(where: { FlowScratchTexture.code(of: $0) == texture.format }) else {
+        guard let format = TextureFormat(abiCode: texture.format) else {
             throw .invalid("scratch format \(texture.format)")
         }
         self.init(size: PixelSize(width: Int(texture.width), height: Int(texture.height)), format: format)
     }
 }
 
-extension FlowScratchTexture {
-    /// FLOW_SCRATCH_FORMAT_*.
-    static func code(of format: ScratchTexture.Format) -> Int32 {
-        switch format {
-        case .r16Float: FLOW_SCRATCH_FORMAT_R16F
-        case .rg16Float: FLOW_SCRATCH_FORMAT_RG16F
-        case .rgba16Float: FLOW_SCRATCH_FORMAT_RGBA16F
-        case .r32Float: FLOW_SCRATCH_FORMAT_R32F
-        case .rg32Float: FLOW_SCRATCH_FORMAT_RG32F
-        case .rgba32Float: FLOW_SCRATCH_FORMAT_RGBA32F
+extension TextureFormat {
+    /// FLOW_TEXTURE_FORMAT_*.
+    var abiCode: Int32 {
+        switch self {
+        case .r16Float: FLOW_TEXTURE_FORMAT_R16F
+        case .rg16Float: FLOW_TEXTURE_FORMAT_RG16F
+        case .rgba16Float: FLOW_TEXTURE_FORMAT_RGBA16F
+        case .r32Float: FLOW_TEXTURE_FORMAT_R32F
+        case .rg32Float: FLOW_TEXTURE_FORMAT_RG32F
+        case .rgba32Float: FLOW_TEXTURE_FORMAT_RGBA32F
         }
+    }
+
+    init?(abiCode: Int32) {
+        guard let format = Self.allCases.first(where: { $0.abiCode == abiCode }) else { return nil }
+        self = format
     }
 }
 
 extension FlowNodeSpec {
-    /// FLOW_DISPLAY_FORMAT_*.
-    static func code(of format: DisplayPixelFormat) -> Int32 {
-        switch format {
-        case .bgra8Unorm: FLOW_DISPLAY_FORMAT_BGRA8
-        case .rgb10a2Unorm: FLOW_DISPLAY_FORMAT_RGB10A2
-        case .bgr10a2Unorm: FLOW_DISPLAY_FORMAT_BGR10A2
-        case .rgba16Float: FLOW_DISPLAY_FORMAT_RGBA16F
-        }
-    }
-
     init(_ spec: NodeSpec) {
         self = .empty()
         width = Int32(clamping: spec.texture.size.width)
         height = Int32(clamping: spec.texture.size.height)
-        pixel_format = Self.code(of: spec.texture.pixelFormat)
+        pixel_format = spec.texture.pixelFormat.abiCode
         offset_x = spec.transform.offset.x
         offset_y = spec.transform.offset.y
     }

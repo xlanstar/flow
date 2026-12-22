@@ -623,7 +623,7 @@ extension MTLPixelFormat {
         }
     }
 
-    init(_ format: ScratchTexture.Format) {
+    init(_ format: TextureFormat) {
         self = switch format {
         case .r16Float: .r16Float
         case .rg16Float: .rg16Float

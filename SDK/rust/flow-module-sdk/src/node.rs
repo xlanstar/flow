@@ -62,22 +62,27 @@ pub enum NodeColorSpace {
     LinearRgb,
 }
 
-/// Format of a texture a node reads or writes.
+/// Format of a texture a node reads, writes, or has as scratch. Metal reads a channel the format lacks as 0, and a
+/// missing alpha as 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DisplayPixelFormat {
-    Bgra8Unorm,
-    Rgb10a2Unorm,
-    Bgr10a2Unorm,
+pub enum TextureFormat {
+    R16Float,
+    Rg16Float,
     Rgba16Float,
+    R32Float,
+    Rg32Float,
+    Rgba32Float,
 }
 
-impl DisplayPixelFormat {
+impl TextureFormat {
     pub fn metal(self) -> MTLPixelFormat {
         match self {
-            Self::Bgra8Unorm => MTLPixelFormat::BGRA8Unorm,
-            Self::Rgb10a2Unorm => MTLPixelFormat::RGB10A2Unorm,
-            Self::Bgr10a2Unorm => MTLPixelFormat::BGR10A2Unorm,
+            Self::R16Float => MTLPixelFormat::R16Float,
+            Self::Rg16Float => MTLPixelFormat::RG16Float,
             Self::Rgba16Float => MTLPixelFormat::RGBA16Float,
+            Self::R32Float => MTLPixelFormat::R32Float,
+            Self::Rg32Float => MTLPixelFormat::RG32Float,
+            Self::Rgba32Float => MTLPixelFormat::RGBA32Float,
         }
     }
 }
@@ -129,7 +134,8 @@ impl NodeDescriptor {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NodeSpec {
     pub size: PixelSize,
-    pub pixel_format: DisplayPixelFormat,
+    /// One channel for a decoded luma plane, two for chroma.
+    pub pixel_format: TextureFormat,
     /// Where its samples sit relative to the source's, as a fraction of the picture (mpv `NAME_off` in texels).
     pub offset: [f64; 2],
 }
@@ -140,6 +146,8 @@ pub type NodeState = Arc<dyn Any + Send + Sync>;
 /// What a node's pass writes, and what it reads in one plan (`ShaderNode::configure`).
 #[derive(Debug, Clone)]
 pub struct NodeTextures {
+    /// Its format holds every channel of the picture at the hook, or Flow leaves the node out: `R16Float` is enough for
+    /// luma, `Rg16Float` for chroma. With `NodeDescriptor::saved_texture`, any.
     pub output: NodeSpec,
     /// Textures Flow makes for the pass alone, e.g. between its dispatches (`Metal4NodePass::scratch`).
     pub scratch: Vec<ScratchTexture>,
@@ -174,30 +182,7 @@ impl From<NodeSpec> for NodeTextures {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ScratchTexture {
     pub size: PixelSize,
-    pub format: ScratchFormat,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ScratchFormat {
-    R16Float,
-    Rg16Float,
-    Rgba16Float,
-    R32Float,
-    Rg32Float,
-    Rgba32Float,
-}
-
-impl ScratchFormat {
-    pub fn metal(self) -> MTLPixelFormat {
-        match self {
-            Self::R16Float => MTLPixelFormat::R16Float,
-            Self::Rg16Float => MTLPixelFormat::RG16Float,
-            Self::Rgba16Float => MTLPixelFormat::RGBA16Float,
-            Self::R32Float => MTLPixelFormat::R32Float,
-            Self::Rg32Float => MTLPixelFormat::RG32Float,
-            Self::Rgba32Float => MTLPixelFormat::RGBA32Float,
-        }
-    }
+    pub format: TextureFormat,
 }
 
 /// A Property's value as JSON, as Flow's MCP server shows it: times in seconds, sizes `{width, height}`.
@@ -656,44 +641,45 @@ impl NodeColorSpace {
     }
 }
 
-impl DisplayPixelFormat {
-    const ALL: [Self; 4] = [Self::Bgra8Unorm, Self::Rgb10a2Unorm, Self::Bgr10a2Unorm, Self::Rgba16Float];
+impl TextureFormat {
+    const ALL: [Self; 6] =
+        [Self::R16Float, Self::Rg16Float, Self::Rgba16Float, Self::R32Float, Self::Rg32Float, Self::Rgba32Float];
 
-    /// FLOW_DISPLAY_FORMAT_*.
+    /// FLOW_TEXTURE_FORMAT_*.
     pub(crate) fn raw(self) -> i32 {
         match self {
-            Self::Bgra8Unorm => FLOW_DISPLAY_FORMAT_BGRA8,
-            Self::Rgb10a2Unorm => FLOW_DISPLAY_FORMAT_RGB10A2,
-            Self::Bgr10a2Unorm => FLOW_DISPLAY_FORMAT_BGR10A2,
-            Self::Rgba16Float => FLOW_DISPLAY_FORMAT_RGBA16F,
+            Self::R16Float => FLOW_TEXTURE_FORMAT_R16F,
+            Self::Rg16Float => FLOW_TEXTURE_FORMAT_RG16F,
+            Self::Rgba16Float => FLOW_TEXTURE_FORMAT_RGBA16F,
+            Self::R32Float => FLOW_TEXTURE_FORMAT_R32F,
+            Self::Rg32Float => FLOW_TEXTURE_FORMAT_RG32F,
+            Self::Rgba32Float => FLOW_TEXTURE_FORMAT_RGBA32F,
         }
     }
 
     pub(crate) fn from_raw(raw: i64) -> Option<Self> {
         Self::ALL.into_iter().find(|format| i64::from(format.raw()) == raw)
     }
-}
-
-impl ScratchFormat {
-    #[cfg(feature = "testing")]
-    const ALL: [Self; 6] =
-        [Self::R16Float, Self::Rg16Float, Self::Rgba16Float, Self::R32Float, Self::Rg32Float, Self::Rgba32Float];
 
     #[cfg(feature = "testing")]
-    pub(crate) fn from_raw(raw: i32) -> Option<Self> {
-        Self::ALL.into_iter().find(|format| format.raw() == raw)
+    fn channel_count(self) -> u32 {
+        match self {
+            Self::R16Float | Self::R32Float => 1,
+            Self::Rg16Float | Self::Rg32Float => 2,
+            Self::Rgba16Float | Self::Rgba32Float => 4,
+        }
     }
 
-    /// FLOW_SCRATCH_FORMAT_*.
-    fn raw(self) -> i32 {
-        match self {
-            Self::R16Float => FLOW_SCRATCH_FORMAT_R16F,
-            Self::Rg16Float => FLOW_SCRATCH_FORMAT_RG16F,
-            Self::Rgba16Float => FLOW_SCRATCH_FORMAT_RGBA16F,
-            Self::R32Float => FLOW_SCRATCH_FORMAT_R32F,
-            Self::Rg32Float => FLOW_SCRATCH_FORMAT_RG32F,
-            Self::Rgba32Float => FLOW_SCRATCH_FORMAT_RGBA32F,
-        }
+    /// Whether it has every channel of the picture at `hook`; Flow leaves a node out whose output has not.
+    #[cfg(feature = "testing")]
+    pub(crate) fn holds_picture(self, hook: Hook) -> bool {
+        self.channel_count()
+            >= match hook {
+                Hook::Plane(VideoPlane::Luma | VideoPlane::Alpha)
+                | Hook::PlaneScaled(VideoPlane::Luma | VideoPlane::Alpha) => 1,
+                Hook::Plane(VideoPlane::Chroma) | Hook::PlaneScaled(VideoPlane::Chroma) => 2,
+                _ => 3,
+            }
     }
 }
 
@@ -702,7 +688,7 @@ impl NodeSpec {
         if spec.width <= 0 || spec.height <= 0 {
             return Err(ModuleError::failed(format!("size {} × {}", spec.width, spec.height)));
         }
-        let pixel_format = DisplayPixelFormat::from_raw(spec.pixel_format.into())
+        let pixel_format = TextureFormat::from_raw(spec.pixel_format.into())
             .ok_or_else(|| ModuleError::failed(format!("pixel format {}", spec.pixel_format)))?;
         Ok(Self {
             size: PixelSize { width: spec.width, height: spec.height },
@@ -1132,12 +1118,8 @@ mod tests {
     #[test]
     fn configure_refuses_what_flow_would_not_pass() {
         let node = display_node_vtable(Recorder, module_host(), 1, false, Vec::new());
-        let input = FlowNodeSpec {
-            width: 640,
-            height: 360,
-            pixel_format: FLOW_DISPLAY_FORMAT_BGR10A2,
-            ..FlowNodeSpec::empty()
-        };
+        let input =
+            FlowNodeSpec { width: 640, height: 360, pixel_format: FLOW_TEXTURE_FORMAT_RG32F, ..FlowNodeSpec::empty() };
         let scaled = r#"{"hook": "scaled", "scaledSize": {"width": 1, "height": 1}"#;
         assert_eq!(configure(&node, input, &format!("{scaled}}}"), 0), Ok((ptr::null_mut(), None)));
         let failures = [
@@ -1161,7 +1143,7 @@ mod tests {
         let input = FlowNodeSpec {
             width: 640,
             height: 360,
-            pixel_format: FLOW_DISPLAY_FORMAT_RGBA16F,
+            pixel_format: FLOW_TEXTURE_FORMAT_RGBA16F,
             ..FlowNodeSpec::empty()
         };
         let context = r#"{"hook": "main", "scaledSize": {"width": 1, "height": 1}}"#;
@@ -1210,7 +1192,7 @@ mod tests {
         let input = FlowNodeSpec {
             width: 640,
             height: 360,
-            pixel_format: FLOW_DISPLAY_FORMAT_RGBA16F,
+            pixel_format: FLOW_TEXTURE_FORMAT_RGBA16F,
             ..FlowNodeSpec::empty()
         };
         let context =

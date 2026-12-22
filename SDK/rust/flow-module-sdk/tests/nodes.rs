@@ -58,8 +58,8 @@ impl ShaderNode for Probe {
         let scratch = context.properties.get("scratch").and_then(PropertyValue::as_f64).unwrap_or(0.0) as usize;
         let size = PixelSize { width: input.size.width * 2, height: input.size.height };
         Ok(NodeTextures {
-            output: NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.25, -0.5] },
-            scratch: vec![ScratchTexture { size: input.size, format: ScratchFormat::Rg32Float }; scratch],
+            output: NodeSpec { size, pixel_format: TextureFormat::Rgba16Float, offset: [0.25, -0.5] },
+            scratch: vec![ScratchTexture { size: input.size, format: TextureFormat::Rg32Float }; scratch],
             state: Some(Arc::new(ProbeState)),
         })
     }
@@ -160,7 +160,7 @@ fn configure_passes_the_context_and_reads_the_textures() {
     host.activate().unwrap();
     let probe = host.display_node("probe").unwrap();
     let size = |width, height| PixelSize { width, height };
-    let input = NodeSpec { size: size(640, 360), pixel_format: DisplayPixelFormat::Bgr10a2Unorm, offset: [0.0, 0.125] };
+    let input = NodeSpec { size: size(640, 360), pixel_format: TextureFormat::Rg32Float, offset: [0.0, 0.125] };
     let object = |pairs: &[(&str, PropertyValue)]| {
         PropertyValue::Object(pairs.iter().map(|(key, value)| ((*key).into(), value.clone())).collect())
     };
@@ -183,16 +183,15 @@ fn configure_passes_the_context_and_reads_the_textures() {
         source_peak: Some(1000.0),
         bindings: [(
             "MAIN".to_owned(),
-            NodeSpec { size: size(320, 180), pixel_format: DisplayPixelFormat::Rgb10a2Unorm, offset: [0.5, -0.25] },
+            NodeSpec { size: size(320, 180), pixel_format: TextureFormat::Rg16Float, offset: [0.5, -0.25] },
         )]
         .into(),
         ..NodeContext::new(Hook::Scaled, size(1280, 720))
     };
     let textures = probe.configure(&input, &context).unwrap();
     assert_eq!(CONFIGURED.lock().unwrap().take(), Some((input, context.clone())));
-    let output =
-        NodeSpec { size: size(1280, 360), pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.25, -0.5] };
-    let scratch = ScratchTexture { size: size(640, 360), format: ScratchFormat::Rg32Float };
+    let output = NodeSpec { size: size(1280, 360), pixel_format: TextureFormat::Rgba16Float, offset: [0.25, -0.5] };
+    let scratch = ScratchTexture { size: size(640, 360), format: TextureFormat::Rg32Float };
     assert!(textures.state.is_some(), "The module's state, as Flow holds it");
     assert_eq!(textures, NodeTextures { output, scratch: vec![scratch; 2], state: textures.state.clone() });
     // Flow's `state_release` drops it once Flow lets go of it.
@@ -274,6 +273,42 @@ fn bare_host(resources: Option<&Path>) -> ModuleHost {
     };
     builder.load::<Bare>().unwrap();
     HOST.get().unwrap()
+}
+
+/// Nodes that keep their input's spec.
+struct Copies(ModuleHost);
+
+impl FlowModule for Copies {
+    fn new(host: ModuleHost) -> Result<Self, ModuleError> {
+        Ok(Self(host))
+    }
+
+    fn activate(&mut self, components: &ComponentRegistry) -> Result<(), ModuleError> {
+        for (name, hook) in
+            [("luma", Hook::Plane(VideoPlane::Luma)), ("chroma", Hook::Plane(VideoPlane::Chroma)), ("main", Hook::Main)]
+        {
+            components.register_display_node(Plain(NodeDescriptor::new(self.0.component_id(name), hook)))?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn configure_refuses_a_format_without_the_pictures_channels() {
+    let host = TestHost::builder().module_id(MODULE_ID).load::<Copies>().unwrap();
+    host.activate().unwrap();
+    let configure = |name: &str, pixel_format| {
+        let node = host.display_node(name).unwrap();
+        let input = NodeSpec { size: PixelSize { width: 4, height: 4 }, pixel_format, offset: [0.0; 2] };
+        node.configure(&input, &NodeContext::new(node.descriptor.hook, input.size))
+            .map(|textures| textures.output.pixel_format)
+    };
+    assert_eq!(configure("luma", TextureFormat::R16Float).unwrap(), TextureFormat::R16Float);
+    assert_eq!(configure("chroma", TextureFormat::Rg16Float).unwrap(), TextureFormat::Rg16Float);
+    assert_eq!(configure("main", TextureFormat::Rgba32Float).unwrap(), TextureFormat::Rgba32Float);
+    let refusal = configure("main", TextureFormat::Rg16Float).unwrap_err();
+    assert_eq!(refusal.message, "writes Rg16Float, which lacks channels of the picture at Main");
+    assert!(configure("chroma", TextureFormat::R32Float).is_err());
 }
 
 #[test]
@@ -410,7 +445,7 @@ fn samplers_give_their_function_and_write_uniforms() {
     let missing = ModuleError::failed("the library has no function flow_no_such_sample");
     assert_eq!(host.display_node("missing").unwrap().prepare(&device), Err(missing));
     let size = PixelSize { width: 2, height: 2 };
-    let input = NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.0; 2] };
+    let input = NodeSpec { size, pixel_format: TextureFormat::Rgba16Float, offset: [0.0; 2] };
     let textures = sampler.configure(&input, &NodeContext::new(Hook::Scaled, size)).unwrap();
     let mut uniforms = [0u8; 256];
     sampler.encode_uniforms(&mut uniforms, 1.0, &textures);

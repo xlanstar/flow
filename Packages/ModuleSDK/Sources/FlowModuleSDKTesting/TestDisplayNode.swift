@@ -109,8 +109,12 @@ public final class TestDisplayNode: @unchecked Sendable {
                     let state = usesState ? textures.state.map { TestNodeState($0, release: textures.state_release, node: node) } : nil
                     var configured = try NodeTextures(textures)
                     configured.state = state
-                    // Flow leaves such a sampler out of the plan.
+                    // Flow leaves such nodes out of the plan.
                     if isSampler, !configured.scratch.isEmpty { throw ModuleError(.failed, "a sampler has no scratch textures") }
+                    let format = configured.output.pixelFormat
+                    if descriptor.savedTexture == nil, format.channelCount < descriptor.hook.pictureFormat.channelCount {
+                        throw ModuleError(.failed, "writes \(format), which lacks channels of the picture at \(descriptor.hook)")
+                    }
                     return configured
                 }
             }
@@ -208,8 +212,9 @@ public final class TestDisplayNode: @unchecked Sendable {
     }
 
     /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as an
-    /// `rgba16Float` input, `scaledSize` (by default the image's size), `properties`, the node's `arguments`, and an
-    /// image for each of `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of an `rgba16Float` output unwritten,
+    /// input of the hook's channels (`r16Float` for luma, `rg16Float` for chroma, else `rgba16Float`), `scaledSize` (by default the image's size),
+    /// `properties`, the node's `arguments`, and an
+    /// image for each of `descriptor.bindings`, then `run`. Throws `.failed` if `encode` left a pixel of the output unwritten,
     /// and `.incompatible` without Metal 4.
     ///
     /// ```swift
@@ -223,19 +228,11 @@ public final class TestDisplayNode: @unchecked Sendable {
     ) throws(ModuleError) -> TestImage {
         let frame = try frame(image, properties: properties, scaledSize: scaledSize, bindings: bindings)
         let spec = frame.textures.output
-        let output = try makeTexture(spec, on: frame.input.texture.device)
-        if spec.pixelFormat == .rgba16Float {
-            let unwritten = [SIMD4<Float16>](repeating: SIMD4(repeating: .nan), count: spec.size.width * spec.size.height)
-            output.replace(
-                region: MTLRegionMake2D(0, 0, spec.size.width, spec.size.height),
-                mipmapLevel: 0,
-                withBytes: unwritten,
-                bytesPerRow: spec.size.width * 8
-            )
-        }
+        let unwritten = TestImage(width: spec.size.width, height: spec.size.height, fill: SIMD4(repeating: .nan))
+        let output = try unwritten.texture(on: frame.input.texture.device, format: spec.pixelFormat)
         _ = try run(input: frame.input, textures: frame.textures, bindings: frame.bindings, output: output)
         let result = TestImage(output, format: spec.pixelFormat)
-        if spec.pixelFormat == .rgba16Float, result.pixels.contains(where: { any($0 .!= $0) }) {
+        if result.pixels.contains(where: { any($0 .!= $0) }) {
             throw ModuleError(.failed, "encode did not write all of pass.output")
         }
         return result
@@ -259,6 +256,9 @@ public final class TestDisplayNode: @unchecked Sendable {
         var bindings: [Metal4NodeTexture]
     }
 
+    /// Bindings with fewer channels than the picture.
+    private static let planeFormats: [String: TextureFormat] = ["LUMA": .r16Float, "CHROMA": .rg16Float, "CHROMA_SCALED": .rg16Float]
+
     private func frame(
         _ image: TestImage,
         properties: [String: PropertyValue],
@@ -270,14 +270,16 @@ public final class TestDisplayNode: @unchecked Sendable {
         var textures: [Metal4NodeTexture] = []
         for name in descriptor.bindings {
             guard let binding = bindings[name] else { throw ModuleError(.failed, "no image for binding \(name)") }
-            specs[name] = binding.spec
-            try textures.append(Metal4NodeTexture(texture: binding.texture(on: device)))
+            let format = Self.planeFormats[name] ?? .rgba16Float
+            specs[name] = binding.spec(format)
+            try textures.append(Metal4NodeTexture(texture: binding.texture(on: device, format: format)))
         }
         let context = NodeContext(
             hook: descriptor.hook, scaledSize: scaledSize ?? image.size, properties: properties, bindings: specs, arguments: arguments
         )
-        let configured = try configure(input: image.spec, context: context)
-        return try Frame(input: Metal4NodeTexture(texture: image.texture(on: device)), textures: configured, bindings: textures)
+        let format = descriptor.hook.pictureFormat
+        let configured = try configure(input: image.spec(format), context: context)
+        return try Frame(input: Metal4NodeTexture(texture: image.texture(on: device, format: format)), textures: configured, bindings: textures)
     }
 
     /// `prepare`, then calls `body` in a compute encoder with a function that encodes the node's pass once; returns the
@@ -402,6 +404,17 @@ extension TestDisplayNode {
             return try device.makeCompiler(descriptor: MTL4CompilerDescriptor()).makeComputePipelineState(descriptor: descriptor)
         } catch {
             throw ModuleError(.failed, "cannot link the sampler's function: \(error.localizedDescription)")
+        }
+    }
+}
+
+extension Hook {
+    /// Of the picture Flow gives a node there.
+    fileprivate var pictureFormat: TextureFormat {
+        switch self {
+        case .plane(.luma), .planeScaled(.luma), .plane(.alpha), .planeScaled(.alpha): .r16Float
+        case .plane(.chroma), .planeScaled(.chroma): .rg16Float
+        default: .rgba16Float
         }
     }
 }

@@ -107,7 +107,9 @@ public enum DisplayGraph {
     }
 
     /// Intermediate texture format between passes; holds YUV or RGB at shader precision.
-    static let intermediateFormat = DisplayPixelFormat.rgba16Float
+    static let intermediateFormat = TextureFormat.rgba16Float
+    /// The same for chroma alone, merged from the frame's planes.
+    static let chromaFormat = TextureFormat.rg16Float
 
     /// `nodes`: modules' nodes for the runtime that will run the plan; without them the plan has built-in steps only.
     /// `supportedSteps`: that runtime's, which the plan stays within (docs/architecture/rendering.md#runtime-介面).

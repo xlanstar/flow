@@ -101,7 +101,7 @@ extension NodeSpec {
     init?(json: [String: Any]) {
         guard let size = PixelSize(json: json),
               let code = (json["pixelFormat"] as? NSNumber)?.int32Value,
-              let format = DisplayPixelFormat(abiCode: code),
+              let format = TextureFormat(abiCode: code),
               let offset = json["offset"] as? [String: Any],
               let x = (offset["x"] as? NSNumber)?.doubleValue,
               let y = (offset["y"] as? NSNumber)?.doubleValue

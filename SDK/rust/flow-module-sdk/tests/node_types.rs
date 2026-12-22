@@ -270,7 +270,7 @@ fn makes_and_updates_as_flow() {
     assert!(!node_type.update(&nodes, &NodeArguments::from([("passes".into(), PropertyValue::Int(3))])));
 
     let size = PixelSize { width: 4, height: 4 };
-    let input = NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.0; 2] };
+    let input = NodeSpec { size, pixel_format: TextureFormat::Rgba16Float, offset: [0.0; 2] };
     let context = NodeContext { arguments: two.clone(), ..NodeContext::new(Hook::Main, size) };
     nodes[0].configure(&input, &context).unwrap();
     assert_eq!(seen.lock().unwrap().configured, Some(two));

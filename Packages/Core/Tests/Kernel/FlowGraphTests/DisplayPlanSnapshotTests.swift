@@ -137,6 +137,12 @@ struct DisplayPlanSnapshotTests {
             rotation: .clockwise90,
             overlay: true
         ),
+        // Planes in one and two channels, and a saved texture one of them binds.
+        NodeCase(name: "nv12-planes-saved-down2-3x-r0", nodes: [
+            StubNode("luma", at: .plane(.luma)),
+            StubNode("statistics", at: .plane(.luma), savedTexture: DisplayTextureName("STATISTICS")),
+            StubNode("chroma", at: .plane(.chroma), bindings: [DisplayTextureName("STATISTICS")]),
+        ]),
         // A tone mapper in its own pass, between the picture made display-linear and the encoding.
         NodeCase(name: "p010-pq-tonemap-down2-3x-r0", nodes: [StubNode("hable", at: .tonemap)], pq: true, toneMapper: .node("hable")),
         // A scaler in linear light: the graph tone maps after it without going back to PQ.

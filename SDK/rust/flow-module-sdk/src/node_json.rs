@@ -5,7 +5,7 @@ use crate::error::ModuleError;
 use crate::media::PixelSize;
 #[cfg(feature = "testing")]
 use crate::node::NodeColorSpace;
-use crate::node::{DisplayPixelFormat, Hook, NodeContext, NodeDescriptor, NodeSpec, PropertyValue};
+use crate::node::{Hook, NodeContext, NodeDescriptor, NodeSpec, PropertyValue, TextureFormat};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
@@ -169,7 +169,7 @@ fn node_spec(object: &Map<String, Value>) -> Option<NodeSpec> {
     let offset = object.get("offset")?.as_object()?;
     Some(NodeSpec {
         size: pixel_size(object)?,
-        pixel_format: DisplayPixelFormat::from_raw(object.get("pixelFormat")?.as_i64()?)?,
+        pixel_format: TextureFormat::from_raw(object.get("pixelFormat")?.as_i64()?)?,
         offset: [offset.get("x")?.as_f64()?, offset.get("y")?.as_f64()?],
     })
 }

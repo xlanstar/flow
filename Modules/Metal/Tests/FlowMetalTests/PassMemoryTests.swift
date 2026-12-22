@@ -76,6 +76,18 @@ extension Metal4Tests {
             #expect(regions.allSatisfy { $0 + DisplayEncoder.uniformStride <= four.uniforms.length })
         }
 
+        @Test("A 4K luma texture takes a quarter of the heap in one channel")
+        func heapFollowsTheFormat() throws {
+            let minimal = makePlan(source: PixelSize(width: 3840, height: 2160), format: .p010, color: .bt709, output: Self.size)
+            func heapBytes(_ format: TextureFormat) throws -> Int {
+                try DisplayResources.Layout(PlanePlans.luma(minimal, factor: 1, format: format), device: requireContext().device).heapBytes
+            }
+            let (one, four) = try (heapBytes(.r16Float), heapBytes(.rgba16Float))
+            #expect(one >= 3840 * 2160 * 2)
+            // Metal rounds up to its tiles and adds their compression metadata.
+            #expect(one * 4 <= four + four / 50, "\(one) bytes against \(four)")
+        }
+
         @Test("The kept OUTPUT is in the heap, clear of every texture of the table")
         func keptOutputInTheHeap() throws {
             let plan = MultiPassPlans.main(overlaid(makePlan(source: Self.size, format: .nv12, color: .bt709, output: Self.size)), nodes: 2)

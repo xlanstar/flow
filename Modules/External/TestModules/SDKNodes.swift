@@ -204,13 +204,15 @@ private func describe(_ value: PropertyValue) -> String {
     }
 }
 
-/// FLOW_DISPLAY_FORMAT_* of flow_module.h.
-private func code(of format: DisplayPixelFormat) -> Int64 {
+/// FLOW_TEXTURE_FORMAT_* of flow_module.h.
+private func code(of format: TextureFormat) -> Int64 {
     switch format {
-    case .bgra8Unorm: 0
-    case .rgb10a2Unorm: 1
-    case .bgr10a2Unorm: 2
-    case .rgba16Float: 3
+    case .r16Float: 0
+    case .rg16Float: 1
+    case .rgba16Float: 2
+    case .r32Float: 3
+    case .rg32Float: 4
+    case .rgba32Float: 5
     }
 }
 

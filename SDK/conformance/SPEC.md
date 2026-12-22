@@ -91,7 +91,7 @@ dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，�
 | `invert_prepare`、`invert_encode`、`sampler_prepare`、`sampler_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update`、`frame_inversion_make`、`frame_invert_prepare`、`frame_invert_encode` | 呼叫次數 |
 | `inversion_passes` | 最後一次 `make` 的 `passes` |
 | `probe_quality` | 最後的 `set_quality` |
-| `probe_spec_width`、`probe_spec_height`、`probe_spec_format`、`probe_spec_offset_y` | 最後一次 configure 的輸入（format 為 `FLOW_DISPLAY_FORMAT_*`） |
+| `probe_spec_width`、`probe_spec_height`、`probe_spec_format`、`probe_spec_offset_y` | 最後一次 configure 的輸入（format 為 `FLOW_TEXTURE_FORMAT_*`） |
 | `probe_textures` | 最後一次 encode 的紋理皆非 NULL 為 1 |
 | `probe_bindings`、`probe_binding_offset_y`、`probe_binding_multiplier` | binding 數，第 2 個 binding 的 offset y 與 multiplier |
 | `probe_input_offset_x`、`probe_input_multiplier`、`probe_headroom` | 輸入的 offset x、multiplier 與 headroom |

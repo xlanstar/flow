@@ -314,14 +314,16 @@ fn swift_case(name: String) -> String {
     characters.next().map_or_else(String::new, |first| first.to_lowercase().chain(characters).collect())
 }
 
-/// FLOW_DISPLAY_FORMAT_* of flow_module.h.
-fn code(format: DisplayPixelFormat) -> i64 {
+/// FLOW_TEXTURE_FORMAT_* of flow_module.h.
+fn code(format: TextureFormat) -> i64 {
     use flow_module_sdk::sys::*;
     match format {
-        DisplayPixelFormat::Bgra8Unorm => FLOW_DISPLAY_FORMAT_BGRA8.into(),
-        DisplayPixelFormat::Rgb10a2Unorm => FLOW_DISPLAY_FORMAT_RGB10A2.into(),
-        DisplayPixelFormat::Bgr10a2Unorm => FLOW_DISPLAY_FORMAT_BGR10A2.into(),
-        DisplayPixelFormat::Rgba16Float => FLOW_DISPLAY_FORMAT_RGBA16F.into(),
+        TextureFormat::R16Float => FLOW_TEXTURE_FORMAT_R16F.into(),
+        TextureFormat::Rg16Float => FLOW_TEXTURE_FORMAT_RG16F.into(),
+        TextureFormat::Rgba16Float => FLOW_TEXTURE_FORMAT_RGBA16F.into(),
+        TextureFormat::R32Float => FLOW_TEXTURE_FORMAT_R32F.into(),
+        TextureFormat::Rg32Float => FLOW_TEXTURE_FORMAT_RG32F.into(),
+        TextureFormat::Rgba32Float => FLOW_TEXTURE_FORMAT_RGBA32F.into(),
     }
 }
 
@@ -391,15 +393,15 @@ impl ShaderNode for ProbeNode {
         Ok(NodeTextures {
             output: NodeSpec {
                 size: PixelSize { width: size.width * 2, height: size.height },
-                pixel_format: DisplayPixelFormat::Rgba16Float,
+                pixel_format: TextureFormat::Rgba16Float,
                 offset: [0.25, -0.5],
             },
             scratch: vec![
                 ScratchTexture {
                     size: PixelSize { width: size.width / 4, height: size.height / 4 },
-                    format: ScratchFormat::R16Float,
+                    format: TextureFormat::R16Float,
                 },
-                ScratchTexture { size, format: ScratchFormat::Rgba32Float },
+                ScratchTexture { size, format: TextureFormat::Rgba32Float },
             ],
             state: None,
         })

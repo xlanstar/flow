@@ -8,11 +8,15 @@ import Testing
 @MainActor
 struct NodeConformanceTests {
     /// A node whose `configure` throws is left out of the plan, as in Flow: `nodes` still prepares it, and `encode` has
-    /// nothing to encode. An output outside the ABI is no such answer.
+    /// nothing to encode. An output outside the ABI, or without the picture's channels, is no such answer.
     @Test(.requiresMetal4, arguments: [
         ("prepare", "TEST_INVERT_LEFT_OUT", nil), ("encode", "TEST_INVERT_LEFT_OUT", nil),
         ("prepare", "TEST_INVERT_EMPTY_OUTPUT", "step 2 (prepare): com.example.synthetic.invert: output size 0 × 64"),
         ("encode", "TEST_INVERT_EMPTY_OUTPUT", "step 2 (encode): com.example.synthetic.invert: output size 0 × 64"),
+        (
+            "prepare", "TEST_INVERT_ONE_CHANNEL",
+            "step 2 (prepare): com.example.synthetic.invert: configure returned r16Float, which lacks channels of the picture at main"
+        ),
     ])
     func acceptsANodeLeftOut(action: String, define: String, failure: String?) async throws {
         let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_INVERT_ONLY", define])
@@ -25,7 +29,7 @@ struct NodeConformanceTests {
     /// Each binding of a node is of its input's spec.
     @Test(.requiresMetal4) func configuresWithTheBindings() async throws {
         let fixture = try await TestModule(defines: ["TEST_NODE", "TEST_NO_BROKEN"])
-        let spec = #"{"height":64,"offset":{"x":0,"y":0},"pixelFormat":3,"width":64}"#
+        let spec = #"{"height":64,"offset":{"x":0,"y":0},"pixelFormat":2,"width":64}"#
         let context = """
         {"arguments":{},"bindings":{"MAIN":\(spec),"NATIVE":\(spec)},"hook":"scaled","properties":{},\
         "scaledSize":{"height":128,"width":128},"sourcePeak":null,"targetPeak":null}

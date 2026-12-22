@@ -28,10 +28,10 @@ struct StepBuilderTests {
     @Test("A hook's marker comes before its nodes, each reading the spec the one before wrote")
     func hookPlacesItsNodesAfterTheMarker() {
         let doubled = NodeSpec(texture: TextureSpec(size: PixelSize(width: 3840, height: 2160), pixelFormat: .rgba16Float))
-        let packed = NodeSpec(texture: TextureSpec(size: Self.size, pixelFormat: .rgb10a2Unorm))
-        let first = StubNode("first", at: .main) { _, _ in packed }
+        let precise = NodeSpec(texture: TextureSpec(size: Self.size, pixelFormat: .rgba32Float))
+        let first = StubNode("first", at: .main) { _, _ in precise }
         let second = StubNode("second", at: .main) { input, _ in
-            guard input == packed else { throw StubNode.Failure() }
+            guard input == precise else { throw StubNode.Failure() }
             return doubled
         }
         var builder = Self.builder([first, second])
@@ -43,7 +43,7 @@ struct StepBuilderTests {
             Issue.record("Expected the first node's step")
             return
         }
-        #expect(step.format == .rgb10a2Unorm)
+        #expect(step.format == .rgba32Float)
         #expect(step.isolated)
     }
 

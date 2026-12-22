@@ -357,24 +357,46 @@ struct NodeScheduler {
         } catch {
             return skip("configure failed: \(error)")
         }
-        let output = textures.output
-        if output.texture.size.isEmpty { return skip("empty output") }
-        if textures.scratch.contains(where: \.size.isEmpty) { return skip("empty scratch texture") }
-        // A sampler runs inside a pass of the runtime's.
-        if descriptor.isSampler, !textures.scratch.isEmpty { return skip("a sampler has no scratch textures") }
-        if descriptor.isPointwise, output.texture.size != input.texture.size || output.transform != input.transform {
-            return skip("pointwise but resamples")
-        }
-        // A saved texture leaves the picture as it was, so its size and offset are free.
-        if descriptor.savedTexture != nil { return textures }
-        // After `scale` every pass works at the output size, which the placement already fixed.
-        if hook == .scale, output.texture.size != scaledSize { return skip("scales to \(output.texture.size), not \(scaledSize)") }
-        // The `scale` step places a sampler's output directly; nothing reads an offset.
-        if hook == .scale, descriptor.isSampler, output.transform != .identity { return skip("sampler with an offset") }
-        if hook > .scale, output.texture.size != outputSize || output.transform != .identity {
-            return skip("changes the output size or offset")
-        }
+        if let problem = problem(textures, of: descriptor, input: input, at: hook) { return skip(problem) }
         return textures
+    }
+
+    /// Why the plan cannot run a node of `descriptor` that writes `textures` for `input` at `hook`; `nil` if it can.
+    private func problem(_ textures: NodeTextures, of descriptor: NodeDescriptor, input: NodeSpec, at hook: Hook) -> String? {
+        let output = textures.output
+        if output.texture.size.isEmpty { return "empty output" }
+        if textures.scratch.contains(where: \.size.isEmpty) { return "empty scratch texture" }
+        // A sampler runs inside a pass of the runtime's.
+        if descriptor.isSampler, !textures.scratch.isEmpty { return "a sampler has no scratch textures" }
+        if descriptor.isPointwise, output.texture.size != input.texture.size || output.transform != input.transform {
+            return "pointwise but resamples"
+        }
+        // A saved texture leaves the picture as it was, so its size, offset, and format are free.
+        if descriptor.savedTexture != nil { return nil }
+        // Later steps would read 0 for the channels the texture lacks.
+        let format = output.texture.pixelFormat
+        if format.channelCount < hook.channelCount {
+            return "writes \(format), but the picture at \(hook) has \(hook.channelCount) channels"
+        }
+        // After `scale` every pass works at the output size, which the placement already fixed.
+        if hook == .scale, output.texture.size != scaledSize { return "scales to \(output.texture.size), not \(scaledSize)" }
+        // The `scale` step places a sampler's output directly; nothing reads an offset.
+        if hook == .scale, descriptor.isSampler, output.transform != .identity { return "sampler with an offset" }
+        if hook > .scale, output.texture.size != outputSize || output.transform != .identity {
+            return "changes the output size or offset"
+        }
+        return nil
+    }
+}
+
+extension Hook {
+    /// Channels of the picture at the hook that later steps read; its alpha is always 1.
+    fileprivate var channelCount: Int {
+        switch plane {
+        case .luma, .alpha: 1
+        case .chroma: 2
+        case .rgb, .xyz, nil: 3
+        }
     }
 }
 

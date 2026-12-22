@@ -428,11 +428,11 @@ public struct DisplayTextureName: RawRepresentable, Sendable, Hashable, CustomSt
 public struct DisplayTexture: Sendable, Equatable {
     public var name: DisplayTextureName
     public var size: PixelSize
-    public var pixelFormat: DisplayPixelFormat
+    public var pixelFormat: TextureFormat
     /// Where its samples sit relative to the source's; the `scale` step that reads it compensates.
     public var transform: TextureTransform
 
-    public init(name: DisplayTextureName, size: PixelSize, pixelFormat: DisplayPixelFormat, transform: TextureTransform = .identity) {
+    public init(name: DisplayTextureName, size: PixelSize, pixelFormat: TextureFormat, transform: TextureTransform = .identity) {
         self.name = name
         self.size = size
         self.pixelFormat = pixelFormat

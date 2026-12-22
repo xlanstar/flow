@@ -66,11 +66,11 @@ struct PlaneStage {
     init(source: StreamSpec, location: ChromaLocation) {
         self.source = source
         self.location = location
-        luma = Picture(ref: .decoded(0), spec: Self.spec(source.size))
+        luma = Picture(ref: .decoded(0), spec: Self.spec(source.size, .r16Float))
         let format = source.pixelFormat
         let chromaSize = format.chromaSubsampling?.chromaSize(for: source.size) ?? source.size
         let transform = Self.chromaTransform(format, location: location, chromaSize: chromaSize)
-        chroma = format.planeLayout == .biPlanar ? Picture(ref: .decoded(1), spec: Self.spec(chromaSize, transform: transform)) : nil
+        chroma = format.planeLayout == .biPlanar ? Picture(ref: .decoded(1), spec: Self.spec(chromaSize, DisplayGraph.chromaFormat, transform: transform)) : nil
     }
 
     /// Where subsampled chroma's samples sit, so nodes at `plane(chroma)` and bindings of `CHROMA` place them as
@@ -130,6 +130,7 @@ struct PlaneStage {
                 LogicalStep(
                     operation: .planes(.chroma, chromaUpsample: nil),
                     size: chromaSize,
+                    format: DisplayGraph.chromaFormat,
                     transform: Self.chromaTransform(format, location: location, chromaSize: chromaSize)
                 ),
                 planes: .separate(luma: .decoded(0), chroma: nil),
@@ -153,6 +154,7 @@ struct PlaneStage {
             builder.appendPlanes(LogicalStep(
                 operation: .planes(.chroma, chromaUpsample: upsample),
                 size: luma.spec.texture.size,
+                format: DisplayGraph.chromaFormat,
                 transform: luma.spec.transform
             ), planes: .separate(luma: luma.ref, chroma: ref), writing: .chromaScaled)
         }
@@ -174,7 +176,7 @@ struct PlaneStage {
     }
 
     /// A plane as a node reads it: normalized, at shader precision.
-    private static func spec(_ size: PixelSize, transform: TextureTransform = .identity) -> NodeSpec {
-        NodeSpec(texture: TextureSpec(size: size, pixelFormat: DisplayGraph.intermediateFormat), transform: transform)
+    private static func spec(_ size: PixelSize, _ format: TextureFormat, transform: TextureTransform = .identity) -> NodeSpec {
+        NodeSpec(texture: TextureSpec(size: size, pixelFormat: format), transform: transform)
     }
 }

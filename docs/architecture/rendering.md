@@ -196,7 +196,7 @@ public enum NodePlacement: Sendable, Equatable {
 }
 
 public struct NodeSpec: Sendable, Equatable {
-    public var texture: TextureSpec          // 尺寸與格式
+    public var texture: TextureSpec          // 尺寸與格式（TextureFormat）
     /// 取樣點相對來源的 offset（正規化，對應 mpv `NAME_off`），由縮放器補償
     public var transform: TextureTransform
 }
@@ -209,7 +209,12 @@ public struct NodeTextures: Sendable, Equatable {
 
 public struct ScratchTexture: Sendable, Equatable {
     public var size: PixelSize
-    public var format: Format                // r16Float、rg16Float、rgba16Float、r32Float、rg32Float、rgba32Float
+    public var format: TextureFormat
+}
+
+/// 節點與 plan 的紋理；drawable 另為 DisplayPixelFormat
+public enum TextureFormat: String {
+    case r16Float, rg16Float, rgba16Float, r32Float, rg32Float, rgba32Float
 }
 
 /// runtime 與一個 presenter 的配對；核心在其所有 pipeline 之後、於控制平面釋放
@@ -392,7 +397,7 @@ flowchart LR
 - **平面的尺寸**：chroma 升取樣以 `plane` 之後的 luma 尺寸為目標，同尺寸則略過（如 KrigBilateral 輸出 luma 尺寸的 chroma）；取樣位置依解碼平面的尺寸與 chroma location 換算，與 luma 紋理的尺寸無關。解碼與合併的 `CHROMA` 的 `TextureTransform` 含 chroma location（`DisplayStep.ChromaUpsample.transform(chromaSize:)`，同 libplacebo；解碼的平面不在紋理表，runtime 依來源算出同一值），轉換與合併依 luma、chroma 紋理各自的 offset 取樣，故節點可移動 chroma（如 `//!OFFSET ALIGN` 輸出對齊來源的 chroma）。`main` 的畫面為 luma（或 `NATIVE`）的尺寸與 offset，`scale` 只處理剩餘倍率（如 luma 預放大 2 倍後降到輸出）。
 - **合併**：有節點掛在，或在該 hook 之後綁定（單選 hook 的節點須為所選者）`CHROMA_SCALED`、`NATIVE`，或三平面時的 `CHROMA`，才加合併平面的 pass（`FusedPass.Fetch.planes`）；沒有時 plan 與現況相同。`CHROMA_SCALED` 已是 luma 尺寸的一張紋理（4:4:4 雙平面、或節點輸出）時不合併。
 - **縮放器**：Property `render.scale` 選 `scale` 的實作：`bilinear`（預設）為內建的 fallback，`auto` 為偏好順序中第一個綁定的 `scale` 節點，其他值為該 id 的節點，不存在或綁定失敗時為 bilinear。唯讀的 `render.scalers` 依偏好順序列出已註冊的 `scale` 節點 id（模組啟用、停用時更新）。不需縮放（輸入已是 `scaledSize` 且 offset 為 0）時 `scale` 節點略過。
-- **規格**：依序呼叫 `configure`，輸入為前一步的 `NodeSpec`（解碼的平面為其尺寸的 `rgba16Float`），`NodeContext.bindings` 為綁定紋理的 `NodeSpec`。`scale` 的 sampler 輸出須沒有 offset（`scale` 步驟直接放置它）。`scale` 之後的節點須維持輸出尺寸、offset 為 0；逐像素節點須維持尺寸與 offset；scratch 紋理須有尺寸，sampler 不得有；`configure` 拋錯或違反者略過。
+- **規格**：依序呼叫 `configure`，輸入為前一步的 `NodeSpec`（解碼的平面為其尺寸，luma 以 `r16Float`、chroma 以 `rg16Float` 表示），`NodeContext.bindings` 為綁定紋理的 `NodeSpec`。`scale` 的 sampler 輸出須沒有 offset（`scale` 步驟直接放置它）。`scale` 之後的節點須維持輸出尺寸、offset 為 0；逐像素節點須維持尺寸與 offset；scratch 紋理須有尺寸，sampler 不得有；取代畫面的輸出，格式的通道數不得少於 hook 的畫面（luma、alpha 平面 1，chroma 2，其餘 3），否則之後的步驟讀到 0；`configure` 拋錯或違反者略過（如 `writes r16Float, but the picture at main has 3 channels`）。
 - **座標**：節點輸出的 `TextureTransform` 登記在紋理表（`DisplayTexture.transform`），由讀它的 `scale` 補償。
 - **Pass**：非 sampler 的 `ShaderNode` 獨占一個 pass；其餘步驟照 [Pass 切分](#pass-切分) 合併。沒有節點時 plan 與 Minimal 相同。
     - **Sampler**：`NodeDescriptor.isSampler` 的節點不另成 pass，而是一個 pass 的取樣（fetch）：讀 hook 的紋理，之後的步驟併入同一 pass，其輸出不寫成紋理（如 `scaled` 的銳化與其後的步驟同一 pass）。即 fused pass 的 fetch（`FusedPass.Fetch.sampler`）：在 `scale` 為 `scale` 步驟的濾波器，以輸出座標取樣，旋轉、置中一併完成，省下寫出、讀回 `SCALED`（升頻到 4K 每幀約 133 MB）；其他 hook 為 1:1 取樣。sampler 的輸出不寫成紋理；hook 的紋理只在 pass 結束處寫出。
@@ -538,8 +543,10 @@ pass 之間的紋理以名稱登記在 `DisplayPlan.textures`（名稱、尺寸�
 - **命名**：`PassSplitter` 以畫面最後到達的 hook 命名 pass 寫出的紋理（步驟清單中的 hook 標記，不進 plan）：到達 `native`、`main`、`linear`、`sigmoid`、`scaled`、`output`、`overlay` 時為該名稱（`tonemap` 為 `SCALED`），`pre-kernel`、`scale`、`post-kernel`、`dither` 沿用之前的名稱；hook 之後的步驟（節點或內建）寫出該 hook 的名稱，取代 `scale` 者為 `SCALED`、取代 `tonemap` 者為 `OUTPUT`。plane hook 的節點與合併平面的 pass 不改變畫面，寫出 `LUMA`、`CHROMA`、`CHROMA_SCALED`、`NATIVE`。節點因此讀 [Hook Points](#hook-points) 表所列的紋理。每個名稱只寫一次，同一 hook 再次寫出時加上編號（如 `MAIN2`）；`OUTPUT` 保留給 `writesOutput` 的紋理，紋理表從 `OUTPUT2` 起；解碼的平面為 `PLANE0`～`PLANE2`，不在紋理表。
 - **綁定**（mpv `BIND`）：節點以 `NodeDescriptor.bindings` 列出輸入之外要讀的紋理名稱：hook 的名稱（`LUMA`、`CHROMA`、`CHROMA_SCALED`、`NATIVE`、`MAIN`、`LINEAR`、`SIGMOID`、`PREKERNEL`、`POSTKERNEL`、`SCALED`、`OUTPUT`）指該 hook 目前為止最後的畫面，或之前節點存下的名稱；編譯時解析成 plan 中的紋理（`NodePass.bindings`）。存下的名稱（hook 的名稱除外）依範圍解析：實例的節點以其實例、其他節點以註冊它的模組為範圍，綁定先找同範圍最後存下者，再找任何節點最後存下者（相容 mpv 跨檔案的 `//!BIND`），名稱因此不必加前綴；沒有的名稱（尚未到達的 hook、不存在的平面）使該節點略過。綁定的畫面在 fused pass 中間時，pass 在該處切開並寫出（只有被綁定才寫出）；未合併的解碼平面直接綁定，不另加 pass。sampler 不綁定、不存紋理，也不掛在 `main` 之前（其 pass 以 R'G'B' 讀輸入，不換算解碼的平面）。
 - **存下**（mpv `SAVE`）：`NodeDescriptor.savedTexture` 使節點的輸出以該名稱存下，hook 的畫面不變，尺寸不受 hook 限制；單選 hook 的節點不存，以解碼平面的名稱存下者略過。名稱與 hook 相同時同樣不取代畫面，只是之後綁定該名稱取得存下的紋理；mpv 的 `//!SAVE` 為所掛 hook 的名稱時等同取代畫面，前端應改為不存下。沒有節點綁定而它結束 plan 時，另加一個 pass 把畫面寫到 target。
-- **格式**：內建步驟寫 `rgba16Float`，節點寫 `NodeSpec` 的格式。
-- **Scratch**：節點在 pass 內的中間紋理（如多次 dispatch 之間）由 `configure` 回傳的 `NodeTextures.scratch` 宣告尺寸與格式（含單通道），不具名、不在紋理表，記在 `NodePass.scratch`；只在該 pass 存活，內容在 pass 開始時未定義。節點不必依尺寸自行配置或保留每個 plan 的狀態。
+- **格式**：內建步驟寫 `rgba16Float`，只合併 Cb、Cr 的 pass 寫 `rg16Float`；節點寫 `NodeSpec` 的格式（`TextureFormat`，與 scratch 紋理同一型別），須容納 hook 畫面的通道（見 [Hook Points](#hook-points) 的規格），存下的紋理不限。4K 的 luma 以 `r16Float` 為 16.6 MB，`rgba16Float` 為 66 MB，讀寫頻寬同比例；heap 與 `DisplayCost` 皆依格式計算。
+    - **缺少的通道**：讀取時為 0，alpha 為 1，解碼的平面、合併的 chroma 與節點的 `r16Float`、`rg16Float` 皆同；使用者 shader 的 `NAME_tex` 因此讀到與 libplacebo 單、雙通道紋理相同的值。sampler 只在 `main` 之後，讀的畫面都有 RGB。
+    - **使用者 shader**：輸出固定為 `rgba16Float`：同 libplacebo，後面的 pass 讀得到 `hook()` 寫入的四個通道，包括掛在 `LUMA` 的 pass。
+- **Scratch**：節點在 pass 內的中間紋理（如多次 dispatch 之間）由 `configure` 回傳的 `NodeTextures.scratch` 宣告尺寸與格式（`TextureFormat`），不具名、不在紋理表，記在 `NodePass.scratch`；只在該 pass 存活，內容在 pass 開始時未定義。節點不必依尺寸自行配置或保留每個 plan 的狀態。
 - **生命週期**：從寫出的 pass 到最後一個讀取（含綁定，不含不讀輸入的節點的輸入）的 pass（`DisplayPlan.lifetime(of:)`，核心與 runtime 共用），scratch 紋理為其節點的 pass；`DisplayCost.textureBytesPeak` 為同一個 pass 期間存活的紋理總和，其餘可 aliasing。每幀讀取量依每個讀取的 pass 計算，不含 scratch 紋理。
 
 ### DisplayRuntime

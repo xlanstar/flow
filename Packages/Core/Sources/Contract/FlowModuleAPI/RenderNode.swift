@@ -204,12 +204,41 @@ public struct NodeDescriptor: Sendable, Equatable {
     }
 }
 
+/// Format of a texture between Display Graph steps, or of a node's own; a drawable's is a `DisplayPixelFormat`. Metal
+/// reads a channel the format lacks as 0, and a missing alpha as 1.
+public enum TextureFormat: String, Sendable, Hashable, CaseIterable {
+    case r16Float
+    case rg16Float
+    case rgba16Float
+    case r32Float
+    case rg32Float
+    case rgba32Float
+
+    public var channelCount: Int {
+        switch self {
+        case .r16Float, .r32Float: 1
+        case .rg16Float, .rg32Float: 2
+        case .rgba16Float, .rgba32Float: 4
+        }
+    }
+
+    public var bytesPerPixel: Int {
+        switch self {
+        case .r16Float: 2
+        case .rg16Float, .r32Float: 4
+        case .rgba16Float, .rg32Float: 8
+        case .rgba32Float: 16
+        }
+    }
+}
+
 /// A picture between Display Graph steps.
 public struct TextureSpec: Sendable, Equatable {
     public var size: PixelSize
-    public var pixelFormat: DisplayPixelFormat
+    /// As a node reads a decoded plane too: one channel for luma, two for chroma, at shader precision.
+    public var pixelFormat: TextureFormat
 
-    public init(size: PixelSize, pixelFormat: DisplayPixelFormat) {
+    public init(size: PixelSize, pixelFormat: TextureFormat) {
         self.size = size
         self.pixelFormat = pixelFormat
     }
@@ -241,6 +270,8 @@ public struct NodeSpec: Sendable, Equatable {
 
 /// What a node's pass writes, and what it reads for one plan (`ShaderNode.configure`).
 public struct NodeTextures: Sendable, Equatable {
+    /// Its format holds every channel of the picture at the hook, or the plan leaves the node out: `r16Float` is enough
+    /// for luma, `rg16Float` for chroma. A saved texture (`NodeDescriptor.savedTexture`) takes any.
     public var output: NodeSpec
     /// Textures of the node's own within its pass, e.g. between its dispatches; none for a sampler.
     public var scratch: [ScratchTexture]
@@ -267,28 +298,10 @@ public typealias NodeState = AnyObject & Sendable
 /// A texture the runtime makes for a node's pass alone (docs/architecture/rendering.md#紋理表): its memory may hold other
 /// textures outside the pass, so its contents are undefined when the pass starts.
 public struct ScratchTexture: Sendable, Equatable {
-    public enum Format: Sendable, Hashable, CaseIterable {
-        case r16Float
-        case rg16Float
-        case rgba16Float
-        case r32Float
-        case rg32Float
-        case rgba32Float
-
-        public var bytesPerPixel: Int {
-            switch self {
-            case .r16Float: 2
-            case .rg16Float, .r32Float: 4
-            case .rgba16Float, .rg32Float: 8
-            case .rgba32Float: 16
-            }
-        }
-    }
-
     public var size: PixelSize
-    public var format: Format
+    public var format: TextureFormat
 
-    public init(size: PixelSize, format: Format) {
+    public init(size: PixelSize, format: TextureFormat) {
         self.size = size
         self.format = format
     }

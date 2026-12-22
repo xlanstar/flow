@@ -20,26 +20,40 @@ public struct TestImage: Sendable, Hashable {
 
     public var size: PixelSize { PixelSize(width: width, height: height) }
 
-    /// As the input of a node: `rgba16Float`.
-    var spec: NodeSpec { NodeSpec(size: size, pixelFormat: .rgba16Float) }
+    func spec(_ format: TextureFormat) -> NodeSpec { NodeSpec(size: size, pixelFormat: format) }
 
-    /// A shared `rgba16Float` texture of it.
-    func texture(on device: any MTLDevice) throws(ModuleError) -> any MTLTexture {
-        let texture = try makeTexture(spec, on: device)
-        let values = pixels.map { SIMD4<Float16>($0) }
-        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: values, bytesPerRow: width * 8)
+    /// A shared texture of its first channels, as many as `format` has.
+    func texture(on device: any MTLDevice, format: TextureFormat) throws(ModuleError) -> any MTLTexture {
+        let texture = try makeTexture(spec(format), on: device)
+        switch format {
+        case .r16Float: Self.write(pixels.map { Float16($0.x) }, to: texture)
+        case .rg16Float: Self.write(pixels.map { SIMD2(Float16($0.x), Float16($0.y)) }, to: texture)
+        case .rgba16Float: Self.write(pixels.map { SIMD4<Float16>($0) }, to: texture)
+        case .r32Float: Self.write(pixels.map(\.x), to: texture)
+        case .rg32Float: Self.write(pixels.map(\.lowHalf), to: texture)
+        case .rgba32Float: Self.write(pixels, to: texture)
+        }
         return texture
     }
 
-    /// What `texture`, shared and of `format`, holds.
-    init(_ texture: any MTLTexture, format: DisplayPixelFormat) {
+    /// What `texture`, shared and of `format`, holds, as a shader reads it: 0 for a channel the format lacks, 1 for alpha.
+    init(_ texture: any MTLTexture, format: TextureFormat) {
         let pixels: [SIMD4<Float>] = switch format {
+        case .r16Float: Self.read(texture, as: Float16.self).map { SIMD4(Float($0), 0, 0, 1) }
+        case .rg16Float: Self.read(texture, as: SIMD2<Float16>.self).map { SIMD4(Float($0.x), Float($0.y), 0, 1) }
         case .rgba16Float: Self.read(texture, as: SIMD4<Float16>.self).map { SIMD4<Float>($0) }
-        case .bgra8Unorm: Self.read(texture, as: SIMD4<UInt8>.self).map { SIMD4<Float>(Float($0.z), Float($0.y), Float($0.x), Float($0.w)) / 255 }
-        case .rgb10a2Unorm: Self.read(texture, as: UInt32.self).map(Self.unpack1010102)
-        case .bgr10a2Unorm: Self.read(texture, as: UInt32.self).map { Self.unpack1010102($0)[SIMD4(2, 1, 0, 3)] }
+        case .r32Float: Self.read(texture, as: Float.self).map { SIMD4($0, 0, 0, 1) }
+        case .rg32Float: Self.read(texture, as: SIMD2<Float>.self).map { SIMD4($0.x, $0.y, 0, 1) }
+        case .rgba32Float: Self.read(texture, as: SIMD4<Float>.self)
         }
         self.init(width: texture.width, height: texture.height, pixels: pixels)
+    }
+
+    private static func write<Pixel: BitwiseCopyable>(_ pixels: [Pixel], to texture: any MTLTexture) {
+        texture.replace(
+            region: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0,
+            withBytes: pixels, bytesPerRow: texture.width * MemoryLayout<Pixel>.stride
+        )
     }
 
     private static func read<Pixel>(_ texture: any MTLTexture, as _: Pixel.Type) -> [Pixel] {
@@ -52,11 +66,6 @@ public struct TestImage: Sendable, Hashable {
             )
             initialized = count
         }
-    }
-
-    /// Four channels of 10, 10, 10, and 2 bits, the first in the low bits.
-    private static func unpack1010102(_ value: UInt32) -> SIMD4<Float> {
-        SIMD4(Float(value & 0x3FF) / 1023, Float(value >> 10 & 0x3FF) / 1023, Float(value >> 20 & 0x3FF) / 1023, Float(value >> 30) / 3)
     }
 }
 

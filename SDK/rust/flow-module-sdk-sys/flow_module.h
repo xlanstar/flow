@@ -711,38 +711,35 @@ typedef struct FlowSubtitleDecoderFactory_r1 {
 /// FlowDisplayNode.runtime of Flow's Metal 4 Display Graph runtime.
 #define FLOW_RUNTIME_METAL4 "metal4"
 
-/// Pixel formats of the Display Graph's textures.
-#define FLOW_DISPLAY_FORMAT_BGRA8 0
-#define FLOW_DISPLAY_FORMAT_RGB10A2 1
-#define FLOW_DISPLAY_FORMAT_BGR10A2 2
-#define FLOW_DISPLAY_FORMAT_RGBA16F 3
+/// Formats of a node's textures: FlowNodeSpec.pixel_format and FlowScratchTexture.format. Metal reads a channel the
+/// format lacks as 0, and a missing alpha as 1.
+#define FLOW_TEXTURE_FORMAT_R16F 0
+#define FLOW_TEXTURE_FORMAT_RG16F 1
+#define FLOW_TEXTURE_FORMAT_RGBA16F 2
+#define FLOW_TEXTURE_FORMAT_R32F 3
+#define FLOW_TEXTURE_FORMAT_RG32F 4
+#define FLOW_TEXTURE_FORMAT_RGBA32F 5
 
 /// A node's input or output.
 typedef struct FlowNodeSpec_r1 {
     uint32_t size;
     int32_t width;
     int32_t height;
-    /// FLOW_DISPLAY_FORMAT_*.
+    /// FLOW_TEXTURE_FORMAT_*. A decoded plane has one channel for luma and two for chroma. An output holds every channel
+    /// of the picture at the hook (R16F is enough for luma, RG16F for chroma), or Flow leaves the node out; with
+    /// "savedTexture" it may have any format.
     int32_t pixel_format;
     /// Where the texture's samples sit, normalized to the picture (mpv NAME_off in texels).
     double offset_x;
     double offset_y;
 } FlowNodeSpec;
 
-/// FlowScratchTexture.format.
-#define FLOW_SCRATCH_FORMAT_R16F 0
-#define FLOW_SCRATCH_FORMAT_RG16F 1
-#define FLOW_SCRATCH_FORMAT_RGBA16F 2
-#define FLOW_SCRATCH_FORMAT_R32F 3
-#define FLOW_SCRATCH_FORMAT_RG32F 4
-#define FLOW_SCRATCH_FORMAT_RGBA32F 5
-
 /// A texture Flow makes for the node's pass alone, e.g. between its dispatches.
 typedef struct FlowScratchTexture_r1 {
     uint32_t size;
     int32_t width;
     int32_t height;
-    /// FLOW_SCRATCH_FORMAT_*.
+    /// FLOW_TEXTURE_FORMAT_*.
     int32_t format;
 } FlowScratchTexture;
 
@@ -775,7 +772,7 @@ typedef struct FlowNodeTextures_r2 {
 ///    "qualityLevels": 1, "properties": ["com.example.strength"], "bindings": ["MAIN"], "savedTexture": "FOO"}
 ///   {"hook": "scaled", "scaledSize": {"width": 3840, "height": 2160}, "properties": {"com.example.strength": 40},
 ///    "sourcePeak": null, "targetPeak": null, "arguments": {"passes": 2},
-///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 3, "offset": {"x": 0, "y": 0}}}}
+///    "bindings": {"MAIN": {"width": 1920, "height": 1080, "pixelFormat": 2, "offset": {"x": 0, "y": 0}}}}
 /// `arguments` are those of the FlowNodeType entry that made the node, {} for a registered node. In the descriptor,
 /// only `hook` is required; the others default to false, false, true, the hook's color space, 1, [], [], and none.
 /// A sampler ("isSampler") is the fetch of a pass of Flow's (docs/architecture/rendering.md#hook-points): at `scale`,

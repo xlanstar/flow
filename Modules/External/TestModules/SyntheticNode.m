@@ -150,6 +150,9 @@ static int32_t invert_configure(void *ctx, const FlowNodeSpec *input, FlowStr co
 #ifdef TEST_INVERT_EMPTY_OUTPUT
     textures->output->width = 0;
 #endif
+#ifdef TEST_INVERT_ONE_CHANNEL
+    textures->output->pixel_format = FLOW_TEXTURE_FORMAT_R16F;
+#endif
     return FLOW_OK;
 }
 
@@ -264,16 +267,16 @@ static int32_t probe_configure(void *ctx, const FlowNodeSpec *input, FlowStr con
     FlowNodeSpec *output = textures->output;
     output->width = input->width * 2;
     output->height = input->height;
-    output->pixel_format = FLOW_DISPLAY_FORMAT_RGBA16F;
+    output->pixel_format = FLOW_TEXTURE_FORMAT_RGBA16F;
     output->offset_x = 0.25;
     output->offset_y = -0.5;
     // A single-channel statistic at a quarter of the input, and a full-size intermediate.
     textures->scratch[0]->width = input->width / 4;
     textures->scratch[0]->height = input->height / 4;
-    textures->scratch[0]->format = FLOW_SCRATCH_FORMAT_R16F;
+    textures->scratch[0]->format = FLOW_TEXTURE_FORMAT_R16F;
     textures->scratch[1]->width = input->width;
     textures->scratch[1]->height = input->height;
-    textures->scratch[1]->format = FLOW_SCRATCH_FORMAT_RGBA32F;
+    textures->scratch[1]->format = FLOW_TEXTURE_FORMAT_RGBA32F;
     textures->scratch_count = input->width == 33 ? 33 : 2;
     // The plan's state: its input's width, which encode records.
     if (textures->size >= offsetof(FlowNodeTextures, state_release) + sizeof(textures->state_release)) {

@@ -43,19 +43,32 @@ public enum NodeColorSpace: String, Sendable, Hashable, CaseIterable {
     case linearRGB
 }
 
-/// Format of a texture a node reads or writes.
-public enum DisplayPixelFormat: Sendable, Hashable, CaseIterable {
-    case bgra8Unorm
-    case rgb10a2Unorm
-    case bgr10a2Unorm
+/// Format of a texture a node reads, writes, or has as scratch. Metal reads a channel the format lacks as 0, and a
+/// missing alpha as 1.
+public enum TextureFormat: Sendable, Hashable, CaseIterable {
+    case r16Float
+    case rg16Float
     case rgba16Float
+    case r32Float
+    case rg32Float
+    case rgba32Float
 
     public var metal: MTLPixelFormat {
         switch self {
-        case .bgra8Unorm: .bgra8Unorm
-        case .rgb10a2Unorm: .rgb10a2Unorm
-        case .bgr10a2Unorm: .bgr10a2Unorm
+        case .r16Float: .r16Float
+        case .rg16Float: .rg16Float
         case .rgba16Float: .rgba16Float
+        case .r32Float: .r32Float
+        case .rg32Float: .rg32Float
+        case .rgba32Float: .rgba32Float
+        }
+    }
+
+    package var channelCount: Int {
+        switch self {
+        case .r16Float, .r32Float: 1
+        case .rg16Float, .rg32Float: 2
+        case .rgba16Float, .rgba32Float: 4
         }
     }
 }
@@ -110,11 +123,12 @@ public struct NodeDescriptor: Sendable, Hashable {
 /// A node's input or output texture.
 public struct NodeSpec: Sendable, Hashable {
     public var size: PixelSize
-    public var pixelFormat: DisplayPixelFormat
+    /// One channel for a decoded luma plane, two for chroma.
+    public var pixelFormat: TextureFormat
     /// Where its samples sit relative to the source's, as a fraction of the picture (mpv `NAME_off` in texels).
     public var offset: SIMD2<Double>
 
-    public init(size: PixelSize, pixelFormat: DisplayPixelFormat, offset: SIMD2<Double> = .zero) {
+    public init(size: PixelSize, pixelFormat: TextureFormat, offset: SIMD2<Double> = .zero) {
         self.size = size
         self.pixelFormat = pixelFormat
         self.offset = offset
@@ -123,6 +137,8 @@ public struct NodeSpec: Sendable, Hashable {
 
 /// What a node's pass writes, and what it reads in one plan (`ShaderNode.configure`).
 public struct NodeTextures: Sendable, Hashable {
+    /// Its format holds every channel of the picture at the hook, or Flow leaves the node out: `r16Float` is enough for
+    /// luma, `rg16Float` for chroma. With `NodeDescriptor.savedTexture`, any.
     public var output: NodeSpec
     /// Textures Flow makes for the pass alone, e.g. between its dispatches (`Metal4NodePass.scratch`).
     public var scratch: [ScratchTexture]
@@ -154,30 +170,10 @@ public typealias NodeState = AnyObject & Sendable
 /// A texture of a node's own within its pass: private, shader read and write. Its memory holds other textures outside
 /// the pass, so its contents are undefined when the pass starts.
 public struct ScratchTexture: Sendable, Hashable {
-    public enum Format: Sendable, Hashable, CaseIterable {
-        case r16Float
-        case rg16Float
-        case rgba16Float
-        case r32Float
-        case rg32Float
-        case rgba32Float
-
-        public var metal: MTLPixelFormat {
-            switch self {
-            case .r16Float: .r16Float
-            case .rg16Float: .rg16Float
-            case .rgba16Float: .rgba16Float
-            case .r32Float: .r32Float
-            case .rg32Float: .rg32Float
-            case .rgba32Float: .rgba32Float
-            }
-        }
-    }
-
     public var size: PixelSize
-    public var format: Format
+    public var format: TextureFormat
 
-    public init(size: PixelSize, format: Format) {
+    public init(size: PixelSize, format: TextureFormat) {
         self.size = size
         self.format = format
     }
@@ -513,33 +509,16 @@ extension Hook {
     }
 }
 
-extension DisplayPixelFormat {
-    /// FLOW_DISPLAY_FORMAT_*.
+extension TextureFormat {
+    /// FLOW_TEXTURE_FORMAT_*.
     package var abiCode: Int32 {
         switch self {
-        case .bgra8Unorm: FLOW_DISPLAY_FORMAT_BGRA8
-        case .rgb10a2Unorm: FLOW_DISPLAY_FORMAT_RGB10A2
-        case .bgr10a2Unorm: FLOW_DISPLAY_FORMAT_BGR10A2
-        case .rgba16Float: FLOW_DISPLAY_FORMAT_RGBA16F
-        }
-    }
-
-    package init?(abiCode: Int32) {
-        guard let format = Self.allCases.first(where: { $0.abiCode == abiCode }) else { return nil }
-        self = format
-    }
-}
-
-extension ScratchTexture.Format {
-    /// FLOW_SCRATCH_FORMAT_*.
-    package var abiCode: Int32 {
-        switch self {
-        case .r16Float: FLOW_SCRATCH_FORMAT_R16F
-        case .rg16Float: FLOW_SCRATCH_FORMAT_RG16F
-        case .rgba16Float: FLOW_SCRATCH_FORMAT_RGBA16F
-        case .r32Float: FLOW_SCRATCH_FORMAT_R32F
-        case .rg32Float: FLOW_SCRATCH_FORMAT_RG32F
-        case .rgba32Float: FLOW_SCRATCH_FORMAT_RGBA32F
+        case .r16Float: FLOW_TEXTURE_FORMAT_R16F
+        case .rg16Float: FLOW_TEXTURE_FORMAT_RG16F
+        case .rgba16Float: FLOW_TEXTURE_FORMAT_RGBA16F
+        case .r32Float: FLOW_TEXTURE_FORMAT_R32F
+        case .rg32Float: FLOW_TEXTURE_FORMAT_RG32F
+        case .rgba32Float: FLOW_TEXTURE_FORMAT_RGBA32F
         }
     }
 
@@ -552,7 +531,7 @@ extension ScratchTexture.Format {
 extension ScratchTexture {
     package init(_ texture: FlowScratchTexture) throws(ModuleError) {
         guard texture.width > 0, texture.height > 0 else { throw ModuleError(.failed, "scratch size \(texture.width) × \(texture.height)") }
-        guard let format = Format(abiCode: texture.format) else { throw ModuleError(.failed, "scratch format \(texture.format)") }
+        guard let format = TextureFormat(abiCode: texture.format) else { throw ModuleError(.failed, "scratch format \(texture.format)") }
         self.init(size: PixelSize(width: Int(texture.width), height: Int(texture.height)), format: format)
     }
 
@@ -629,7 +608,7 @@ extension NodeTextures {
 extension NodeSpec {
     package init(_ spec: FlowNodeSpec) throws(ModuleError) {
         guard spec.width > 0, spec.height > 0 else { throw ModuleError(.failed, "size \(spec.width) × \(spec.height)") }
-        guard let format = DisplayPixelFormat(abiCode: spec.pixel_format) else {
+        guard let format = TextureFormat(abiCode: spec.pixel_format) else {
             throw ModuleError(.failed, "pixel format \(spec.pixel_format)")
         }
         self.init(

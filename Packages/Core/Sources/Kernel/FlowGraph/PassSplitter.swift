@@ -274,7 +274,7 @@ private struct PendingPass {
     private var body: Body
     /// Of the picture after its last step.
     private(set) var size: PixelSize
-    private(set) var format: DisplayPixelFormat
+    private(set) var format: TextureFormat
     private(set) var transform: TextureTransform
 
     /// A pass that starts with `step`, reading `input`, the picture or what a node reads, or for a fetch of planes

@@ -286,7 +286,7 @@ Swift 與 Rust 以 `host.makeShaderLibrary(device:)`／`host.make_shader_library
 
 - **三個呼叫**：`configure`（主執行緒，每次畫面組成改變）回傳輸出的規格，失敗即略過這個節點；`prepare`（Render 以外的任一執行緒，可能同時）為該 device 建立 pipeline state，同一個 device 只建一次，不可依賴 `configure`（`flow-module test` 也 `prepare` 略過的節點）；`encode`（Render 執行緒，每幀）綁定、dispatch，**不可阻塞或配置記憶體**，須寫滿 `pass.output`。
 - **位置**：`hook` 為 mpv 的 hook（見 [Hook Points](architecture/rendering.md#hook-points)），其畫面即 `pass.input`；同一 hook 的節點依註冊順序執行。順序依模式而變時，依位置註冊節點，由 `configure` 決定該位置做什麼，不需要時失敗略過。
-- **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。
+- **輸出**：`configure` 回傳的 `output` 的尺寸與格式即 `pass.output`，如放大 2 倍就回傳兩倍的尺寸；`scale` 之後只能是 `context.scaledSize`。格式（`TextureFormat`，中間紋理亦同）為 16 或 32-bit 浮點的 1、2 或 4 通道，不可少於畫面的通道，否則 Flow 略過節點：掛在 luma 平面的用 `r16Float`、chroma 用 `rg16Float`，記憶體與頻寬為 `rgba16Float` 的 1/4、1/2，沿用 `input.pixelFormat` 即是；以 `savedTexture` 存下的不限，如單通道的統計。讀取格式沒有的通道得到 0，alpha 為 1。
 - **略過**：`configure` 失敗時這一次的畫面不含此節點，原因列在統計，如 `context.scaledSize` 不需要放大時；尺寸、Property 或影片改變時 Flow 再呼叫 `configure`。
 - **多次 dispatch**：一個節點只有一個 pass，其中可有多次 dispatch。中間紋理以 `configure` 回傳的 `scratch` 宣告（每張的尺寸與格式，含 `r16Float` 等單通道），每幀依序在 `pass.scratch`：Flow 隨畫面配置，與不同時使用的紋理共用記憶體，所以 `encode` 不必配置，節點也不必依尺寸保存狀態；內容在 pass 開始時未定義，讀前一次 dispatch 寫的紋理前自行加 barrier（Swift 為 `encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch, visibilityOptions: .device)`，Rust 為 `encoder.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions(MTLStages::Dispatch, MTLStages::Dispatch, MTL4VisibilityOptions::Device)`，需 `use` `objc2_metal` 的 `MTL4CommandEncoder`、`MTLStages` 與 `MTL4VisibilityOptions`）。每次 dispatch 可各用一個 `Metal4ComputeKernel`，`size` 為該次寫入的紋理（如 `pass.scratch[0]`）。
 - **跨 hook 的紋理**：`savedTexture` 把輸出存成該名稱，hook 的畫面不變、尺寸不受限，之後（含其他 hook）的節點以 `bindings` 綁定（`pass.bindings` 依其順序，尺寸在 `context.bindings`），同 mpv 的 `//!SAVE` 與 `//!BIND`。綁定先找同一模組存下者，再找任何節點最後存下者（同 mpv 跨檔案的 `//!BIND`），名稱因此不必加前綴。
@@ -584,7 +584,7 @@ struct HelloTests {
 
 - `capabilities` 可模擬較舊、缺少某些 capability 的 Flow；`storage` 為 `storageDirectory()` 的資料夾；`resources` 為 `resourcesDirectory()` 回傳的資料夾：`FlowMetalLibrary` 編的 metallib 在模組 target 的 `Bundle.module.resourceURL`（測試以 `@testable import` 取得；模組本身不要用 `Bundle.module`）。
 - `mediaSource("source")`、`demuxer(_:)`、`videoDecoder(_:)`、`audioDecoder(_:)`、`subtitleDecoder(_:)`、`displayNode(_:)`、`nodeType(_:)` 以不含模組 id 的名稱取得註冊的元件，`mediaSources` 等為全部；`open(_:)` 同 Flow 依 scheme 選 media source。decoder 會記錄輸出的幀、PCM 與字幕事件；`logs` 是模組寫的 log。
-- `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`TestImage` 為 `rgba16Float` 的輸入，`hook` 取自 descriptor，`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿 `rgba16Float` 的輸出即失敗。sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel 執行，同 Flow 的 1:1 取樣。
+- `render` 在 GPU 上跑一次節點並讀回輸出（需 Metal 4，以 `.enabled(if: TestDisplayNode.supportsMetal4)` 略過）：`hook` 取自 descriptor，`TestImage` 為該 hook 的輸入（luma 平面為 `r16Float`、chroma 為 `rg16Float`，只取前 1、2 個通道，其餘為 `rgba16Float`），`scaledSize` 預設為輸入的尺寸，`properties` 與 `bindings`（依名稱）為 `configure` 收到的值；`encode` 沒有寫滿輸出即失敗。sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel 執行，同 Flow 的 1:1 取樣。
 - `encodeAllocations` 回傳一次 `encode` 在該執行緒配置記憶體的次數，應為 0；GPU 不執行。Metal 本身的配置也計入，其 debug layer（`MTL_DEBUG_LAYER`）每次呼叫都配置，量測時關閉。
 - 要指定紋理時，`configure` 後以 `run(input:textures:)` 跑一次 pass 並取得輸出的紋理：`output` 取代新建的輸出（如尺寸不同的 drawable，需 `shaderWrite`），`uniforms` 取代 Flow 給的 256 bytes（shared 的 `MTLBuffer`）以檢查 `encode` 寫入的值，兩者須在系統預設的 `MTLDevice` 上；`bindings`、`headroom`、`frameInfo` 為 `pass` 的對應值。`encodeAllocations(input:textures:)` 接受同樣的參數。
 - 檢查有沒有洩漏：`retire()` 並放開所有物件後，`isDestroyed` 應為 `true`，`liveReferences` 應為 0。
@@ -626,7 +626,7 @@ fn reads_hello_urls() -> Result<(), ModuleError> {
         host.activate()?;
         let invert = host.display_node("invert").expect("activate registers it");
         let size = PixelSize { width: 64, height: 64 };
-        let input = NodeSpec { size, pixel_format: DisplayPixelFormat::Rgba16Float, offset: [0.0, 0.0] };
+        let input = NodeSpec { size, pixel_format: TextureFormat::Rgba16Float, offset: [0.0, 0.0] };
         assert_eq!(invert.configure(&input, &NodeContext::new(Hook::Main, size))?, input.into());
         invert.prepare(&MTLCreateSystemDefaultDevice().expect("a Metal device"))
     }
@@ -651,8 +651,8 @@ flow-module test     # 或 flow-module test <檔案>
 | --- | --- |
 | `activate` | 載入並啟用，Flow 不因 capability（須列在 `uses`）、id（須以模組 id 加 `.` 開頭）或重複而拒絕註冊；停用後再啟用註冊相同的元件 |
 | `destroy` | 解除安裝後 Flow 放開一切，模組的 `destroy` 執行（模組未殘留自己的 `FlowRef`） |
-| `nodes` | 各 Metal 4 節點與 sampler，含 Display Graph 節點類型以每種選項（choice 與布林參數的組合，超過 64 種時每個值各一次）`make` 的，以 64×64 放大到 128×128 的輸入 `configure`（`bindings` 皆與輸入同規格），再 `prepare` 不失敗。`configure` 失敗即[略過](#規則)，仍會 `prepare` 以檢查 shader；預設值以外的選項可在 `make` 失敗 |
-| `encode` | 各沒有 `bindings` 且 `configure` 未略過的 Metal 4 節點（節點類型只取預設參數）經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿 `rgba16Float` 的輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
+| `nodes` | 各 Metal 4 節點與 sampler，含 Display Graph 節點類型以每種選項（choice 與布林參數的組合，超過 64 種時每個值各一次）`make` 的，以 64×64 放大到 128×128 的輸入 `configure`（`bindings` 皆與輸入同規格），再 `prepare` 不失敗。`configure` 失敗即[略過](#規則)，仍會 `prepare` 以檢查 shader；輸出格式缺少畫面的通道則失敗；預設值以外的選項可在 `make` 失敗 |
+| `encode` | 各沒有 `bindings` 且 `configure` 未略過的 Metal 4 節點（節點類型只取預設參數）經 Flow 的 adapter 跑一幀（sampler 的函式連入每個像素呼叫一次 `flow_sample` 的 kernel）：開啟 Metal 的 API 與 shader validation 時沒有錯誤、寫滿輸出，關閉時同一個 encoder 中第二次 `encode` 不配置記憶體 |
 | `frame-encode` | 各 Frame Graph 節點類型以預設參數 `make` 的節點在 Flow 的段跑一幀，開啟 Metal 的 API 與 shader validation 時沒有錯誤 |
 | `requires` | manifest 的 `requires` 有 Flow 缺少的 capability 時不載入 |
 

@@ -67,7 +67,7 @@ struct NativeDisplayNodeTests {
 
     @Test func contextIsTheMCPEncoding() throws {
         let spec = NodeSpec(
-            texture: TextureSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rgb10a2Unorm),
+            texture: TextureSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rg16Float),
             transform: TextureTransform(offset: SIMD2(0.5, -0.25))
         )
         let properties: [String: PropertyValue] = [
@@ -91,7 +91,7 @@ struct NativeDisplayNodeTests {
             "sourcePeak": 1000,
             "targetPeak": NSNull(),
             "arguments": ["passes": 2],
-            "bindings": ["MAIN": ["width": 4, "height": 2, "pixelFormat": Int(FLOW_DISPLAY_FORMAT_RGB10A2), "offset": ["x": 0.5, "y": -0.25]]],
+            "bindings": ["MAIN": ["width": 4, "height": 2, "pixelFormat": Int(FLOW_TEXTURE_FORMAT_RG16F), "offset": ["x": 0.5, "y": -0.25]]],
         ]
         #expect(json == expected)
         #expect((json?["properties"] as? NSDictionary)?["time"] as? Double == 1.5)
@@ -102,7 +102,7 @@ struct NativeDisplayNodeTests {
         #expect(throws: NativeModuleError.invalid("the node context is not valid JSON")) { try context.abiJSON() }
     }
 
-    @Test(arguments: [(0, 1, FLOW_DISPLAY_FORMAT_BGRA8, "output size 0 × 1"), (1, 1, 9, "output pixel format 9")])
+    @Test(arguments: [(0, 1, FLOW_TEXTURE_FORMAT_R16F, "output size 0 × 1"), (1, 1, 9, "output pixel format 9")])
     func outputOutsideTheABIFails(_ width: Int32, _ height: Int32, _ format: Int32, _ message: String) {
         var spec = FlowNodeSpec.empty()
         spec.width = width
@@ -167,7 +167,7 @@ struct NativeDisplayNodeTests {
         let (fixture, registrar) = try await Self.activate()
         let library = fixture.bundle.url.appending(path: "Contents/Resources/Invert.metallib")
         #expect(fixture.text("library") == library.path(percentEncoded: false))
-        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
         let context = NodeContext(hook: .main, scaledSize: PixelSize(width: 2, height: 2))
         #expect(try registrar.node("com.example.synthetic.invert").configure(input: spec, context: context) == NodeTextures(output: spec))
         try FileManager.default.removeItem(at: library)
@@ -188,7 +188,7 @@ struct NativeDisplayNodeTests {
     @Test func configurePassesTheSpecAndContext() async throws {
         let (fixture, registrar) = try await Self.activate()
         let input = NodeSpec(
-            texture: TextureSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .bgr10a2Unorm),
+            texture: TextureSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .rg32Float),
             transform: TextureTransform(offset: SIMD2(0, 0.125))
         )
         let context = NodeContext(
@@ -212,7 +212,7 @@ struct NativeDisplayNodeTests {
         #expect(textures.state is NativeNodeState)
         #expect(fixture.counter("probe_spec_width") == 640)
         #expect(fixture.counter("probe_spec_height") == 360)
-        #expect(fixture.counter("probe_spec_format") == Int64(FLOW_DISPLAY_FORMAT_BGR10A2))
+        #expect(fixture.counter("probe_spec_format") == Int64(FLOW_TEXTURE_FORMAT_RG32F))
         #expect(fixture.counter("probe_spec_offset_y") == 125)
         #expect(try fixture.text("probe_context") == (context.abiJSON()))
     }
@@ -234,10 +234,10 @@ struct NativeDisplayNodeTests {
             texture.format = format
             return texture
         }
-        #expect(try ScratchTexture(texture(3, 2, FLOW_SCRATCH_FORMAT_RG32F)) == ScratchTexture(size: PixelSize(width: 3, height: 2), format: .rg32Float))
-        #expect(throws: NativeModuleError.invalid("scratch size 0 × 2")) { try ScratchTexture(texture(0, 2, FLOW_SCRATCH_FORMAT_R16F)) }
+        #expect(try ScratchTexture(texture(3, 2, FLOW_TEXTURE_FORMAT_RG32F)) == ScratchTexture(size: PixelSize(width: 3, height: 2), format: .rg32Float))
+        #expect(throws: NativeModuleError.invalid("scratch size 0 × 2")) { try ScratchTexture(texture(0, 2, FLOW_TEXTURE_FORMAT_R16F)) }
         #expect(throws: NativeModuleError.invalid("scratch format 6")) { try ScratchTexture(texture(1, 1, 6)) }
-        #expect(Set(ScratchTexture.Format.allCases.map(FlowScratchTexture.code(of:))).count == ScratchTexture.Format.allCases.count)
+        #expect(TextureFormat.allCases.map(\.abiCode) == Array(FLOW_TEXTURE_FORMAT_R16F...FLOW_TEXTURE_FORMAT_RGBA32F))
     }
 
     @Test func setQualityReachesTheNode() async throws {
@@ -263,7 +263,7 @@ struct NativeDisplayNodeTests {
         let broken = try #require(registrar.node("com.example.synthetic.broken") as? any Metal4ShaderNode)
         let failure = NativeModuleError.prepareFailed("broken on purpose (failed)")
         #expect(throws: failure) { try broken.prepare(device: device) }
-        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
         #expect(throws: failure) { try broken.configure(input: spec, context: NodeContext(hook: .main, scaledSize: spec.texture.size)) }
         #expect(throws: failure) { try broken.prepare(device: device) }
         #expect(fixture.counter("broken_prepare") == 1)
@@ -395,7 +395,7 @@ extension NativeDisplayNodeTests {
         let node = try stub.node()
         let failure = NativeModuleError.prepareFailed("\(reason) (failed)")
         #expect(throws: failure) { try node.prepare(device: device) }
-        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm))
+        let spec = NodeSpec(texture: TextureSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .r16Float))
         #expect(throws: failure) { try node.configure(input: spec, context: NodeContext(hook: .scaled, scaledSize: spec.texture.size)) }
         #expect(throws: failure) { try node.prepare(device: device) }
         #expect(stub.prepares.load(ordering: .relaxed) == 1)

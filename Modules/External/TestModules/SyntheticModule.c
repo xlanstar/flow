@@ -18,11 +18,11 @@
 // library lacks with TEST_SAMPLER_NO_FUNCTION; inversion makes broken nodes for label b with TEST_LABEL_B_BREAKS, and
 // fails for it with TEST_LABEL_B_FAILS; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
 // TEST_INVERT_ONLY, only invert, whose configure fails with TEST_INVERT_LEFT_OUT and returns an output Flow refuses with
-// TEST_INVERT_EMPTY_OUTPUT, and whose encode allocates with TEST_INVERT_ALLOCATES, writes nothing with
-// TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with TEST_INVERT_BARRIERS, and never returns without Metal's validation
-// with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never releases it, so
-// FlowModule.destroy never runs; TEST_WRITES_STORAGE makes activate write a file into its storage directory, failing if
-// it cannot.
+// TEST_INVERT_EMPTY_OUTPUT or TEST_INVERT_ONE_CHANNEL, and whose encode allocates with TEST_INVERT_ALLOCATES, writes
+// nothing with TEST_INVERT_SKIPS_OUTPUT, ends with a barrier with TEST_INVERT_BARRIERS, and never returns without
+// Metal's validation with TEST_INVERT_HANGS_UNVALIDATED; TEST_LEAK_REF makes a FlowRef in activate and never releases
+// it, so FlowModule.destroy never runs; TEST_WRITES_STORAGE makes activate write a file into its storage directory,
+// failing if it cannot.
 #include "flow_module.h"
 #ifdef TEST_NODE
 #include "SyntheticNode.h"

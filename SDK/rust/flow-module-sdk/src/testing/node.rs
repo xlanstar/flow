@@ -4,7 +4,7 @@ use crate::error::{ErrorCode, ModuleError};
 use crate::frame::StreamSpec;
 use crate::host::Capability;
 use crate::media::{PixelSize, VideoPixelFormat};
-use crate::node::{NodeContext, NodeDescriptor, NodeSpec, NodeTextures, ScratchFormat, ScratchTexture};
+use crate::node::{NodeContext, NodeDescriptor, NodeSpec, NodeTextures, ScratchTexture, TextureFormat};
 use crate::node_type::{
     NodeArguments, NodeGraph, NodeParameter, arguments_json, normalize, parameters_from_json, parameters_problem,
 };
@@ -117,12 +117,21 @@ impl TestDisplayNode {
         let scratch = unsafe { slice(textures.scratch, textures.scratch_count) }.iter().map(
             |texture| -> Result<_, ModuleError> {
                 let texture = unsafe { FlowScratchTexture::read(*texture) };
-                let format = ScratchFormat::from_raw(texture.format)
+                let format = TextureFormat::from_raw(texture.format.into())
                     .ok_or_else(|| ModuleError::failed(format!("scratch format {}", texture.format)))?;
                 Ok(ScratchTexture { size: PixelSize { width: texture.width, height: texture.height }, format })
             },
         );
-        Ok(NodeTextures { output: NodeSpec::from_flow(output)?, scratch: scratch.collect::<Result<_, _>>()?, state })
+        let output = NodeSpec::from_flow(output)?;
+        let hook = self.descriptor.hook;
+        if self.descriptor.saved_texture.is_none() && !output.pixel_format.holds_picture(hook) {
+            // Flow leaves such a node out of the plan.
+            let format = output.pixel_format;
+            return Err(ModuleError::failed(format!(
+                "writes {format:?}, which lacks channels of the picture at {hook:?}"
+            )));
+        }
+        Ok(NodeTextures { output, scratch: scratch.collect::<Result<_, _>>()?, state })
     }
 
     pub fn set_quality(&self, level: u32) {

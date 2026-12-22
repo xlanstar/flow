@@ -102,7 +102,7 @@ struct DisplayNodeTests {
     // MARK: configure
 
     @Test func configureAsksForTheOutputAndScratchTextures() throws {
-        let input = NodeSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .bgra8Unorm, offset: SIMD2(0, 0.125))
+        let input = NodeSpec(size: PixelSize(width: 640, height: 360), pixelFormat: .rgba32Float, offset: SIMD2(0, 0.125))
         let context = NodeContext(hook: .scaled, scaledSize: PixelSize(width: 1280, height: 720))
         let textures = try node("probe").configure(input: input, context: context)
         #expect(textures == NodeTextures(
@@ -120,7 +120,7 @@ struct DisplayNodeTests {
     }
 
     @Test func resourcesComeFromTheHost() throws {
-        let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .bgra8Unorm)
+        let input = NodeSpec(size: PixelSize(width: 2, height: 2), pixelFormat: .rgba32Float)
         let context = NodeContext(hook: .main, scaledSize: input.size)
         #expect(try node("invert").configure(input: input, context: context) == NodeTextures(output: input))
 
@@ -140,7 +140,7 @@ struct DisplayNodeTests {
                 "array": .array([.int(1), .string("a")]), "object": .object(["width": .int(7), "height": .int(9)]),
             ],
             sourcePeak: 1000,
-            bindings: ["MAIN": NodeSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rgb10a2Unorm, offset: SIMD2(0.5, -0.25))]
+            bindings: ["MAIN": NodeSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rg16Float, offset: SIMD2(0.5, -0.25))]
         )
         #expect(try NodeContext(json: context.abiJSON) == context)
         #expect(PropertyValue.int(2).double == 2)
@@ -149,8 +149,8 @@ struct DisplayNodeTests {
     /// As configure fills them and Flow reads them; more than Flow has room for fails, as with a Flow that has none.
     @Test(arguments: [2, 0]) func scratchTexturesRoundTrip(capacity: Int) throws {
         let textures = NodeTextures(
-            output: NodeSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .bgra8Unorm),
-            scratch: ScratchTexture.Format.allCases.prefix(2).map { ScratchTexture(size: PixelSize(width: 3, height: 1), format: $0) }
+            output: NodeSpec(size: PixelSize(width: 4, height: 2), pixelFormat: .rgba32Float),
+            scratch: TextureFormat.allCases.prefix(2).map { ScratchTexture(size: PixelSize(width: 3, height: 1), format: $0) }
         )
         var output = FlowNodeSpec.empty()
         var scratch = [FlowScratchTexture](repeating: .empty(), count: capacity)
@@ -171,7 +171,7 @@ struct DisplayNodeTests {
                 }
             }
         }
-        #expect(ScratchTexture.Format.allCases.allSatisfy { ScratchTexture.Format(abiCode: $0.abiCode) == $0 })
+        #expect(TextureFormat.allCases.allSatisfy { TextureFormat(abiCode: $0.abiCode) == $0 })
     }
 
     /// `state` goes to Flow retained only when both sides list `.displayNodeState`, and `state_release` lets go of it.
@@ -183,7 +183,7 @@ struct DisplayNodeTests {
         var flow = FlowNodeTextures.empty()
         try withUnsafeMutablePointer(to: &output) { output in
             flow.output = output
-            try NodeTextures(output: NodeSpec(size: PixelSize(width: 1, height: 1), pixelFormat: .bgra8Unorm), state: state)
+            try NodeTextures(output: NodeSpec(size: PixelSize(width: 1, height: 1), pixelFormat: .rgba32Float), state: state)
                 .write(to: &flow, passesState: passesState)
         }
         state = nil

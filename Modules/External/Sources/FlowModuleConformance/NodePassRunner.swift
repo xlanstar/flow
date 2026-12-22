@@ -176,22 +176,38 @@ final class NodePassRunner {
         guard event.wait(untilSignaledValue: submitted, timeoutMS: 5000) else { throw RunnerError.timedOut }
     }
 
-    /// What `node` returns at `hook` for a 64 × 64 `rgba16Float` input scaled to 128 × 128, its bindings of the input's
-    /// spec; `nil` if it fails, by which a node leaves itself out of the plan. Throws for a return outside the ABI.
+    /// A 64 × 64 picture in the format a node at `hook` reads: a decoded plane has only its channels.
+    private static func input(at hook: Hook) -> TextureSpec {
+        let format: TextureFormat = switch hook.plane {
+        case .luma, .alpha: .r16Float
+        case .chroma: .rg16Float
+        case .rgb, .xyz, nil: .rgba16Float
+        }
+        return TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: format)
+    }
+
+    /// What `node` returns at `hook` for `input(at:)` scaled to 128 × 128, its bindings of the input's spec; `nil` if it
+    /// fails, by which a node leaves itself out of the plan. Throws for a return outside the ABI, or an output format for
+    /// which Flow leaves the node out.
     static func configure(_ node: any ShaderNode, hook: Hook) throws -> NodeTextures? {
-        let input = NodeSpec(texture: TextureSpec(size: PixelSize(width: 64, height: 64), pixelFormat: .rgba16Float))
+        let input = NodeSpec(texture: input(at: hook))
         let bindings = Dictionary(node.descriptor.bindings.map { ($0, input) }) { first, _ in first }
         let context = NodeContext(hook: hook, scaledSize: PixelSize(width: 128, height: 128), bindings: bindings)
         do {
-            return try node.configure(input: input, context: context)
+            let textures = try node.configure(input: input, context: context)
+            let format = textures.output.texture.pixelFormat
+            guard node.descriptor.savedTexture != nil || format.channelCount >= input.texture.pixelFormat.channelCount else {
+                throw NodeFrameError("configure returned \(format), which lacks channels of the picture at \(hook)")
+            }
+            return textures
         } catch NativeModuleError.failed {
             return nil
         }
     }
 
     /// Configures `node` as `configure`, prepares it, and encodes a frame as Flow does, with the scratch textures it asks
-    /// for, a sampler in a kernel of `samplerPipeline`; throws if the GPU reports an error, an `rgba16Float` output is left
-    /// partly unwritten, or, if `countsAllocations`, a second encode in the same encoder (a sampler's, of its uniforms)
+    /// for, a sampler in a kernel of `samplerPipeline`; throws if the GPU reports an error, the output is left partly
+    /// unwritten, or, if `countsAllocations`, a second encode in the same encoder (a sampler's, of its uniforms)
     /// allocates on this thread. Does nothing for a node that leaves itself out.
     func encodeFrame(_ node: any ShaderNode, hook: Hook, countsAllocations: Bool) throws {
         guard let textures = try Self.configure(node, hook: hook) else { return }
@@ -200,11 +216,10 @@ final class NodePassRunner {
         let samplerState = try sampler.map(samplerPipeline)
         try shader?.prepare(device: device)
         let residencySet = shader?.residencySet ?? sampler?.residencySet
-        let input = try texture(width: 64, height: 64, pixelFormat: .rgba16Float, fill: Float16(0.5).bitPattern)
+        let input = try texture(Self.input(at: hook), fill: Float16(0.5).bitPattern)
         let spec = textures.output.texture
-        let isFloat = spec.pixelFormat == .rgba16Float
         // NaN, which a shader that writes the pixel replaces.
-        let output = try texture(width: spec.size.width, height: spec.size.height, pixelFormat: Self.pixelFormat(spec.pixelFormat), fill: 0x7E00)
+        let output = try texture(spec, fill: 0xFFFF)
         let scratch = try textures.scratch.map { scratch in
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: Self.pixelFormat(scratch.format), width: scratch.size.width, height: scratch.size.height, mipmapped: false
@@ -235,7 +250,7 @@ final class NodePassRunner {
         queue.commit([commandBuffer], options: options)
         guard done.wait(timeout: .now() + 5) == .success else { throw RunnerError.timedOut }
         if let error = error.withLock({ $0 }) { throw NodeFrameError("the GPU failed: \(error)") }
-        if isFloat, pixels16(of: output).contains(where: \.isNaN) { throw NodeFrameError("encode did not write all of pass.output") }
+        if holdsNaN(output, spec) { throw NodeFrameError("encode did not write all of pass.output") }
 
         guard countsAllocations else { return }
         encoder = try begin(textures: [input, output] + scratch, residencySet: residencySet)
@@ -255,37 +270,42 @@ final class NodePassRunner {
         if allocations > 0 { throw NodeFrameError("encode allocated \(allocations) times on the Render thread, which must not allocate") }
     }
 
-    private func texture(width: Int, height: Int, pixelFormat: MTLPixelFormat, fill: UInt16) throws -> any MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixelFormat, width: width, height: height, mipmapped: false)
+    /// A shared texture whose every two bytes are `fill`: a `Float16`, or NaN in any format with every bit set.
+    private func texture(_ spec: TextureSpec, fill: UInt16) throws -> any MTLTexture {
+        let (width, height) = (spec.size.width, spec.size.height)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.pixelFormat(spec.pixelFormat), width: width, height: height, mipmapped: false
+        )
         descriptor.usage = [.shaderRead, .shaderWrite]
         descriptor.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: descriptor) else { throw RunnerError.texture }
-        if pixelFormat == .rgba16Float {
-            let values = [UInt16](repeating: fill, count: width * height * 4)
-            texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: values, bytesPerRow: width * 8)
-        }
+        let values = [UInt16](repeating: fill, count: spec.size.area * spec.pixelFormat.bytesPerPixel / 2)
+        texture.replace(
+            region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: values, bytesPerRow: width * spec.pixelFormat.bytesPerPixel
+        )
         return texture
     }
 
-    private func pixels16(of texture: any MTLTexture) -> [Float16] {
-        var values = [Float16](repeating: 0, count: texture.width * texture.height * 4)
-        values.withUnsafeMutableBytes { bytes in
-            guard let address = bytes.baseAddress else { return }
-            texture.getBytes(address, bytesPerRow: texture.width * 8, from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+    /// Whether `texture`, of `spec`, still holds NaN.
+    private func holdsNaN(_ texture: any MTLTexture, _ spec: TextureSpec) -> Bool {
+        func holdsNaN<Channel: BinaryFloatingPoint>(_: Channel.Type) -> Bool {
+            var values = [Channel](repeating: 0, count: spec.size.area * spec.pixelFormat.bytesPerPixel / MemoryLayout<Channel>.size)
+            values.withUnsafeMutableBytes { bytes in
+                guard let address = bytes.baseAddress else { return }
+                texture.getBytes(
+                    address, bytesPerRow: spec.size.width * spec.pixelFormat.bytesPerPixel,
+                    from: MTLRegionMake2D(0, 0, spec.size.width, spec.size.height), mipmapLevel: 0
+                )
+            }
+            return values.contains(where: \.isNaN)
         }
-        return values
+        return switch spec.pixelFormat {
+        case .r16Float, .rg16Float, .rgba16Float: holdsNaN(Float16.self)
+        case .r32Float, .rg32Float, .rgba32Float: holdsNaN(Float.self)
+        }
     }
 
-    private static func pixelFormat(_ format: DisplayPixelFormat) -> MTLPixelFormat {
-        switch format {
-        case .bgra8Unorm: .bgra8Unorm
-        case .rgb10a2Unorm: .rgb10a2Unorm
-        case .bgr10a2Unorm: .bgr10a2Unorm
-        case .rgba16Float: .rgba16Float
-        }
-    }
-
-    private static func pixelFormat(_ format: ScratchTexture.Format) -> MTLPixelFormat {
+    private static func pixelFormat(_ format: TextureFormat) -> MTLPixelFormat {
         switch format {
         case .r16Float: .r16Float
         case .rg16Float: .rg16Float

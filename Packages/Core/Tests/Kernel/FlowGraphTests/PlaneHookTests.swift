@@ -79,6 +79,73 @@ struct PlaneHookTests {
         #expect(Self.sourceSteps(plan)?.steps.chromaUpsample == nil)
     }
 
+    @Test("A plane's nodes and merges have only its channels, of which every texture costs memory and bandwidth")
+    func planeFormats() throws {
+        let nodes = [StubNode("luma", at: .plane(.luma)), StubNode("chroma", at: .planeScaled(.chroma), bindings: [.luma])]
+        let compiled = try Self.compile(nodes)
+        let scaled2 = DisplayTextureName("CHROMA_SCALED2")
+        #expect(compiled.plan.textures.map(\.name) == [.luma, .chromaScaled, scaled2])
+        #expect(compiled.plan.textures.map(\.pixelFormat) == [.r16Float, .rg16Float, .rg16Float])
+        let (luma, chroma) = (Self.source.area * 2, Self.source.area * 4)
+        #expect(compiled.cost.textureBytesPeak == luma + 2 * chroma)
+        #expect(compiled.cost.bytesWrittenPerFrame == luma + 2 * chroma + DisplayNodeTests.output.area * 4)
+        // The decoded luma and chroma, what the chroma node reads, and what the conversion reads.
+        #expect(compiled.cost.bytesReadPerFrame == Self.source.area + Self.chroma.area * 2 + (luma + chroma) * 2)
+
+        let merged = try Self.compile([StubNode("chroma", at: .plane(.chroma))], input: Self.input(.yuv420p)).plan
+        #expect(merged.textures.map(\.pixelFormat) == [.rg16Float, .rg16Float])
+        let native = try Self.compile([StubNode("deband", at: .native)]).plan
+        #expect(native.textures.map(\.pixelFormat) == [.rgba16Float, .rgba16Float])
+    }
+
+    @Test("A format without every channel of the picture leaves the node out, unless it saves a texture", arguments: [
+        (Hook.plane(.luma), [TextureFormat]()),
+        (.plane(.chroma), [.r16Float, .r32Float]),
+        (.planeScaled(.chroma), [.r16Float, .r32Float]),
+        (.native, [.r16Float, .rg16Float, .r32Float, .rg32Float]),
+        (.main, [.r16Float, .rg16Float, .r32Float, .rg32Float]),
+        (.output, [.r16Float, .rg16Float, .r32Float, .rg32Float]),
+    ])
+    func formatsHoldThePicture(hook: Hook, refused: [TextureFormat]) throws {
+        for format in TextureFormat.allCases {
+            func node(savedTexture: DisplayTextureName? = nil) -> StubNode {
+                StubNode("node", at: hook, savedTexture: savedTexture) { input, _ in
+                    NodeSpec(texture: TextureSpec(size: input.texture.size, pixelFormat: format), transform: input.transform)
+                }
+            }
+            let compiled = try Self.compile([node()])
+            if refused.contains(format) {
+                let channels = hook.plane == .chroma ? 2 : 3
+                #expect(compiled.skipped.map(\.reason) == ["writes \(format), but the picture at \(hook) has \(channels) channels"])
+                #expect(!compiled.plan.passes.contains { if case .node = $0 { true } else { false } })
+            } else {
+                #expect(compiled.skipped.isEmpty)
+                #expect(compiled.nodes.count == 1)
+            }
+            let saved = try Self.compile([node(savedTexture: DisplayTextureName("STATISTICS"))])
+            #expect(saved.skipped.isEmpty)
+            #expect(saved.plan.texture(DisplayTextureName("STATISTICS"))?.pixelFormat == format)
+        }
+    }
+
+    @Test("A plane's nodes and bindings read it in its channels, decoded or not")
+    func planeInputFormats() throws {
+        let doubled = PixelSize(width: 3840, height: 2160)
+        func node(_ id: String, at hook: Hook, reads expected: TextureFormat, output: PixelSize) -> StubNode {
+            StubNode(id, at: hook, bindings: hook == .plane(.luma) ? [] : [.luma]) { input, context in
+                let isLuma = hook == .plane(.luma) || context.bindings[.luma]?.texture == TextureSpec(size: doubled, pixelFormat: .r16Float)
+                guard input.texture.pixelFormat == expected, isLuma else { throw StubNode.Failure() }
+                return NodeSpec(texture: TextureSpec(size: output, pixelFormat: expected))
+            }
+        }
+        let compiled = try Self.compile([
+            node("luma", at: .plane(.luma), reads: .r16Float, output: doubled),
+            node("chroma", at: .plane(.chroma), reads: .rg16Float, output: Self.chroma),
+            node("main", at: .main, reads: .rgba16Float, output: doubled),
+        ])
+        #expect(compiled.skipped.isEmpty)
+    }
+
     @Test("Cb and Cr in two planes merge into one texture, only for a chroma node or binding", arguments: [
         VideoPixelFormat.yuv420p, .yuv444p10,
     ])

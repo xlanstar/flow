@@ -1,0 +1,154 @@
+{
+  "cost": {
+    "bytesReadPerFrame": 17625600,
+    "bytesWrittenPerFrame": 14054400,
+    "passCount": 4,
+    "textureBytesPeak": 10368000
+  },
+  "geometry": {
+    "destination": {
+      "height": 720,
+      "width": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "displaySize": {
+      "height": 1080,
+      "width": 1920
+    },
+    "mirrored": false,
+    "rotation": 0
+  },
+  "output": {
+    "color": {
+      "dynamicRange": "standard",
+      "primaries": "bt709",
+      "toneMapping": "none",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "bgra8Unorm",
+    "size": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "passes": [
+    {
+      "node": {
+        "input": "PLANE0",
+        "node": {
+          "id": "luma",
+          "index": 0,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.LUMA"
+      }
+    },
+    {
+      "node": {
+        "input": "LUMA",
+        "node": {
+          "id": "statistics",
+          "index": 1,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.STATISTICS"
+      }
+    },
+    {
+      "node": {
+        "bindings": ["STATISTICS"],
+        "input": "PLANE1",
+        "node": {
+          "id": "chroma",
+          "index": 2,
+          "isSampler": false,
+          "readsInput": true
+        },
+        "output": "texture.CHROMA"
+      }
+    },
+    {
+      "fused": {
+        "dither": {
+          "bitDepth": 8
+        },
+        "fetch": {
+          "sourceTextures": {
+            ".0": {
+              "chromaUpsample": {
+                "location": "left",
+                "subsampling": "yuv420"
+              },
+              "yuvToRGB": {
+                "bitDepth": 8,
+                "matrix": "bt709",
+                "range": "limited"
+              }
+            },
+            "planes": {
+              "separate": {
+                "chroma": "CHROMA",
+                "luma": "LUMA"
+              }
+            }
+          }
+        },
+        "output": "target",
+        "scale": true
+      }
+    }
+  ],
+  "source": {
+    "color": {
+      "chromaLocation": "left",
+      "matrix": "bt709",
+      "primaries": "bt709",
+      "range": "limited",
+      "transfer": "bt709"
+    },
+    "pixelFormat": "nv12",
+    "size": {
+      "height": 1080,
+      "width": 1920
+    }
+  },
+  "textures": [
+    {
+      "name": "LUMA",
+      "pixelFormat": "r16Float",
+      "size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "STATISTICS",
+      "pixelFormat": "r16Float",
+      "size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "transform": {
+        "offset": [0, 0]
+      }
+    },
+    {
+      "name": "CHROMA",
+      "pixelFormat": "rg16Float",
+      "size": {
+        "height": 540,
+        "width": 960
+      },
+      "transform": {
+        "offset": [-0.00026041666666666666, 0]
+      }
+    }
+  ],
+  "writesOutput": false
+}
