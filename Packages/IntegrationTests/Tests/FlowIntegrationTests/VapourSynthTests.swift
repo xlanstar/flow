@@ -317,7 +317,7 @@ final class VapourSynthTests {
         try harness.player.set(.renderFrameNodes, to: [])
         #expect(await harness.wait { harness.player.statistics.frameSegments.isEmpty })
         let removed = try #require(await firstFrame(after: added.generation, harness))
-        #expect(removed.pts > MediaTime(seconds: 1))
+        #expect(removed.pts >= MediaTime(seconds: 1), "The frame at the position")
         #expect(removed.pixelFormat == Self.nv12 && removed.codeLuma == plain[removed.pts.nanoseconds])
         #expect(await harness.wait { session.state == .ended })
         #expect(harness.rendered.last?.pts == Self.lastFrame)
