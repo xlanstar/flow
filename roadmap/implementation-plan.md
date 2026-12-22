@@ -48,7 +48,7 @@
         9. **凍結 ABI 1**：處理第 8 步記下的項目（Rust SDK：整數常數為無型別的 `#define`，綁定須各自對應所填欄位的型別，如 `FLOW_CHROMA_*` 為 `uint8_t`、`FLOW_TRACK_*` 為 `int32_t`；`passthrough_format` 的 `output->passthrough` 須有效到 `destroy`，SDK 只得為每個名稱保留一份）；`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數、場序與時間格線（`FlowVideoFormat.field_order`、`time_grid`，`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行，外部 demuxer 沒有 `timeGrid`）後凍結，各 SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
     - 官方模組（`github.com/xlanstar/flow-modules`，設計見[官方模組](architecture.md#官方模組)）：依序進行；第 1～4 步在凍結 ABI 1 之前完成，發現的 SDK 問題記到「第三方模組」第 9 步。
         1. **建立 repository**：本機已建立並含歷史，尚未推送；CI 對 Flow 的 `main` 建置，故先推送 Flow。
-        2. **Anime4K**（`dev.lanstar.anime4k`）：已完成，官方 12 種組合為一個節點類型的 `mode` 與 `quality`；未在 Flow.app 實際播放。
+        2. **Anime4K**（`dev.lanstar.anime4k`）：已完成，官方 12 種組合為一個節點類型的 `mode` 與 `quality`；CNN 分橫帶執行、每個執行緒以 Winograd 一次算兩列，中間紋理在 1080p 放大到 2160p 為 17～40 MB。未在 Flow.app 實際播放。
         3. **CI**：已完成（`scripts/check.sh`，CI 與本機共用），未在 GitHub 執行過；SDK 0.3.0 發行後在 matrix 加上已發行的 SDK。
         4. **發布**：待 Flow 與 SDK 發行新版（0.1.0 沒有 Display 節點），之後發 release 並加入 `community/modules.json`；同時在清單與官網標示官方模組。
         5. **ArtCNN**（`dev.lanstar.artcnn`）：已完成，C4F16、C4F32 與其 DS、DN；1080p 放大到 2160p 在 M4 Max 每幀 2.8 ms、11.5 ms。未在 Flow.app 實際播放，也未在其他晶片量測。
