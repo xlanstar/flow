@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// A `.file` parameter: a picker of the files imported for it and, where the module registered an importer, Import…
 /// and dropping a file on the row. Only here: MCP, the CLI, and `flow://` name imported files but import none.
 struct NodeFileParameterPicker: View {
-    @Bindable var editor: FrameNodeEditor
+    @Bindable var editor: NodeListEditor
     let index: Int
     let parameter: NodeParameter
     let extensions: [String]

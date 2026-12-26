@@ -2,11 +2,13 @@ import FlowModuleUI
 import FlowPlayerAPI
 import SwiftUI
 
-/// An entry of `render.frame-nodes`; selected, its parameters show under it, or without any it highlights
+/// An entry of a node list; selected, its parameters show under it, or without any it highlights
 /// (`SelectableRow`). Moves up and down through VoiceOver and the context menu too.
-struct FrameNodeRow: View {
-    @Bindable var editor: FrameNodeEditor
+struct NodeRow: View {
+    @Bindable var editor: NodeListEditor
     let index: Int
+    /// Of the imported file behind its type, e.g. a shader's `//!HOOK`s.
+    let tags: [String]
     let catalog: (any ModuleViewCatalog)?
 
     var body: some View {
@@ -17,7 +19,7 @@ struct FrameNodeRow: View {
                 NodeParameterControl(editor: editor, index: index, parameter: parameter, catalog: catalog)
             }
         } label: {
-            FrameNodeRowLabel(editor: editor, index: index, type: type)
+            NodeRowLabel(editor: editor, index: index, type: type, tags: tags)
         }
         .contextMenu {
             moveUp

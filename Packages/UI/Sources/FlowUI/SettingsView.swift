@@ -112,15 +112,15 @@ public struct SettingsView: View {
     }
 
     private var offersProcessing: Bool {
-        model.player.value(of: .renderNodeTypes).contains { $0.graph == .frame } || moduleViews?.fileLists.isEmpty == false
+        ProcessingSettingsPane.isOffered(model: model, catalog: moduleViews)
     }
 
     private var modulePanes: [SettingsPane] {
         moduleViews?.views(at: .tab).map { .module($0.id) } ?? []
     }
 
-    /// A module page closes with its module, or was saved before the module went away; Processing closes once no
-    /// module offers node types or user shaders.
+    /// A module page closes with its module, or was saved before the module went away; Processing closes once it
+    /// has nothing to show (`ProcessingSettingsPane.isOffered`).
     private func showAvailablePane() {
         if !sidebarPanes.contains(selection) {
             selection = .general

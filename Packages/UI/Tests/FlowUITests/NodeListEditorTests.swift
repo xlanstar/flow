@@ -8,19 +8,29 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The Processing page edits `render.frame-nodes` in settings.json, offering the types of `render.node-types`.
+/// The Processing page edits `render.frame-nodes` and `render.display-nodes` in settings.json, offering the types of
+/// `render.node-types`.
 @MainActor
-final class FrameNodeEditorTests {
+final class NodeListEditorTests {
     static let strength = NodeParameter(name: "strength", title: "Strength", kind: .number(0...1, isInteger: false), defaultValue: .double(0.5))
     static let radius = NodeParameter(name: "radius", title: "Radius", kind: .number(1...8, isInteger: true), defaultValue: .int(2))
     static let sharp = NodeParameter(name: "sharp", title: "Sharp", kind: .bool, defaultValue: .bool(false))
     static let mode = NodeParameter(name: "mode", title: "Mode", kind: .choice(["fast", "best"]), defaultValue: .string("fast"))
     static let script = NodeParameter(name: "script", title: "Script", kind: .file(extensions: ["vpy"]), defaultValue: .string(""))
-    static let blur = PlayerNodeType(id: "blur", title: "Blur", runtime: "mock-frame", parameters: [strength, radius, sharp, mode])
-    static let denoise = PlayerNodeType(id: "denoise", title: "Denoise", runtime: "other")
-    static let vs = PlayerNodeType(id: "vs", title: "Script", runtime: "mock-frame", parameters: [script], files: ["script": ["a.vpy"]])
+    static let blur = PlayerNodeType(id: "blur", title: "Blur", runtime: "mock-frame", module: "dev.blur", parameters: [strength, radius, sharp, mode])
+    static let denoise = PlayerNodeType(id: "denoise", title: "Denoise", runtime: "other", module: "dev.quiet")
+    static let vs = PlayerNodeType(
+        id: "vs", title: "Script", runtime: "mock-frame", module: "dev.blur", parameters: [script], files: ["script": ["a.vpy"]]
+    )
+    /// As a third-party module's: its id starts with the module's.
+    static let upscale = PlayerNodeType(id: "dev.up.scale", title: "Upscale", runtime: "metal4", module: "dev.up", graph: .display, parameters: [mode])
+    static let modules = [
+        PlayerModule(id: "dev.blur", name: "Blur Pack", isDisabled: false, isActive: true),
+        PlayerModule(id: "dev.quiet", name: "Quiet", isDisabled: false, isActive: true),
+        PlayerModule(id: "dev.up", name: "Up", version: "1.0.0", isDisabled: false, isActive: true),
+    ]
 
-    let directory = URL.temporaryDirectory.appending(path: "FlowFrameNodeEditorTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let directory = URL.temporaryDirectory.appending(path: "FlowNodeListEditorTests-\(UUID().uuidString)", directoryHint: .isDirectory)
     let controller = PlayerController(vocabulary: .flowUI)
     lazy var settings = SettingsFile(directory: directory, sink: controller)
     var fileURL: URL { directory.appending(path: "settings.json") }
@@ -29,13 +39,15 @@ final class FrameNodeEditorTests {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// An editor of `nodes` in settings.json, offering `types`.
-    func start(_ nodes: String = "[]", types: [PlayerNodeType] = [blur, denoise, vs]) throws -> FrameNodeEditor {
+    /// An editor of `nodes`, the list of `graph` in settings.json, offering `types`.
+    func start(_ nodes: String = "[]", types: [PlayerNodeType] = [blur, denoise, vs], graph: NodeGraph = .frame) throws -> NodeListEditor {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try #"{"render.frame-nodes": \#(nodes)}"#.write(to: fileURL, atomically: true, encoding: .utf8)
+        try #"{"\#(NodeListEditor.name(of: graph))": \#(nodes)}"#.write(to: fileURL, atomically: true, encoding: .utf8)
         controller.publish(.renderNodeTypes, types)
+        try controller.makeRegistrar(owner: "modules").register(PropertyDescriptor(.modulesList, default: [], readOnly: true, summary: ""))
+        controller.publish(.modulesList, Self.modules)
         settings.start()
-        return FrameNodeEditor(model: SettingsModel(settings: settings, player: controller))
+        return NodeListEditor(model: SettingsModel(settings: settings, player: controller), graph: graph)
     }
 
     /// The types of the entries in the player, in order.
@@ -43,29 +55,46 @@ final class FrameNodeEditorTests {
         controller.value(of: .renderFrameNodes).compactMap { String(propertyValue: $0["type"] ?? .null) }
     }
 
-    @Test func typesGroupByRuntimeInOrder() throws {
-        let editor = try start()
-        #expect(editor.typesByRuntime.map(\.runtime) == ["mock-frame", "other"])
-        #expect(editor.typesByRuntime.map { $0.types.map(\.id) } == [["blur", "vs"], ["denoise"]])
+    @Test func typesGroupByModuleInOrder() throws {
+        let editor = try start(types: [Self.blur, Self.denoise, Self.upscale, Self.vs])
+        #expect(editor.addableTypes.map(\.source) == ["Blur Pack", "Quiet"], "Titled by the modules' names; the other graph's left out")
+        #expect(editor.addableTypes.map { $0.types.map(\.id) } == [["blur", "vs"], ["denoise"]])
     }
 
     /// A type a module writes itself, as SVP's, is not offered, while its entries still show.
     @Test func typesLeaveOutUnaddable() throws {
         let svp = PlayerNodeType(id: "svp", title: "SVP", runtime: "other", isAddable: false)
         let editor = try start(#"[{"type": "svp"}]"#, types: [Self.blur, svp])
-        #expect(editor.typesByRuntime.map { $0.types.map(\.id) } == [["blur"]])
+        #expect(editor.addableTypes.map { $0.types.map(\.id) } == [["blur"]])
         #expect(editor.type(at: 0) == svp)
     }
 
-    /// A Display type's entry would be left out of this list, e.g. an imported shader's.
-    @Test func typesLeaveOutDisplayTypes() throws {
-        let shader = PlayerNodeType(id: "user-shader.a.glsl", title: "a.glsl", runtime: "mock-frame", graph: .display)
-        let editor = try start(types: [Self.blur, shader])
-        #expect(editor.frameTypes == [Self.blur])
-        #expect(editor.typesByRuntime.map { $0.types.map(\.id) } == [["blur"]])
-        let search = SettingsSearch(model: editor.model, catalog: nil, locale: Locale(identifier: "en"))
-        #expect(search.results(for: "a.glsl", in: [.processing]) == [])
-        #expect(search.results(for: "Blur", in: [.processing])?.first?.matches == ["Blur"])
+    /// Display types go in the other list, any number of times each with its own parameters.
+    @Test func displayListTakesDisplayTypes() throws {
+        let editor = try start(#"[{"type": "dev.up.scale", "bypass": false, "mode": "best"}]"#, types: [Self.blur, Self.upscale], graph: .display)
+        #expect(editor.addableTypes.map { $0.types.map(\.id) } == [["dev.up.scale"]])
+        editor.add(Self.upscale)
+        editor[string: 1, parameter: "mode"] = "best"
+        editor[string: 0, parameter: "mode"] = "fast"
+        #expect(controller.value(of: .renderDisplayNodes) == [
+            ["type": .string("dev.up.scale"), "bypass": .bool(false), "mode": .string("fast")],
+            ["type": .string("dev.up.scale"), "bypass": .bool(false), "mode": .string("best")],
+        ])
+        #expect(controller.value(of: .renderFrameNodes).isEmpty)
+    }
+
+    /// The list shows while a module offers types for it, or entries wait for one that does.
+    @Test func offeredWithTypesOrEntries() throws {
+        let editor = try start(#"[{"type": "gone"}]"#, types: [])
+        #expect(editor.isOffered)
+        #expect(ProcessingSettingsPane.isOffered(model: editor.model, catalog: nil))
+        editor.remove(at: 0)
+        #expect(!editor.isOffered)
+        #expect(!ProcessingSettingsPane.isOffered(model: editor.model, catalog: nil))
+        controller.publish(.renderNodeTypes, [Self.upscale])
+        #expect(!editor.isOffered, "The other list's")
+        #expect(NodeListEditor(model: editor.model, graph: .display).isOffered)
+        #expect(ProcessingSettingsPane.isOffered(model: editor.model, catalog: nil))
     }
 
     @Test func addAppendsDefaultsAndSelects() throws {
@@ -117,9 +146,11 @@ final class FrameNodeEditorTests {
         #expect(playerTypes == ["vs", "blur", "denoise"])
     }
 
-    @Test func bypassAndParametersWriteAtOnce() throws {
+    /// Off, an entry keeps its place and parameters.
+    @Test func turningOffAndParametersWriteAtOnce() throws {
         let editor = try start(#"[{"type": "blur"}]"#)
-        editor[isBypassed: 0] = true
+        #expect(editor[isOn: 0])
+        editor[isOn: 0] = false
         editor[flag: 0, parameter: "sharp"] = true
         editor[string: 0, parameter: "mode"] = "best"
         #expect(controller.value(of: .renderFrameNodes) == [
@@ -148,7 +179,7 @@ final class FrameNodeEditorTests {
     @Test func editsWhileASliderMovesKeepBoth() async throws {
         let editor = try start(#"[{"type": "blur"}]"#)
         editor[number: 0, parameter: "radius"] = 4
-        editor[isBypassed: 0] = true
+        editor[isOn: 0] = false
         try await #require(editor.model.sliderWrite).value
         #expect(controller.value(of: .renderFrameNodes).first?["radius"] == .int(4))
         #expect(controller.value(of: .renderFrameNodes).first?["bypass"] == .bool(true))
@@ -158,12 +189,14 @@ final class FrameNodeEditorTests {
         let editor = try start(#"[{"type": "gone", "level": 3}, {"type": "blur"}]"#)
         #expect(editor.type(at: 0) == nil)
         #expect(editor.typeID(at: 0) == "gone")
-        editor[isBypassed: 0] = true
+        editor[isOn: 0] = false
         #expect(controller.value(of: .renderFrameNodes).first == ["type": .string("gone"), "level": .int(3), "bypass": .bool(true)])
     }
 
-    @Test func choicesAndFilesKeepAValueNotOffered() throws {
-        let editor = try start(#"[{"type": "blur", "mode": "fast"}, {"type": "vs", "script": "old.vpy"}]"#)
+    /// A file no longer imported shows, as playback says it is missing; a choice not offered plays as the default.
+    @Test func pickersShowWhatPlays() throws {
+        let editor = try start(#"[{"type": "blur", "mode": "gone"}, {"type": "vs", "script": "old.vpy"}]"#)
+        #expect(editor[string: 0, parameter: "mode"] == "fast")
         #expect(editor.options(0, parameter: Self.mode) == ["fast", "best"])
         #expect(editor.options(1, parameter: Self.script) == ["", "a.vpy", "old.vpy"], "None, the files imported, then the removed one")
     }
@@ -191,12 +224,15 @@ final class FrameNodeEditorTests {
     }
 
     @Test func searchFindsThePageByNodeTypes() throws {
-        let editor = try start()
+        let editor = try start(types: [Self.blur, Self.denoise, Self.upscale])
         let search = SettingsSearch(model: editor.model, catalog: nil, locale: Locale(identifier: "zh-Hant"))
         let panes = SettingsPane.builtIn
         #expect(search.results(for: "預先處理", in: panes) == [SettingsSearch.Result(pane: .processing, matches: ["預先處理"])])
         #expect(search.results(for: "render.frame-nodes", in: panes)?.map(\.pane) == [.processing])
+        #expect(search.results(for: "後處理", in: panes) == [SettingsSearch.Result(pane: .processing, matches: ["後處理"])])
+        #expect(search.results(for: "render.display-nodes", in: panes)?.map(\.pane) == [.processing])
         #expect(search.results(for: "denoise", in: panes) == [SettingsSearch.Result(pane: .processing, matches: ["Denoise"])])
+        #expect(search.results(for: "upsc", in: panes) == [SettingsSearch.Result(pane: .processing, matches: ["Upscale"])])
     }
 
     @Test(arguments: [
@@ -223,7 +259,7 @@ final class FrameNodeEditorTests {
         editor[number: 0, parameter: "gain"] = 1234.5678
         #expect(controller.value(of: .renderFrameNodes).first?["gain"] == .double(1234.5678))
         editor.selection = 0
-        let host = NSHostingView(rootView: Form { FrameNodesSection(editor: editor, catalog: nil) }.formStyle(.grouped))
+        let host = NSHostingView(rootView: Form { NodeListSection(editor: editor, catalog: nil) }.formStyle(.grouped))
         host.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
         host.layoutSubtreeIfNeeded()
         #expect(host.fittingSize.height > 0)
@@ -242,7 +278,7 @@ final class FrameNodeEditorTests {
         #expect(controller.value(of: .renderFrameNodes).first?["script"] == nil)
     }
 
-    /// Processing shows in the sidebar only while modules offer node types or user shaders; module pages join Extensions.
+    /// Processing shows in the sidebar only while it has something to show; module pages join Extensions.
     @Test func sidebarShowsProcessingOnlyWithNodeTypes() {
         let module = SettingsPane.module("m/tab")
         let offered = SettingsPane.sidebarGroups(offeringProcessing: true, modulePanes: [module])
@@ -253,33 +289,95 @@ final class FrameNodeEditorTests {
         #expect(none.last?.panes == [.modules, module])
     }
 
-    /// What playback measured stays with its row when rows are removed or dragged, until the next read.
+    /// What playback measured stays with its row when rows are removed or dragged, until the next read, and shows only
+    /// while the entry holds the type it was taken for, e.g. not while playback's list is reordered through MCP.
     @Test func statisticsFollowTheirRows() throws {
-        let editor = try start(#"[{"type": "blur"}, {"type": "denoise"}, {"type": "vs"}]"#)
-        let measured = (0..<3).map { FrameNodeStatistics(skipReason: "\($0)") }
-        editor.statistics = measured
+        let editor = try start(#"[{"type": "blur"}, {"type": "denoise"}, {"type": "blur"}]"#)
+        func measured(_ type: String, _ time: Int) -> NodeEntryStatistics {
+            NodeEntryStatistics(type: type, isRunning: true, timePerFrame: .milliseconds(time))
+        }
+        func times() -> [Duration?] { editor.nodes.indices.map { editor.statistics(at: $0)?.timePerFrame } }
+        editor.update(statistics: [0: measured("blur", 1), 1: measured("denoise", 2), 2: measured("blur", 3)])
         editor.move(fromOffsets: [0], toOffset: 3)
-        #expect(editor.statistics == [measured[1], measured[2], measured[0]])
+        #expect(times() == [.milliseconds(2), .milliseconds(3), .milliseconds(1)])
         editor.remove(at: 0)
-        #expect(editor.statistics == [measured[2], measured[0]])
-        editor.statistics = [measured[0]]
-        editor.move(fromOffsets: [1], toOffset: 0)
-        #expect(editor.statistics == [FrameNodeStatistics(), measured[0]], "Rows without statistics yet")
+        #expect(times() == [.milliseconds(3), .milliseconds(1)])
+        editor.update(statistics: [0: measured("denoise", 2)])
+        #expect(times() == [nil, nil], "Of another type, or none yet")
+    }
+
+    /// Edits keep the file's comments and the keys no parameter takes.
+    @Test func editsKeepCommentsAndUnknownKeys() throws {
+        let editor = try start(#"[{"type": "dev.up.scale", "note": "mine", "mode": "fast"}]"#, types: [Self.upscale], graph: .display)
+        try "// Mine\n\(String(contentsOf: fileURL, encoding: .utf8))".write(to: fileURL, atomically: true, encoding: .utf8)
+        editor[string: 0, parameter: "mode"] = "best"
+        let text = try String(contentsOf: fileURL, encoding: .utf8)
+        #expect(text.contains("// Mine"))
+        #expect(text.contains(#""note": "mine", "mode": "best""#))
     }
 
     /// Every kind of parameter, expanded, and a row of a type no module offers lay out.
     @Test func rowsLayOut() throws {
         let editor = try start(#"[{"type": "blur"}, {"type": "vs"}, {"type": "gone"}]"#)
-        editor.statistics = [
-            FrameNodeStatistics(timePerFrame: .milliseconds(3), retimedFrameRate: 59.94, skipReason: "error"),
-            FrameNodeStatistics(bypassReason: "no frame within 1"),
-        ]
+        editor.update(statistics: [
+            0: NodeEntryStatistics(type: "blur", timePerFrame: .milliseconds(3), retimedFrameRate: 59.94, skipReasons: ["error"]),
+            1: NodeEntryStatistics(type: "vs", bypassReason: "no frame within 1"),
+        ])
         for selection in [0, 1] {
             editor.selection = selection
-            let host = NSHostingView(rootView: Form { FrameNodesSection(editor: editor, catalog: nil) }.formStyle(.grouped))
+            let host = NSHostingView(rootView: Form { NodeListSection(editor: editor, catalog: nil) }.formStyle(.grouped))
             host.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
             host.layoutSubtreeIfNeeded()
             #expect(host.fittingSize.height > 0)
         }
+    }
+}
+
+// MARK: Problems
+
+extension NodeListEditorTests {
+    /// `problem` in English.
+    func message(_ editor: NodeListEditor, _ index: Int) -> String? {
+        editor.problem(at: index).map { Localization.resolve($0.message, "en") }
+    }
+
+    /// Why an entry that is on has no effect; one with a node that runs works, whatever it leaves out.
+    @Test func problemsSayWhyAnEntryHasNoEffect() throws {
+        let editor = try start(#"[{"type": "dev.up.scale"}]"#, types: [Self.upscale], graph: .display)
+        #expect(editor.problem(at: 0) == nil, "Nothing plays")
+        func problem(_ statistics: NodeEntryStatistics) -> String? {
+            editor.update(statistics: [0: statistics])
+            return message(editor, 0)
+        }
+        let type = "dev.up.scale"
+        #expect(problem(NodeEntryStatistics(type: type, hooks: ["main"], isRunning: true, skipReasons: ["not needed"])) == nil)
+        let nothingRuns = problem(NodeEntryStatistics(type: type, hooks: ["main"], skipReasons: ["not needed", "linear is not available"]))
+        #expect(nothingRuns?.hasPrefix("No effect right now") == true)
+        #expect(editor.problem(at: 0)?.detail == "not needed\nlinear is not available", "The engine's words stay available")
+        #expect(problem(NodeEntryStatistics(type: type, skipReasons: ["line 3: syntax"])) == "Skipped: line 3: syntax", "It made no nodes")
+        #expect(problem(NodeEntryStatistics(type: type, hooks: ["main"], bypassReason: "took 50.0 ms"))?.hasPrefix("Bypassed: too slow") == true)
+        #expect(editor.problem(at: 0)?.detail == "took 50.0 ms")
+        editor[isOn: 0] = false
+        #expect(editor.problem(at: 0) == nil, "Turned off")
+    }
+
+    /// A Frame Graph node is bypassed for more than time, e.g. a script error: the reason shows.
+    @Test func frameNodesShowWhyTheyWereBypassed() throws {
+        let editor = try start(#"[{"type": "blur"}]"#)
+        editor.update(statistics: [0: NodeEntryStatistics(type: "blur", bypassReason: "Python exception")])
+        #expect(message(editor, 0) == "Bypassed: Python exception")
+    }
+
+    /// An entry no module offers says so, on or off, and names its module if that is turned off; it can be removed.
+    @Test func unregisteredEntriesNameTheirModule() throws {
+        let editor = try start(#"[{"type": "dev.up.scale", "bypass": true}, {"type": "dev.upper.x"}]"#, types: [], graph: .display)
+        var modules = Self.modules
+        modules[2].isDisabled = true
+        controller.publish(.modulesList, modules)
+        #expect(message(editor, 0) == "Unavailable: Up is turned off. Turn it on in Modules.")
+        #expect(message(editor, 1)?.hasPrefix("Unavailable: no module offers this node.") == true, "Not a type of dev.up")
+        #expect(try Localization.resolve(#require(editor.problem(at: 0)?.message), "zh-Hant") == "無法使用：Up 已關閉。請在「模組」中開啟。")
+        editor.remove(at: 0)
+        #expect(controller.value(of: .renderDisplayNodes).map { $0["type"] } == [.string("dev.upper.x")])
     }
 }

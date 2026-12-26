@@ -143,7 +143,7 @@
       }
     },
     "%@ ms per frame" : {
-      "comment" : "Under a Preprocessing node: the time it takes per frame, such as “3.2”.",
+      "comment" : "Under a node of the Preprocessing list: the time it takes per frame, such as “3.2”.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -800,8 +800,55 @@
         }
       }
     },
+    "Add %@" : {
+      "comment" : "Button beside an imported user shader: adds it to the Postprocessing list; its file name, such as “FSRCNNX.glsl”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 %@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入 %@"
+          }
+        }
+      }
+    },
     "Add Node" : {
-      "comment" : "Accessibility label of the + menu under the Preprocessing list; its items are node types.",
+      "comment" : "Accessibility label of the + menu under a node list of the Processing settings page; its items are node types.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1411,102 +1458,8 @@
         }
       }
     },
-    "Bypass" : {
-      "comment" : "Checkbox of a Preprocessing node: playback passes the frames through without the node.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umgehen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puentear"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contourner"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バイパス"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "우회"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旁路"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旁通"
-          }
-        }
-      }
-    },
-    "Bypass %@" : {
-      "comment" : "VoiceOver label of a Preprocessing node's Bypass checkbox: the node's title, such as “Blur”.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ umgehen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puentear %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contourner %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@をバイパス"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 우회"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旁路%@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "旁通%@"
-          }
-        }
-      }
-    },
     "Bypassed" : {
-      "comment" : "Pipeline section, under a Preprocessing node the user bypassed with its checkbox.",
+      "comment" : "Pipeline section, under a Preprocessing node the user turned off with its checkbox.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1553,7 +1506,7 @@
       }
     },
     "Bypassed: %@" : {
-      "comment" : "Under a Frame Graph node or segment, or a user shader, the player bypassed while playing, such as when it took too long: the reason, in English.",
+      "comment" : "Under a Frame Graph node or segment the player bypassed while playing, such as when it took too long: the reason, in English.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1595,6 +1548,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已旁通：%@"
+          }
+        }
+      }
+    },
+    "Bypassed: too slow for this video. Flow tries again once you change its settings or open another video." : {
+      "comment" : "Under a node of the Postprocessing list the player bypassed while playing because its GPU time exceeds what a frame shows.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umgangen: zu langsam für dieses Video. Flow versucht es erneut, sobald du die Einstellungen des Knotens änderst oder ein anderes Video öffnest."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puenteado: demasiado lento para este vídeo. Flow volverá a intentarlo cuando cambies sus ajustes o abras otro vídeo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contourné : trop lent pour cette vidéo. Flow réessaie dès que vous modifiez ses réglages ou ouvrez une autre vidéo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バイパス：このビデオには処理が追いつきません。設定を変更するか、別のビデオを開くと再試行します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "우회됨: 이 비디오에는 너무 느립니다. 설정을 변경하거나 다른 비디오를 열면 다시 시도합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已旁路：处理此视频时太慢。更改其设置或打开其他视频后会再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已旁通：處理此影片時太慢。更改其設定或開啟其他影片後會再試。"
           }
         }
       }
@@ -2018,53 +2018,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "檢查更新"
-          }
-        }
-      }
-    },
-    "Checked shaders run in list order at the hooks they name, each with its own parameters." : {
-      "comment" : "Footer of the User Shaders list.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivierte Shader werden in der Reihenfolge der Liste an den jeweils angegebenen Hooks ausgeführt, jeder mit eigenen Parametern."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los shaders marcados se ejecutan en el orden de la lista, en los hooks que indica cada uno, cada uno con sus propios parámetros."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les shaders cochés s’exécutent dans l’ordre de la liste, aux hooks qu’ils indiquent, chacun avec ses propres paramètres."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "チェックしたシェーダは、指定したフックでリストの順に、それぞれ独自のパラメータで実行されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "선택한 셰이더는 각 셰이더가 지정한 훅에서 목록 순서대로, 각자의 매개변수로 실행됩니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "勾选的着色器按列表顺序在各自指定的 hook 运行，各有自己的参数。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "勾選的 shader 依清單順序在各自指定的 hook 執行，各有自己的參數。"
           }
         }
       }
@@ -3338,6 +3291,147 @@
         }
       }
     },
+    "Delete" : {
+      "comment" : "Button of the confirmation before deleting an imported user shader.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Löschen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "삭제"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除"
+          }
+        }
+      }
+    },
+    "Delete %@…" : {
+      "comment" : "Button beside an imported user shader: asks before deleting its file; its name, such as “FSRCNNX.glsl”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ löschen …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer %@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を削除…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 삭제…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %@…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刪除 %@…"
+          }
+        }
+      }
+    },
+    "Delete “%@”?" : {
+      "comment" : "Title of the confirmation before deleting an imported user shader: its file name, such as “FSRCNNX.glsl”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ löschen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar “%@”?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer « %@ » ?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」を削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’을(를) 삭제하겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要删除“%@”吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要刪除「%@」嗎？"
+          }
+        }
+      }
+    },
     "Demuxer" : {
       "comment" : "Statistics overlay row: the container reader ID, such as ffmpeg.",
       "localizations" : {
@@ -3903,7 +3997,7 @@
       }
     },
     "Drop .glsl or .metal files here to import them." : {
-      "comment" : "Footer of the User Shaders list, after how shaders run.",
+      "comment" : "Footer of the Postprocessing list, after how nodes run.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4227,6 +4321,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "節點依清單順序處理解碼後的每一幀，之後才顯示。"
+          }
+        }
+      }
+    },
+    "Each node runs at its hook, a fixed step of drawing the picture. List order decides only between nodes at the same hook." : {
+      "comment" : "Footer of the Postprocessing list.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeder Knoten läuft an seinem Hook, einem festen Schritt beim Zeichnen des Bilds. Die Reihenfolge der Liste entscheidet nur zwischen Knoten am selben Hook."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada nodo se ejecuta en su hook, un paso fijo del dibujo de la imagen. El orden de la lista solo decide entre nodos del mismo hook."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque nœud s’exécute à son hook, une étape fixe du dessin de l’image. L’ordre de la liste ne départage que les nœuds d’un même hook."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "各ノードは、画像を描画する決まった段階であるフックで実行されます。リストの順序は、同じフックのノードの間でのみ意味を持ちます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "각 노드는 화면을 그리는 정해진 단계인 훅에서 실행됩니다. 목록 순서는 같은 훅의 노드 사이에서만 적용됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个节点在各自的 hook 运行，即绘制画面的固定步骤。列表顺序只决定同一 hook 中节点的先后。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每個節點在各自的 hook 執行，即繪製畫面的固定步驟。清單順序只決定同一 hook 中節點的先後。"
           }
         }
       }
@@ -5078,7 +5219,7 @@
       }
     },
     "GPU %@ ms per frame" : {
-      "comment" : "Under a running Display Graph node in the Pipeline section, or a user shader: the GPU milliseconds its passes take per frame, such as “1.2”.",
+      "comment" : "Under a running Display Graph node, in the Postprocessing list or the Pipeline section: the GPU milliseconds its passes take per frame, such as “1.2”.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5501,7 +5642,7 @@
       }
     },
     "Hooks: %@" : {
-      "comment" : "VoiceOver label of a user shader's hook tags: the hook names, such as “MAIN and LUMA”.",
+      "comment" : "VoiceOver label of a node's hook tags: the hook names, such as “MAIN and LUMA”.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5642,7 +5783,7 @@
       }
     },
     "Import Shaders…" : {
-      "comment" : "VoiceOver label of the Import… button under the User Shaders list: opens shader files to import.",
+      "comment" : "VoiceOver label of the Import… button under the Postprocessing list: opens shader files to import.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7475,7 +7616,7 @@
       }
     },
     "Move Down" : {
-      "comment" : "Action of a Preprocessing node: one place later in the list.",
+      "comment" : "Action of a node: one place later in the list.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7616,7 +7757,7 @@
       }
     },
     "Move Up" : {
-      "comment" : "Action of a Preprocessing node: one place earlier in the list.",
+      "comment" : "Action of a node: one place earlier in the list.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7850,6 +7991,53 @@
         }
       }
     },
+    "No effect right now: none of its steps run with the current video, window size, and settings." : {
+      "comment" : "Under a node that is on but has nothing to do, such as an upscaler while the picture is not scaled up; the reasons follow on their own lines, in English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derzeit ohne Wirkung: Mit diesem Video, dieser Fenstergröße und diesen Einstellungen wird keiner seiner Schritte ausgeführt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin efecto ahora mismo: ninguno de sus pasos se ejecuta con el vídeo, el tamaño de ventana y los ajustes actuales."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans effet pour le moment : aucune de ses étapes ne s’exécute avec la vidéo, la taille de fenêtre et les réglages actuels."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在は効果なし：現在のビデオ、ウインドウサイズ、設定では、実行されるステップがありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 효과 없음: 현재 비디오, 윈도우 크기 및 설정에서는 실행되는 단계가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前没有效果：以目前的视频、窗口大小与设置，没有任何步骤运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前沒有作用：以目前的影片、視窗大小與設定，沒有任何步驟執行。"
+          }
+        }
+      }
+    },
     "No modules are listed yet." : {
       "comment" : "Settings window, Modules page: the Community Modules list is empty.",
       "localizations" : {
@@ -7898,7 +8086,7 @@
       }
     },
     "No nodes" : {
-      "comment" : "Shown in the Preprocessing list while it has no nodes.",
+      "comment" : "Shown in a node list of the Processing settings page while it has no nodes.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7940,53 +8128,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "沒有節點"
-          }
-        }
-      }
-    },
-    "No shaders" : {
-      "comment" : "Shown in the User Shaders list of the Processing settings page while no shader is imported.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Shader"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay shaders"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun shader"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "シェーダなし"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "셰이더 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有着色器"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "沒有 shader"
           }
         }
       }
@@ -8269,53 +8410,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不是按鍵：修飾鍵（如 Meta+）寫在按鍵（如 r 或 SPACE）之前。"
-          }
-        }
-      }
-    },
-    "Not imported" : {
-      "comment" : "Under a checked user shader whose file is not imported, such as one deleted in the Finder.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht importiert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No importado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non importé"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "読み込まれていません"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "가져오지 않음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未导入"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未匯入"
           }
         }
       }
@@ -9542,6 +9636,53 @@
         }
       }
     },
+    "Postprocessing" : {
+      "comment" : "Section of the Processing settings page, after Preprocessing: nodes that process the picture as it is drawn, user shaders among them.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachverarbeitung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posprocesamiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Post-traitement"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後処理"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "후처리"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后处理"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "後處理"
+          }
+        }
+      }
+    },
     "Preprocessing" : {
       "comment" : "Section of the Processing settings page: nodes that process each decoded frame before display.",
       "localizations" : {
@@ -10247,55 +10388,8 @@
         }
       }
     },
-    "Remove %@?" : {
-      "comment" : "Title of the confirmation before removing an imported user shader: its file name, such as “FSRCNNX.glsl”.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„%@“ entfernen?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Eliminar “%@”?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer « %@ » ?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%@」を削除しますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "‘%@’을(를) 제거하겠습니까?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要移除“%@”吗？"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要移除「%@」嗎？"
-          }
-        }
-      }
-    },
     "Remove Node" : {
-      "comment" : "Accessibility label of the − button under the Preprocessing list.",
+      "comment" : "Accessibility label of the − button under a node list of the Processing settings page.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10337,53 +10431,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除節點"
-          }
-        }
-      }
-    },
-    "Remove Shader" : {
-      "comment" : "Accessibility label of the − button under the User Shaders list; asks before deleting the selected shader.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shader entfernen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar shader"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer le shader"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "シェーダを削除"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "셰이더 제거"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除着色器"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除 shader"
           }
         }
       }
@@ -10525,53 +10572,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已移除：%@"
-          }
-        }
-      }
-    },
-    "Remove…" : {
-      "comment" : "Action of a user shader: asks before deleting the imported file.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entfernen …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "削除…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "제거…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除…"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除…"
           }
         }
       }
@@ -12080,53 +12080,6 @@
         }
       }
     },
-    "Skipped at %@: %@" : {
-      "comment" : "Under a user shader: a hook of this video where it does not run, such as “plane(rgb)”, then why, in English.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übersprungen bei %1$@: %2$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Omitido en %1$@: %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ignoré sur %1$@ : %2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@でスキップ：%2$@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@에서 건너뜀: %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 %1$@ 处已跳过：%2$@"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "於 %1$@ 已略過：%2$@"
-          }
-        }
-      }
-    },
     "Skipped frames" : {
       "comment" : "Statistics overlay row: frames the display skipped since the overlay appeared.",
       "localizations" : {
@@ -12175,7 +12128,7 @@
       }
     },
     "Skipped: %@" : {
-      "comment" : "Under a Preprocessing node playback skips: the reason, in English.",
+      "comment" : "Under a node playback skips, such as a script or shader that fails: the reason, in English.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12832,49 +12785,49 @@
         }
       }
     },
-    "The imported file is deleted." : {
-      "comment" : "Message of the confirmation before removing an imported user shader.",
+    "The imported file is deleted, and its nodes leave the list." : {
+      "comment" : "Message of the confirmation before deleting an imported user shader.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die importierte Datei wird gelöscht."
+            "value" : "Die importierte Datei wird gelöscht, und ihre Knoten werden aus der Liste entfernt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se eliminará el archivo importado."
+            "value" : "Se eliminará el archivo importado y sus nodos se quitarán de la lista."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le fichier importé sera supprimé."
+            "value" : "Le fichier importé sera supprimé et ses nœuds retirés de la liste."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読み込んだファイルは削除されます。"
+            "value" : "読み込んだファイルは削除され、そのノードもリストから削除されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "가져온 파일이 삭제됩니다."
+            "value" : "가져온 파일이 삭제되고 해당 노드도 목록에서 제거됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "导入的文件将被删除。"
+            "value" : "导入的文件将被删除，其节点也会从列表中移除。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "匯入的檔案會被刪除。"
+            "value" : "匯入的檔案會被刪除，其節點也會從清單中移除。"
           }
         }
       }
@@ -13725,49 +13678,96 @@
         }
       }
     },
-    "Unavailable: no module offers this node." : {
-      "comment" : "Under a Preprocessing node whose module is turned off or removed.",
+    "Unavailable: %@ is turned off. Turn it on in Modules." : {
+      "comment" : "Under a node whose module is turned off: the module’s name. Modules is the settings page of that name.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht verfügbar: Kein Modul stellt diesen Knoten bereit."
+            "value" : "Nicht verfügbar: %@ ist deaktiviert. Aktiviere es unter „Module“."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No disponible: ningún módulo ofrece este nodo."
+            "value" : "No disponible: %@ está desactivado. Actívalo en Módulos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Indisponible : aucun module ne propose ce nœud."
+            "value" : "Indisponible : %@ est désactivé. Activez-le dans Modules."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用できません：このノードを提供するモジュールがありません。"
+            "value" : "使用できません：%@はオフになっています。「モジュール」でオンにしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사용할 수 없음: 이 노드를 제공하는 모듈이 없습니다."
+            "value" : "사용할 수 없음: %@이(가) 꺼져 있습니다. ‘모듈’에서 켜세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法使用：没有模块提供此节点。"
+            "value" : "无法使用：%@ 已关闭。请在“模块”中开启。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法使用：沒有模組提供此節點。"
+            "value" : "無法使用：%@ 已關閉。請在「模組」中開啟。"
+          }
+        }
+      }
+    },
+    "Unavailable: no module offers this node. Its module is off or not installed, or its file was removed." : {
+      "comment" : "Under a node whose type no module offers; the file is an imported one, such as a user shader.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verfügbar: Kein Modul stellt diesen Knoten bereit. Sein Modul ist deaktiviert oder nicht installiert, oder seine Datei wurde entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disponible: ningún módulo ofrece este nodo. Su módulo está desactivado o no está instalado, o se ha eliminado su archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indisponible : aucun module ne propose ce nœud. Son module est désactivé ou n’est pas installé, ou son fichier a été supprimé."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用できません：このノードを提供するモジュールがありません。モジュールがオフになっているかインストールされていない、またはファイルが削除されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용할 수 없음: 이 노드를 제공하는 모듈이 없습니다. 모듈이 꺼져 있거나 설치되어 있지 않거나, 파일이 제거되었습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法使用：没有模块提供此节点。其模块已关闭或未安装，或文件已移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法使用：沒有模組提供此節點。其模組已關閉或未安裝，或檔案已移除。"
           }
         }
       }
@@ -14242,8 +14242,55 @@
         }
       }
     },
+    "Use %@" : {
+      "comment" : "VoiceOver label of the checkbox that turns a node of the Processing settings page on: the node’s title, such as “Blur”.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を使用"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 사용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用%@"
+          }
+        }
+      }
+    },
     "User Shaders" : {
-      "comment" : "Section of the Processing settings page: imported user shaders (.glsl, .metal) that run on the shown picture.",
+      "comment" : "Row under the Postprocessing list that unfolds the imported user shaders (.glsl, .metal).",
       "localizations" : {
         "de" : {
           "stringUnit" : {

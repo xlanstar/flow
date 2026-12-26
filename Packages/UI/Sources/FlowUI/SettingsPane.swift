@@ -6,7 +6,7 @@ enum SettingsPane: Hashable {
     case general
     case interface
     case video
-    /// Shown while modules offer node types.
+    /// Shown while `ProcessingSettingsPane.isOffered`.
     case processing
     case audio
     case subtitles
@@ -19,8 +19,8 @@ enum SettingsPane: Hashable {
     /// The built-in pages in sidebar order.
     static let builtIn = SettingsPaneGroup.allCases.flatMap(\.panes)
 
-    /// The sidebar's sections: module pages join Extensions, beside Modules; Processing only while modules offer node
-    /// types or user shaders.
+    /// The sidebar's sections: module pages join Extensions, beside Modules; Processing only while it has something to
+    /// show.
     static func sidebarGroups(offeringProcessing: Bool, modulePanes: [Self]) -> [(group: SettingsPaneGroup, panes: [Self])] {
         SettingsPaneGroup.allCases.map { group in
             var panes = offeringProcessing ? group.panes : group.panes.filter { $0 != .processing }

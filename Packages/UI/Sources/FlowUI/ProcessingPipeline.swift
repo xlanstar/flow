@@ -2,7 +2,7 @@ import FlowMedia
 import FlowPlayerAPI
 
 /// What runs on the current video, from a read of `PlayerAPI.statistics`: the Processing page's Pipeline section and
-/// what the Preprocessing rows show (docs/settings.md#設定視窗). Equatable, so an unchanged read redraws nothing.
+/// what the rows of the node lists show (docs/settings.md#設定視窗). Equatable, so an unchanged read redraws nothing.
 struct ProcessingPipeline: Equatable {
     /// A Frame Graph segment.
     struct Segment: Equatable {
@@ -25,7 +25,7 @@ struct ProcessingPipeline: Equatable {
         var id: String
         /// English.
         var reason: String
-        /// The user bypassed it: not a problem.
+        /// The user turned it off: not a problem.
         var isUserBypass = false
     }
 
@@ -36,8 +36,9 @@ struct ProcessingPipeline: Equatable {
         var pass: Int?
         /// English; `nil` if it runs.
         var skippedReason: String?
-        /// An entry's of `render.display-nodes`, not one a module registers itself.
-        var isInstance: Bool
+        /// Left out, as is every node of its entry, which is on: a node left out beside others that run is a step this
+        /// video does not need, and a module's own, e.g. a scaler `render.scale` did not pick.
+        var isProblem = false
         /// Mean GPU time of its pass over the frames measured since the plan was built; `nil` before one.
         var gpuTimePerFrame: Duration?
         /// Its pass also runs built-in steps, which `gpuTimePerFrame` includes.
@@ -60,15 +61,13 @@ struct ProcessingPipeline: Equatable {
     var hooks: [HookNodes] = []
     /// Passes in the Display Graph plan.
     var passCount = 0
-    /// By entry of `render.frame-nodes`, for `FrameNodeEditor.statistics`.
-    var frameNodes: [FrameNodeStatistics] = []
-    /// By entry of `render.display-nodes`, for `UserShaderEditor.statistics`.
-    var displayEntries: [Int: UserShaderStatistics] = [:]
+    /// By entry of `render.frame-nodes` and `render.display-nodes`, for `NodeListEditor.statistics`.
+    var frameEntries: [Int: NodeEntryStatistics] = [:]
+    var displayEntries: [Int: NodeEntryStatistics] = [:]
 
     init() {}
 
-    /// `isBypassed`: whether the user bypassed entry `i` of `render.frame-nodes`.
-    init(_ statistics: PlayerStatistics, isBypassed: (Int) -> Bool = { _ in false }) {
+    init(_ statistics: PlayerStatistics) {
         hasVideo = statistics.video != nil
         passCount = statistics.planPassCount
         var rate = statistics.video?.source.frameRate
@@ -82,47 +81,44 @@ struct ProcessingPipeline: Equatable {
             }
             segments.append(row)
         }
+        let running = statistics.runningDisplayEntries
         for node in statistics.nodes {
             switch node.position {
             case .frame(let entry):
-                if entry >= frameNodes.count { frameNodes += Array(repeating: FrameNodeStatistics(), count: entry + 1 - frameNodes.count) }
-                if let index = node.segment, segments.indices.contains(index) {
-                    let segment = segments[index]
-                    frameNodes[entry].timePerFrame = segment.timePerFrame
-                    frameNodes[entry].retimedFrameRate = segment.retimedFrameRate
-                    frameNodes[entry].bypassReason = segment.bypassReason
-                } else if let reason = node.skippedReason {
-                    frameNodes[entry].skipReason = reason
-                    skippedEntries.append(SkippedEntry(entry: entry, id: node.id, reason: reason, isUserBypass: isBypassed(entry)))
-                }
-            case .display(let hook?, _):
-                addDisplayNode(node, at: hook)
+                addFrameNode(node, of: entry)
+            case .display(let hook?, let entry):
+                if let entry { displayEntries[entry, default: NodeEntryStatistics(type: node.type)].add(node, at: hook) }
+                addDisplayNode(node, at: hook, isProblem: node.isLeftOut && entry.map(running.contains) == false)
             case .display(nil, let entry?):
-                if let type = node.type { displayEntries[entry] = UserShaderStatistics(type: type, skipReason: node.skippedReason) }
+                displayEntries[entry, default: NodeEntryStatistics(type: node.type)].add(node, at: nil)
             case .display(nil, nil):
                 break
             }
         }
     }
 
-    private mutating func addDisplayNode(_ node: PlayerStatistics.NodeStatus, at hook: String) {
-        let time: Duration? = node.gpuFrames > 0 ? .nanoseconds(node.gpuTime / node.gpuFrames) : nil
-        if case .display(_, let entry?) = node.position, let type = node.type {
-            var statistics = displayEntries[entry] ?? UserShaderStatistics(type: type)
-            if let reason = node.skippedReason {
-                let skip = UserShaderStatistics.SkippedHook(hook: hook, reason: reason)
-                if !statistics.skippedHooks.contains(skip) { statistics.skippedHooks.append(skip) }
-            }
-            if let time { statistics.gpuTimePerFrame = (statistics.gpuTimePerFrame ?? .zero) + time }
-            if let reason = node.bypassReason { statistics.bypassReason = reason }
-            displayEntries[entry] = statistics
+    private mutating func addFrameNode(_ node: PlayerStatistics.NodeStatus, of entry: Int) {
+        var statistics = frameEntries[entry] ?? NodeEntryStatistics(type: node.type)
+        if let index = node.segment, segments.indices.contains(index) {
+            let segment = segments[index]
+            statistics.isRunning = segment.bypassReason == nil
+            statistics.timePerFrame = segment.timePerFrame
+            statistics.retimedFrameRate = segment.retimedFrameRate
+            statistics.bypassReason = segment.bypassReason
+        } else if let reason = node.skippedReason {
+            statistics.add(node, at: nil)
+            skippedEntries.append(SkippedEntry(entry: entry, id: node.id, reason: reason, isUserBypass: node.isTurnedOff))
         }
+        frameEntries[entry] = statistics
+    }
+
+    private mutating func addDisplayNode(_ node: PlayerStatistics.NodeStatus, at hook: String, isProblem: Bool) {
         let display = DisplayNode(
             id: node.id,
             pass: node.pass,
             skippedReason: node.skippedReason,
-            isInstance: node.type != nil,
-            gpuTimePerFrame: time,
+            isProblem: isProblem,
+            gpuTimePerFrame: node.gpuTimePerFrame,
             sharesPass: node.sharesPass,
             bypassReason: node.bypassReason
         )
@@ -131,5 +127,16 @@ struct ProcessingPipeline: Equatable {
         } else {
             hooks.append(HookNodes(hook: hook, nodes: [display]))
         }
+    }
+}
+
+extension NodeEntryStatistics {
+    /// Adds a node of the entry, offered at `hook`, or left out before it made nodes (`nil`).
+    fileprivate mutating func add(_ node: PlayerStatistics.NodeStatus, at hook: String?) {
+        if let hook, !hooks.contains(hook) { hooks.append(hook) }
+        if node.pass != nil { isRunning = true }
+        if node.isLeftOut, let reason = node.skippedReason, !skipReasons.contains(reason) { skipReasons.append(reason) }
+        if let time = node.gpuTimePerFrame { gpuTimePerFrame = (gpuTimePerFrame ?? .zero) + time }
+        if let reason = node.bypassReason { bypassReason = reason }
     }
 }

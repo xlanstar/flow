@@ -2,44 +2,51 @@ import FlowModuleUI
 import FlowPlayerAPI
 import SwiftUI
 
-/// The Processing page: the Frame Graph's nodes (`render.frame-nodes`) and the user shaders (`render.display-nodes`),
-/// written to settings.json, and what runs on the current video; shown while modules offer Frame Graph node types or
-/// user shaders (docs/settings.md#設定視窗).
+/// The Processing page: the node lists of the Frame Graph (`render.frame-nodes`) and the Display Graph
+/// (`render.display-nodes`), written to settings.json, and what runs on the current video (docs/settings.md#設定視窗).
 struct ProcessingSettingsPane: View {
     let model: SettingsModel
     let catalog: (any ModuleViewCatalog)?
-    @State private var editor: FrameNodeEditor
-    @State private var userShaders: UserShaderEditor
+    @State private var frameNodes: NodeListEditor
+    @State private var displayNodes: NodeListEditor
+    @State private var library: NodeFileLibrary
     @State private var pipeline = ProcessingPipeline()
 
     init(model: SettingsModel, catalog: (any ModuleViewCatalog)?) {
         self.model = model
         self.catalog = catalog
-        _editor = State(initialValue: FrameNodeEditor(model: model))
-        _userShaders = State(initialValue: UserShaderEditor(model: model) { [catalog] in
+        let displayNodes = NodeListEditor(model: model, graph: .display)
+        _frameNodes = State(initialValue: NodeListEditor(model: model, graph: .frame))
+        _displayNodes = State(initialValue: displayNodes)
+        _library = State(initialValue: NodeFileLibrary(editor: displayNodes) { [catalog] in
             catalog?.fileLists.first
         })
     }
 
+    /// Modules offer node types or import files as them, or entries wait for a module that does; otherwise the page does
+    /// not show.
+    static func isOffered(model: SettingsModel, catalog: (any ModuleViewCatalog)?) -> Bool {
+        catalog?.fileLists.isEmpty == false
+            || NodeListEditor(model: model, graph: .frame).isOffered || NodeListEditor(model: model, graph: .display).isOffered
+    }
+
     var body: some View {
-        let offersUserShaders = userShaders.list != nil
+        let importsFiles = library.list != nil
         SettingsFileForm(model: model) {
-            if !editor.frameTypes.isEmpty {
-                FrameNodesSection(editor: editor, catalog: catalog)
+            if frameNodes.isOffered {
+                NodeListSection(editor: frameNodes, catalog: catalog)
             }
-            if offersUserShaders {
-                UserShadersSection(editor: userShaders)
+            if importsFiles || displayNodes.isOffered {
+                NodeListSection(editor: displayNodes, catalog: catalog, library: importsFiles ? library : nil)
             }
         } unaffected: {
-            if !editor.frameTypes.isEmpty || offersUserShaders {
-                ProcessingPipelineSection(pipeline: pipeline)
-            }
+            ProcessingPipelineSection(pipeline: pipeline)
         }
-        .modifier(UserShaderRemovalDialog(editor: userShaders))
+        .modifier(NodeFileRemovalDialog(library: library))
         // Again once the module returns, e.g. turned back on.
-        .onChange(of: offersUserShaders, initial: true, userShaders.reload)
+        .onChange(of: importsFiles, initial: true, library.reload)
         // A file parsed off the main actor, e.g. one written in the Finder, registers its type again with its `//!PARAM`s.
-        .onChange(of: model.player.value(of: .renderNodeTypes), userShaders.reload)
+        .onChange(of: model.player.value(of: .renderNodeTypes), library.reload)
         // Only while the page shows: hidden, it reads nothing.
         .task { await poll() }
     }
@@ -49,10 +56,10 @@ struct ProcessingSettingsPane: View {
     private func poll() async {
         do {
             while true {
-                let next = ProcessingPipeline(model.player.statistics) { editor[isBypassed: $0] }
+                let next = ProcessingPipeline(model.player.statistics)
                 if next != pipeline { pipeline = next }
-                if next.frameNodes != editor.statistics { editor.statistics = next.frameNodes }
-                userShaders.update(statistics: next.displayEntries)
+                frameNodes.update(statistics: next.frameEntries)
+                displayNodes.update(statistics: next.displayEntries)
                 try await Task.sleep(for: PlayerDesign.statisticsInterval)
             }
         } catch {

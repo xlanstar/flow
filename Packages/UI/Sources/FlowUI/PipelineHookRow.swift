@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A Display Graph hook in the Pipeline section: its nodes in the order they run, each with its pass and GPU time, or why
-/// it is left out; a bypassed node or an entry's left out is marked as a problem, a module's node left out, e.g. a
-/// scaler `render.scale` did not pick, is not.
+/// it is left out; a bypassed node, or one of an entry with no effect, is marked as a problem
+/// (`ProcessingPipeline.DisplayNode.isProblem`).
 struct PipelineHookRow: View {
     let hook: ProcessingPipeline.HookNodes
     let passCount: Int
@@ -44,7 +44,7 @@ struct PipelineHookRow: View {
             NodeProblemLabel(Text("\(node.id) · bypassed: \(reason)", bundle: #bundle))
         } else {
             let text = Text("\(node.id) · skipped: \(node.skippedReason ?? "")", bundle: #bundle)
-            if node.isInstance {
+            if node.isProblem {
                 NodeProblemLabel(text)
             } else {
                 Label {

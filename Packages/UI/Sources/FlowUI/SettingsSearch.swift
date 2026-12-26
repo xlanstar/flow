@@ -103,16 +103,16 @@ struct SettingsSearch {
         }
     }
 
-    /// The Processing page's sections and the node types it offers; node types' titles come from their modules, already
-    /// in the app's language.
+    /// The Processing page's node lists and the node types they offer, whose titles come from their modules, already in the
+    /// app's language.
     private var processingEntries: [Entry] {
-        [setting("Preprocessing", PropertyKey<[PropertyObject]>.renderFrameNodes.name)]
-            + model.player.value(of: .renderNodeTypes).filter { $0.graph == .frame && $0.isAddable }.map { type in
+        [setting("Preprocessing", NodeListEditor.name(of: .frame)), setting("Postprocessing", NodeListEditor.name(of: .display))]
+            + model.player.value(of: .renderNodeTypes).filter(\.isAddable).map { type in
                 var title = type.title
                 title.locale = locale
                 return Entry(title: String(localized: title))
             }
-            + (catalog?.fileLists.isEmpty != false ? [] : [setting("User Shaders", UserShaderEditor.name)])
+            + (catalog?.fileLists.isEmpty != false ? [] : [setting("User Shaders")])
     }
 
     /// A setting titled `key` in FlowUI's String Catalog, also found by its English title and `aliases`.

@@ -40,6 +40,7 @@
 - 第三方模組可註冊節點類型（capability `node.type`；Swift 與 Rust SDK 為 `NodeType`，C 為 `register_node_type` 與 `FlowNodeType`）：`render.display-nodes` 的每一項各帶參數（數值、布林或選項），模組的 `make` 在背景依參數建立節點，參數改變時可由 `update` 沿用而不重建。`FlowModuleSDKTesting` 與 Rust 的 `TestHost` 同 Flow 檢查參數並在另一個執行緒 `make`，`flow-module test` 加入建立、沿用與繪製的情境
 - 第三方模組可註冊 sampler（capability `display.sampler.metal4`；Swift 與 Rust SDK 為 `Metal4SamplerNode`，C 為 descriptor 的 `isSampler` 與 `FlowMetal4Sampler`）：模組只提供 metallib 中的 `[[visible]]` 函式（可以 function constant 特化），Flow 把它連入自己的 pass，在 `scale` 作為縮放器、在其他 hook 逐像素取樣，其後的步驟同一個 pass 完成，不另寫出、讀回紋理；節點類型的項目也可交出 sampler。`FlowModuleSDKTesting` 把函式連入測試 kernel 在 GPU 上執行，`flow-module test` 的繪製與 `encode` 情境涵蓋 sampler
 - 第三方模組可註冊 Frame Graph（預先處理）的節點類型（capability `frame.node`、`frame.node.metal4`；Swift SDK 為 `graph` 為 `.frame` 的 `NodeType` 與 `Metal4FilterNode`，Rust 為 `NodeGraph::Frame` 與 `EntryNode::filter`，C 為 `FLOW_NODE_GRAPH_FRAME` 與 `FlowNodeSink.add_frame_node`）：`render.frame-nodes` 的項目以模組的 Metal 4 節點處理每一幀，與 Flow 內建的節點同在一段，零拷貝讀寫 IOSurface，commit 與等待 GPU 由 Flow 負責。`FlowModuleSDKTesting` 的 `TestFilterNode` 在 GPU 上跑一幀，`flow-module test` 以 Flow 的段執行 Frame Graph 的節點
+- 設定視窗「處理」頁面的「後處理」清單：不必手改 `settings.json` 即可加入模組提供的節點（如 Anime4K、ArtCNN），調整參數、開關、拖曳排序與移除，與使用者 shader 排在同一份清單，同一種可加入多次；播放時顯示 GPU 每幀耗時與沒有作用的原因。原「使用者 shader」區段併入此清單：匯入的檔案在清單下方展開，可再次加入或刪除；從清單移除 shader 不再刪除檔案
 
 ### Improvement
 
@@ -65,6 +66,7 @@
 - VapourSynth 腳本輸出 RGB 時改以 G、B、R 平面直接顯示（8、10、12-bit），不再轉為 Y'CbCr；浮點 RGB 轉為 12-bit
 - SVP 改為獨立的模組，可在設定視窗「模組」頁面單獨停用而保留 VapourSynth 腳本；SVP Manager 的 socket 改列在自己的「SVP」頁面
 - MCP 讀取的 `render.node-types` 列出每個節點類型所屬的模組（`module`）
+- 設定視窗「處理」頁面的節點列以勾選框開關節點（原為「旁通」勾選框，寫入的 `bypass` 不變），「+」選單改依模組分組；清單中的類型不再由任何模組提供時說明原因，仍可移除
 - 統計 OSD 不再列出以 `bypass` 關閉的 Display 節點，以及正常執行的節點所略過的步驟（如放大倍率用不到的）
 
 ### Fixed
