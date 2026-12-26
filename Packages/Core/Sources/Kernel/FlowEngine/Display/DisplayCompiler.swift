@@ -401,7 +401,11 @@ final class DisplayCompiler {
             let entry = offer.instance?.entry
             var status = PlayerStatistics.NodeStatus(id: node.descriptor.id, position: .display(hook: hook.description, entry: entry))
             status.type = offer.instance?.type
-            if let reason = bypassed[ObjectIdentifier(node)] {
+            status.savesTexture = node.descriptor.savedTexture != nil
+            if offer.instance?.isBypassed == true {
+                // Before why it was bypassed while it was on.
+                status.skippedReason = PlayerStatistics.NodeStatus.bypassedByUser
+            } else if let reason = bypassed[ObjectIdentifier(node)] {
                 status.bypassReason = reason
             } else if let index = plannedNodes.bound.firstIndex(where: { $0 === node }) {
                 let pass = passes[index]

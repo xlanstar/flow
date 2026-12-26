@@ -104,6 +104,20 @@ struct DisplayNodeInstanceTests {
         await harness.session.shutdown()
     }
 
+    @Test("An entry turned off says only that, also of a type not registered or one that cannot make nodes")
+    func turnedOffEntriesSayOnlyThat() async throws {
+        let harness = Harness(nodeTypes: [MockDisplayNodeType("failing", failsToMake: true)])
+        try Self.set(harness, [Self.entry("missing", bypass: true), Self.entry("failing", bypass: true)])
+        try await harness.start(paused: true)
+        #expect(await harness.wait { Self.displayStatuses(harness).count == 2 })
+        #expect(Self.displayStatuses(harness).map(\.skippedReason) == ["bypassed", "bypassed"])
+        try Self.set(harness, [Self.entry("missing"), Self.entry("failing")])
+        #expect(await harness.wait {
+            Self.displayStatuses(harness).map(\.skippedReason) == ["no node type missing", "failing cannot make nodes"]
+        })
+        await harness.session.shutdown()
+    }
+
     @Test("Entries left out before they make nodes follow the Display Graph's nodes, by entry")
     func entriesLeftOut() async throws {
         let harness = Harness(
@@ -240,6 +254,12 @@ struct DisplayNodeInstanceTests {
         }
         #expect(await harness.wait { Self.nodeIDs(harness) == ["module"] })
         let reason = "a4k took at least 40.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows"
+        #expect(Self.displayStatuses(harness).map(\.bypassReason) == [reason, reason, nil])
+        // Turned off, it is no longer told as too slow.
+        try Self.set(harness, [Self.entry("a4k", bypass: true)])
+        #expect(Self.displayStatuses(harness).map(\.bypassReason) == [nil, nil, nil])
+        #expect(Self.displayStatuses(harness).map(\.skippedReason) == ["bypassed", "bypassed", nil])
+        try Self.set(harness, [Self.entry("a4k")])
         #expect(Self.displayStatuses(harness).map(\.bypassReason) == [reason, reason, nil])
 
         harness.runtime.passTimes.withLock { $0 = [] }

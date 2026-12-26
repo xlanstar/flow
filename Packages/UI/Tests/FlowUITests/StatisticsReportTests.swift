@@ -218,6 +218,8 @@ struct StatisticsReportTests {
             PlayerStatistics.NodeStatus(id: "off", position: .display(hook: "main", entry: 2), type: "off", skippedReason: "bypassed"),
             PlayerStatistics.NodeStatus(id: "x2", position: .display(hook: "main", entry: 3), type: "up", pass: 2),
             PlayerStatistics.NodeStatus(id: "x4", position: .display(hook: "main", entry: 3), type: "up", skippedReason: "not needed"),
+            PlayerStatistics.NodeStatus(id: "edges", position: .display(hook: "main", entry: 4), type: "sharp", pass: 3, savesTexture: true),
+            PlayerStatistics.NodeStatus(id: "last", position: .display(hook: "main", entry: 4), type: "sharp", skippedReason: "not needed"),
         ]
         let report = StatisticsReport(statistics, baseline: PlayerStatistics(), previous: PlayerStatistics(), locale: Locale(identifier: locale))
         let english = locale == "en_US_POSIX"
@@ -233,6 +235,8 @@ struct StatisticsReportTests {
             english ? "linear: a.glsl#0@main · skipped: linear is not available" : "linear: a.glsl#0@main · 已略過：linear is not available",
             english ? "blur: skipped: no node type blur" : "blur: 已略過：no node type blur",
             english ? "main: x2 · pass 3" : "main: x2 · 第 3 個 pass",
+            english ? "main: edges · pass 4" : "main: edges · 第 4 個 pass",
+            english ? "main: last · skipped: not needed" : "main: last · 已略過：not needed",
         ])
     }
 

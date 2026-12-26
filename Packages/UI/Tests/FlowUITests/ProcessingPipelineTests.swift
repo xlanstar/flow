@@ -135,6 +135,11 @@ struct ProcessingPipelineTests {
         #expect(working.hooks.flatMap(\.nodes).map(\.isProblem) == [false, false])
         #expect(working.displayEntries[0]?.isRunning == true)
         #expect(pipeline(nodes(running: false)).hooks.flatMap(\.nodes).map(\.isProblem) == [true, true])
+        // Only a texture saved for the step left out: the picture is as without the entry.
+        var saver = nodes(running: true)
+        saver[0].savesTexture = true
+        #expect(pipeline(saver).hooks.flatMap(\.nodes).map(\.isProblem) == [false, true])
+        #expect(pipeline(saver).displayEntries[0]?.isRunning == false)
         let off = pipeline(nodes(running: false, off: true))
         #expect(off.hooks.flatMap(\.nodes).map(\.isProblem) == [false, false])
         #expect(off.displayEntries[0]?.skipReasons == [])

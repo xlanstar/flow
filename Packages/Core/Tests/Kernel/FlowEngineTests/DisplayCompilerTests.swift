@@ -220,6 +220,15 @@ struct DisplayCompilerTests {
         #expect(reasons.count == 2 && reasons[0] != nil && reasons[0] != "bypassed" && reasons[1] == "bypassed")
     }
 
+    /// A node that saves a texture changes nothing on screen by itself.
+    @Test func statusesTellNodesThatSaveATexture() throws {
+        let nodes = [MockShaderNode("saver", savedTexture: DisplayTextureName(rawValue: "EDGES")), MockShaderNode("picture")]
+        let compiler = try Self.compiler(MockDisplayRuntime(), nodes: nodes)
+        _ = try compiler.compile(for: Self.target, overlays: false)
+        #expect(compiler.nodeStatuses.map(\.savesTexture) == [true, false])
+        #expect(compiler.nodeStatuses.allSatisfy { $0.pass != nil })
+    }
+
     @Test func rejectedOverlaysFallBackWithoutAPipeline() throws {
         let runtime = MockDisplayRuntime(rejectsOverlays: true)
         let compiler = try Self.compiler(runtime)

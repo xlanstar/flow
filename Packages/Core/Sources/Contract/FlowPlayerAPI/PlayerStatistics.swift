@@ -173,7 +173,7 @@ public struct PlayerStatistics: Sendable {
         /// Index of the Display Graph plan's pass it runs in, of `planPassCount`; `nil` if left out or in the Frame
         /// Graph.
         public var pass: Int?
-        /// Why it is left out (short English), `bypassedByUser` for an entry turned off; `nil` if it runs.
+        /// Why it is left out (short English), `bypassedByUser` for an entry turned off, whatever else would leave it out; `nil` if it runs.
         public var skippedReason: String?
         /// Why the core bypassed the Display Graph node while it ran (short English): its entry's passes, or its own,
         /// took longer than a frame shows; `nil` otherwise. Left out until the nodes or the values they read change.
@@ -185,6 +185,9 @@ public struct PlayerStatistics: Sendable {
         public var gpuTime: UInt64
         /// Its pass also runs built-in steps, whose time `gpuTime` includes: a sampler fetching in a fused pass.
         public var sharesPass: Bool
+        /// It writes a texture other nodes bind (`NodeDescriptor.savedTexture`) rather than the picture: alone it changes
+        /// nothing on screen.
+        public var savesTexture: Bool
 
         /// `skippedReason` of an entry whose `bypass` is on.
         public static let bypassedByUser = "bypassed"
@@ -199,7 +202,8 @@ public struct PlayerStatistics: Sendable {
             bypassReason: String? = nil,
             gpuFrames: UInt64 = 0,
             gpuTime: UInt64 = 0,
-            sharesPass: Bool = false
+            sharesPass: Bool = false,
+            savesTexture: Bool = false
         ) {
             self.id = id
             self.position = position
@@ -211,6 +215,7 @@ public struct PlayerStatistics: Sendable {
             self.gpuFrames = gpuFrames
             self.gpuTime = gpuTime
             self.sharesPass = sharesPass
+            self.savesTexture = savesTexture
         }
     }
 

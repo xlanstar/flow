@@ -39,7 +39,7 @@ extension MCPHandlerTests {
         #expect(statistics["prereadFrames"] == 5)
         let unmeasured: [String: JSONValue] = [
             "type": .null, "segment": .null, "pass": .null, "skippedReason": .null, "bypassReason": .null, "gpuFrames": 0,
-            "gpuTime": 0, "sharesPass": false,
+            "gpuTime": 0, "sharesPass": false, "savesTexture": false,
         ]
         func row(_ fields: [String: JSONValue]) -> JSONValue {
             .object(unmeasured.merging(fields) { _, new in new })

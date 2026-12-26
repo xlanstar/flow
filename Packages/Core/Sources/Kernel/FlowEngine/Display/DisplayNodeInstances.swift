@@ -199,8 +199,11 @@ final class DisplayNodeInstances {
                 made.append(instance)
             case .skipped(let type, let reason):
                 FlowLog.graph.publish(.info, "display node entry left out: [\(entry)] \(reason)")
+                // Off, it has nothing to explain; turned on, it is planned again.
+                let isBypassed = inputs.entries[entry]["bypass"] == .bool(true)
                 statuses.append(PlayerStatistics.NodeStatus(
-                    id: type, position: .display(hook: nil, entry: entry), type: type.isEmpty ? nil : type, skippedReason: reason
+                    id: type, position: .display(hook: nil, entry: entry), type: type.isEmpty ? nil : type,
+                    skippedReason: isBypassed ? PlayerStatistics.NodeStatus.bypassedByUser : reason
                 ))
             case .make:
                 preconditionFailure("Entry \(entry) is not made")

@@ -212,7 +212,7 @@ final class NodeListEditor {
         return statistics
     }
 
-    /// Why the entry has no effect; `nil` while any of its nodes runs, or if the user turned it off.
+    /// Why the entry has no effect; `nil` while any of its nodes changes the picture, or if the user turned it off.
     func problem(at index: Int) -> NodeProblem? {
         guard type(at: index) != nil else {
             if let module = module(at: index), module.isDisabled {
@@ -236,7 +236,7 @@ final class NodeListEditor {
         guard !statistics.hooks.isEmpty else { return NodeProblem(message: .flowUI("Skipped: \(reasons)")) }
         // Its nodes were left out at their hooks: not an error for an upscaler with nothing to scale.
         return NodeProblem(
-            message: .flowUI("No effect right now: none of its steps run with the current video, window size, and settings."),
+            message: .flowUI("No effect right now: none of its steps change the picture with the current video, window size, and settings."),
             detail: reasons
         )
     }

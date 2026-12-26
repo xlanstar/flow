@@ -134,7 +134,7 @@ extension NodeEntryStatistics {
     /// Adds a node of the entry, offered at `hook`, or left out before it made nodes (`nil`).
     fileprivate mutating func add(_ node: PlayerStatistics.NodeStatus, at hook: String?) {
         if let hook, !hooks.contains(hook) { hooks.append(hook) }
-        if node.pass != nil { isRunning = true }
+        if node.changesPicture { isRunning = true }
         if node.isLeftOut, let reason = node.skippedReason, !skipReasons.contains(reason) { skipReasons.append(reason) }
         if let time = node.gpuTimePerFrame { gpuTimePerFrame = (gpuTimePerFrame ?? .zero) + time }
         if let reason = node.bypassReason { bypassReason = reason }

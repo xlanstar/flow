@@ -7991,49 +7991,49 @@
         }
       }
     },
-    "No effect right now: none of its steps run with the current video, window size, and settings." : {
+    "No effect right now: none of its steps change the picture with the current video, window size, and settings." : {
       "comment" : "Under a node that is on but has nothing to do, such as an upscaler while the picture is not scaled up; the reasons follow on their own lines, in English.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Derzeit ohne Wirkung: Mit diesem Video, dieser Fenstergröße und diesen Einstellungen wird keiner seiner Schritte ausgeführt."
+            "value" : "Derzeit ohne Wirkung: Mit diesem Video, dieser Fenstergröße und diesen Einstellungen verändert keiner seiner Schritte das Bild."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin efecto ahora mismo: ninguno de sus pasos se ejecuta con el vídeo, el tamaño de ventana y los ajustes actuales."
+            "value" : "Sin efecto ahora mismo: ninguno de sus pasos cambia la imagen con el vídeo, el tamaño de ventana y los ajustes actuales."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sans effet pour le moment : aucune de ses étapes ne s’exécute avec la vidéo, la taille de fenêtre et les réglages actuels."
+            "value" : "Sans effet pour le moment : aucune de ses étapes ne modifie l’image avec la vidéo, la taille de fenêtre et les réglages actuels."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "現在は効果なし：現在のビデオ、ウインドウサイズ、設定では、実行されるステップがありません。"
+            "value" : "現在は効果なし：現在のビデオ、ウインドウサイズ、設定では、画像を変更するステップがありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "현재 효과 없음: 현재 비디오, 윈도우 크기 및 설정에서는 실행되는 단계가 없습니다."
+            "value" : "현재 효과 없음: 현재 비디오, 윈도우 크기 및 설정에서는 화면을 바꾸는 단계가 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前没有效果：以目前的视频、窗口大小与设置，没有任何步骤运行。"
+            "value" : "目前没有效果：以目前的视频、窗口大小与设置，没有任何步骤改变画面。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前沒有作用：以目前的影片、視窗大小與設定，沒有任何步驟執行。"
+            "value" : "目前沒有作用：以目前的影片、視窗大小與設定，沒有任何步驟改變畫面。"
           }
         }
       }

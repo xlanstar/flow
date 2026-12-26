@@ -122,9 +122,9 @@ public struct NodeParameter: Sendable, Equatable {
 - **Display 實例**：`DisplayNodeInstances`（`FlowEngine`，與媒體無關，由 `PlayerSession` 擁有）在 `render.display-nodes` 或註冊的類型改變時（同一個 main actor 回合的註冊合併為一次，撤銷後重新註冊的類型因此不先略過）建立各項的節點，完成後連同模組註冊的節點一次交給 `DisplayBinding.setNodes`（見 [Hook Points](#hook-points) 的節點變更），期間舊節點照常。類型不存在、`graph` 為 `.frame`（`frame node type in the Display list`）、`make` 拋錯、沒有節點或有 Frame Graph 節點的項目略過並附原因；`make` 失敗的項目到清單或類型改變時才再 `make`，其他元件改變不影響。
     - **沿用**：依序（1）同一次註冊（`ComponentStore.registrations` 的編號，重新註冊即不同）、參數相同的前一次實例，依清單順序各取第一個未用者，排序不重建；（2）其餘項目若前一次同一索引的實例為同一次註冊且未被取用，問 `update`，`true` 即沿用；（3）否則在 main actor 以外依序 `make`（可阻塞）。
     - **一次一個**：建置期間的變更使它在下一項之前停止，已建立的節點在背景捨棄，結束後以最新的清單重建。
-    - **bypass**：`bypass` 的項目照樣建立節點（如使用者 shader 仍會編譯），但不進 plan（略過原因 `bypassed`），切換時不重建節點。
+    - **bypass**：`bypass` 的項目照樣建立節點（如使用者 shader 仍會編譯），但不進 plan，切換時不重建節點。略過原因一律為 `bypassed`，類型不存在、`make` 拋錯或先前逾時 bypass 的亦然。
 - **參數**：實例的參數經 `NodeContext.arguments` 交給 `configure`（模組註冊的節點為空）。`update` 回 `true` 時節點不變，以新參數重新編譯，同節點讀的 Property 改變（見 [Hook Points](#hook-points) 的參數）；`update` 只回答能否經 `configure` 收新參數，不改 `encode` 讀的東西。
-- **身分與統計**：實例即清單索引：`PlayerStatistics.NodeStatus` 的 `entry` 為所在清單的索引、`type` 為實例的類型（模組註冊的節點皆為 `nil`）；沒有節點的 Display 項目 `hook` 為 `nil`，列在 Display Graph 的節點之後，沒有影像時也列出（如編譯失敗的 shader），只在項目改變時重算。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點的識別對應（同一類型的實例節點 id 相同）。
+- **身分與統計**：實例即清單索引：`PlayerStatistics.NodeStatus` 的 `entry` 為所在清單的索引、`type` 為實例的類型（模組註冊的節點皆為 `nil`）；`savesTexture` 為只以 `savedTexture` 存下紋理、本身不改變畫面的節點；沒有節點的 Display 項目 `hook` 為 `nil`，列在 Display Graph 的節點之後，沒有影像時也列出（如編譯失敗的 shader），只在項目改變時重算。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點的識別對應（同一類型的實例節點 id 相同）。
 - **檔案參數**：只引用已匯入的腳本與 shader（以匯入時的名稱，`""` 為未選），不收任意路徑（含 `/` 或以 `.` 開頭的值無效）：清單可經 MCP、CLI、`flow://` 寫入，收路徑等於讓它們執行任意 Python。匯入只在介面以開檔或拖放進行；`NodeType.files(for:)` 列出已匯入的名稱，`render.node-types` 的 `PlayerNodeType.files` 依參數名稱帶出，匯入經模組的 `NodeFileImporter`（見 [Module UI](modules.md#module-ui)）。
 
 ## Display Graph

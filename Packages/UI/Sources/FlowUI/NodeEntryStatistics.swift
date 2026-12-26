@@ -5,7 +5,7 @@ struct NodeEntryStatistics: Equatable {
     var type: String?
     /// Hooks playback offered its Display Graph nodes at, once each, e.g. `main`; empty if it made none.
     var hooks: [String] = []
-    /// Any of its nodes runs: those left out beside it are steps this video does not need.
+    /// Any of its nodes changes the picture: those left out beside it are steps this video does not need.
     var isRunning = false
     /// Wall-clock time per frame of its Frame Graph segment.
     var timePerFrame: Duration?

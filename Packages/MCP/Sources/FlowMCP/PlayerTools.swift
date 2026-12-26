@@ -374,6 +374,7 @@ extension PlayerTools {
             "gpuFrames": number(node.gpuFrames),
             "gpuTime": number(node.gpuTime),
             "sharesPass": .bool(node.sharesPass),
+            "savesTexture": .bool(node.savesTexture),
         ]
     }
 }
