@@ -198,7 +198,8 @@ struct StatisticsReportTests {
     }
 
     /// A segment that retimes shows its output rate; entries left out show why; Display Graph nodes show their pass, and
-    /// user shaders and entries left out, such as one whose hook never fires, why; modules' nodes left out do not show.
+    /// entries with no effect, such as one whose hook never fires, why; modules' nodes left out, entries turned off, and
+    /// steps a running entry leaves out do not show.
     @Test(arguments: ["en_US_POSIX", "zh-Hant"])
     func retimingSkippedEntriesAndDisplayNodes(locale: String) {
         var statistics = Self.statistics()
@@ -214,6 +215,9 @@ struct StatisticsReportTests {
             PlayerStatistics.NodeStatus(id: "lanczos", position: .display(hook: "scale", entry: nil), skippedReason: "render.scale is not lanczos"),
             PlayerStatistics.NodeStatus(id: "a.glsl#0@main", position: .display(hook: "linear", entry: 0), skippedReason: "linear is not available"),
             PlayerStatistics.NodeStatus(id: "blur", position: .display(hook: nil, entry: 1), type: "blur", skippedReason: "no node type blur"),
+            PlayerStatistics.NodeStatus(id: "off", position: .display(hook: "main", entry: 2), type: "off", skippedReason: "bypassed"),
+            PlayerStatistics.NodeStatus(id: "x2", position: .display(hook: "main", entry: 3), type: "up", pass: 2),
+            PlayerStatistics.NodeStatus(id: "x4", position: .display(hook: "main", entry: 3), type: "up", skippedReason: "not needed"),
         ]
         let report = StatisticsReport(statistics, baseline: PlayerStatistics(), previous: PlayerStatistics(), locale: Locale(identifier: locale))
         let english = locale == "en_US_POSIX"
@@ -228,6 +232,7 @@ struct StatisticsReportTests {
             english ? "main: sharpen · pass 2" : "main: sharpen · 第 2 個 pass",
             english ? "linear: a.glsl#0@main · skipped: linear is not available" : "linear: a.glsl#0@main · 已略過：linear is not available",
             english ? "blur: skipped: no node type blur" : "blur: 已略過：no node type blur",
+            english ? "main: x2 · pass 3" : "main: x2 · 第 3 個 pass",
         ])
     }
 

@@ -65,6 +65,7 @@
 - VapourSynth 腳本輸出 RGB 時改以 G、B、R 平面直接顯示（8、10、12-bit），不再轉為 Y'CbCr；浮點 RGB 轉為 12-bit
 - SVP 改為獨立的模組，可在設定視窗「模組」頁面單獨停用而保留 VapourSynth 腳本；SVP Manager 的 socket 改列在自己的「SVP」頁面
 - MCP 讀取的 `render.node-types` 列出每個節點類型所屬的模組（`module`）
+- 統計 OSD 不再列出以 `bypass` 關閉的 Display 節點，以及正常執行的節點所略過的步驟（如放大倍率用不到的）
 
 ### Fixed
 
