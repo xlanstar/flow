@@ -1,5 +1,6 @@
 import FlowModuleUI
 import FlowPlayerAPI
+import FlowSettingsAPI
 import SwiftUI
 
 /// A node list of the Processing page: a row per entry, dragged to reorder, then the add and remove buttons; Delete
@@ -13,13 +14,16 @@ struct NodeListSection: View {
 
     var body: some View {
         Section {
-            if library != nil {
-                // On a group, the drop destination applies to each row.
-                Group { rows }
-                    .dropDestination(for: URL.self, action: dropped)
-            } else {
-                rows
+            Group {
+                if library != nil {
+                    // On a group, the drop destination applies to each row.
+                    Group { rows }
+                        .dropDestination(for: URL.self, action: dropped)
+                } else {
+                    rows
+                }
             }
+            .disabled(!editor.canEdit)
         } header: {
             switch editor.graph {
             case .frame: Text("Preprocessing", bundle: #bundle)
@@ -50,7 +54,9 @@ struct NodeListSection: View {
             NodeRow(editor: editor, index: index, tags: library?.file(ofType: editor.typeID(at: index))?.tags ?? [], catalog: catalog)
         }
         .onMove(perform: move)
-        if editor.nodes.isEmpty {
+        if editor.isInvalid {
+            NodeProblemLabel(Text(SettingsIssue.invalidValue(NodeListEditor.name(of: editor.graph)).message))
+        } else if editor.nodes.isEmpty {
             Text("No nodes", bundle: #bundle)
                 .foregroundStyle(.secondary)
         }
@@ -65,7 +71,7 @@ struct NodeListSection: View {
     }
 
     private func dropped(_ urls: [URL], _: CGPoint) -> Bool {
-        guard let library else { return false }
+        guard let library, editor.canEdit else { return false }
         let accepted = urls.filter(library.accepts)
         guard !accepted.isEmpty else { return false }
         library.importFiles(accepted)

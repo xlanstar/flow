@@ -17,8 +17,15 @@ final class SettingsModel {
     @ObservationIgnored let player: any PlayerAPI
     /// Why the last edit was not written; set to `nil` to dismiss.
     var errorMessage: String?
-    /// The value shown while a slider moves; written once it settles.
-    private var sliderDraft: (name: String, value: PropertyValue)?
+    private struct SliderDraft {
+        /// The setting, or a name of the caller's for part of one.
+        var name: String
+        var value: PropertyValue
+        var write: @MainActor () -> Void
+    }
+
+    /// Shown while a slider moves; written once it settles.
+    private var sliderDraft: SliderDraft?
     /// Writes `sliderDraft` once it settles. Tests await it: a busy main actor starts it late, past any fixed sleep.
     @ObservationIgnored private(set) var sliderWrite: Task<Void, Never>?
 
@@ -38,6 +45,11 @@ final class SettingsModel {
             default: false
             }
         }
+    }
+
+    /// `settings.json` gives `name` a value the setting does not take, which `value` cannot show.
+    func isInvalid(_ name: String) -> Bool {
+        settings.issues.contains(.invalidValue(name))
     }
 
     var isShowingError: Bool {
@@ -65,9 +77,31 @@ final class SettingsModel {
         do {
             try settings.set(setting: name, to: value)
         } catch {
-            Self.log.failure(.error, "set \(name) failed", error)
-            errorMessage = String(localized: error.message)
+            fail(name, error)
         }
+    }
+
+    /// `UserSettings.update`, after a slider's pending value; says why if it cannot. Whether `edit` changed the list.
+    @discardableResult
+    func update(list name: String, _ edit: ([PropertyObject]) -> [SettingsListEntry]?) -> Bool {
+        flushSlider()
+        var isEdited = false
+        do {
+            try settings.update(list: name) { entries in
+                let edited = edit(entries)
+                isEdited = edited != nil
+                return edited
+            }
+        } catch {
+            fail(name, error)
+            return false
+        }
+        return isEdited
+    }
+
+    private func fail(_ name: String, _ error: SettingsError) {
+        Self.log.failure(.error, "set \(name) failed", error)
+        errorMessage = String(localized: error.message)
     }
 
     /// `set` for modules' pages and panels, which cannot see `UserSettings`.
@@ -209,20 +243,37 @@ final class SettingsModel {
 
     /// `value(name)`, or a slider's value of it waiting to be written.
     func sliderValue(_ name: String) -> PropertyValue {
-        if let sliderDraft, sliderDraft.name == name { return sliderDraft.value }
-        return value(name)
+        pendingValue(name) ?? value(name)
+    }
+
+    /// A slider's value of `name` waiting to be written.
+    func pendingValue(_ name: String) -> PropertyValue? {
+        sliderDraft?.name == name ? sliderDraft?.value : nil
     }
 
     /// Shows `value` at once and writes it once no slider moved for `sliderDelay`.
     func setSlider(_ name: String, to value: PropertyValue) {
+        setSlider(name, to: value) { [weak self] in self?.set(name, to: value) }
+    }
+
+    /// As above for part of a setting, which `write` writes.
+    func setSlider(_ name: String, to value: PropertyValue, write: @escaping @MainActor () -> Void) {
         // Another slider's value still waiting is written now rather than dropped.
-        if let sliderDraft, sliderDraft.name != name { set(sliderDraft.name, to: sliderDraft.value) }
-        sliderDraft = (name, value)
+        if sliderDraft?.name != name { flushSlider() }
+        sliderDraft = SliderDraft(name: name, value: value, write: write)
         sliderWrite?.cancel()
         sliderWrite = Task { [weak self] in
             try? await Task.sleep(for: Self.sliderDelay)
-            guard !Task.isCancelled, let self else { return }
-            set(name, to: value)
+            guard !Task.isCancelled else { return }
+            self?.flushSlider()
         }
+    }
+
+    /// Writes a slider's value still waiting.
+    private func flushSlider() {
+        guard let sliderDraft else { return }
+        sliderWrite?.cancel()
+        self.sliderDraft = nil
+        sliderDraft.write()
     }
 }

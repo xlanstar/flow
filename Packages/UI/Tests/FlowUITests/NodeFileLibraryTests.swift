@@ -150,6 +150,14 @@ final class NodeFileLibraryTests {
         #expect(library.editor.model.errorMessage != nil)
     }
 
+    /// No file is imported or deleted for a list that cannot take or drop its entries.
+    @Test func nothingChangesWhileTheListIsInvalid() throws {
+        let library = try start(#"[{"typ": "user-shader.a.glsl"}]"#)
+        library.importFiles([URL(filePath: "/tmp/d.glsl")])
+        try library.remove(#require(library.file(ofType: "user-shader.a.glsl")))
+        #expect(files.map(\.name) == ["a.glsl", "b.metal", "c.glsl"])
+    }
+
     @Test func noFilesWithoutTheModule() throws {
         let library = try start()
         offersList = false

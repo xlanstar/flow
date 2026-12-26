@@ -78,6 +78,7 @@ public protocol PlayerAPI: AnyObject {
 - **讀取**：啟動時在 main actor 同步讀取，第一個檔案即以設定播放；之後由 `FileWatcher` 以 `DispatchSource` 監看資料夾（改名、新增、刪除）與檔案本身（就地寫入），事件停止 50 ms 後在背景 queue 讀檔，再回 main actor 套用；內容不變時不做事，讀檔後 `SettingsFile` 又寫過檔時捨棄並重讀，舊內容不蓋過剛寫入的值。檔案 I/O 只在這裡，不進資料平面。
 - **解析**：`JSONCDocument` 解析允許註解與結尾逗號的 JSON，保留每個頂層成員的位置。
 - **寫入**：`UserSettings.set(setting:to:)` 以描述正規化後，重新讀檔、以 `JSONCDocument` 定位再寫回：有該鍵（重複時取最後一個）就只換掉值，沒有就接在最後一個成員之後（同一行的註解之後，沿用其縮排），沒有物件就建立；其餘文字不動。連結先解析到它指向的檔案再原子寫入，連結不被取代。寫入後立即套用，之後監看讀到同樣的內容不做事。檔案有語法錯誤或無法讀取時拋 `SettingsError.fileHasErrors`，不寫入。
+- **寫入清單**：`UserSettings.update(list:_:)` 供 `render.frame-nodes`、`render.display-nodes`：重新讀檔後把檔案目前的項目（原文的值，未正規化）交給呼叫端，回傳保留（`.kept`，可附變更的成員）與新增的項目，`nil` 表示不改、只套用讀到的內容。保留的項目沿用原文，只換掉變更的成員，註解隨其下或同一行的項目移動，移除的項目留下其註解；檔案中的清單無效時拋 `.invalidValue`，不寫入。
 - **寫入 `input.conf`**：`UserSettings.bind(_:to:)` 同樣重新讀檔，以 `InputConfDocument`（`FlowController`，`InputBinding.list(parsing:over:)` 也以它解析）定位各行的按鍵與指令：該鍵有綁定的行（多行時取最後一行，即生效的那行）只換掉指令，按鍵的寫法、空白與註解不動，沒有就在檔尾加一行；`KEY ignore` 亦同。`resetBinding(_:)` 刪除該鍵的所有行，回到預設綁定。無法解析的行保留；指令的字依需要加引號，寫回後仍不能讀回同一個綁定的（如按鍵 `#`）拋 `.invalidBinding`。連結與套用同 `settings.json`；檔案無法讀取時拋 `.fileHasErrors`。
 - **預設綁定**：`UserSettings.defaultBindings` 為 `input.conf` 疊上之前的綁定（內建、前端與模組的，可觀察），與 `PlayerAPI.bindings` 比對即知哪些鍵被 `input.conf` 取代、新增或移除。
 - **讀取值**：`UserSettings.value(ofSetting:)` 為檔案給的正規化值（可觀察），`properties` 為可保存的 Property。

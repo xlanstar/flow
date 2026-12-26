@@ -1,6 +1,7 @@
 import FlowDiagnostics
 import FlowModuleUI
 import FlowPlayerAPI
+import FlowSettingsAPI
 import Foundation
 import Observation
 import os
@@ -8,8 +9,9 @@ import SwiftUI
 
 /// A list of the Processing page, `render.frame-nodes` or `render.display-nodes` (docs/settings.md#設定視窗): entries
 /// added from `render.node-types`, removed, reordered, turned off, and their parameters edited, each written to
-/// settings.json at once; a slider once it settles, as on other pages. Rows are entries by position: entries carry no
-/// identity of their own.
+/// settings.json at once, leaving the rest of the list as it is in the file; a slider once it settles, as on other pages.
+/// Rows are entries by position: entries carry no identity of their own, so an edit of a row does nothing once the file
+/// holds other rows than those shown.
 @MainActor
 @Observable
 final class NodeListEditor {
@@ -20,6 +22,8 @@ final class NodeListEditor {
     var selection: Int?
     /// By row, from `PlayerStatistics` while the Processing page shows (`ProcessingPipeline`).
     private(set) var statistics: [Int: NodeEntryStatistics] = [:]
+    /// `rows` when the slider whose value waits began to move.
+    @ObservationIgnored private var sliderRows: [String] = []
 
     init(model: SettingsModel, graph: NodeGraph) {
         self.model = model
@@ -62,7 +66,17 @@ final class NodeListEditor {
 
     /// Worth showing: a module offers types for it, or entries wait for one that does.
     var isOffered: Bool {
-        types.contains { $0.graph == graph } || !nodes.isEmpty
+        types.contains { $0.graph == graph } || !nodes.isEmpty || isInvalid
+    }
+
+    /// settings.json's list holds something other than an entry, e.g. one without a type, so none of it shows; it cannot
+    /// be edited here until fixed there.
+    var isInvalid: Bool {
+        model.isInvalid(name)
+    }
+
+    var canEdit: Bool {
+        model.canEdit && !isInvalid
     }
 
     /// The type of the entry at `index`; `nil` if no module offers it now, e.g. one turned off.
@@ -87,9 +101,18 @@ final class NodeListEditor {
 
     // MARK: Entries
 
-    /// settings.json's, with a moving slider's value.
+    /// settings.json's.
     var nodes: [PropertyObject] {
-        [PropertyObject](propertyValue: model.sliderValue(name)) ?? []
+        [PropertyObject](propertyValue: model.value(name)) ?? []
+    }
+
+    /// The type of each of `nodes`.
+    private var rows: [String] {
+        Self.types(nodes)
+    }
+
+    private static func types(_ nodes: [PropertyObject]) -> [String] {
+        nodes.map { String(propertyValue: $0["type"] ?? .null) ?? "" }
     }
 
     /// Appended with its parameters' defaults, and selected to show them.
@@ -109,9 +132,8 @@ final class NodeListEditor {
     /// After the others, the last one selected.
     func append(_ entries: [PropertyObject]) {
         guard !entries.isEmpty else { return }
-        let nodes = nodes + entries
-        write(nodes)
-        selection = nodes.count - 1
+        let isWritten = model.update(list: name) { nodes in nodes.indices.map { .kept($0) } + entries.map { .new($0) } }
+        if isWritten { selection = nodes.count - 1 }
     }
 
     func remove(at index: Int) {
@@ -140,8 +162,7 @@ final class NodeListEditor {
     /// Keeps the entries at `rows`, in that order. The selection and, until the next read, what playback measured go with
     /// their rows.
     private func rearrange(_ rows: [Int]) {
-        let nodes = nodes
-        write(rows.map { nodes[$0] })
+        guard write(self.rows, rows.map { .kept($0) }) else { return }
         if let selection { self.selection = rows.firstIndex(of: selection) }
         var statistics: [Int: NodeEntryStatistics] = [:]
         for (row, earlier) in rows.enumerated() {
@@ -227,13 +248,12 @@ final class NodeListEditor {
         get { Double(propertyValue: argument(index, name)) ?? 0 }
         set {
             guard let parameter = parameter(index, name), let value = parameter.numberValue(newValue) else { return }
-            var nodes = nodes
-            guard nodes.indices.contains(index) else { return }
-            nodes[index][name] = value
-            if parameter.isUnbounded {
-                write(nodes)
-            } else {
-                model.setSlider(self.name, to: nodes.propertyValue)
+            guard !parameter.isUnbounded else { return update(index, name, to: value) }
+            let slider = slider(index, name)
+            if model.pendingValue(slider) == nil { sliderRows = rows }
+            // Strongly: the value is written even if the page closes first.
+            model.setSlider(slider, to: value) { [self, rows = sliderRows] in
+                write(rows, Self.changing(index, name, to: value, in: rows))
             }
         }
     }
@@ -297,20 +317,32 @@ final class NodeListEditor {
         type(at: index)?.parameters.first { $0.name == name }
     }
 
-    /// The value the entry plays with: its own if the parameter takes it, else the default.
+    /// The value the entry plays with: its own if the parameter takes it, else the default; or a moving slider's.
     private func argument(_ index: Int, _ name: String) -> PropertyValue {
         guard let parameter = parameter(index, name) else { return .null }
+        if let value = model.pendingValue(slider(index, name)), sliderRows == rows { return value }
         return node(at: index)[name].flatMap(parameter.normalize) ?? parameter.defaultValue
     }
 
-    private func update(_ index: Int, _ key: String, to value: PropertyValue) {
-        var nodes = nodes
-        guard nodes.indices.contains(index), nodes[index][key] != value else { return }
-        nodes[index][key] = value
-        write(nodes)
+    /// Names the slider of a parameter to the model.
+    private func slider(_ index: Int, _ parameter: String) -> String {
+        "\(name)[\(index)].\(parameter)"
     }
 
-    private func write(_ nodes: [PropertyObject]) {
-        model.set(name, to: nodes.propertyValue)
+    private func update(_ index: Int, _ key: String, to value: PropertyValue) {
+        let rows = rows
+        guard rows.indices.contains(index), node(at: index)[key] != value || model.pendingValue(slider(index, key)) != nil else { return }
+        write(rows, Self.changing(index, key, to: value, in: rows))
+    }
+
+    /// `rows` with member `key` of the entry at `index` changed.
+    private static func changing(_ index: Int, _ key: String, to value: PropertyValue, in rows: [String]) -> [SettingsListEntry] {
+        rows.indices.map { $0 == index ? .kept($0, changes: [key: value]) : .kept($0) }
+    }
+
+    /// Writes `entries`, made for `rows`; whether the file still holds those.
+    @discardableResult
+    private func write(_ rows: [String], _ entries: [SettingsListEntry]) -> Bool {
+        model.update(list: name) { Self.types($0) == rows ? entries : nil }
     }
 }

@@ -50,7 +50,7 @@ final class NodeFileLibrary {
     /// The files of `urls` the list takes, imported in order, each added to the node list unless an entry has its type; a
     /// failure stops there and says why. The last one imported is selected.
     func importFiles(_ urls: [URL]) {
-        guard let list else { return }
+        guard editor.canEdit, let list else { return }
         var imported: [String] = []
         for url in urls where accepts(url) {
             do {
@@ -78,7 +78,7 @@ final class NodeFileLibrary {
 
     /// Deletes the imported file, and every entry of its type.
     func remove(_ file: ModuleFileList.File) {
-        guard let list else { return }
+        guard editor.canEdit, let list else { return }
         do {
             try list.remove(file.name)
         } catch {

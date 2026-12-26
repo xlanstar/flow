@@ -4,6 +4,7 @@ import FlowController
 import FlowModuleUI
 import FlowPlayerAPI
 import FlowSettings
+import FlowSettingsAPI
 import Foundation
 import SwiftUI
 import Testing
@@ -153,9 +154,8 @@ final class NodeListEditorTests {
         editor[isOn: 0] = false
         editor[flag: 0, parameter: "sharp"] = true
         editor[string: 0, parameter: "mode"] = "best"
-        #expect(controller.value(of: .renderFrameNodes) == [
-            ["type": .string("blur"), "bypass": .bool(true), "strength": .double(0.5), "radius": .int(2), "sharp": .bool(true), "mode": .string("best")],
-        ])
+        #expect(try text == #"{"render.frame-nodes": [{"type": "blur", "bypass": true, "sharp": true, "mode": "best"}]}"#, "Only those")
+        #expect(controller.value(of: .renderFrameNodes).first?["radius"] == .int(2))
         #expect(editor.isAdjusted(0, parameter: "mode"))
         editor.reset(0, parameter: "mode")
         #expect(editor[string: 0, parameter: "mode"] == "fast")
@@ -306,16 +306,6 @@ final class NodeListEditorTests {
         #expect(times() == [nil, nil], "Of another type, or none yet")
     }
 
-    /// Edits keep the file's comments and the keys no parameter takes.
-    @Test func editsKeepCommentsAndUnknownKeys() throws {
-        let editor = try start(#"[{"type": "dev.up.scale", "note": "mine", "mode": "fast"}]"#, types: [Self.upscale], graph: .display)
-        try "// Mine\n\(String(contentsOf: fileURL, encoding: .utf8))".write(to: fileURL, atomically: true, encoding: .utf8)
-        editor[string: 0, parameter: "mode"] = "best"
-        let text = try String(contentsOf: fileURL, encoding: .utf8)
-        #expect(text.contains("// Mine"))
-        #expect(text.contains(#""note": "mine", "mode": "best""#))
-    }
-
     /// Every kind of parameter, expanded, and a row of a type no module offers lay out.
     @Test func rowsLayOut() throws {
         let editor = try start(#"[{"type": "blur"}, {"type": "vs"}, {"type": "gone"}]"#)
@@ -330,6 +320,93 @@ final class NodeListEditorTests {
             host.layoutSubtreeIfNeeded()
             #expect(host.fittingSize.height > 0)
         }
+    }
+}
+
+// MARK: The file
+
+extension NodeListEditorTests {
+    var text: String {
+        get throws { try String(contentsOf: fileURL, encoding: .utf8) }
+    }
+
+    /// An edit changes only its entry's member: comments in the list, keys no parameter takes, and another entry's
+    /// invalid value stay as written; a comment moves with its entry.
+    @Test func editsKeepTheRestOfTheList() throws {
+        let editor = try start("""
+        [
+            // Faces
+            {"type": "dev.up.scale", "note": "mine", "mode": "fast"},
+            // {"type": "old"},
+            {"type": "dev.up.scale", "mode": "Bset"} // typo
+        ]
+        """, types: [Self.upscale], graph: .display)
+        let before = try text
+        editor[string: 0, parameter: "mode"] = "best"
+        #expect(try text == before.replacing(#""mode": "fast""#, with: #""mode": "best""#))
+        #expect(editor.model.settings.issues == [.invalidParts("render.display-nodes", parts: ["[1].mode"])])
+        editor.move(at: 0, by: 1)
+        #expect(try text.contains("""
+            // {"type": "old"},
+            {"type": "dev.up.scale", "mode": "Bset"}, // typo
+            // Faces
+            {"type": "dev.up.scale", "note": "mine", "mode": "best"}
+        """))
+    }
+
+    /// A list with an entry it does not take shows none of them: nothing is written over it, and the section says why.
+    @Test func anInvalidListIsLeftAlone() throws {
+        let editor = try start(#"[{"type": "dev.up.scale"}, {"typ": "gone"}]"#, types: [Self.upscale], graph: .display)
+        let before = try text
+        #expect(editor.isInvalid && !editor.canEdit && editor.isOffered)
+        #expect(editor.model.canEdit, "The other settings can be")
+        editor.add(Self.upscale)
+        #expect(try text == before)
+        #expect(editor.selection == nil)
+        #expect(editor.model.errorMessage != nil)
+        let host = NSHostingView(rootView: Form { NodeListSection(editor: editor, catalog: nil) }.formStyle(.grouped))
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.height > 0)
+    }
+
+    /// What another editor saved a moment ago, before the window read it, stays: an entry goes after those, and an edit
+    /// of a row that is no longer where it shows does nothing.
+    @Test func editsKeepWhatWasJustSaved() throws {
+        let editor = try start(#"[{"type": "blur"}]"#)
+        let saved = #"{"render.frame-nodes": [{"type": "vs"}, {"type": "blur", "radius": 5}]}"#
+        try saved.write(to: fileURL, atomically: true, encoding: .utf8)
+        editor[isOn: 0] = false
+        #expect(try text == saved)
+        #expect(playerTypes == ["vs", "blur"], "Shown at once")
+        try #"{"render.frame-nodes": [{"type": "denoise"}]}"#.write(to: fileURL, atomically: true, encoding: .utf8)
+        editor.add(Self.blur)
+        #expect(playerTypes == ["denoise", "blur"])
+        #expect(editor.selection == 1)
+        try #"{"render.frame-nodes": []}"#.write(to: fileURL, atomically: true, encoding: .utf8)
+        editor.remove(at: 0)
+        #expect(playerTypes.isEmpty)
+        #expect(editor.selection == 1, "Not moved with rows that were not")
+    }
+
+    /// A slider writes only its parameter: what was saved while it moved stays.
+    @Test func aSliderKeepsWhatWasSavedMeanwhile() async throws {
+        let editor = try start(#"[{"type": "blur"}, {"type": "vs"}]"#)
+        editor[number: 0, parameter: "radius"] = 4
+        try #"{"render.frame-nodes": [{"type": "blur", "sharp": true}, {"type": "vs", "script": "a.vpy"}]}"#
+            .write(to: fileURL, atomically: true, encoding: .utf8)
+        try await #require(editor.model.sliderWrite).value
+        #expect(try text == #"{"render.frame-nodes": [{"type": "blur", "sharp": true, "radius": 4}, {"type": "vs", "script": "a.vpy"}]}"#)
+    }
+
+    /// Moved from under the slider, its row's value is not written to another.
+    @Test func aSliderOfARowThatLeftWritesNothing() async throws {
+        let editor = try start(#"[{"type": "denoise"}, {"type": "blur"}]"#)
+        editor[number: 1, parameter: "radius"] = 4
+        let saved = #"{"render.frame-nodes": [{"type": "blur"}, {"type": "blur"}]}"#
+        try saved.write(to: fileURL, atomically: true, encoding: .utf8)
+        try await #require(editor.model.sliderWrite).value
+        #expect(try text == saved)
+        #expect(editor[number: 1, parameter: "radius"] == 2)
     }
 }
 
