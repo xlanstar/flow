@@ -55,26 +55,46 @@ extension Metal4Tests {
             #expect(plain.connection.passTimes(for: SubmissionTests.plan()).isEmpty)
         }
 
-        @Test("Unread, one frame in 16 is timed; every frame while a pass runs longer than its frame shows, at most 8 in a row")
+        @Test("Unread, the first frame and one in 16 are timed; every frame while they run longer than they show, at most 8 in a row")
         func samplesUntilOverrunning() async throws {
             let plan = MultiPassPlans.main(SubmissionTests.plan(), nodes: 1)
             let harness = try Harness(plan, nodes: [InvertNode(id: "invert", hook: .main, context: requireContext())])
             let buffer = try SubmissionTests.buffers(1)[0]
             let frames = { harness.connection.passTimes(for: plan).first?.frames ?? 0 }
-            // Event values 1...32.
+            // Event values 1...32: the first, 16, and 32.
             try await Self.render(harness, buffer, frames: 0..<32)
-            #expect(frames() == 2)
+            #expect(frames() == 3)
             #expect(harness.connection.passTimes(for: plan).allSatisfy { $0.recentMinimum == 0 }, "Fewer than recentFrames")
 
             // 33...48 shown for 1 ns: 48 is timed, runs past it, and so do the frames after it.
             try await Self.render(harness, buffer, frames: 32..<51, duration: 1)
-            #expect(frames() == 6)
+            #expect(frames() == 7)
             // 52 is timed and within its time: back to one in 16.
             try await Self.render(harness, buffer, frames: 51..<60)
-            #expect(frames() == 7)
+            #expect(frames() == 8)
             // 64 runs past it and so do the 7 after it; after 8 in a row, one in 16 again: 80.
             try await Self.render(harness, buffer, frames: 60..<80, duration: 1)
-            #expect(frames() == 16)
+            #expect(frames() == 17)
+        }
+
+        @Test("Passes each within the frame's time but not together have every frame timed, from the first of a pipeline")
+        func timesPassesTogether() async throws {
+            let plan = MultiPassPlans.main(SubmissionTests.plan(), nodes: 2)
+            let nodes = try (0..<2).map { try InvertNode(id: "invert\($0)", hook: .main, context: requireContext()) }
+            let harness = try Harness(plan, nodes: nodes)
+            let timer = try #require(harness.pipeline.passTimer)
+            let buffer = try SubmissionTests.buffers(1)[0]
+            // So long that no frame runs past it, then between the longest pass and all of them.
+            _ = harness.connection.statistics
+            try await Self.render(harness, buffer, frames: 0..<4)
+            let passes = timer.times.map { $0.time / $0.frames }
+            let (longest, total) = (passes.max() ?? 0, passes.reduce(0, +))
+            try #require(longest < total)
+
+            let again = try Harness(plan, nodes: nodes)
+            let limit = Int64(longest + (total - longest) / 8)
+            try await Self.render(again, buffer, frames: 0..<8, duration: limit)
+            #expect(again.connection.passTimes(for: plan).first?.frames ?? 0 >= 6, "\(passes) over \(limit)")
         }
     }
 }

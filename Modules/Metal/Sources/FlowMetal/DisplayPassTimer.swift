@@ -20,8 +20,6 @@ final class DisplayPassTimer: @unchecked Sendable {
         /// The latest `DisplayPassTime.recentFrames` times, a ring from `next`.
         var recent = [UInt64](repeating: 0, count: DisplayPassTime.recentFrames)
         var next = 0
-        /// Timed frames in a row, up to the latest, in which it ran past the frame's limit.
-        var overruns = 0
 
         mutating func record(_ nanoseconds: UInt64) {
             frames += 1
@@ -38,16 +36,18 @@ final class DisplayPassTimer: @unchecked Sendable {
     let heap: any MTL4CounterHeap
     private let passCount: Int
     private let nanosecondsPerTick: Double
-    private let passes: Mutex<[Pass]>
+    /// `overruns`: timed frames in a row, up to the latest, whose passes together ran past the frame's limit.
+    private let recorded: Mutex<(passes: [Pass], overruns: Int)>
     /// A timed frame is in flight: its heap entries are not written again until it completes.
     private let pending = Atomic<Bool>(false)
-    /// The pending frame's time per pass beyond which it counts as overrunning.
+    /// The pending frame's time beyond which it counts as overrunning.
     private let pendingLimit = Atomic<UInt64>(0)
-    /// A pass of the latest timed frame ran past its limit, in fewer than `DisplayPassTime.recentFrames` timed frames in
-    /// a row: every frame is timed until none does or that many did, so a slow node shows within a few frames rather
-    /// than a few samples, and a pass the core keeps (its limit may be longer, e.g. at a slower rate) goes back to one
-    /// frame in `GPUTimingSampler.interval`.
-    private let overrunning = Atomic<Bool>(false)
+    /// The passes of the latest timed frame together ran past its limit, in fewer than `DisplayPassTime.recentFrames`
+    /// timed frames in a row: every frame is timed until they do not or that many did, so a slow node shows within a few
+    /// frames rather than a few samples, also if it spreads its time over passes each within the limit, and a plan the
+    /// core keeps (its limit may be longer, e.g. at a slower rate) goes back to one frame in `GPUTimingSampler.interval`.
+    /// Starts so: a node that runs again shows at once if it is still too slow.
+    private let overrunning = Atomic<Bool>(true)
 
     /// `nil` if the device makes no timestamp heap; the pipeline then times nothing.
     init?(passCount: Int, device: any MTLDevice) {
@@ -61,7 +61,7 @@ final class DisplayPassTimer: @unchecked Sendable {
         self.heap = heap
         self.passCount = passCount
         nanosecondsPerTick = 1e9 / Double(max(device.queryTimestampFrequency(), 1))
-        passes = Mutex([Pass](repeating: Pass(), count: passCount))
+        recorded = Mutex(([Pass](repeating: Pass(), count: passCount), 0))
     }
 
     /// A timed frame is in flight.
@@ -72,8 +72,8 @@ final class DisplayPassTimer: @unchecked Sendable {
         !isTiming && sampler.timesPasses(frame: frame, overrunning: overrunning.load(ordering: .relaxed))
     }
 
-    /// Render thread, before committing a frame encoded with `heap`'s timestamps. `limit`: the time per pass in
-    /// nanoseconds beyond which the frame takes longer than it shows.
+    /// Render thread, before committing a frame encoded with `heap`'s timestamps. `limit`: the time in nanoseconds
+    /// beyond which the frame takes longer than it shows.
     func begin(limit: UInt64) {
         pendingLimit.store(limit, ordering: .relaxed)
         pending.store(true, ordering: .relaxed)
@@ -96,14 +96,16 @@ final class DisplayPassTimer: @unchecked Sendable {
             let stamps = bytes.bindMemory(to: UInt64.self)
             // An entry a frame never wrote resolves to 0.
             guard !stamps.contains(0) else { return }
-            passes.withLock { passes in
+            recorded.withLock { recorded in
+                var total: UInt64 = 0
                 for index in 0..<passCount {
                     let ticks = stamps[index + 1] >= stamps[index] ? stamps[index + 1] - stamps[index] : 0
                     let nanoseconds = UInt64(Double(ticks) * nanosecondsPerTick)
-                    passes[index].record(nanoseconds)
-                    passes[index].overruns = limit > 0 && nanoseconds > limit ? passes[index].overruns + 1 : 0
-                    if (1..<DisplayPassTime.recentFrames).contains(passes[index].overruns) { dense = true }
+                    recorded.passes[index].record(nanoseconds)
+                    total += nanoseconds
                 }
+                recorded.overruns = limit > 0 && total > limit ? recorded.overruns + 1 : 0
+                dense = (1..<DisplayPassTime.recentFrames).contains(recorded.overruns)
             }
         }
         overrunning.store(dense, ordering: .relaxed)
@@ -111,8 +113,8 @@ final class DisplayPassTimer: @unchecked Sendable {
 
     /// Any thread.
     var times: [DisplayPassTime] {
-        passes.withLock { passes in
-            passes.map { DisplayPassTime(frames: $0.frames, time: $0.time, recentMinimum: $0.recentMinimum) }
+        recorded.withLock { recorded in
+            recorded.passes.map { DisplayPassTime(frames: $0.frames, time: $0.time, recentMinimum: $0.recentMinimum) }
         }
     }
 }
