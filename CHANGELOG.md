@@ -89,6 +89,7 @@
 - 有 Frame Graph 時換用顯示模組，節點的輸出仍依原本的顯示端檢查；改為依新的顯示端重建
 - 有程式連上 `flow -c` 的 socket 卻不送完指令時，之後的 `flow -c` 都要等它逾時，零星送出位元組可拖延更久；同時等待的 `flow -c` 超過 8 個時誤報 Flow 未開啟。改為各連線分開讀取，連線後 2 秒內未送完一行即關閉
 - 以不同版本的 `flow_module.h` 建置的 Swift 模組同時載入時，加大的 struct 在泛型程式碼中可能取得另一個模組的 size 而越界讀寫：帶 `size` 的 struct 的 tag 改帶 layout 修訂號（如 `FlowHost_r1`），各有自己的 type metadata；已建置的模組照常載入。C 與 C++ 須以 typedef 名稱（`FlowHost`）引用 struct，不再能寫 `struct FlowHost`
+- 開啟「減少動態效果」時，設定視窗「處理」頁面展開節點的參數不再有動畫
 
 ## [0.1.0] - 2026-12-03
 

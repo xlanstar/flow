@@ -8,6 +8,7 @@ struct SelectableRow<Label: View, Content: View>: View {
     let isExpandable: Bool
     @ViewBuilder let content: () -> Content
     @ViewBuilder let label: () -> Label
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if isExpandable {
@@ -15,7 +16,7 @@ struct SelectableRow<Label: View, Content: View>: View {
                 // A grouped form's disclosure label is not clickable on its own.
                 label()
                     .contentShape(.rect)
-                    .onTapGesture { withAnimation { isSelected.toggle() } }
+                    .onTapGesture { withAnimation(reduceMotion ? nil : .default) { isSelected.toggle() } }
                     .accessibilityAddTraits(.isButton)
             }
         } else {
