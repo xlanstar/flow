@@ -185,6 +185,25 @@ struct SlowNodeRetryTests {
         #expect(film.changes.map(\.nodes) == [["a4k"], [], ["a4k"]])
     }
 
+    @Test("A node whose pipeline cannot be made when it runs again says why")
+    func failedRetrySaysWhy() throws {
+        let film = try Film(Self.instance(0, "a4k"))
+        film.cost["a4k"] = 60
+        try film.play(5)
+        film.cost["a4k"] = 5
+        film.runtime.rejectsNodes.store(true, ordering: .relaxed)
+        try film.play(60)
+        #expect(film.running.isEmpty)
+        let status = try #require(film.compiler.nodeStatuses.first)
+        #expect(status.skippedReason?.hasPrefix("pipeline failed: ") == true, "\(status)")
+        #expect(status.bypassReason == nil)
+
+        film.runtime.rejectsNodes.store(false, ordering: .relaxed)
+        try film.compile()
+        #expect(film.running == ["a4k"])
+        #expect(film.compiler.nodeStatuses.first?.skippedReason == nil)
+    }
+
     @Test("Other arguments run a bypassed node at once and start its delay over; a value only another node reads does not")
     func changesRunItAtOnce() throws {
         let strength = "test.strength"

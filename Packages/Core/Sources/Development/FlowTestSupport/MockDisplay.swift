@@ -151,7 +151,7 @@ public final class MockDisplayRuntime: DisplayRuntime {
     /// `makePipeline` throws for plans with an `overlay` step, as a runtime without overlay support would.
     public let rejectsOverlays: Bool
     /// `makePipeline` throws for plans with a `node` step, as a runtime that cannot run the nodes would.
-    public let rejectsNodes: Bool
+    public let rejectsNodes: Atomic<Bool>
     /// Ids of the nodes given to each `makePipeline` that succeeded, in order.
     public let nodes = Mutex<[[String]]>([])
     /// The contexts of the `MockShaderNode` states given to each `makePipeline` that succeeded, in order; `nil` for a
@@ -208,7 +208,7 @@ public final class MockDisplayRuntime: DisplayRuntime {
         self.maxFramesInFlight = maxFramesInFlight
         self.resizesTarget = resizesTarget
         self.rejectsOverlays = rejectsOverlays
-        self.rejectsNodes = rejectsNodes
+        self.rejectsNodes = Atomic(rejectsNodes)
     }
 
     public func accepts(_ presenter: any Presenter) -> Acceptance {
@@ -295,7 +295,7 @@ public final class MockDisplayConnection: DisplayConnection, Sendable {
         if runtime.rejectsOverlays, plan.passes.contains(where: { $0.overlay != nil }) {
             throw MockError(description: "overlay not supported")
         }
-        if runtime.rejectsNodes, !nodes.isEmpty {
+        if runtime.rejectsNodes.load(ordering: .relaxed), !nodes.isEmpty {
             throw MockError(description: "nodes not supported")
         }
         if let size = runtime.resizesTarget {

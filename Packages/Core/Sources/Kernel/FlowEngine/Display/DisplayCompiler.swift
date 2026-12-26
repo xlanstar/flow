@@ -294,12 +294,7 @@ final class DisplayCompiler {
         let running = slowNodes.isEmpty ? nodes : nodes.filter { slowNodes.reason(ObjectIdentifier($0.node)) == nil }
         let offered = running.isEmpty ? nil : DisplayNodes(runtime: runtime.id, offered: running, properties: options.nodeProperties)
         guard let compiled = try compile(input, nodes: offered) else { return .unchanged }
-        guard !isCurrent(compiled) else {
-            // The current pipeline runs it: what changed is which entries its nodes are of, or why others are left out.
-            plannedNodes.offered = nodes
-            skippedNodes = compiled.skipped
-            return .unchanged
-        }
+        guard !isCurrent(compiled) else { return keepsPipeline(for: compiled) }
         for node in compiled.skipped {
             FlowLog.graph.publish(.info, "display node left out: \(node.description)")
         }
@@ -307,10 +302,17 @@ final class DisplayCompiler {
             return try build(compiled)
         } catch where !compiled.nodes.isEmpty {
             FlowLog.graph.failure(.error, "display pipeline with nodes failed", error)
-            guard var plain = try compile(input), !isCurrent(plain) else { return .unchanged }
+            guard var plain = try compile(input) else { return .unchanged }
             plain.skipped = compiled.nodes.map { SkippedNode($0, reason: "pipeline failed: \(error)") } + compiled.skipped
-            return try build(plain)
+            return isCurrent(plain) ? keepsPipeline(for: plain) : try build(plain)
         }
+    }
+
+    /// The current pipeline runs `compiled`: what changed is which entries its nodes are of, or why others are left out.
+    private func keepsPipeline(for compiled: DisplayGraph.Compiled) -> Compilation {
+        plannedNodes.offered = nodes
+        skippedNodes = compiled.skipped
+        return .unchanged
     }
 
     /// Whether the current pipeline runs `compiled`: the same plan with the same nodes, by identity, in the same order.
