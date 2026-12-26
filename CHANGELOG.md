@@ -74,6 +74,7 @@
 
 ### Fixed
 
+- `settings.json` 或 `input.conf` 不是有效的 UTF-8 時（如以 Latin-1 存檔的註解），在設定視窗改設定會把其中的字元永久改成 `�`；改為提示並保留檔案原樣，存成 UTF-8 後才套用
 - 部分 MP4 的幀率改用標稱值（如 24000/1001），原用時間戳的平均（如 1532115000/63901963），使 SVP 補幀失敗（`SVSmoothFps: 'scene.mode' value isn't supported`）或輸出幀率超出範圍而略過
 - MP4、MOV 與 MPEG-TS 中 soft telecine（以 3:2 pulldown 旗標從 23.976p 播成 29.97 fps）的 H.264 與 MPEG-2 影片，在 60 Hz 與 120 Hz 螢幕上每幀都依 3:2 顯示：原在 120 Hz 螢幕上以 24 Hz 刷新，MPEG-TS 的幀率還誤判為約 19.98 fps 而以 20 Hz 刷新，部分幀不落在刷新上
 - 設定視窗「音訊」頁面不再列出「音訊直通」：v0.1.0 開啟它沒有作用，直通尚未在擴大機上驗證；`audio.passthrough` 仍可在 `settings.json` 設定

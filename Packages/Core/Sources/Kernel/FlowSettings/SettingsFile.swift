@@ -252,7 +252,9 @@ public final class SettingsFile: UserSettings {
 
     nonisolated static func read(_ url: URL) -> FileRead {
         do {
-            return try .text(String(decoding: Data(contentsOf: url), as: UTF8.self))
+            // Not repaired: a later edit would write the replacement characters over the user's bytes.
+            guard let text = try String(validating: Data(contentsOf: url), as: UTF8.self) else { return .unreadable("not valid UTF-8") }
+            return .text(text)
         } catch CocoaError.fileReadNoSuchFile {
             return .missing
         } catch {

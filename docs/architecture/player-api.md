@@ -82,7 +82,7 @@ public protocol PlayerAPI: AnyObject {
 - **寫入 `input.conf`**：`UserSettings.bind(_:to:)` 同樣重新讀檔，以 `InputConfDocument`（`FlowController`，`InputBinding.list(parsing:over:)` 也以它解析）定位各行的按鍵與指令：該鍵有綁定的行（多行時取最後一行，即生效的那行）只換掉指令，按鍵的寫法、空白與註解不動，沒有就在檔尾加一行；`KEY ignore` 亦同。`resetBinding(_:)` 刪除該鍵的所有行，回到預設綁定。無法解析的行保留；指令的字依需要加引號，寫回後仍不能讀回同一個綁定的（如按鍵 `#`）拋 `.invalidBinding`。連結與套用同 `settings.json`；檔案無法讀取時拋 `.fileHasErrors`。
 - **預設綁定**：`UserSettings.defaultBindings` 為 `input.conf` 疊上之前的綁定（內建、前端與模組的，可觀察），與 `PlayerAPI.bindings` 比對即知哪些鍵被 `input.conf` 取代、新增或移除。
 - **讀取值**：`UserSettings.value(ofSetting:)` 為檔案給的正規化值（可觀察），`properties` 為可保存的 Property。
-- **問題**：`UserSettings.issues`（`SettingsIssue`，可觀察）依檔案順序列出語法錯誤（行、欄與英文 detail）、讀取失敗、不明的鍵、不能保存的 Property、無效的值與 `input.conf` 無法解析的行；`message` 依 App 的語言。語法錯誤與讀取失敗時保留先前的設定，其餘只略過該鍵。App 在問題改變時以提示顯示。
+- **問題**：`UserSettings.issues`（`SettingsIssue`，可觀察）依檔案順序列出語法錯誤（行、欄與英文 detail）、讀取失敗（含不是有效的 UTF-8，此時也不寫入該檔）、不明的鍵、不能保存的 Property、無效的值與 `input.conf` 無法解析的行；`message` 依 App 的語言。語法錯誤與讀取失敗時保留先前的設定，其餘只略過該鍵。App 在問題改變時以提示顯示。
 
 ### 錯誤
 

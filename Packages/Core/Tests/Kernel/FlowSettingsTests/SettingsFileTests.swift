@@ -131,6 +131,29 @@ final class SettingsFileTests {
         #expect(settings.issues.isEmpty)
     }
 
+    /// Decoded leniently, an edit would write U+FFFD over the bytes.
+    @Test func filesThatAreNotUTF8AreLeftAsTheyAre() throws {
+        try write("")
+        let latin1 = { (text: String) in try #require(text.data(using: .isoLatin1)) }
+        let (file, bindings) = try (latin1("// é\n{\"audio.volume\": 60}"), latin1("# é\nSPACE pause"))
+        try file.write(to: fileURL)
+        try bindings.write(to: bindingsURL)
+        settings.start()
+        defer { settings.stop() }
+        #expect(settings.issues == [
+            .unreadable(file: "settings.json", detail: "not valid UTF-8"), .unreadable(file: "input.conf", detail: "not valid UTF-8"),
+        ])
+        #expect(throws: SettingsError.fileHasErrors("settings.json")) { try settings.set(setting: "audio.volume", to: .double(50)) }
+        #expect(throws: SettingsError.fileHasErrors("settings.json")) { try settings.update(list: "render.frame-nodes") { _ in [] } }
+        #expect(throws: SettingsError.fileHasErrors("settings.json")) {
+            try SettingsFile.rewrite(in: directory) { _ in [("audio.volume", .double(50))] }
+        }
+        let key = try #require(KeyChord(parsing: "SPACE"))
+        #expect(throws: SettingsError.fileHasErrors("input.conf")) { try settings.resetBinding(key) }
+        #expect(try Data(contentsOf: fileURL) == file)
+        #expect(try Data(contentsOf: bindingsURL) == bindings)
+    }
+
     @Test func bindingsFollowInputConf() async throws {
         try write("m ignore\nx\nMeta+r cycle video.rotate\n", to: bindingsURL)
         settings.start()
