@@ -355,6 +355,61 @@ extension SettingsFileTests {
         """)
         #expect(controller.value(of: .renderFrameNodes).first?["radius"] == .int(8))
     }
+
+    /// Only the member changes: another entry's invalid value and the comments stay, and so does the issue.
+    @Test func updatingAListKeepsTheRest() throws {
+        let text = """
+        {
+            "render.frame-nodes": [
+                // Soft
+                {"type": "blur", "radius": 3},
+                {"type": "blur", "radius": "big"} // fix me
+            ]
+        }
+        """
+        try write(text)
+        controller.publish(.renderNodeTypes, [Self.blur])
+        settings.start()
+        defer { settings.stop() }
+        try settings.update(list: "render.frame-nodes") { entries in
+            #expect(entries.map { $0["radius"] } == [.int(3), .string("big")], "As written")
+            return [.kept(0, changes: ["bypass": .bool(true)]), .kept(1)]
+        }
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == text.replacing("\"radius\": 3}", with: "\"radius\": 3, \"bypass\": true}"))
+        #expect(settings.issues == [.invalidParts("render.frame-nodes", parts: ["[1].radius"])])
+        #expect(controller.value(of: .renderFrameNodes).map { $0["bypass"] } == [.bool(true), .bool(false)])
+    }
+
+    /// An entry no list takes hides the others: an update writes nothing over them.
+    @Test(arguments: [#"[{"type": "blur"}, {"typ": "gone"}]"#, #"[{"type": "blur"}, 1]"#, #""blur""#])
+    func updatingRefusesAnInvalidList(list: String) throws {
+        let text = #"{"render.frame-nodes": \#(list)}"#
+        try write(text)
+        settings.start()
+        defer { settings.stop() }
+        #expect(settings.value(ofSetting: "render.frame-nodes") == nil)
+        #expect(throws: SettingsError.invalidValue("render.frame-nodes")) {
+            try settings.update(list: "render.frame-nodes") { _ in [.new(["type": .string("blur")])] }
+        }
+        #expect(throws: SettingsError.invalidValue("render.frame-nodes"), "Nor one that makes it invalid") {
+            try write(#"{"render.frame-nodes": []}"#)
+            try settings.update(list: "render.frame-nodes") { _ in [.new(["x": .int(1)])] }
+        }
+        #expect(try String(contentsOf: fileURL, encoding: .utf8) == #"{"render.frame-nodes": []}"#)
+    }
+
+    /// The edit sees what another editor saved a moment ago, before the watcher; without an edit that is applied.
+    @Test func updatingReadsTheFileAgain() throws {
+        try write(#"{"render.frame-nodes": [{"type": "a"}]}"#)
+        settings.start()
+        defer { settings.stop() }
+        try write(#"{"render.frame-nodes": [{"type": "b"}, {"type": "a"}]}"#)
+        try settings.update(list: "render.frame-nodes") { entries in
+            #expect(entries.count == 2)
+            return nil
+        }
+        #expect(controller.value(of: .renderFrameNodes).map { $0["type"] } == [.string("b"), .string("a")])
+    }
 }
 
 /// Records what `SettingsFile` applies and rejects nothing.

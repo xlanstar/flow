@@ -19,6 +19,8 @@ struct JSONCDocument {
         /// UTF-8 offsets in the text.
         var keyStart: Int
         var valueRange: Range<Int>
+        /// Of each element of an array value.
+        var elementRanges: [Range<Int>] = []
     }
 
     struct SyntaxError: Error, Equatable {
@@ -103,13 +105,39 @@ private struct Parser {
             index += 1
             try skipTrivia()
             let valueStart = index
-            let value = try value()
-            members.append(JSONCDocument.Member(key: key, value: value, keyStart: keyStart, valueRange: valueStart..<index))
+            let value: JSONCDocument.Value
+            var elementRanges: [Range<Int>] = []
+            if current == UInt8(ascii: "[") {
+                let elements = try array()
+                value = .array(elements.map(\.value))
+                elementRanges = elements.map(\.range)
+            } else {
+                value = try self.value()
+            }
+            members.append(JSONCDocument.Member(
+                key: key, value: value, keyStart: keyStart, valueRange: valueStart..<index, elementRanges: elementRanges
+            ))
             try skipTrivia()
             guard try separator(closing: UInt8(ascii: "}")) else { break }
         }
         index += 1
         return members
+    }
+
+    /// Parses from `[` through `]`; returns the elements and their ranges.
+    private mutating func array() throws(ParseFailure) -> [(value: JSONCDocument.Value, range: Range<Int>)] {
+        index += 1
+        try skipTrivia()
+        var elements: [(value: JSONCDocument.Value, range: Range<Int>)] = []
+        while current != UInt8(ascii: "]") {
+            let start = index
+            let element = try value()
+            elements.append((element, start..<index))
+            try skipTrivia()
+            guard try separator(closing: UInt8(ascii: "]")) else { break }
+        }
+        index += 1
+        return elements
     }
 
     /// After an element: consumes a `,` and the trivia after it; `false` at the closing bracket, which stays.
@@ -133,16 +161,7 @@ private struct Parser {
         case UInt8(ascii: "{"):
             return try .object(object())
         case UInt8(ascii: "["):
-            index += 1
-            try skipTrivia()
-            var elements: [JSONCDocument.Value] = []
-            while current != UInt8(ascii: "]") {
-                try elements.append(value())
-                try skipTrivia()
-                guard try separator(closing: UInt8(ascii: "]")) else { break }
-            }
-            index += 1
-            return .array(elements)
+            return try .array(array().map(\.value))
         case UInt8(ascii: "t"): return try literal("true", .bool(true))
         case UInt8(ascii: "f"): return try literal("false", .bool(false))
         case UInt8(ascii: "n"): return try literal("null", .null)

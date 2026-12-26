@@ -89,7 +89,7 @@ extension JSONCDocument {
     }
 
     /// The offset of a comma at or after `index` with only white space and comments between.
-    private static func comma(after index: Int, in bytes: [UInt8]) -> Int? {
+    static func comma(after index: Int, in bytes: [UInt8]) -> Int? {
         var index = index
         while index < bytes.count {
             switch bytes[index] {
@@ -121,7 +121,7 @@ extension JSONCDocument {
         return nil
     }
 
-    private static let defaultIndent = "    "
+    static let defaultIndent = "    "
 
     /// `literal`'s lines after the first under `indent`, its levels (`defaultIndent` each) in the file's unit: a
     /// top-level member's indentation is one level.
@@ -197,14 +197,14 @@ extension JSONCDocument {
         return result + "\""
     }
 
-    private static func skipSpaces(_ index: inout Int, in bytes: [UInt8]) {
+    static func skipSpaces(_ index: inout Int, in bytes: [UInt8]) {
         while index < bytes.count, bytes[index] == UInt8(ascii: " ") || bytes[index] == UInt8(ascii: "\t") {
             index += 1
         }
     }
 
     /// The offset of the newline ending the line, if only a comment follows `index` on it.
-    private static func lineEnd(from index: Int, in bytes: [UInt8]) -> Int? {
+    static func lineEnd(from index: Int, in bytes: [UInt8]) -> Int? {
         var index = index
         while true {
             if index == bytes.count { return nil }
@@ -243,7 +243,7 @@ extension JSONCDocument {
     }
 
     /// The spaces before `index` on its line, if nothing else precedes it.
-    private static func indentation(of index: Int, in bytes: [UInt8]) -> String? {
+    static func indentation(of index: Int, in bytes: [UInt8]) -> String? {
         lineStart(of: index, in: bytes).map { String(decoding: bytes[$0..<index], as: UTF8.self) }
     }
 }

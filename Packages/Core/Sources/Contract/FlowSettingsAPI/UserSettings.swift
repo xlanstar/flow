@@ -21,6 +21,11 @@ public protocol UserSettings: AnyObject {
     /// Writes `value`, normalized, to `settings.json` and applies it, keeping the file's comments and order: replaces
     /// the key's value, or adds the key after the last one.
     func set(setting name: String, to value: PropertyValue) throws(SettingsError)
+    /// Changes a list of objects, e.g. `render.display-nodes`, and applies it: `edit` takes the entries `settings.json`
+    /// holds now, as written, which may be newer than `value(ofSetting:)`, and returns those to write, or `nil` to only
+    /// apply the file. What an entry kept does not change stays as written, invalid values and comments included. Throws
+    /// `invalidValue`, writing nothing, if the file holds a value the setting does not take.
+    func update(list name: String, _ edit: ([PropertyObject]) -> [SettingsListEntry]?) throws(SettingsError)
     /// What `input.conf` goes over: the built-in bindings, then the frontend's and the modules'. `PlayerAPI.bindings`
     /// is these with `input.conf` applied.
     var defaultBindings: [InputBinding] { get }

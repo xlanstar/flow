@@ -61,16 +61,48 @@ public final class SettingsFile: UserSettings {
         guard let normalized = descriptor.normalize(propertyValue: value), let literal = JSONCDocument.literal(normalized) else {
             throw .invalidValue(name)
         }
-        let text = try currentText(of: fileURL)
-        let document: JSONCDocument
+        let (text, document) = try currentSettings()
+        let edited = document.setting(name, to: literal, in: text)
+        try write(edited, to: fileURL)
+        applySettings(text: edited)
+    }
+
+    public func update(list name: String, _ edit: ([PropertyObject]) -> [SettingsListEntry]?) throws(SettingsError) {
+        guard let descriptor = properties.first(where: { $0.name == name }) else { throw .notSavable(name) }
+        let (text, document) = try currentSettings()
+        let list = document.values[name].map(PropertyValue.init) ?? .array([])
+        // A list with an entry it does not take reads as none: an edit made of that would drop the others.
+        guard descriptor.normalize(propertyValue: list) != nil, let current = [PropertyObject](propertyValue: list) else {
+            throw .invalidValue(name)
+        }
+        guard let entries = edit(current) else { return applySettings(text: text) }
+        guard let edited = document.settingList(name, to: entries, in: text) else { throw .invalidValue(name) }
         do {
-            document = try JSONCDocument(parsing: text)
+            let value = try JSONCDocument(parsing: edited).values[name].map(PropertyValue.init) ?? .null
+            guard descriptor.normalize(propertyValue: value) != nil else { throw SettingsError.invalidValue(name) }
+        } catch let error as SettingsError {
+            throw error
+        } catch {
+            // Not a precondition: a layout the editing gets wrong must not lose the file.
+            FlowLog.settings.failure(.fault, "editing \(name) left \(Self.fileName) unparsable", error)
+            throw .fileHasErrors(Self.fileName)
+        }
+        try write(edited, to: fileURL)
+        applySettings(text: edited)
+    }
+
+    /// `settings.json` as it is now, parsed.
+    private func currentSettings() throws(SettingsError) -> (text: String, document: JSONCDocument) {
+        let text = try currentText(of: fileURL)
+        do {
+            return try (text, JSONCDocument(parsing: text))
         } catch {
             throw .fileHasErrors(Self.fileName)
         }
-        let edited = document.setting(name, to: literal, in: text)
-        try write(edited, to: fileURL)
-        apply(Snapshot(settings: .text(edited), bindings: lastRead?.bindings ?? Self.read(bindingsURL)))
+    }
+
+    private func applySettings(text: String) {
+        apply(Snapshot(settings: .text(text), bindings: lastRead?.bindings ?? Self.read(bindingsURL)))
     }
 
     public var defaultBindings: [InputBinding] { sink.defaultBindings }
