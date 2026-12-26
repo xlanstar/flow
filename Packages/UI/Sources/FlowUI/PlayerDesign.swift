@@ -61,6 +61,9 @@ public enum PlayerDesign {
     /// Insets a grouped form's row so it lines up with a `DisclosureGroup`'s label beside it.
     static let disclosureIndicatorInset = 11.5
     static let disclosureTrailingInset = 4.0
+    /// Insets a node's parameters so they line up with its title, after the disclosure indicator, the checkbox, and the
+    /// spacing between them.
+    static let nodeParameterInset = disclosureIndicatorInset + 24.0
     /// A selected row's highlight reaches past its content to the row's edges.
     static let rowSelectionOutset = 6.0
     static let rowSelectionCornerRadius = 6.0

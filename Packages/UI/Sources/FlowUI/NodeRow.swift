@@ -18,6 +18,7 @@ struct NodeRow: View {
             ForEach(parameters, id: \.name) { parameter in
                 NodeParameterControl(editor: editor, index: index, parameter: parameter, catalog: catalog)
             }
+            .padding(.leading, PlayerDesign.nodeParameterInset)
         } label: {
             NodeRowLabel(editor: editor, index: index, type: type, tags: tags)
         }
