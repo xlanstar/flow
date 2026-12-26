@@ -8,13 +8,13 @@ import os
 struct SlowNodes {
     /// Before the first retry.
     static let firstDelay = 30.0
-    /// The delay grows to this, and starts over once the node ran this long: a node bypassed again and again, soon or
-    /// late, then changes the picture at most once in this time.
+    /// The delay grows to this, and starts over once the node ran this long. Until it does, a node bypassed again and
+    /// again, soon or late, then changes the picture at most once in this time.
     static let longestDelay = 480.0
-    /// A retry has this long before timed frames far over the limit, however few, bypass it.
+    /// A retry has this long before two timed frames far over the limit are enough to bypass it, until `spacing`.
     static let trial = 1.0
-    /// Between two retries, so each node is judged before the next one adds its load: longer than timing
-    /// `DisplayPassTime.recentFrames` takes at one frame in 16.
+    /// From a retry that still runs to the next one, so each node is judged before the next one adds its load: longer than
+    /// timing `DisplayPassTime.recentFrames` takes at one frame in 16.
     static let spacing = 10.0
 
     private struct State {
@@ -35,9 +35,10 @@ struct SlowNodes {
         states[node]?.reason
     }
 
-    /// `node` runs again and had `trial` to show it is fast enough.
+    /// `node` just runs again and had `trial` to show it is fast enough. Not for long: once it did, the first frames of a
+    /// later pipeline, e.g. at another window size, say little.
     func isTried(_ node: ObjectIdentifier) -> Bool {
-        states[node].map { $0.reason == nil && $0.time >= Self.trial } ?? false
+        states[node].map { $0.reason == nil && (Self.trial..<Self.spacing).contains($0.time) } ?? false
     }
 
     /// Leaves an instance's `nodes` out of plans, for longer if they ran again since they last were. Only the first time is
@@ -50,7 +51,7 @@ struct SlowNodes {
         for node in nodes { states[node] = State(reason: reason, delay: delay) }
     }
 
-    /// `seconds` passed for `nodes`: returns the first one due to run again, unless another did within `spacing`.
+    /// `seconds` passed for `nodes`: returns the first one due to run again, unless another does since less than `spacing`.
     mutating func retry(_ nodes: [ObjectIdentifier], after seconds: Double) -> ObjectIdentifier? {
         var due: ObjectIdentifier?
         var isTrying = false
@@ -103,8 +104,9 @@ extension SlowNodes {
         private var least: UInt64 = 0
         /// The sum of its passes' time per timed frame since the pipeline was made.
         private var mean: UInt64 = 0
-        /// Every pass has a full window: `least` counts only then, so the sum covers them all.
-        private var timed = true
+        /// Timed frames since the pipeline was made, of the pass with the fewest: `least` counts only with a full window, so
+        /// the sum covers every pass, and `mean` with more than the first, which may take longer than those after it.
+        private var frames = UInt64.max
 
         init(entry: Int?, type: String?, first: any ShaderNode, isTried: Bool) {
             self.entry = entry
@@ -117,15 +119,15 @@ extension SlowNodes {
             passes += 1
             least += pass.recentMinimum
             mean += pass.time / max(pass.frames, 1)
-            timed = timed && pass.frames >= UInt64(DisplayPassTime.recentFrames)
+            frames = min(frames, pass.frames)
         }
 
         /// Why it is bypassed at `limit`, or `nil` if it is not.
         func slowReason(limit: UInt64) -> String? {
             let time: String
-            if timed, least > limit {
+            if frames >= UInt64(DisplayPassTime.recentFrames), least > limit {
                 time = "at least \(Self.milliseconds(least))"
-            } else if isTried, mean > 2 * limit {
+            } else if isTried, frames > 1, mean > 2 * limit {
                 time = "about \(Self.milliseconds(mean))"
             } else {
                 return nil

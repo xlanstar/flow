@@ -24,6 +24,7 @@ struct SlowNodeRetryTests {
         let runtime = MockDisplayRuntime()
         let compiler: DisplayCompiler
         var cost: [String: Double] = [:]
+        var target = DisplayCompilerTests.target
         /// Of playing time, in seconds.
         private(set) var time = 0.0
         /// When the nodes the plan runs changed, and to which.
@@ -33,6 +34,8 @@ struct SlowNodeRetryTests {
         private var pipelines = 0
         /// Frames the current pipeline timed.
         private var frames = 0.0
+        /// Milliseconds a pipeline's first frame takes on top.
+        var firstFrameCost = 0.0
 
         init(_ nodes: [DisplayNodes.Node]) throws {
             let presenter = try MockPresenterFactory().make(PresentationSurface(NSObject()), client: DisplayCompilerTests.Client())
@@ -48,7 +51,7 @@ struct SlowNodeRetryTests {
 
         func compile() throws {
             let before = changes.last?.nodes
-            _ = try compiler.compile(for: DisplayCompilerTests.target, overlays: false)
+            _ = try compiler.compile(for: target, overlays: false)
             if running != before { changes.append((time, running)) }
         }
 
@@ -72,11 +75,13 @@ struct SlowNodeRetryTests {
             // One is timed at a time, with up to 3 in flight once the GPU falls behind.
             frames += total > Self.frameTime ? drawn / 3 : drawn
             if total > Self.frameTime { slowFrames += Int(drawn.rounded(.up)) }
-            let timed = UInt64(frames)
+            // Unless slow, one in 16 after the first.
+            let timed = total > Self.frameTime ? UInt64(frames) : UInt64((frames / 16).rounded(.up))
+            let first = UInt64(firstFrameCost * 1e6)
             runtime.passTimes.withLock { times in
                 times = costs.map { cost in
                     let nanoseconds = UInt64(cost * 1e9)
-                    return DisplayPassTime(frames: timed, time: timed * nanoseconds, recentMinimum: timed < 8 ? 0 : nanoseconds)
+                    return DisplayPassTime(frames: timed, time: timed * nanoseconds + first, recentMinimum: timed < 8 ? 0 : nanoseconds)
                 }
             }
             time += Self.pollInterval
@@ -160,6 +165,24 @@ struct SlowNodeRetryTests {
         #expect(try run(60) == 60)
         #expect(try run(60) == 120)
         #expect(try run(480) == 30)
+    }
+
+    @Test("A slow first frame of a later pipeline, e.g. at another window size, does not bypass a node that runs again", arguments: [2, 60])
+    func laterPipelinesAreNotOnTrial(after seconds: Double) throws {
+        let film = try Film(Self.instance(0, "a4k"))
+        film.cost["a4k"] = 60
+        try film.play(5)
+        film.cost["a4k"] = 5
+        while film.running.isEmpty {
+            try film.play(Film.pollInterval)
+        }
+        try film.play(seconds)
+        film.firstFrameCost = 90
+        film.target.size = PixelSize(width: 640, height: 360)
+        try film.compile()
+        #expect(film.runtime.plans.withLock(\.count) == 4, "A new pipeline")
+        try film.play(60)
+        #expect(film.changes.map(\.nodes) == [["a4k"], [], ["a4k"]])
     }
 
     @Test("Other arguments run a bypassed node at once and start its delay over; a value only another node reads does not")
