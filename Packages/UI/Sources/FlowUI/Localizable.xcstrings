@@ -1505,6 +1505,100 @@
         }
       }
     },
+    "Bypassed for now: too slow for this video. Flow tries again by itself." : {
+      "comment" : "Under a node of the Postprocessing list the player bypassed while playing because its GPU time exceeds what a frame shows; it runs again after a while, in case the GPU is faster then.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorerst umgangen: zu langsam für dieses Video. Flow versucht es von selbst erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puenteado por ahora: demasiado lento para este vídeo. Flow volverá a intentarlo por sí solo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contourné pour l’instant : trop lent pour cette vidéo. Flow réessaie de lui-même."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時的にバイパス中：このビデオには処理が追いつきません。自動的に再試行します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시적으로 우회됨: 이 비디오에는 너무 느립니다. 자동으로 다시 시도합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时旁路：处理此视频时太慢。Flow 会自动再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫時旁通：處理此影片時太慢。Flow 會自動再試。"
+          }
+        }
+      }
+    },
+    "Bypassed for now: too slow for this video. Flow tries again by itself; lighter settings may help." : {
+      "comment" : "Under a node of the Postprocessing list the player bypassed while playing because its GPU time exceeds what a frame shows; it runs again after a while, in case the GPU is faster then. This node has parameters, some of which cost less.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorerst umgangen: zu langsam für dieses Video. Flow versucht es von selbst erneut; weniger aufwendige Einstellungen können helfen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puenteado por ahora: demasiado lento para este vídeo. Flow volverá a intentarlo por sí solo; unos ajustes más ligeros pueden ayudar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contourné pour l’instant : trop lent pour cette vidéo. Flow réessaie de lui-même ; des réglages plus légers peuvent aider."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時的にバイパス中：このビデオには処理が追いつきません。自動的に再試行します。負荷の軽い設定にすると改善することがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시적으로 우회됨: 이 비디오에는 너무 느립니다. 자동으로 다시 시도합니다. 더 가벼운 설정이 도움이 될 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时旁路：处理此视频时太慢。Flow 会自动再试；改用负担较轻的设置可能有帮助。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫時旁通：處理此影片時太慢。Flow 會自動再試；改用負擔較輕的設定可能有幫助。"
+          }
+        }
+      }
+    },
     "Bypassed: %@" : {
       "comment" : "Under a Frame Graph node or segment the player bypassed while playing, such as when it took too long: the reason, in English.",
       "localizations" : {
@@ -1548,53 +1642,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已旁通：%@"
-          }
-        }
-      }
-    },
-    "Bypassed: too slow for this video. Flow tries again once you change its settings or open another video." : {
-      "comment" : "Under a node of the Postprocessing list the player bypassed while playing because its GPU time exceeds what a frame shows.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umgangen: zu langsam für dieses Video. Flow versucht es erneut, sobald du die Einstellungen des Knotens änderst oder ein anderes Video öffnest."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Puenteado: demasiado lento para este vídeo. Flow volverá a intentarlo cuando cambies sus ajustes o abras otro vídeo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contourné : trop lent pour cette vidéo. Flow réessaie dès que vous modifiez ses réglages ou ouvrez une autre vidéo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バイパス：このビデオには処理が追いつきません。設定を変更するか、別のビデオを開くと再試行します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "우회됨: 이 비디오에는 너무 느립니다. 설정을 변경하거나 다른 비디오를 열면 다시 시도합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已旁路：处理此视频时太慢。更改其设置或打开其他视频后会再试。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已旁通：處理此影片時太慢。更改其設定或開啟其他影片後會再試。"
           }
         }
       }
@@ -14849,6 +14896,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "昨天"
+          }
+        }
+      }
+    },
+    "bypassed for now: %@" : {
+      "comment" : "Statistics overlay value of a Display Graph node the player bypassed for its GPU time, until it tries it again; the argument is why, in English.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vorerst umgangen: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "puenteado por ahora: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contourné pour l’instant : %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一時的にバイパス中：%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일시적으로 우회됨: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时旁路：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暫時旁通：%@"
           }
         }
       }

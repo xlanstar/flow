@@ -206,7 +206,7 @@ flowchart LR
 | 介面邊界劃分不當               | 實作被迫繞過介面、或介面過度抽象 | 介面無 ABI 承諾，可隨時重構；官方功能用 `FlowModuleAPI` 寫不出來即視為介面缺陷；`FrameRuntime` 以 `VSRuntime` 與 `Metal4DisplayRuntime` 兩個實作驗證 |
 | 藍牙／AirPlay 輸出延遲回報不準 | A/V 失步                         | 延遲隨裝置變更重新查詢                                                                               |
 | FFmpeg 安全性（畸形檔案）      | 崩潰／漏洞                       | 跟進上游安全修正、只啟用需要的 demuxer／decoder、協定全關                                            |
-| 節點或使用者 shader 拖垮效能   | 卡頓／丟幀                       | 抽樣量測各 pass 的 GPU 時間，持續比一幀顯示得久即 bypass 該節點，播放不中斷（見[編譯](architecture/rendering.md#編譯)） |
+| 節點或使用者 shader 拖垮效能   | 卡頓／丟幀                       | 抽樣量測各 pass 的 GPU 時間，持續比一幀顯示得久即 bypass 該節點並稍後自動再試，播放不中斷（見[編譯](architecture/rendering.md#編譯)） |
 | 整個 App 停用 library validation | 可載入非同 Team ID 簽章的 dylib，對 dylib 注入的防護變弱 | 仍啟用 hardened runtime（不接受 `DYLD_*` 環境變數）；只 `dlopen` 使用者設定或 Homebrew 的 VapourSynth，與使用者安裝（或以 `--module` 指定）的第三方模組 |
 | 第三方模組同進程執行 | 崩潰、卡住、以 Flow 的權限存取資料 | 安裝前確認並說明權限；載入中崩潰自動停用、執行中崩潰經 MetricKit 提示停用、連續崩潰時提示安全模式（見[復原](architecture/modules.md#復原)） |
 | 授權違規（依賴、內建 shader）  | 無法散布                         | 新增前依 `THIRD_PARTY_NOTICES.md` 審查；禁止 GPL（附例外允許以其他條款散布者除外，如 glslang 的 Bison-exception-2.2）、AGPL、非商用；內建 shader 與移植程式碼限寬鬆授權；libplacebo、mpv 只作行為參考，不移植程式碼 |

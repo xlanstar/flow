@@ -176,7 +176,8 @@ public struct PlayerStatistics: Sendable {
         /// Why it is left out (short English), `bypassedByUser` for an entry turned off, whatever else would leave it out; `nil` if it runs.
         public var skippedReason: String?
         /// Why the core bypassed the Display Graph node while it ran (short English): its entry's passes, or its own,
-        /// took longer than a frame shows; `nil` otherwise. Left out until the nodes or the values they read change.
+        /// took longer than a frame shows; `nil` otherwise. It runs again by itself after a while, or at once when its
+        /// arguments or the values it reads change.
         public var bypassReason: String?
         /// Frames of the current Display Graph plan whose GPU time the runtime measured for its pass, a sample
         /// (docs/architecture/rendering.md#displayruntime); 0 if none.

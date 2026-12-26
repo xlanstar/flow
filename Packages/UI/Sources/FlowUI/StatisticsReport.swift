@@ -225,7 +225,8 @@ struct StatisticsReport: Equatable {
                     if frames > 0 { value += " · \(milliseconds(time / frames))" }
                     row(verbatim: hook, value)
                 } else if let reason = node.bypassReason {
-                    row(verbatim: hook, "\(node.id) · \(localized("bypassed: \(brief(reason))"))")
+                    // Only for its time: it runs again later.
+                    row(verbatim: hook, "\(node.id) · \(localized("bypassed for now: \(brief(reason))"))")
                 } else {
                     row(verbatim: hook, "\(node.id) · \(localized("skipped: \(brief(node.skippedReason ?? ""))"))")
                 }

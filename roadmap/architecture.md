@@ -345,7 +345,7 @@ flowchart LR
 
 #### 編譯
 
-- **監控**：Display 節點的逾時 bypass 見[編譯](../docs/architecture/rendering.md#編譯)，改以實例為單位（見[節點類型與參數](#節點類型與參數)）；彙整的耗時另供 Governor 使用。
+- **監控**：Display 節點的逾時 bypass 與自動再試見[編譯](../docs/architecture/rendering.md#編譯)；彙整的耗時另供 Governor 使用。
 
 #### DisplayRuntime
 

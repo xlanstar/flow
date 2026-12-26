@@ -253,7 +253,7 @@ struct DisplayNodeInstanceTests {
             }
         }
         #expect(await harness.wait { Self.nodeIDs(harness) == ["module"] })
-        let reason = "a4k took at least 40.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows"
+        let reason = "a4k took at least 40.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows; runs again after 30 s of playback"
         #expect(Self.displayStatuses(harness).map(\.bypassReason) == [reason, reason, nil])
         // Turned off, it is no longer told as too slow.
         try Self.set(harness, [Self.entry("a4k", bypass: true)])

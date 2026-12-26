@@ -432,8 +432,13 @@ extension NodeListEditorTests {
         #expect(nothingRuns?.hasPrefix("No effect right now") == true)
         #expect(editor.problem(at: 0)?.detail == "not needed\nlinear is not available", "The engine's words stay available")
         #expect(problem(NodeEntryStatistics(type: type, skipReasons: ["line 3: syntax"])) == "Skipped: line 3: syntax", "It made no nodes")
-        #expect(problem(NodeEntryStatistics(type: type, hooks: ["main"], bypassReason: "took 50.0 ms"))?.hasPrefix("Bypassed: too slow") == true)
+        #expect(problem(NodeEntryStatistics(type: type, hooks: ["main"], bypassReason: "took 50.0 ms"))
+            == "Bypassed for now: too slow for this video. Flow tries again by itself; lighter settings may help.")
         #expect(editor.problem(at: 0)?.detail == "took 50.0 ms")
+        var plain = Self.upscale
+        plain.parameters = []
+        controller.publish(.renderNodeTypes, [plain])
+        #expect(message(editor, 0) == "Bypassed for now: too slow for this video. Flow tries again by itself.", "No settings to change")
         editor[isOn: 0] = false
         #expect(editor.problem(at: 0) == nil, "Turned off")
     }

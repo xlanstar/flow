@@ -145,7 +145,7 @@ struct DisplayNodeTests {
         time(50_000_000)
         try #require(harness.session.state == .playing, "Judged only while playing")
         #expect(await harness.wait { harness.session.displayPlan.map(Self.nodeIDs) == ["module"] })
-        let reason = "slow took at least 51.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows"
+        let reason = "slow took at least 51.0 ms of GPU time per frame over its 2 passes, over the 33.3 ms a frame shows; runs again after 30 s of playback"
         let nodes = harness.player.statistics.nodes
         #expect(nodes.map(\.bypassReason) == [reason, reason, nil])
         #expect(nodes.map(\.pass) == [nil, nil, 1])
@@ -194,7 +194,7 @@ struct DisplayNodeTests {
 
         time(shader: 12_000_000, module: 30_000_000)
         #expect(await harness.wait { harness.session.displayPlan.map(Self.nodeIDs) == ["module"] })
-        let reason = "a4k took at least 36.0 ms of GPU time per frame over its 3 passes, over the 33.3 ms a frame shows"
+        let reason = "a4k took at least 36.0 ms of GPU time per frame over its 3 passes, over the 33.3 ms a frame shows; runs again after 30 s of playback"
         #expect(harness.player.statistics.nodes.map(\.bypassReason) == [reason, reason, reason, nil])
 
         let modulePlan = try #require(harness.session.displayPlan)
@@ -204,7 +204,7 @@ struct DisplayNodeTests {
         try #require(harness.session.state == .playing, "Judged only while playing")
         #expect(await harness.wait { harness.session.displayPlan.map(Self.nodeIDs) == [] })
         #expect(harness.player.statistics.nodes.last?.bypassReason
-            == "module took at least 40.0 ms of GPU time per frame, over the 33.3 ms a frame shows")
+            == "module took at least 40.0 ms of GPU time per frame, over the 33.3 ms a frame shows; runs again after 30 s of playback")
         await harness.session.shutdown()
     }
 

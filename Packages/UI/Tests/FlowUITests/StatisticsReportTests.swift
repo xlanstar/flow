@@ -266,7 +266,7 @@ struct StatisticsReportTests {
         #expect(Self.rows(report, "Display Graph") == [
             english ? "main: a.glsl#0@main · pass 2 · 2.00 ms" : "main: a.glsl#0@main · 第 2 個 pass · 2.00 ms",
             english ? "scale: lanczos · pass 4 with built-in steps · 0.50 ms" : "scale: lanczos · 第 4 個 pass（含內建步驟） · 0.50 ms",
-            english ? "main: slow.glsl#0@main · bypassed: took 50.0 ms" : "main: slow.glsl#0@main · 已旁通：took 50.0 ms",
+            english ? "main: slow.glsl#0@main · bypassed for now: took 50.0 ms" : "main: slow.glsl#0@main · 暫時旁通：took 50.0 ms",
         ])
         let rebuilt = StatisticsReport(statistics(frames: 20, time: 30_000_000, pass: 2), baseline: previous, previous: previous, locale: Self.locale)
         #expect(Self.rows(rebuilt, "Display Graph").first == "main: a.glsl#0@main · pass 3 · 1.50 ms", "Since the plan was built")

@@ -69,6 +69,8 @@ final class DisplayBinding {
     private var pacingOptions: PacingOptions
     /// Lets the Subtitle thread wake the loop; set by `start`.
     private var wake: RunLoopWakeup?
+    /// `PlaybackStatistics.framesRendered` when `judgeSlowNodes` last found new ones.
+    private var framesDrawn: UInt64 = 0
     /// The runtime preparing a candidate plan off the main actor; one at a time.
     private var preparation: Task<Void, Never>?
 
@@ -210,16 +212,20 @@ final class DisplayBinding {
         updatePacing()
     }
 
-    /// While playing, each poll of the playback monitor: bypasses the nodes whose pass ran longer than a frame shows,
-    /// the refresh interval or the frame's duration at the playback rate, whichever is longer, and rebuilds without
-    /// them (docs/architecture/rendering.md#編譯). Not at an unknown frame rate, whose frames may show far longer than a
-    /// refresh.
-    func bypassSlowNodes() {
+    /// While playing, each poll of the playback monitor, `seconds` after the one before: bypasses the nodes whose pass ran
+    /// longer than a frame shows, the refresh interval or the frame's duration at the playback rate, whichever is longer,
+    /// or runs one bypassed earlier again, and rebuilds (docs/architecture/rendering.md#編譯). Not at an unknown frame
+    /// rate, whose frames may show far longer than a refresh, nor while none is drawn: the window is hidden or playback
+    /// waits for data.
+    func judgeSlowNodes(after seconds: Double) {
         guard !compiler.nodes.isEmpty, let range = pacing?.range, let fps = compiler.source.frameRate?.perSecond else { return }
         let rate = video.shared.rate
         guard rate > 0, range.preferred > 0, fps > 0 else { return }
         let limit = max(1e9 / range.preferred, 1e9 / fps / rate)
-        guard compiler.bypassSlowNodes(limit: UInt64(limit)) else { return }
+        let drawn = video.shared.statistics.framesRendered.load(ordering: .relaxed)
+        guard drawn != framesDrawn else { return }
+        framesDrawn = drawn
+        guard compiler.bypassSlowNodes(limit: UInt64(limit)) || compiler.retrySlowNodes(after: seconds) else { return }
         rebuild(overlays: compiler.overlays)
     }
 

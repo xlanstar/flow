@@ -403,7 +403,7 @@ try context.components.register(VTVideoDecoderFactory())
 - **與 mpv 比對**：`Packages/Composition/Tests/FlowCompositionTests/ShaderGoldens/` 的手寫 shader 涵蓋各 hook、`//!BIND`／`//!SAVE`（含不讀輸入的 pass）、`//!WIDTH`／`//!HEIGHT`、`//!OFFSET`、`//!WHEN`、`//!PARAM`、`//!COMPUTE` 的 shared memory、`//!TEXTURE` 與 `//!BUFFER`、storage（跨 pass 的 storage 紋理與 buffer）；`UserShaderGoldenTests` 以出貨的 player 在 offscreen 畫出 `clip.mp4`（4:2:0 無損 H.264）的第一幀，與 mpv gpu-next 的截圖比對 R'G'B' 的 PSNR（至少 40 dB，8-bit 捨入約 50 dB；`cases.json` 可指定 `render.scale` 與 `render.scale-light`（`gamma` 或 `sigmoid`：gpu-next 只經 sigmoid 以線性光放大），縮放光域中呼叫 `linearize` 的 case 因上述黑位差異為 34 dB）。改 shader 或 `cases.json` 後以 `scripts/make-shader-goldens.py` 重新產生（需 mpv、ffmpeg）；`--popular DIR` 下載 FSRCNNX、RAVU、Anime4K、ArtCNN、KrigBilateral、SSimSuperRes 並在 DIR 產生 golden（不提交），`FLOW_POPULAR_SHADERS=DIR` 時一併比對。
 - **快取**：`~/Library/Caches/dev.lanstar.flow/UserShaders/`：GLSL 轉出的 MSL 與綁定（`<雜湊>.json`，鍵另含 glslang 與 SPIRV-Cross 的版本 `GLSLCompiler.translatorVersion`；uniform 配置與 dispatch 取自 pass，不快取），與每個 shader 的 `MTL4Archive`（以 `MTL4PipelineDataSetSerializer` 收集，該 shader 的 pass 都編譯完成後寫入，下次以 `MTL4Archive.makeComputePipelineState` 取得；系統或驅動更新後不再相符時重新編譯並寫回），鍵為原始碼的 SHA-256 加上快取與 Shader ABI 的版本；記憶體中的 pipeline state 以弱參照快取，節點持有期間同一原始碼的其他實例沿用，隨節點釋放。快取可隨時刪除，故放 Caches 而非模組的 storage。
 - **未觸發**：清單中的 hook 不存在時（如縮放光域為 gamma 時的 `LINEAR`、Y'CbCr 來源的 `RGB`），`FlowGraph` 略過該節點並記下原因（log 與 `PlayerStatistics.nodes`），該 shader 沒有其他 pass 改變畫面（只有 `//!SAVE` 的 pass 不算）時，統計 OSD 列出原因，「處理」頁面的列與流程以警告標示，播放照常。
-- **逾時**：各 pass 合計持續比一幀顯示得久時，核心 bypass 該實例的所有節點，到它的參數或節點改變時再試（見[編譯](rendering.md#編譯)）。
+- **逾時**：各 pass 合計持續比一幀顯示得久時，核心 bypass 該實例的所有節點，之後自動再試，參數或節點改變時立即再試（見[編譯](rendering.md#編譯)）。
 ### VapourSynth
 
 以使用者用 Homebrew 安裝的 VapourSynth 執行匯入的 `.vpy` 腳本，作為 Frame Graph 的節點。

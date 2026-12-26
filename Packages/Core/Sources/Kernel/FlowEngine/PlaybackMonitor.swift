@@ -25,6 +25,8 @@ final class PlaybackMonitor {
         var restarted: Bool
         /// Playing with nothing pending, every track has played out.
         var ended: Bool
+        /// Seconds waited since the poll before.
+        var interval: Double
     }
 
     private let configuration: EngineConfiguration
@@ -93,7 +95,7 @@ final class PlaybackMonitor {
             while let self, let interval = pollInterval {
                 try? await hostClock.sleep(until: hostClock.now().advanced(by: Int64(interval * 1e9)))
                 guard !Task.isCancelled else { return }
-                poll()
+                poll(after: interval)
             }
             self?.task = nil
         }
@@ -105,14 +107,14 @@ final class PlaybackMonitor {
         return subject.machine.state == .playing ? configuration.positionInterval : nil
     }
 
-    private func poll() {
+    private func poll(after interval: Double) {
         guard let subject = subject() else { return }
         // Before the observers read the position: a step done after this read gets one more poll.
         stepping = subject.stepping
         let pipeline = subject.pipeline
         let running = subject.machine.isRunning
         let events = tracker.update(pipeline.progress(), at: hostClock.now(), running: running, displaying: subject.displaying)
-        let poll = Poll(restarted: events.contains(.restarted), ended: events.contains(.ended))
+        let poll = Poll(restarted: events.contains(.restarted), ended: events.contains(.ended), interval: interval)
         if poll.restarted { endInterval() }
         for observer in observers { observer(poll) }
     }

@@ -76,10 +76,10 @@ final class DisplayCompiler {
             guard new != old else { return }
             // Nodes configure with the new values: their states for the plan change.
             pipelineIsOutdated = true
-            // A bypassed node reading a value that changed may run in time now.
-            guard !bypassed.isEmpty else { return }
+            // A slow node reading a value that changed may run in time now.
+            guard !slowNodes.isEmpty else { return }
             let changed = Set(new.keys).union(old.keys).filter { new[$0] != old[$0] }
-            retry(nodes.filter { $0.node.descriptor.properties.contains(where: changed.contains) })
+            forgetSlowness(of: nodes.filter { $0.node.descriptor.properties.contains(where: changed.contains) })
         }
     }
     /// The nodes offered, as when the media loaded or last `setNodes`.
@@ -108,9 +108,8 @@ final class DisplayCompiler {
     /// `setNodes` changed them, the values they read, or their arguments since the current pipeline: its plan may equal
     /// a new one but run other nodes or states (docs/architecture/rendering.md#hook-points).
     private var pipelineIsOutdated = false
-    /// Offered nodes plans leave out because their pass ran too long, and why (`bypassSlowNodes`); until they are
-    /// replaced, or the values they read or their arguments change.
-    private var bypassed: [ObjectIdentifier: String] = [:]
+    /// Offered nodes that ran too long: left out of plans, or running again.
+    private var slowNodes = SlowNodes()
 
     /// What `setNodes` changed.
     enum NodesChange {
@@ -192,9 +191,9 @@ final class DisplayCompiler {
         }
         // Before the nodes go, so no new node takes the identity of one bypassed.
         let kept = Set(nodes.map { ObjectIdentifier($0.node) })
-        bypassed = bypassed.filter { kept.contains($0.key) }
+        slowNodes.keep(kept)
         self.nodes = nodes
-        retry(reargued)
+        forgetSlowness(of: reargued)
         if sameNodes, reargued.isEmpty { return .instances }
         pipelineIsOutdated = true
         if sameNodes { return .arguments }
@@ -205,90 +204,60 @@ final class DisplayCompiler {
 
     /// Bypasses each module's node whose pass ran longer than `limit` nanoseconds in every one of the latest frames the
     /// runtime timed (`DisplayPassTime.recentMinimum`), and each instance whose passes in the plan together did, with all
-    /// its nodes, which depend on one another (docs/architecture/rendering.md#編譯). Returns whether it bypassed any: the
-    /// next compile builds without them.
+    /// its nodes, which depend on one another (docs/architecture/rendering.md#編譯); one that runs again, also once it took
+    /// over twice as long. Returns whether it bypassed any: the next compile builds without them.
     func bypassSlowNodes(limit: UInt64) -> Bool {
         // The current plan's times are of nodes since replaced, or of one just bypassed: wait for the next pipeline.
         guard let plan, !pipelineIsOutdated else { return false }
         let times = connection.passTimes(for: plan)
         guard times.count == plan.passes.count else { return false }
-        var slow: [(node: any RenderNode, reason: String)] = []
-        var instances: [InstanceTime] = []
+        var timings: [SlowNodes.Timing] = []
         for (index, pass) in plan.passes.enumerated() {
             guard let node = Self.node(of: pass), plannedNodes.bound.indices.contains(node) else { continue }
             let bound = plannedNodes.bound[node]
-            guard bypassed[ObjectIdentifier(bound)] == nil, let offer = plannedNodes.offered.first(where: { $0.node === bound }) else { continue }
-            let time = times[index]
-            if let instance = offer.instance {
-                let found = instances.firstIndex { $0.entry == instance.entry } ?? instances.endIndex
-                if found == instances.endIndex { instances.append(InstanceTime(entry: instance.entry, type: instance.type, first: bound)) }
-                instances[found].add(time)
-            } else if time.recentMinimum > limit {
-                slow.append((bound, Self.slowReason(bound.descriptor.id, time.recentMinimum, limit: limit)))
+            let id = ObjectIdentifier(bound)
+            guard slowNodes.reason(id) == nil, let offer = plannedNodes.offered.first(where: { $0.node === bound }) else { continue }
+            let entry = offer.instance?.entry
+            let found = timings.firstIndex { entry != nil && $0.entry == entry } ?? timings.endIndex
+            if found == timings.endIndex {
+                timings.append(SlowNodes.Timing(entry: entry, type: offer.instance?.type, first: bound, isTried: slowNodes.isTried(id)))
             }
+            timings[found].add(times[index])
         }
-        slow += instances.compactMap { instance in instance.slowReason(limit: limit).map { (instance.first, $0) } }
-        for (node, reason) in slow {
-            bypass(node, reason: reason)
+        var bypassed = false
+        for timing in timings {
+            guard let reason = timing.slowReason(limit: limit) else { continue }
+            slowNodes.bypass(instanceNodes(of: timing.first), reason: reason)
+            bypassed = true
         }
-        guard !slow.isEmpty else { return false }
-        pipelineIsOutdated = true
+        if bypassed { pipelineIsOutdated = true }
+        return bypassed
+    }
+
+    /// Playback showed frames for `seconds` more: has the next bypassed node due run again, with its instance's others
+    /// (`SlowNodes.retry`). Returns whether one does: the next compile builds with it.
+    func retrySlowNodes(after seconds: Double) -> Bool {
+        guard !slowNodes.isEmpty, !pipelineIsOutdated else { return false }
+        // Turned off by the user, a node neither waits nor runs.
+        let offers = nodes.filter { $0.instance?.isBypassed != true }
+        guard let due = slowNodes.retry(offers.map { ObjectIdentifier($0.node) }, after: seconds),
+              let offer = offers.first(where: { ObjectIdentifier($0.node) == due }) else { return false }
+        slowNodes.run(instanceNodes(of: offer.node))
+        FlowLog.graph.publish(.info, "display node runs again: \(offer.instance?.type ?? offer.node.descriptor.id)")
         return true
     }
 
-    /// The nodes of `offers`, with the others of their instances, may run in time now: plans offer them again.
-    private func retry(_ offers: [DisplayNodes.Node]) {
-        guard !bypassed.isEmpty, !offers.isEmpty else { return }
-        let entries = offers.compactMap(\.instance?.entry)
-        for offer in nodes {
-            let isRetried = offers.contains { $0.node === offer.node } || offer.instance.map { entries.contains($0.entry) } == true
-            if isRetried { bypassed[ObjectIdentifier(offer.node)] = nil }
-        }
+    /// The nodes of `offers`, with the others of their instances, may run in time now: plans offer them again, and a
+    /// later bypass starts at the first delay.
+    private func forgetSlowness(of offers: [DisplayNodes.Node]) {
+        guard !slowNodes.isEmpty else { return }
+        for offer in offers { slowNodes.forget(instanceNodes(of: offer.node)) }
     }
 
-    /// Leaves `node` out of plans, with the other nodes of its instance.
-    private func bypass(_ node: any RenderNode, reason: String) {
-        FlowLog.graph.publish(.error, "display node bypassed: \(reason)")
+    /// `node` and the other offered nodes of its instance.
+    private func instanceNodes(of node: any RenderNode) -> [ObjectIdentifier] {
         let entry = nodes.first { $0.node === node }?.instance?.entry
-        for offer in nodes where offer.node === node || entry != nil && offer.instance?.entry == entry {
-            bypassed[ObjectIdentifier(offer.node)] = reason
-        }
-    }
-
-    /// The passes of an instance in the current plan (`bypassSlowNodes`). One may spread its time over passes each within
-    /// the limit; their minimums need not fall in the same frame, so their sum is a lower bound of its time in each of the
-    /// latest frames.
-    private struct InstanceTime {
-        /// The instance's index in `render.display-nodes`.
-        let entry: Int
-        /// Its `NodeType` id, named in the reason.
-        let type: String
-        /// Its first node in the plan, named in the reason of a single pass.
-        let first: any ShaderNode
-        var passes = 0
-        /// The sum of its passes' `DisplayPassTime.recentMinimum`.
-        var time: UInt64 = 0
-        /// Every pass has a full window: judged only then, so the sum covers them all.
-        var timed = true
-
-        mutating func add(_ pass: DisplayPassTime) {
-            passes += 1
-            time += pass.recentMinimum
-            timed = timed && pass.frames >= UInt64(DisplayPassTime.recentFrames)
-        }
-
-        /// Why it is bypassed at `limit`, or `nil` if it is not.
-        func slowReason(limit: UInt64) -> String? {
-            guard timed, time > limit else { return nil }
-            guard passes > 1 else { return DisplayCompiler.slowReason(first.descriptor.id, time, limit: limit) }
-            return "\(type) took at least \(milliseconds(time)) of GPU time per frame over its \(passes) passes, over the "
-                + "\(milliseconds(limit)) a frame shows"
-        }
-    }
-
-    /// Why `id`, whose pass took at least `time` nanoseconds per frame, is bypassed at `limit`.
-    private nonisolated static func slowReason(_ id: String, _ time: UInt64, limit: UInt64) -> String {
-        "\(id) took at least \(milliseconds(time)) of GPU time per frame, over the \(milliseconds(limit)) a frame shows"
+        return nodes.filter { $0.node === node || entry != nil && $0.instance?.entry == entry }.map { ObjectIdentifier($0.node) }
     }
 
     /// Index in `makePipeline`'s nodes of the node `pass` runs, if any.
@@ -297,12 +266,6 @@ final class DisplayCompiler {
         case .node(let pass): pass.node.index
         case .fused(let pass): if case .sampler(let node, _) = pass.fetch { node.index } else { nil }
         }
-    }
-
-    /// `nanoseconds` in milliseconds to a tenth, e.g. `41.7 ms`.
-    private nonisolated static func milliseconds(_ nanoseconds: UInt64) -> String {
-        let tenths = (nanoseconds + 50_000) / 100_000
-        return "\(tenths / 10).\(tenths % 10) ms"
     }
 
     /// The runtime prepared `plan` (`DisplayRuntime.preparePipeline`): the next compile builds it.
@@ -328,7 +291,7 @@ final class DisplayCompiler {
     /// `input` does not compile (the target has no size yet) or its plan is the current one.
     /// - Throws: `DisplayGraphError.unsupportedStep` if the plan needs a step the runtime lacks.
     private func makePipeline(for input: DisplayGraphInput) throws -> Compilation {
-        let running = bypassed.isEmpty ? nodes : nodes.filter { bypassed[ObjectIdentifier($0.node)] == nil }
+        let running = slowNodes.isEmpty ? nodes : nodes.filter { slowNodes.reason(ObjectIdentifier($0.node)) == nil }
         let offered = running.isEmpty ? nil : DisplayNodes(runtime: runtime.id, offered: running, properties: options.nodeProperties)
         guard let compiled = try compile(input, nodes: offered) else { return .unchanged }
         guard !isCurrent(compiled) else {
@@ -405,7 +368,7 @@ final class DisplayCompiler {
             if offer.instance?.isBypassed == true {
                 // Before why it was bypassed while it was on.
                 status.skippedReason = PlayerStatistics.NodeStatus.bypassedByUser
-            } else if let reason = bypassed[ObjectIdentifier(node)] {
+            } else if let reason = slowNodes.reason(ObjectIdentifier(node)) {
                 status.bypassReason = reason
             } else if let index = plannedNodes.bound.firstIndex(where: { $0 === node }) {
                 let pass = passes[index]

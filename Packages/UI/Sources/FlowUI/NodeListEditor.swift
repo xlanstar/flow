@@ -226,10 +226,12 @@ final class NodeListEditor {
         if let reason = statistics.bypassReason {
             // Only the Frame Graph has other reasons, e.g. a script error.
             guard graph == .display else { return NodeProblem(message: .flowUI("Bypassed: \(reason)")) }
-            return NodeProblem(
-                message: .flowUI("Bypassed: too slow for this video. Flow tries again once you change its settings or open another video."),
-                detail: reason
-            )
+            let message: LocalizedStringResource = if type(at: index)?.parameters.isEmpty == false {
+                .flowUI("Bypassed for now: too slow for this video. Flow tries again by itself; lighter settings may help.")
+            } else {
+                .flowUI("Bypassed for now: too slow for this video. Flow tries again by itself.")
+            }
+            return NodeProblem(message: message, detail: reason)
         }
         guard !statistics.isRunning, !statistics.skipReasons.isEmpty else { return nil }
         let reasons = statistics.skipReasons.joined(separator: "\n")

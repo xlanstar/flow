@@ -614,9 +614,9 @@ extension PlayerSession {
         }
         monitor.observe { [weak self] _ in self?.publishPosition() }
         monitor.observe { [weak self] _ in self?.seekStalledFrameSteps() }
-        monitor.observe { [weak self] _ in
+        monitor.observe { [weak self] poll in
             guard let self, state == .playing else { return }
-            binding?.bypassSlowNodes()
+            binding?.judgeSlowNodes(after: poll.interval)
         }
     }
 
