@@ -33,11 +33,36 @@ final class DisplayPassTimer: @unchecked Sendable {
         }
     }
 
+    /// The times of all passes, and whether to time the next frame too.
+    struct Recorded {
+        private var passes: [Pass]
+        /// Timed frames in a row, up to the latest, whose passes together ran past the frame's limit.
+        private var overruns = 0
+
+        init(passCount: Int) { passes = [Pass](repeating: Pass(), count: passCount) }
+
+        /// A timed frame, `time` giving the nanoseconds of each pass: returns whether its passes together ran past `limit`
+        /// (0: none), in fewer than `DisplayPassTime.recentFrames` frames in a row.
+        mutating func record(limit: UInt64, time: (Int) -> UInt64) -> Bool {
+            var total: UInt64 = 0
+            for index in passes.indices {
+                let nanoseconds = time(index)
+                passes[index].record(nanoseconds)
+                total += nanoseconds
+            }
+            overruns = limit > 0 && total > limit ? overruns + 1 : 0
+            return (1..<DisplayPassTime.recentFrames).contains(overruns)
+        }
+
+        var times: [DisplayPassTime] {
+            passes.map { DisplayPassTime(frames: $0.frames, time: $0.time, recentMinimum: $0.recentMinimum) }
+        }
+    }
+
     let heap: any MTL4CounterHeap
     private let passCount: Int
     private let nanosecondsPerTick: Double
-    /// `overruns`: timed frames in a row, up to the latest, whose passes together ran past the frame's limit.
-    private let recorded: Mutex<(passes: [Pass], overruns: Int)>
+    private let recorded: Mutex<Recorded>
     /// A timed frame is in flight: its heap entries are not written again until it completes.
     private let pending = Atomic<Bool>(false)
     /// The pending frame's time beyond which it counts as overrunning.
@@ -61,7 +86,7 @@ final class DisplayPassTimer: @unchecked Sendable {
         self.heap = heap
         self.passCount = passCount
         nanosecondsPerTick = 1e9 / Double(max(device.queryTimestampFrequency(), 1))
-        recorded = Mutex(([Pass](repeating: Pass(), count: passCount), 0))
+        recorded = Mutex(Recorded(passCount: passCount))
     }
 
     /// A timed frame is in flight.
@@ -96,16 +121,11 @@ final class DisplayPassTimer: @unchecked Sendable {
             let stamps = bytes.bindMemory(to: UInt64.self)
             // An entry a frame never wrote resolves to 0.
             guard !stamps.contains(0) else { return }
-            recorded.withLock { recorded in
-                var total: UInt64 = 0
-                for index in 0..<passCount {
+            dense = recorded.withLock { recorded in
+                recorded.record(limit: limit) { index in
                     let ticks = stamps[index + 1] >= stamps[index] ? stamps[index + 1] - stamps[index] : 0
-                    let nanoseconds = UInt64(Double(ticks) * nanosecondsPerTick)
-                    recorded.passes[index].record(nanoseconds)
-                    total += nanoseconds
+                    return UInt64(Double(ticks) * nanosecondsPerTick)
                 }
-                recorded.overruns = limit > 0 && total > limit ? recorded.overruns + 1 : 0
-                dense = (1..<DisplayPassTime.recentFrames).contains(recorded.overruns)
             }
         }
         overrunning.store(dense, ordering: .relaxed)
@@ -113,8 +133,6 @@ final class DisplayPassTimer: @unchecked Sendable {
 
     /// Any thread.
     var times: [DisplayPassTime] {
-        recorded.withLock { recorded in
-            recorded.passes.map { DisplayPassTime(frames: $0.frames, time: $0.time, recentMinimum: $0.recentMinimum) }
-        }
+        recorded.withLock(\.times)
     }
 }

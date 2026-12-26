@@ -77,24 +77,16 @@ extension Metal4Tests {
             #expect(frames() == 17)
         }
 
-        @Test("Passes each within the frame's time but not together have every frame timed, from the first of a pipeline")
-        func timesPassesTogether() async throws {
-            let plan = MultiPassPlans.main(SubmissionTests.plan(), nodes: 2)
-            let nodes = try (0..<2).map { try InvertNode(id: "invert\($0)", hook: .main, context: requireContext()) }
-            let harness = try Harness(plan, nodes: nodes)
-            let timer = try #require(harness.pipeline.passTimer)
-            let buffer = try SubmissionTests.buffers(1)[0]
-            // So long that no frame runs past it, then between the longest pass and all of them.
-            _ = harness.connection.statistics
-            try await Self.render(harness, buffer, frames: 0..<4)
-            let passes = timer.times.map { $0.time / $0.frames }
-            let (longest, total) = (passes.max() ?? 0, passes.reduce(0, +))
-            try #require(longest < total)
-
-            let again = try Harness(plan, nodes: nodes)
-            let limit = Int64(longest + (total - longest) / 8)
-            try await Self.render(again, buffer, frames: 0..<8, duration: limit)
-            #expect(again.connection.passTimes(for: plan).first?.frames ?? 0 >= 6, "\(passes) over \(limit)")
+        @Test("Passes each within the limit but not together overrun it, at most 8 timed frames in a row")
+        func passesOverrunTogether() {
+            var recorded = DisplayPassTimer.Recorded(passCount: 2)
+            func overruns(_ times: [UInt64]) -> Bool { recorded.record(limit: 40) { times[$0] } }
+            #expect(!overruns([10, 30]))
+            for _ in 1..<DisplayPassTime.recentFrames { #expect(overruns([20, 30])) }
+            #expect(!overruns([20, 30]), "As many as decide: back to one frame in 16")
+            #expect(!overruns([10, 10]))
+            #expect(overruns([50, 1]))
+            #expect(recorded.times.map(\.recentMinimum) == [10, 1])
         }
     }
 }
