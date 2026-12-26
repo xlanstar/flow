@@ -47,7 +47,7 @@ extension PlayerNodeType {
     /// Titles in English, as `PlayerError.englishMessage`.
     var jsonObject: Any {
         [
-            "id": id, "title": english(title), "runtime": runtime, "graph": graph.rawValue, "addable": isAddable,
+            "id": id, "title": english(title), "runtime": runtime, "module": module ?? NSNull(), "graph": graph.rawValue, "addable": isAddable,
             "parameters": parameters.map { $0.jsonObject(files: files[$0.name]) },
         ] as [String: Any]
     }

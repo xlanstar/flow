@@ -319,7 +319,7 @@ struct DisplayNodeTests {
     }
 
     /// `render.node-types` follows the node types registered, also after the session starts, with the files of their
-    /// `.file` parameters, their graph, and whether users add them; `render.frame-nodes` then normalizes by them.
+    /// `.file` parameters, their module, their graph, and whether users add them; `render.frame-nodes` then normalizes by them.
     @Test func nodeTypesFollowTheStore() async throws {
         let harness = Harness()
         #expect(harness.player.value(of: .renderNodeTypes).isEmpty)
@@ -331,8 +331,10 @@ struct DisplayNodeTests {
         try harness.store.makeRegistrar(owner: owner).register(type)
         try harness.store.makeRegistrar(owner: owner).register(MockNodeType("svp", graph: .display, isAddable: false))
         #expect(harness.player.value(of: .renderNodeTypes) == [
-            PlayerNodeType(id: "blur", title: "blur", runtime: "mock-frame", parameters: [radius, script], files: ["script": ["a.vpy"]]),
-            PlayerNodeType(id: "svp", title: "svp", runtime: "mock-frame", graph: .display, isAddable: false),
+            PlayerNodeType(
+                id: "blur", title: "blur", runtime: "mock-frame", module: "later", parameters: [radius, script], files: ["script": ["a.vpy"]]
+            ),
+            PlayerNodeType(id: "svp", title: "svp", runtime: "mock-frame", module: "later", graph: .display, isAddable: false),
         ])
         try harness.player.set(.renderFrameNodes, to: [["type": .string("blur")]])
         #expect(harness.player.value(of: .renderFrameNodes) == [

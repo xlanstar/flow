@@ -435,7 +435,7 @@ extension MCPHandlerTests {
             ["name": "script", "title": "Script", "kind": "file", "extensions": ["vpy"], "files": ["a.vpy"], "default": ""],
         ]
         let blur: JSONValue = [
-            "id": "blur", "title": "Blur", "runtime": "mock-frame", "graph": "frame", "addable": true, "parameters": parameters,
+            "id": "blur", "title": "Blur", "runtime": "mock-frame", "module": .null, "graph": "frame", "addable": true, "parameters": parameters,
         ]
         #expect(try await status()["render.node-types"] == [blur])
         let (_, isError) = try await callTool(handler, "set", ["property": "render.frame-nodes", "value": [["type": "blur", "radius": 20]]])

@@ -133,7 +133,7 @@ public struct FramePlan: Sendable, Equatable {
         _ entry: PropertyObject,
         types: [any NodeType]
     ) throws(EntrySkipped) -> (nodes: [any RenderNode], arguments: [String: PropertyValue]) {
-        if entry["bypass"] == .bool(true) { throw EntrySkipped(reason: "bypassed") }
+        if entry["bypass"] == .bool(true) { throw EntrySkipped(reason: PlayerStatistics.NodeStatus.bypassedByUser) }
         guard case .string(let id) = entry["type"] else { throw EntrySkipped(reason: "no type") }
         guard let type = types.first(where: { $0.id == id }) else { throw EntrySkipped(reason: "no node type \(id)") }
         guard type.graph == .frame else { throw EntrySkipped(reason: "display node type in the Frame list") }

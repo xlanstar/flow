@@ -72,7 +72,7 @@ let token = player.observe(.playbackPosition) { position in … }
 | `render.ditherers` | 唯讀 | 模組提供的 `dither` 節點 id，依偏好順序；模組啟用或停用時更新 |
 | `render.frame-nodes` | 可寫 | Frame Graph（預先處理）的節點，依序執行：物件陣列，每項為 `type`（`render.node-types` 的 id）、`bypass`（`true` 時略過該項）與該類型的參數，寫入時依類型的參數正規化，不存在的類型保留、編譯時略過（見[節點類型與參數](architecture/rendering.md#節點類型與參數)）。改變時重新編譯，結果不同才重建並從播放位置重新處理（見 [Frame Graph](architecture/rendering.md#frame-graph)）；不做單檔覆寫。各段的狀態見統計的 `frameSegments`、`nodes` |
 | `render.display-nodes` | 可寫 | Display Graph 的節點，格式與正規化同 `render.frame-nodes`；各節點在其 hook 執行，同一 hook 內排在模組的節點之後、依此順序，類型不存在、屬 Frame Graph 或建立失敗的項目略過，`bypass` 的項目仍建立節點、不執行；掛在 `scale`、`tonemap`、`dither` 的略過（見[節點類型與參數](architecture/rendering.md#節點類型與參數)）。改變時在背景建立新的節點，沿用參數相同者，完成後重新編譯；不做單檔覆寫。使用者 shader 的類型為 `user-shader.<檔名>`，參數為其 `//!PARAM`（同 mpv `glsl-shaders` 與 `glsl-shader-opts`，但每個項目各自設定；見 [UserShaders](architecture/modules.md#usershaders)）：一般與 `DYNAMIC` 參數下一幀即生效，`CONSTANT`／`DEFINE` 重新編譯，完成前沿用舊值 |
-| `render.node-types` | 唯讀 | 模組提供、`render.frame-nodes` 與 `render.display-nodes` 的項目可用的節點類型，依偏好順序：`id`、`title`、`runtime`、`graph`（實例所在的圖，`frame` 或 `display`）、`addable`（`false` 時由模組自己寫入，如 SVP，「處理」頁面不列為可加入）、`parameters`（`name`、`title`、`kind`、`default`）與各檔案參數已匯入的檔名（`files`）；模組啟用或停用、匯入檔案時更新 |
+| `render.node-types` | 唯讀 | 模組提供、`render.frame-nodes` 與 `render.display-nodes` 的項目可用的節點類型，依偏好順序：`id`、`title`、`runtime`、`module`（提供它的模組 id，見 `modules.list`）、`graph`（實例所在的圖，`frame` 或 `display`）、`addable`（`false` 時由模組自己寫入，如 SVP，「處理」頁面不列為可加入）、`parameters`（`name`、`title`、`kind`、`default`）與各檔案參數已匯入的檔名（`files`）；模組啟用或停用、匯入檔案時更新 |
 | `render.sharpen` | 可寫 | 縮放後的銳化強度，0（預設，不加步驟）–100；`FlowEffects` 停用時不存在（見 [Effects](architecture/modules.md#effects)） |
 
 ### 字幕

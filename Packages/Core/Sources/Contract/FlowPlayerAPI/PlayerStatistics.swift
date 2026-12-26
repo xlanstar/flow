@@ -173,10 +173,10 @@ public struct PlayerStatistics: Sendable {
         /// Index of the Display Graph plan's pass it runs in, of `planPassCount`; `nil` if left out or in the Frame
         /// Graph.
         public var pass: Int?
-        /// Why it is left out (short English); `nil` if it runs.
+        /// Why it is left out (short English), `bypassedByUser` for an entry turned off; `nil` if it runs.
         public var skippedReason: String?
-        /// Why the core bypassed the Display Graph node while it ran (short English), e.g. its pass took longer than a
-        /// frame shows; `nil` otherwise. Left out until the nodes or the values they read change.
+        /// Why the core bypassed the Display Graph node while it ran (short English): its entry's passes, or its own,
+        /// took longer than a frame shows; `nil` otherwise. Left out until the nodes or the values they read change.
         public var bypassReason: String?
         /// Frames of the current Display Graph plan whose GPU time the runtime measured for its pass, a sample
         /// (docs/architecture/rendering.md#displayruntime); 0 if none.
@@ -185,6 +185,9 @@ public struct PlayerStatistics: Sendable {
         public var gpuTime: UInt64
         /// Its pass also runs built-in steps, whose time `gpuTime` includes: a sampler fetching in a fused pass.
         public var sharesPass: Bool
+
+        /// `skippedReason` of an entry whose `bypass` is on.
+        public static let bypassedByUser = "bypassed"
 
         public init(
             id: String,

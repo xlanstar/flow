@@ -171,7 +171,7 @@ struct NodeScheduler {
                 skipped.append(SkippedNode(node, reason: reason))
             }
             if offer.instance?.isBypassed == true {
-                skip("bypassed")
+                skip(PlayerStatistics.NodeStatus.bypassedByUser)
             } else if node.runtime != offered.runtime {
                 skip("runs on \(node.runtime), not \(offered.runtime)")
             } else if let hook = node.displayHook, let shader = node as? any ShaderNode {

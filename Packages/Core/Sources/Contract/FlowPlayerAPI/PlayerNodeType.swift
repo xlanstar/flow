@@ -14,6 +14,8 @@ public struct PlayerNodeType: Sendable, Equatable {
     public var title: LocalizedStringResource
     /// The `RuntimeID` of its nodes, e.g. `vapoursynth`.
     public var runtime: String
+    /// The `PlayerModule.id` of the module that offers it.
+    public var module: String?
     /// The graph its instances run in; an entry in the other graph's list is left out.
     public var graph: NodeGraph
     /// Keys of its entries besides `type` and `bypass`, in order.
@@ -27,6 +29,7 @@ public struct PlayerNodeType: Sendable, Equatable {
         id: String,
         title: LocalizedStringResource,
         runtime: String,
+        module: String? = nil,
         graph: NodeGraph = .frame,
         parameters: [NodeParameter] = [],
         files: [String: [String]] = [:],
@@ -35,6 +38,7 @@ public struct PlayerNodeType: Sendable, Equatable {
         self.id = id
         self.title = title
         self.runtime = runtime
+        self.module = module
         self.graph = graph
         self.parameters = parameters
         self.files = files

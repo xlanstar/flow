@@ -64,6 +64,7 @@
 - 設定視窗側邊欄的圖示改為單色的符號，不再是各頁不同顏色的方塊；頁面重新分為「播放器」「影音」「控制」「擴充功能」四組並加上標題
 - VapourSynth 腳本輸出 RGB 時改以 G、B、R 平面直接顯示（8、10、12-bit），不再轉為 Y'CbCr；浮點 RGB 轉為 12-bit
 - SVP 改為獨立的模組，可在設定視窗「模組」頁面單獨停用而保留 VapourSynth 腳本；SVP Manager 的 socket 改列在自己的「SVP」頁面
+- MCP 讀取的 `render.node-types` 列出每個節點類型所屬的模組（`module`）
 
 ### Fixed
 

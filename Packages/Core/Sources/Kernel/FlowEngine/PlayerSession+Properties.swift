@@ -19,17 +19,18 @@ extension PlayerSession {
         player.publish(.renderDitherers, nodeIDs(at: .dither))
     }
 
-    /// `render.node-types`: of the node types registered now, in preference order, with the files each `.file`
-    /// parameter takes. Also for the composition root once a type's files change, e.g. after an import.
+    /// `render.node-types`: of the node types registered now, in preference order, with their modules and the files
+    /// each `.file` parameter takes. Also for the composition root once a type's files change, e.g. after an import.
     public func publishNodeTypes() {
-        let types = store.nodeTypes.map { type in
+        let types = store.registrations((any NodeType).self).map { registration in
+            let type = registration.value
             var files: [String: [String]] = [:]
             for parameter in type.parameters {
                 if case .file = parameter.kind { files[parameter.name] = type.files(for: parameter.name) }
             }
             return PlayerNodeType(
-                id: type.id, title: type.title, runtime: type.runtime.rawValue, graph: type.graph, parameters: type.parameters,
-                files: files, isAddable: type.isAddable
+                id: type.id, title: type.title, runtime: type.runtime.rawValue, module: registration.owner.id, graph: type.graph,
+                parameters: type.parameters, files: files, isAddable: type.isAddable
             )
         }
         player.publish(.renderNodeTypes, types)
