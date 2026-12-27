@@ -5,7 +5,7 @@
 # Needs Vendor/ (scripts/build-ffmpeg.sh, scripts/build-libass.sh, scripts/build-dav1d.sh, scripts/build-glslang.sh,
 # scripts/build-libsmb2.sh) and the test clips (scripts/make-fixtures.sh).
 # Packages build in parallel, then test in parallel: tests start only after every build so timing tests don't share the CPU with compilers,
-# and at most one test process per two CPUs runs at once, each at most four tests per CPU, so on few cores (CI's virtual
+# and at most one test process per two CPUs runs at once, each with at most one test per CPU, so on few cores (CI's virtual
 # machine) timing tests don't starve.
 # Tests run with Metal API and shader validation (`man MetalValidation`); see docs/architecture.md#測試策略.
 # A package's test run longer than FLOW_TEST_TIMEOUT seconds (default 600) fails: its processes are sampled to
@@ -151,7 +151,7 @@ export MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 MTL_SHADER_VALIDATION_ABORT_ON_
 cpus=$(sysctl -n hw.ncpu)
 # Swift Testing otherwise starts every test of a process at once; on few cores the scheduling delays reach 50 ms and more,
 # past timing tests' tolerances. Experimental Swift Testing variable; a value already set is kept.
-export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH:-$((cpus * 4))}"
+export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH:-$cpus}"
 test_jobs=$((cpus / 2))
 ((${#packages[@]} > 0)) && run --timeout "$test_timeout" --jobs "$((test_jobs > 1 ? test_jobs : 1))" test swift test --skip-build --disable-xctest
 
