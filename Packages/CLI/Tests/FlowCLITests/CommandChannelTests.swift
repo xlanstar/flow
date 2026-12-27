@@ -7,10 +7,15 @@ struct CommandChannelTests {
     /// Short: `sun_path` holds 103 bytes, and the test runner's temporary directory is long.
     let path = "/tmp/flow-cli-\(getpid())-\(UInt16.random(in: .min ... .max)).sock"
 
-    /// Off the main actor, which the server's handler needs while the client blocks.
+    /// On a thread of its own: the client blocks until the server replies, which needs the main actor and a thread of
+    /// Swift's pool, as few as the CPUs.
     private func run(_ line: String) async throws {
         let path = path
-        try await Task.detached { try CommandClient.run(line, path: path) }.value
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            Thread.detachNewThread {
+                continuation.resume(with: Result { try CommandClient.run(line, path: path) })
+            }
+        }
     }
 
     /// A client that sends only what the test writes to it; with no SIGPIPE.
