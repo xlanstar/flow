@@ -239,6 +239,17 @@ struct HTTPSourceTests {
         #expect(server.requests.count == 2 + Self.quick.maximumRetries)
     }
 
+    /// `task` comes to `state`: URLSession applies `resume` and `suspend` on its own queue, so right after both a
+    /// suspended task shows as running for a moment.
+    private func settles(_ task: URLSessionTask, _ state: URLSessionTask.State) -> Bool {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while task.state != state {
+            guard ContinuousClock.now < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        return true
+    }
+
     /// A backlog past the high water suspends the request until the reader takes it below the low water.
     @Test func backlogSuspendsTheRequest() throws {
         let server = try LoopbackHTTPServer(body: Self.body)
@@ -254,26 +265,26 @@ struct HTTPSourceTests {
         let response = try #require(HTTPURLResponse(url: server.url(), statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]))
         stream.urlSession(session, dataTask: task, didReceive: response) { #expect($0 == .allow) }
         stream.urlSession(session, dataTask: task, didReceive: Data(count: 60))
-        #expect(task.state == .running)
+        #expect(settles(task, .running))
         stream.urlSession(session, dataTask: task, didReceive: Data(count: 60))
-        #expect(task.state == .suspended)
+        #expect(settles(task, .suspended))
         #expect(stream.takeChunk(resuming: task)?.count == 60)
-        #expect(task.state == .suspended, "60 bytes left, not below 50")
+        #expect(settles(task, .suspended), "60 bytes left, not below 50")
         #expect(stream.takeChunk(resuming: task)?.count == 60)
-        #expect(task.state == .running)
+        #expect(settles(task, .running))
 
         // Small chunks: three quarters of the ring suspends it before the bytes reach the high water.
         let chunks = HTTPResponseStream.chunkCapacity * 3 / 4
         let small = HTTPResponseStream(requested: 0, highWater: 1 << 30, lowWater: 1 << 29, wakeup: SourceWakeup())
         small.urlSession(session, dataTask: task, didReceive: response) { _ in }
         for _ in 0..<chunks - 1 { small.urlSession(session, dataTask: task, didReceive: Data(count: 1)) }
-        #expect(task.state == .running)
+        #expect(settles(task, .running))
         small.urlSession(session, dataTask: task, didReceive: Data(count: 1))
-        #expect(task.state == .suspended)
+        #expect(settles(task, .suspended))
         for _ in 0..<chunks - HTTPResponseStream.chunkCapacity / 2 { _ = small.takeChunk(resuming: task) }
-        #expect(task.state == .suspended, "Half the ring still waits")
+        #expect(settles(task, .suspended), "Half the ring still waits")
         _ = small.takeChunk(resuming: task)
-        #expect(task.state == .running)
+        #expect(settles(task, .running))
     }
 
     struct RangeCase: Sendable {
