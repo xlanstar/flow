@@ -266,6 +266,20 @@ struct SlowNodeRetryTests {
         #expect(film.running == ["off", "on"])
     }
 
+    /// Advances `clock` until `condition` holds or `seconds` passed, no faster than frames are drawn: time in which none
+    /// was does not count for a retry, and on a slow machine the clock would run far ahead of the Render thread.
+    private func play(_ harness: Harness, _ clock: ManualHostClock, seconds: Double, until condition: () -> Bool) async -> Bool {
+        // Below `positionInterval`, so every poll follows a frame.
+        let step = 0.2
+        for _ in 0..<Int(seconds / step) {
+            if condition() { return true }
+            let renders = harness.renders
+            clock.advance(milliseconds: step * 1000)
+            guard await harness.wait({ harness.renders > renders || condition() }) else { return false }
+        }
+        return condition()
+    }
+
     @Test("Only time playing counts, across pauses and seeks; nothing polls while paused")
     func pausedTimeDoesNotCount() async throws {
         let clock = ManualHostClock()
@@ -285,7 +299,7 @@ struct SlowNodeRetryTests {
         let bypassed = clock.now().nanoseconds
 
         let played = { Double(clock.now().nanoseconds - bypassed) / 1e9 }
-        #expect(await harness.advance(step: 20, limit: 20_000) { played() >= 10 })
+        #expect(await play(harness, clock, seconds: 20) { played() >= 10 })
         try await harness.player.execute(.pause)
         #expect(await harness.wait { clock.sleeperCount == 0 || harness.session.state == .paused })
         clock.advance(milliseconds: 3_600_000)
@@ -297,7 +311,7 @@ struct SlowNodeRetryTests {
         try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 300), mode: .exact))
         #expect(await harness.advance { harness.session.state == .playing })
         let resumed = clock.now().nanoseconds
-        #expect(await harness.advance(step: 20, limit: 120_000) { running() }, harness.waitContext)
+        #expect(await play(harness, clock, seconds: 40) { running() }, harness.waitContext)
         #expect(Double(clock.now().nanoseconds - resumed) / 1e9 >= 19, "The 30 s less the 10 before the pause")
         #expect(DisplayNodeInstanceTests.displayStatuses(harness).map(\.bypassReason) == [nil])
         await harness.session.shutdown()
