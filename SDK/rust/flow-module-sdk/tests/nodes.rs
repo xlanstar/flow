@@ -237,10 +237,15 @@ fn resources(name: &str) -> PathBuf {
     directory
 }
 
+/// `None` in CI's virtual machine, which also makes no residency set.
+fn metal4_device() -> Option<Retained<ProtocolObject<dyn MTLDevice>>> {
+    MTLCreateSystemDefaultDevice().filter(|device| device.supportsFamily(MTLGPUFamily::Metal4))
+}
+
 /// Flow's Invert.metal and its test modules' InvertSample.metal compiled into `directory`, and a Metal 4 device; `None`
 /// without either.
 fn invert_library(directory: &Path) -> Option<Retained<ProtocolObject<dyn MTLDevice>>> {
-    let device = MTLCreateSystemDefaultDevice().filter(|device| device.supportsFamily(MTLGPUFamily::Metal4))?;
+    let device = metal4_device()?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let shaders =
         [root.join("Modules/Metal/Shaders/Invert.metal"), root.join("Modules/External/TestModules/InvertSample.metal")];
@@ -359,7 +364,7 @@ fn kernels_prepare_once_for_one_device() {
 
 #[test]
 fn node_objects_are_made_once_for_one_device() {
-    let Some(device) = MTLCreateSystemDefaultDevice() else { return };
+    let Some(device) = metal4_device() else { return };
     let residency = Metal4NodeObject::<dyn MTLResidencySet>::new();
     assert!(residency.get().is_none());
     let failed = residency.prepare(&device, || Err(ModuleError::failed("no set"))).map(|_| ());
