@@ -108,9 +108,12 @@ public final class MockPresenter: Presenter, @unchecked Sendable {
     }
 
     public func setFrameRateRange(_ range: FrameRateRange) {
-        frameRateRange.withLock { $0 = range }
-        frameRateRanges.withLock { $0.append(range) }
-        frameRateRequests.wrappingAdd(1, ordering: .relaxed)
+        // One lock: a test that sees any of the three change finds all of them changed.
+        frameRateRange.withLock {
+            frameRateRanges.withLock { $0.append(range) }
+            frameRateRequests.wrappingAdd(1, ordering: .relaxed)
+            $0 = range
+        }
         if frameRateRequestDelay > 0 { Thread.sleep(forTimeInterval: frameRateRequestDelay) }
         frameRateGate?.pass()
     }
