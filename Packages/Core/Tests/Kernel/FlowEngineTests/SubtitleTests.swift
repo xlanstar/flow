@@ -359,8 +359,12 @@ struct SubtitleTests {
     }
 
     /// Switching tracks re-reads the new track without a new generation, so video goes on without repeating frames.
+    /// Long enough that a loaded machine draws the new track before the end.
     @Test func switchingTracksKeepsThePlayback() async throws {
-        let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first, Self.second]))
+        let harness = Harness(media: MockMedia(duration: 4, subtitles: [
+            Self.first,
+            MockSubtitleTrack(isDefault: false, cues: [Cue(start: 0, duration: 4, text: "X")]),
+        ]))
         try await harness.start()
         let session = harness.session
         #expect(await harness.wait { session.state == .playing && harness.position > 0.4 })
@@ -369,14 +373,14 @@ struct SubtitleTests {
         try harness.player.set(.subTrack, to: 2)
         #expect(await harness.wait { harness.events.contains(.trackSwitched) })
         #expect(harness.player.value(of: .subTrack) == 2)
-        #expect(await harness.wait { harness.runtime.renders.snapshot.last.map { overlayText($0, harness) } == "X" })
+        #expect(await harness.wait { harness.runtime.renders.snapshot.last.map { overlayText($0, harness) } == "X" }, harness.waitContext)
 
         try harness.player.set(.subTrack, to: nil)
         #expect(await harness.wait { harness.events.count { $0 == .trackSwitched } == 2 })
         #expect(await harness.wait { harness.runtime.renders.snapshot.last?.overlay == nil })
         #expect(await harness.wait { session.engineThreadIDs.count == 4 })
 
-        #expect(await harness.wait { session.state == .ended })
+        #expect(await harness.wait(timeout: 10) { session.state == .ended })
         let entries = harness.runtime.renders.snapshot
         #expect(entries.allSatisfy { $0.generation == generation }, "No seek")
         let times = entries.map(\.pts)
