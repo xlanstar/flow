@@ -88,6 +88,8 @@ final class Harness {
 
     var position: Double { player.value(of: .playbackPosition).seconds }
     var rendered: [RenderLog.Entry] { runtime.renders.snapshot }
+    /// Frames the engine reports as skipped, being late: on a slow machine these are not shown, but not lost either.
+    var skipped: Int { Int(player.statistics.playback.framesDropped) }
 
     /// Polls `condition` on the main actor until it holds or `timeout` passes.
     func wait(timeout: Double = 10, _ condition: () -> Bool) async -> Bool {

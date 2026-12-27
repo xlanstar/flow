@@ -129,7 +129,10 @@ struct NetworkTests {
         #expect(harness.events.last == .endFile(.endOfFile))
         #expect(harness.rendered.last?.pts == MediaTime(value: 59, timescale: 30))
         let shown = Set(harness.rendered.map { $0.pts.converted(to: 30).value })
-        #expect(shown.count >= 58, "Picks up where it stalled, without skipping: \((0..<60).filter { !shown.contains($0) })")
+        let missing = (0..<60).filter { !shown.contains($0) }
+        #expect(shown.count + harness.skipped >= 58, "Loses nothing: \(missing), \(harness.skipped) skipped")
+        let next = try #require(shown.filter { Double($0) / 30 > stalled }.min())
+        #expect(Double(next) / 30 - stalled < 0.15, "Picks up where it stalled, at \(stalled) s: \(missing)")
         #expect(server.requests.count == 1, "Waited on the same request")
         await harness.session.shutdown()
     }

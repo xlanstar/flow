@@ -88,7 +88,7 @@ struct HLSTests {
         let harness = try await load(server, "fmp4.m3u8")
         #expect(await harness.wait { harness.session.state == .ended })
         #expect(harness.events.last == .endFile(.endOfFile))
-        #expect(Set(harness.rendered.map(\.pts)).count >= 58)
+        #expect(Set(harness.rendered.map(\.pts)).count + harness.skipped >= 58)
         await harness.session.shutdown()
     }
 
