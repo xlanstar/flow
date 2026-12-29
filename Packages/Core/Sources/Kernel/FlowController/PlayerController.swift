@@ -62,7 +62,7 @@ public final class PlayerController: PlayerBackend, SettingsSink {
 
     // MARK: Properties
 
-    // Rules come from the registered descriptor, never from the caller's key (docs/properties.md#設計).
+    // Rules come from the registered descriptor, never from the caller's key (docs/properties.md#design).
 
     public var properties: [PropertyDescriptor] { store.descriptors }
 
@@ -281,7 +281,7 @@ public final class PlayerController: PlayerBackend, SettingsSink {
     /// observable.
     public var defaultBindings: [InputBinding] { catalog.defaultBindings }
 
-    /// Settings side: the user's input.conf on top of the defaults (docs/architecture/player-api.md#按鍵綁定); `""`
+    /// Settings side: the user's input.conf on top of the defaults (docs/architecture/player-api.md#key-bindings); `""`
     /// restores the defaults. Returns the 1-based numbers of lines in `text` that do not parse; the others apply.
     @discardableResult
     public func replaceUserBindings(_ text: String) -> [Int] {

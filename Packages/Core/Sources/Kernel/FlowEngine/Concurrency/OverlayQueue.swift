@@ -16,7 +16,7 @@ import Synchronization
     }
 }
 
-/// Overlays rendered ahead by the Subtitle thread for the Render thread (docs/architecture/subtitles.md#overlay-佇列).
+/// Overlays rendered ahead by the Subtitle thread for the Render thread (docs/architecture/subtitles.md#overlay-queue).
 ///
 /// Single producer (Subtitle thread), single consumer (Render thread); entries are in increasing `start` within a
 /// serial. The producer starts a new serial to replace what it queued (seek, a late event, a new target); the consumer
@@ -59,7 +59,7 @@ import Synchronization
     }
 }
 
-/// The overlay on screen, chosen by display time (docs/architecture/subtitles.md#overlay-佇列). Render thread only;
+/// The overlay on screen, chosen by display time (docs/architecture/subtitles.md#overlay-queue). Render thread only;
 /// allocation-free.
 @_spi(Benchmark) public struct OverlaySelector: Sendable {
     public private(set) var current: OverlayEntry?

@@ -2,7 +2,7 @@ import Darwin
 import Synchronization
 
 /// Lets the thread reading an `HTTPSource` sleep until URLSession's delegate queue delivers, `cancel()` is called, or a
-/// retry's delay passes (docs/architecture/engine.md#執行緒分級: a wait, not a lock).
+/// retry's delay passes (docs/architecture/engine.md#thread-classes: a wait, not a lock).
 ///
 /// A Mach semaphore, as the engine's `Wakeup`, plus a deadline: `signal` is wait-free and makes a syscall only when the
 /// reader is asleep.

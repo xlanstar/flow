@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 /// Launches that crashed soon after starting, and the modules on top of a crashed thread
-/// (docs/architecture/modules.md#復原).
+/// (docs/architecture/modules.md#recovery).
 @MainActor
 final class CrashRecoveryTests {
     let directory = FileManager.default.temporaryDirectory.appending(path: "CrashRecovery-\(UUID().uuidString)", directoryHint: .isDirectory)

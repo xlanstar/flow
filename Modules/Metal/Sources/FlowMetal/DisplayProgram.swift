@@ -72,7 +72,7 @@ struct DisplayProgram {
         self.init(plan, pass: pass)
     }
 
-    /// `pass` of `plan`, which meets the plan invariants (docs/architecture/rendering.md#plan-不變式).
+    /// `pass` of `plan`, which meets the plan invariants (docs/architecture/rendering.md#plan-invariants).
     init(_ plan: DisplayPlan, pass: FusedPass, writesOutput: Bool = false) {
         let format = plan.source.pixelFormat
         let subsampling = format.chromaSubsampling
@@ -282,7 +282,7 @@ extension DisplayProgram {
     }
 
     /// Rows of `matrix`, as the shader takes them (simd matrices are column-major); the identity for `nil`, which the
-    /// plan rules out (docs/architecture/rendering.md#plan-不變式).
+    /// plan rules out (docs/architecture/rendering.md#plan-invariants).
     static func rows(_ matrix: simd_double3x3?) -> [SIMD4<Float>] {
         let rows = (matrix ?? matrix_identity_double3x3).transpose
         return (0..<3).map { SIMD4(SIMD3<Float>(rows[$0]), 0) }
@@ -348,7 +348,7 @@ extension DisplayProgram {
     }
 
     /// `OverlayUniforms` for `overlay` on a target of size `target`; its rectangle scales with the target like the
-    /// destination (docs/architecture/subtitles.md#契約).
+    /// destination (docs/architecture/subtitles.md#contract).
     func overlayUniforms(_ overlay: OverlayFrame, target: PixelSize) -> OverlayUniforms {
         var uniforms = overlayColor
         uniforms.rect = Self.fit(overlay.rect, drawnIn: overlay.target.size, into: target)
@@ -395,7 +395,7 @@ extension DisplayProgram {
     }
 
     /// `rect` of a frame of size `drawn`, with the frame scaled uniformly to fit `target` and centered: an overlay drawn
-    /// for an earlier target is letterboxed, not stretched (docs/architecture/subtitles.md#契約).
+    /// for an earlier target is letterboxed, not stretched (docs/architecture/subtitles.md#contract).
     static func fit(_ rect: PixelRect, drawnIn drawn: PixelSize, into target: PixelSize) -> SIMD4<Float> {
         guard drawn.width > 0, drawn.height > 0, drawn != target else {
             return SIMD4(Float(rect.x), Float(rect.y), Float(rect.width), Float(rect.height))

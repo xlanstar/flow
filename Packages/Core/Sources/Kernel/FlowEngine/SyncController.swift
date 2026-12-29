@@ -1,7 +1,7 @@
 import FlowMedia
 import Synchronization
 
-/// What runs the clock in a generation (docs/architecture/engine.md#時鐘與-av-同步).
+/// What runs the clock in a generation (docs/architecture/engine.md#clock-and-av-sync).
 enum ClockDriver {
     /// The Audio render thread steers it toward the audio heard.
     case audio
@@ -15,7 +15,7 @@ enum ClockDriver {
     }
 }
 
-/// The only writer of one media's `PlaybackClock` (docs/architecture/engine.md#時鐘與-av-同步): the control plane holds,
+/// The only writer of one media's `PlaybackClock` (docs/architecture/engine.md#clock-and-av-sync): the control plane holds,
 /// pauses, and changes the rate; while playing, the generation's `ClockDriver` starts and runs the clock.
 ///
 /// A data-plane write is based on a `ClockVersion` read before the state it decides from, and fails if anything was
@@ -118,7 +118,7 @@ enum ClockDriver {
         return true
     }
 
-    /// Render thread: a forward frame step showed the frame at `pts` of `generation` (docs/architecture/engine.md#逐幀).
+    /// Render thread: a forward frame step showed the frame at `pts` of `generation` (docs/architecture/engine.md#frame-stepping).
     /// Holds the clock there and makes it the generation's resume point, unless playback runs, the generation is no longer
     /// current, or anything wrote the clock since `version` (a play or seek); returns whether it did.
     final func stepped(to pts: Int64, generation: Generation, since version: ClockVersion) -> Bool {

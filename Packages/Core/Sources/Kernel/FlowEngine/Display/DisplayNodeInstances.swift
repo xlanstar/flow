@@ -6,7 +6,7 @@ import FlowPlayerAPI
 import os
 import Synchronization
 
-/// The instances of `render.display-nodes` (docs/architecture/rendering.md#節點類型與參數): makes each entry's nodes with
+/// The instances of `render.display-nodes` (docs/architecture/rendering.md#node-types-and-parameters): makes each entry's nodes with
 /// its `NodeType` off the main actor, reusing those of the last build where it can, and hands them over once all are
 /// made. Apart from any media, so a load finds them made. Control plane.
 @MainActor

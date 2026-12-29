@@ -8,7 +8,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// PERF-04 and docs/architecture/engine.md#時鐘與-av-同步 with the real media modules.
+/// PERF-04 and docs/architecture/engine.md#clock-and-av-sync with the real media modules.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct ResourceTests {

@@ -3,7 +3,7 @@ public import FlowModuleAPI
 public import Foundation
 public import Synchronization
 
-// Mock modules for core and integration tests (docs/architecture.md#測試策略): no GPU, no vendored libraries.
+// Mock modules for core and integration tests (docs/architecture.md#testing): no GPU, no vendored libraries.
 
 public struct MockError: LocalizedError, CustomStringConvertible {
     public var description: String

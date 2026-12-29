@@ -1,5 +1,5 @@
 /// Runs the commands that change a `MediaPipeline`'s parts (decoder fallbacks, format changes, subtitle track switches,
-/// reselections) one at a time in request order (docs/architecture/engine.md#執行緒模型). Each halts a thread, swaps
+/// reselections) one at a time in request order (docs/architecture/engine.md#thread-model). Each halts a thread, swaps
 /// what it uses, and starts it again, so two at once would each start the thread.
 @MainActor
 final class PipelineCommandQueue {

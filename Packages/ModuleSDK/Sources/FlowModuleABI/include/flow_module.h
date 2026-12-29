@@ -1,5 +1,5 @@
 // Flow module ABI: the C interface a third-party module implements and Flow calls, loaded in process from a
-// .flowmodule bundle (docs/architecture/modules.md#外部模組). C11, C++, or Objective-C (ARC or not); Swift imports it as
+// .flowmodule bundle (docs/architecture/modules.md#external-modules). C11, C++, or Objective-C (ARC or not); Swift imports it as
 // FlowModuleABI. Names in parentheses are the Swift SDK's.
 //
 // Rules. ABI 0 is a preview: anything may change in any release.
@@ -761,7 +761,7 @@ typedef struct FlowNodeTextures_r2 {
     void (*state_release)(void *ctx, void *state);
 } FlowNodeTextures;
 
-/// A Display Graph node (docs/architecture/rendering.md#runtime-介面); registered with
+/// A Display Graph node (docs/architecture/rendering.md#runtime-interface); registered with
 /// FlowComponentRegistry.register_display_node (FLOW_CAP_DISPLAY_NODE). Flow copies it, and its runtime
 /// interface, at registration. `destroy` runs once, on the main thread, after the module was deactivated, every
 /// pipeline that ran the node was released, the GPU finished every frame that ran it, and every other call returned:
@@ -783,7 +783,7 @@ typedef struct FlowNodeTextures_r2 {
 /// the scaler; it has no scratch textures, bindings, or saved texture. Hooks:
 /// plane(luma), plane(chroma), plane(alpha), plane(rgb), plane(xyz), plane-scaled(chroma), plane-scaled(alpha), native,
 /// main, linear, sigmoid, pre-kernel, scale, post-kernel, scaled, tonemap, output, overlay, dither. Color spaces: yCbCr,
-/// nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#播放狀態).
+/// nonlinearRGB, linearRGB. Property values are encoded as MCP shows them (docs/mcp.md#playback-state).
 typedef struct FlowDisplayNode_r1 {
     uint32_t size;
     void *ctx;
@@ -994,7 +994,7 @@ typedef struct FlowNodeSink_r2 {
     int32_t (*add_frame_node)(void *ctx, FlowStr id, const FlowFrameNode *node, FlowError *error);
 } FlowNodeSink;
 
-/// A kind of node users add to render.display-nodes or render.frame-nodes (docs/architecture/rendering.md#節點類型與參數),
+/// A kind of node users add to render.display-nodes or render.frame-nodes (docs/architecture/rendering.md#node-types-and-parameters),
 /// each entry an instance with its own arguments, e.g. a shader with its settings; registered with
 /// FlowComponentRegistry.register_node_type (FLOW_CAP_NODE_TYPE) and listed in render.node-types. Its nodes run on
 /// FLOW_RUNTIME_METAL4. `title`, `graph`, and `parameters` are read once at registration.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The language Flow shows, with a way to System Settings, where a Mac sets an app's language (docs/settings.md#語言).
+/// The language Flow shows, with a way to System Settings, where a Mac sets an app's language (docs/settings.md#language).
 struct LanguageSettingsSection: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.locale) private var locale

@@ -124,7 +124,7 @@ struct DisplayPlanSnapshotTests {
             rotation: .clockwise90,
             overlay: true
         ),
-        // `render.scale-light` auto (docs/architecture/rendering.md#內建步驟): sigmoid upscaling.
+        // `render.scale-light` auto (docs/architecture/rendering.md#built-in-steps): sigmoid upscaling.
         NodeCase(name: "nv12-scale-up2x-r0", nodes: [StubNode.scaler()], output: PixelSize(width: 3840, height: 2160)),
         // PQ downscales in gamma light: no linearization.
         NodeCase(name: "p010-pq-scale-down2-3x-r0", nodes: [StubNode.scaler()], pq: true),

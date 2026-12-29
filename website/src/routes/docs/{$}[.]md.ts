@@ -13,7 +13,7 @@ export const Route = createFileRoute("/docs/{$}.md")({
                 if (slug === "") {
                     const sections = await llmsSections();
                     const body = [
-                        "# 文件",
+                        "# Documentation",
                         "",
                         `URL: ${siteUrl}${docsUrl("")}`,
                         "",

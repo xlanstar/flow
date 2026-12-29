@@ -9,7 +9,7 @@ import Testing
 /// serially.
 extension StructureTests {
     /// The chroma pattern of scripts/make-fixtures.sh as a thumbnail at source size: BT.709 limited range, 4:2:2 chroma
-    /// co-sited (docs/architecture/rendering.md#內建步驟), so even columns show their chroma sample and odd ones the mean
+    /// co-sited (docs/architecture/rendering.md#built-in-steps), so even columns show their chroma sample and odd ones the mean
     /// of two (neutral).
     @Test(arguments: ["hevc-yuv422.mp4", "hevc10-yuv422.mp4", "hevc-yuv444.mp4", "hevc10-yuv444.mp4"])
     func rangeExtensionColorsMatchReference(_ fixture: String) async throws {

@@ -5,7 +5,7 @@ import FlowModuleAPI
 import Foundation
 import QuartzCore
 
-/// `OutputColor` → `CAMetalLayer` color properties (docs/architecture/rendering.md#輸出色彩).
+/// `OutputColor` → `CAMetalLayer` color properties (docs/architecture/rendering.md#output-color).
 ///
 /// One color space per color of the presenters' `OutputCapability`, the ones `FlowGraph` resolves to; anything else is
 /// an unsupported plan, so nothing is approximated here.

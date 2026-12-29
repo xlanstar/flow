@@ -156,14 +156,14 @@ extension MediaPipeline {
     /// The data plane's progress in the current generation.
     func progress() -> PlaybackProgress { shared.progress() }
 
-    /// docs/architecture/engine.md#狀態機與-seek: starts a new generation at `target` without waiting. The clock holds at
+    /// docs/architecture/engine.md#state-machine-and-seeking: starts a new generation at `target` without waiting. The clock holds at
     /// the target, the Demux thread seeks, and each consumer drops older generations. Returns the target within the media.
     @discardableResult
     func seek(to target: MediaTime, mode: SeekMode) -> MediaTime {
         seek(to: target, landing: SeekLanding(mode))
     }
 
-    /// docs/architecture/engine.md#逐幀: asks the display's Render thread to show the next queued frame, paused, and hold
+    /// docs/architecture/engine.md#frame-stepping: asks the display's Render thread to show the next queued frame, paused, and hold
     /// the clock there; at most `FrameSteps.maxPending` steps wait. Returns `false`, requesting nothing, without video or
     /// at the last frame: seek with `stepFrame(forward:)` instead.
     func requestFrameStep() -> Bool {
@@ -197,7 +197,7 @@ extension MediaPipeline {
         return audio.packets.ring.isFull && !shared.videoEnded.isSet(for: shared.currentGeneration)
     }
 
-    /// docs/architecture/engine.md#逐幀: a seek to the frame after (`forward`) or before the one on screen, paused; the
+    /// docs/architecture/engine.md#frame-stepping: a seek to the frame after (`forward`) or before the one on screen, paused; the
     /// clock holds at that frame. Returns the target, the frame on screen, or `nil` if there is none, forward it is the
     /// last, or the media is unseekable: then forward steps only take queued frames, and a stalled one just pauses.
     func stepFrame(forward: Bool) -> MediaTime? {
@@ -296,7 +296,7 @@ extension MediaPipeline {
         await subtitles.select(number, factories: factories, again: again, position: { self.position })
     }
 
-    /// `audio.normalize` (docs/architecture/audio.md#響度正規化).
+    /// `audio.normalize` (docs/architecture/audio.md#loudness-normalization).
     func setNormalizing(_ normalizing: Bool) {
         shared.normalizing.store(normalizing, ordering: .relaxed)
     }

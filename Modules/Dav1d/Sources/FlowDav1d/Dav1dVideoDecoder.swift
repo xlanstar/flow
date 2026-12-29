@@ -6,7 +6,7 @@ import FlowModuleAPI
 import Foundation
 import os
 
-/// AV1 decoding with dav1d in software (docs/architecture/engine.md#解碼策略).
+/// AV1 decoding with dav1d in software (docs/architecture/engine.md#decoding).
 struct Dav1dVideoDecoderFactory: VideoDecoderFactory {
     var id: String { "dav1d" }
 

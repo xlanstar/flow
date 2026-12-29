@@ -1,4 +1,4 @@
-// Which way a metric should move (docs/benchmark.md#指標). Most metrics are costs, so new ones default to lower.
+// Which way a metric should move (docs/benchmark.md#metrics). Most metrics are costs, so new ones default to lower.
 
 export type Direction = "lower" | "higher" | "none";
 

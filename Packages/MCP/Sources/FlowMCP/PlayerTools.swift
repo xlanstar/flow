@@ -112,7 +112,7 @@ final class PlayerTools {
         return status
     }
 
-    /// Every property by name (docs/mcp.md#播放狀態).
+    /// Every property by name (docs/mcp.md#playback-state).
     var status: JSONValue {
         var status: [String: JSONValue] = [:]
         for property in player.properties {
@@ -121,7 +121,7 @@ final class PlayerTools {
         return .object(status)
     }
 
-    /// `PlayerAPI.statistics` with its field names (docs/mcp.md#統計); `display` is null before a presenter is attached,
+    /// `PlayerAPI.statistics` with its field names (docs/mcp.md#statistics); `display` is null before a presenter is attached,
     /// `video` without a video track.
     var statistics: JSONValue {
         let statistics = player.statistics
@@ -190,7 +190,7 @@ final class PlayerTools {
         ]
     }
 
-    /// Enums by their Swift case names, as in docs/mcp.md#統計.
+    /// Enums by their Swift case names, as in docs/mcp.md#statistics.
     private static func json(_ video: PlayerStatistics.Video) -> JSONValue {
         let source = video.source
         let output = video.output.map { output -> JSONValue in

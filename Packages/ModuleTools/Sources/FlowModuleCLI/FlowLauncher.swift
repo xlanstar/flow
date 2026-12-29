@@ -1,7 +1,7 @@
 import FlowModuleFormat
 import Foundation
 
-/// `flow-module run`: launches Flow with a module given by `--module` (docs/cli.md#flowapp-的啟動參數) and waits until
+/// `flow-module run`: launches Flow with a module given by `--module` (docs/cli.md#flowapp-launch-arguments) and waits until
 /// Flow quits.
 struct FlowLauncher: Equatable {
     enum Source: Equatable {

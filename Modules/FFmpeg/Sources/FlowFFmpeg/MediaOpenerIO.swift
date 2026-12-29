@@ -47,7 +47,7 @@ final class MediaOpenerIO {
             pb.pointee = nil
         }
         if interrupt.isSet { return LibAV.exit }
-        // Other schemes include `crypto+https`, an encrypted segment (docs/codecs.md#檔案格式).
+        // Other schemes include `crypto+https`, an encrypted segment (docs/codecs.md#containers).
         guard flags & AVIO_FLAG_WRITE == 0, let url = URL(string: text, encodingInvalidCharacters: true),
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" || opensFiles && scheme == "file"
         else {

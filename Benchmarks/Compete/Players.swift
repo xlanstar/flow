@@ -2,7 +2,7 @@ import AppKit
 import BenchmarkSupport
 import Foundation
 
-/// A player under comparison (docs/benchmark.md#競品比較), launched on screen as its own process.
+/// A player under comparison (docs/benchmark.md#comparison-with-other-players), launched on screen as its own process.
 struct Player: Sendable {
     enum Kind: Sendable {
         case flow

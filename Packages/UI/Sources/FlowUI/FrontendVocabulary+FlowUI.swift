@@ -1,7 +1,7 @@
 public import FlowPlayerAPI
 
 // The app's own properties: the core never reads them, so they are registered by the app, not built in
-// (docs/properties.md#設計).
+// (docs/properties.md#design).
 
 extension FrontendVocabulary {
     /// What FlowUI's views and the app use; pass it to the player the app assembles.
@@ -29,7 +29,7 @@ extension FrontendVocabulary {
                 (1...65_535).contains($0) ? $0 : nil
             },
         ],
-        // docs/getting-started.md#快捷鍵.
+        // docs/getting-started.md#keyboard-shortcuts.
         bindings: [
             InputBinding(KeyChord("f"), InputCommand("cycle", [PropertyKey<Bool>.windowFullScreen.name])),
             InputBinding(KeyChord("i"), InputCommand("cycle", [PropertyKey<Bool>.windowStatistics.name])),
@@ -46,7 +46,7 @@ extension PropertyKey where Value == Bool {
     public static var windowKeepAspect: Self { Self("window.keep-aspect") }
     /// Shows the statistics OSD (mpv `stats`), which reads `PlayerAPI.statistics` only while shown.
     public static var windowStatistics: Self { Self("window.statistics") }
-    /// The app's MCP server (docs/mcp.md#啟用).
+    /// The app's MCP server (docs/mcp.md#enable).
     public static var mcpEnabled: Self { Self("mcp.enabled") }
 }
 

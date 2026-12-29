@@ -37,7 +37,7 @@ extension PropertyKey where Value == Bool {
     /// User intent to pause, not the playback state.
     public static var playbackPaused: Self { Self("playback.paused") }
     public static var audioMute: Self { Self("audio.mute") }
-    /// Loudness normalization (docs/architecture/audio.md#響度正規化).
+    /// Loudness normalization (docs/architecture/audio.md#loudness-normalization).
     public static var audioNormalize: Self { Self("audio.normalize") }
     /// Passthrough to a receiver when the output supports it (docs/architecture/audio.md#passthrough).
     public static var audioPassthrough: Self { Self("audio.passthrough") }
@@ -59,7 +59,7 @@ extension PropertyKey where Value == [String] {
     /// absolute paths.
     public static var playbackSchemes: Self { Self("playback.schemes") }
     /// Ids of the modules the user turned off; savable. The composition root registers and applies it, the core never
-    /// reads it (docs/architecture/modules.md#啟用與停用).
+    /// reads it (docs/architecture/modules.md#enabling-and-disabling).
     public static var modulesDisabled: Self { Self("modules.disabled") }
     /// Ids of the registered `scale` nodes in preference order, what `render.scale` takes besides `auto` and `bilinear`.
     public static var renderScalers: Self { Self("render.scalers") }
@@ -76,15 +76,15 @@ extension PropertyKey where Value == String {
     /// `render.scalers` (docs/architecture/rendering.md#hook-points).
     public static var renderScale: Self { Self("render.scale") }
     /// Who tone maps HDR: `auto` (the compositor where it can, else the graph), `system` (the compositor), `bt2390`
-    /// (the graph's built-in curve), or a node id of `render.tonemappers` (docs/architecture/rendering.md#內建步驟).
+    /// (the graph's built-in curve), or a node id of `render.tonemappers` (docs/architecture/rendering.md#built-in-steps).
     public static var renderToneMap: Self { Self("render.tonemap") }
     /// Dither into the drawable: `auto` (where the drawable has less precision than the picture), `no`, `ordered` (the
-    /// built-in one), or a node id of `render.ditherers` (docs/architecture/rendering.md#內建步驟).
+    /// built-in one), or a node id of `render.ditherers` (docs/architecture/rendering.md#built-in-steps).
     public static var renderDither: Self { Self("render.dither") }
 }
 
 extension PropertyKey where Value == ScaleLight {
-    /// The light a `scale` node resamples in (docs/architecture/rendering.md#內建步驟).
+    /// The light a `scale` node resamples in (docs/architecture/rendering.md#built-in-steps).
     public static var renderScaleLight: Self { Self("render.scale-light") }
 }
 
@@ -105,7 +105,7 @@ extension PropertyKey where Value == VideoSync {
     public static var videoSync: Self { Self("video.sync") }
 }
 
-/// Values of `video.sync`: what paces the video (docs/architecture/engine.md#時鐘與-av-同步).
+/// Values of `video.sync`: what paces the video (docs/architecture/engine.md#clock-and-av-sync).
 public enum VideoSync: String, PropertyChoice, Sendable {
     /// The display's refreshes, with audio adjusting its speed to follow, when a cadence fits the played frame rate.
     case displayResample = "display-resample"
@@ -118,7 +118,7 @@ extension PropertyKey where Value == [PropertyObject] {
     /// parameters. Entries of a type not registered stay, as do keys no parameter takes.
     public static var renderFrameNodes: Self { Self("render.frame-nodes") }
     /// Display Graph nodes, each `{type, bypass, …arguments}` as in `render.frame-nodes`; within a hook they run in this
-    /// order, after the nodes modules register themselves (docs/architecture/rendering.md#節點類型與參數).
+    /// order, after the nodes modules register themselves (docs/architecture/rendering.md#node-types-and-parameters).
     public static var renderDisplayNodes: Self { Self("render.display-nodes") }
 }
 
@@ -153,7 +153,7 @@ extension PropertyKey where Value == Int {
     /// Normalized to 0..<360.
     public static var videoRotate: Self { Self("video.rotate") }
     /// Color adjustments (mpv `brightness`, `contrast`, `saturation`, `gamma`), -100...100, 0 neutral
-    /// (docs/architecture/rendering.md#內建步驟).
+    /// (docs/architecture/rendering.md#built-in-steps).
     public static var videoBrightness: Self { Self("video.brightness") }
     public static var videoContrast: Self { Self("video.contrast") }
     public static var videoSaturation: Self { Self("video.saturation") }
@@ -166,7 +166,7 @@ extension PropertyKey where Value == Int {
 }
 
 extension CommandKey where Arguments == LoadRequest {
-    /// Opens a URL, replacing the current media once it opens (docs/architecture/player-api.md#commandproperty-系統).
+    /// Opens a URL, replacing the current media once it opens (docs/architecture/player-api.md#commands-and-properties).
     public static var load: Self { Self("load") }
 }
 
@@ -200,7 +200,7 @@ extension CommandKey where Arguments == Void {
 }
 
 extension CommandKey where Arguments == FrameStepRequest {
-    /// mpv `frame-step`: pauses and shows the next or previous frame (docs/architecture/engine.md#逐幀).
+    /// mpv `frame-step`: pauses and shows the next or previous frame (docs/architecture/engine.md#frame-stepping).
     public static var frameStep: Self { Self("frame-step") }
 }
 
@@ -270,7 +270,7 @@ public struct LoadRequest: Sendable, Equatable {
 public struct SetRequest: Sendable, Equatable {
     public var property: String
     /// As written: `yes` or `no` (also `true`, `false`), a number, a string or choice, or `no` (also `null`) for `nil` of an
-    /// optional property (docs/architecture/player-api.md#commandproperty-系統).
+    /// optional property (docs/architecture/player-api.md#commands-and-properties).
     public var text: String
 
     public init(_ property: String, to text: String) {

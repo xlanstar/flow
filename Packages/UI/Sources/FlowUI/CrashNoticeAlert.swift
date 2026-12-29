@@ -2,7 +2,7 @@ import FlowSettingsAPI
 public import SwiftUI
 
 extension View {
-    /// Shows `crashes`' notices as alerts (docs/architecture/modules.md#復原).
+    /// Shows `crashes`' notices as alerts (docs/architecture/modules.md#recovery).
     /// - Parameters:
     ///   - showModules: Opens the settings window at the Modules page.
     ///   - restartInSafeMode: Quits and opens Flow again in safe mode.

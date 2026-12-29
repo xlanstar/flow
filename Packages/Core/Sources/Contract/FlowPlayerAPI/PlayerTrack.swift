@@ -1,6 +1,6 @@
 public import FlowMedia
 
-/// A track of the loaded media in `playback.tracks` (an mpv `track-list` entry; docs/properties.md#播放).
+/// A track of the loaded media in `playback.tracks` (an mpv `track-list` entry; docs/properties.md#playback).
 // Encodable only, for MCP: decoding is never needed and costs binary size.
 public struct PlayerTrack: Sendable, Equatable, Encodable {
     public enum Kind: String, Sendable, Hashable, Encodable {

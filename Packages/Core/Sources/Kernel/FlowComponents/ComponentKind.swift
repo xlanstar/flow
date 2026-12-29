@@ -11,7 +11,7 @@ public enum ComponentKind: String, Sendable, Hashable, CaseIterable, CustomStrin
     case displayRuntime = "display runtime"
     case imageRenderer = "image renderer"
 
-    /// What video playback needs (docs/architecture/modules.md#模組模型); the rest only drop a track or a feature.
+    /// What video playback needs (docs/architecture/modules.md#module-model); the rest only drop a track or a feature.
     public static let required: [ComponentKind] = [.mediaSource, .demuxer, .videoDecoder, .presenter, .displayRuntime]
 
     public var description: String { rawValue }

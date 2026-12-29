@@ -13,7 +13,7 @@ func displayEncoderBenchmarks() {
     // Render thread per frame: the PERF-01 source encoded into its 1080p target, the part of `Metal4DisplayPipeline.render`
     // from `begin` to `endCommandBuffer` (uniforms, argument table, dispatch). Never committed, so no Metal thread runs
     // while measuring. Metal allocates inside encoding, which the Render thread allows
-    // (docs/architecture/engine.md#執行緒分級).
+    // (docs/architecture/engine.md#thread-classes).
     encodeBenchmark("DisplayEncoder.encode", overlay: false)
     // With subtitles: also the overlay's uniforms and texture, with the pipeline that blends it.
     encodeBenchmark("DisplayEncoder.encode.overlay", overlay: true)

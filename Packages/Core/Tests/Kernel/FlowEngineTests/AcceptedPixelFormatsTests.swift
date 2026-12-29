@@ -4,7 +4,7 @@ import FlowTestSupport
 import Testing
 
 /// `PlayerSession.acceptedPixelFormats(display:)`: what the video decoder's downstream accepts
-/// (docs/architecture/engine.md#解碼策略).
+/// (docs/architecture/engine.md#decoding).
 @MainActor
 struct AcceptedPixelFormatsTests {
     @Test func downstreamIsTheDisplayRuntime() {

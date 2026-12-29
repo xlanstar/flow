@@ -2,7 +2,7 @@ import FlowMedia
 import FlowPlayerAPI
 
 // Defaults, steps, and normalization are the player's policy, so they live with the controller, not in the contract
-// (docs/architecture/player-api.md#commandproperty-系統).
+// (docs/architecture/player-api.md#commands-and-properties).
 
 extension PropertyDescriptor {
     /// Built-in catalog; the controller registers it, so typed keys and names agree on every rule. `render.frame-nodes`

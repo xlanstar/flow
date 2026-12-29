@@ -8,7 +8,7 @@ import os
 
 private let log = FlowLog.logger(module: "FlowLibass")
 
-/// ASS events drawn by libass (docs/architecture/subtitles.md#渲染).
+/// ASS events drawn by libass (docs/architecture/subtitles.md#rendering).
 @_spi(Benchmark) public struct LibassRendererFactory: SubtitleRendererFactory {
     public var id: String { "libass" }
 
@@ -256,7 +256,7 @@ final class LibassRenderer: SubtitleRenderer {
 }
 
 extension Attachment {
-    /// A font file, by MIME type or extension (MKV attachments, docs/architecture/subtitles.md#渲染).
+    /// A font file, by MIME type or extension (MKV attachments, docs/architecture/subtitles.md#rendering).
     var isFont: Bool {
         let fontTypes: Set = [
             "application/x-truetype-font", "application/x-font-ttf", "application/x-font-otf", "application/x-font",

@@ -1,4 +1,4 @@
-/// Serializes `load` and `stop` (docs/architecture/engine.md#狀態機與-seek): a load goes from `opening` through `building`
+/// Serializes `load` and `stop` (docs/architecture/engine.md#state-machine-and-seeking): a load goes from `opening` through `building`
 /// and `binding` to `loaded`, and a newer load or a stop supersedes it in any phase, cancelling the media it opens.
 /// Routes each pipeline's data-plane events by the load that built it, and lets loads wait for an attach in progress.
 @MainActor

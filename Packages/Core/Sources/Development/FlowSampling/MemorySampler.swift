@@ -2,7 +2,7 @@ public import Darwin
 
 /// This process's memory from `task_info(TASK_VM_INFO)`. Bytes.
 public struct MemoryUsage: Sendable, Codable, Hashable {
-    /// Includes IOSurfaces owned by the process (docs/benchmark.md#記憶體).
+    /// Includes IOSurfaces owned by the process (docs/benchmark.md#memory).
     public var physFootprint: UInt64
     /// Lifetime peak (`ledger_phys_footprint_peak`).
     public var physFootprintPeak: UInt64

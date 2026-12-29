@@ -1,9 +1,11 @@
 export const siteName = "Flow";
 export const siteUrl = "https://flow.lanstar.dev";
 export const tagline = "專為 Apple Silicon 打造的原生 macOS 影片播放器";
+export const englishTagline = "A native macOS video player built for Apple Silicon";
 export const repo = "xlanstar/flow";
 export const repoUrl = `https://github.com/${repo}`;
-export const docsIntro = "Flow 的使用說明、需求、架構與 Benchmark 文件，內容與 repo 的 docs/ 相同。";
+export const docsIntro =
+    "Guides, requirements, architecture, and benchmarks: the same files as docs/ in the repository.";
 export const brewCommand = "brew install --cask xlanstar/tap/flow";
 
 // `typeof` keeps modules loadable outside Vite (bun test, config files).

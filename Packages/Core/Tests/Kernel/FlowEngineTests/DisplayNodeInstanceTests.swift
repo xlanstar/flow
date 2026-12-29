@@ -10,7 +10,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// The instances of `render.display-nodes` in playback (docs/architecture/rendering.md#節點類型與參數).
+/// The instances of `render.display-nodes` in playback (docs/architecture/rendering.md#node-types-and-parameters).
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct DisplayNodeInstanceTests {

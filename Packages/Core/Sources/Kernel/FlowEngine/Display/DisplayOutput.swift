@@ -5,7 +5,7 @@ import FlowMedia
 import FlowModuleAPI
 
 /// The presenter and display runtime that show one media's video, chosen before the media is built so the video
-/// decoder can be made for the runtime (docs/architecture/rendering.md#runtime-介面).
+/// decoder can be made for the runtime (docs/architecture/rendering.md#runtime-interface).
 @MainActor
 struct DisplayRoute {
     let presenter: any Presenter
@@ -48,7 +48,7 @@ final class ConnectionBindings {
 }
 
 /// The session's video output: the Render thread, the attached surface, and its presenter paired with a display runtime.
-/// Each loaded media's video is bound to it by a `DisplayBinding` (docs/architecture/rendering.md#建立期).
+/// Each loaded media's video is bound to it by a `DisplayBinding` (docs/architecture/rendering.md#setup).
 @MainActor
 final class DisplayOutput {
     /// The display target changed; the current binding should recompile.
@@ -110,7 +110,7 @@ final class DisplayOutput {
         return self.route
     }
 
-    /// Whether `prepare` would make the presenter or pair it again (docs/architecture/modules.md#啟用與停用).
+    /// Whether `prepare` would make the presenter or pair it again (docs/architecture/modules.md#enabling-and-disabling).
     func prefersOtherRoute(factories: [any PresenterFactory], runtimes: [any DisplayRuntime]) -> Bool {
         guard surface != nil, let route else { return false }
         return route.presenters.preferred(factories.map(\.id)) != route.presenterID || preferredRuntime(of: route, runtimes) !== route.runtime

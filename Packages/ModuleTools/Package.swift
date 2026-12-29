@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Reads and checks .flowmodule bundles, for Flow's loader and the authors' tools (docs/architecture/packages.md#分層):
+// Reads and checks .flowmodule bundles, for Flow's loader and the authors' tools (docs/architecture/packages.md#layers):
 // system frameworks only, nothing else in Flow.
 let package = Package(
     name: "ModuleTools",

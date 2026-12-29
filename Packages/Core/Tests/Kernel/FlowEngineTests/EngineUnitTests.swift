@@ -104,7 +104,7 @@ struct FrameSelectorTests {
         #expect(!again)
     }
 
-    /// docs/architecture/engine.md#時鐘與-av-同步: a new generation's first frame is shown even when the clock already ran
+    /// docs/architecture/engine.md#clock-and-av-sync: a new generation's first frame is shown even when the clock already ran
     /// past it at the first vsync (the Render thread was late); the next vsync catches up.
     @Test func lateFirstVSyncShowsTheFirstFrame() {
         var selector = FrameSelector()
@@ -158,8 +158,8 @@ struct FrameSelectorTests {
         #expect(zip(pattern, pattern.dropFirst()).allSatisfy { $0 != $1 })
     }
 
-    /// docs/architecture/engine.md#逐幀: a step takes the next queued frame of the generation shown, whatever the time.
-    /// docs/architecture/engine.md#逐幀: a step takes the next queued frame of the generation shown, whatever the time.
+    /// docs/architecture/engine.md#frame-stepping: a step takes the next queued frame of the generation shown, whatever the time.
+    /// docs/architecture/engine.md#frame-stepping: a step takes the next queued frame of the generation shown, whatever the time.
     @Test func stepTakesTheNextFrameOfTheGeneration() {
         var selector = FrameSelector()
         let queue = queue([frame(0), frame(1), frame(2)])
@@ -419,7 +419,7 @@ struct ComponentSelectorTests {
         #expect(ordered.declined == ["none: 4:0:0 is not supported"])
     }
 
-    /// docs/architecture/engine.md#解碼策略: a decoder without an accepted layout declines in `support`.
+    /// docs/architecture/engine.md#decoding: a decoder without an accepted layout declines in `support`.
     @Test func declinesDecodersWithoutAnAcceptedLayout() {
         let factories: [any VideoDecoderFactory] = [
             Decoder(id: "hw", level: .hardware, layout: .p010),
@@ -438,7 +438,7 @@ struct ComponentSelectorTests {
         #expect(selector.chosen == nil)
     }
 
-    /// docs/architecture/engine.md#解碼策略: a fallback skips what failed before and lists why, in order.
+    /// docs/architecture/engine.md#decoding: a fallback skips what failed before and lists why, in order.
     @Test func fallbackSkipsAndListsEveryFailure() throws {
         var selector = ComponentSelector(.audioDecoder)
         let candidates = Candidates(["a", "b", "c"])
@@ -485,7 +485,7 @@ struct ComponentSelectorTests {
         var description: String { "x" }
     }
 
-    /// docs/architecture/engine.md#中斷: a demuxer's `cancel()` interrupts the connect of a URL it opens (an HLS segment)
+    /// docs/architecture/engine.md#interruption: a demuxer's `cancel()` interrupts the connect of a URL it opens (an HLS segment)
     /// through the opener, and every later open fails.
     @Test func openerCancelInterruptsAConnect() async throws {
         let stalling = StallingSource(stall: .connect)

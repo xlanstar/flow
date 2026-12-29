@@ -121,7 +121,7 @@ final class ScratchPacket {
                 "bytes lie inside the owner's buffer"
             )
             // avcodec_send_packet takes its own reference, so lending ours avoids av_buffer_create's two allocations.
-            // Saves allocations only; the output must match other owners' (docs/architecture/packages.md#c-函式庫).
+            // Saves allocations only; the output must match other owners' (docs/architecture/packages.md#c-libraries).
             scratch.pointee.buf = buffer
             return true
         }

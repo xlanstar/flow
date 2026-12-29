@@ -44,7 +44,7 @@ extension RenderOptions {
 }
 
 /// Compiles one media's Display Graph and has the connection make a pipeline for it, trying candidate plans in order
-/// (docs/architecture/rendering.md#編譯): with overlays, then, until a pipeline exists, without them; each with
+/// (docs/architecture/rendering.md#compilation): with overlays, then, until a pipeline exists, without them; each with
 /// modules' nodes, then without them if the runtime rejects the plan with them. Keeps the current plan, so an unchanged
 /// plan makes no pipeline. A candidate the runtime has not prepared makes none either: the caller prepares it off the
 /// main actor and compiles again. Control plane.
@@ -204,7 +204,7 @@ final class DisplayCompiler {
 
     /// Bypasses each module's node whose pass ran longer than `limit` nanoseconds in every one of the latest frames the
     /// runtime timed (`DisplayPassTime.recentMinimum`), and each instance whose passes in the plan together did, with all
-    /// its nodes, which depend on one another (docs/architecture/rendering.md#編譯); one that runs again, also once it took
+    /// its nodes, which depend on one another (docs/architecture/rendering.md#compilation); one that runs again, also once it took
     /// over twice as long. Returns whether it bypassed any: the next compile builds without them.
     func bypassSlowNodes(limit: UInt64) -> Bool {
         // The current plan's times are of nodes since replaced, or of one just bypassed: wait for the next pipeline.

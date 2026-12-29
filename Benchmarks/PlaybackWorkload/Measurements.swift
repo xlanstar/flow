@@ -59,7 +59,7 @@ enum ExternalProcesses {
     }
 }
 
-/// Graphics share of this process's footprint (docs/benchmark.md#記憶體).
+/// Graphics share of this process's footprint (docs/benchmark.md#memory).
 enum GraphicsMemory {
     static let device = MTLCreateSystemDefaultDevice()
 
@@ -303,7 +303,7 @@ func displayIntervals(
         .map { DisplayInterval(content: UInt64($1.ptsNanoseconds - $0.ptsNanoseconds), shown: Int64(bitPattern: shown($1) &- shown($0))) }
 }
 
-/// Intervals that break the cadence the content has on the display (docs/benchmark.md#暫停首幀pacing): p/q refreshes
+/// Intervals that break the cadence the content has on the display (docs/benchmark.md#pause-first-frame-and-pacing): p/q refreshes
 /// per frame, q ∈ {1, 2}, within 1% of the frame rate, as display-resample plans it. Each frame shows ⌊p/q⌋ or ⌈p/q⌉
 /// refreshes and every q in a row sum to p (3, 2, 3, 2 for 2.5), so a repeated or skipped frame counts, unlike in
 /// `presentJitterMicrosecondsP95`. 0 when no cadence fits.

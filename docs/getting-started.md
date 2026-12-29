@@ -1,64 +1,69 @@
-# 快速上手
+# Getting started
 
-> 開啟影片、操作播放與快捷鍵，以及支援的格式。
+> Open a video, control playback, and learn the shortcuts.
 
-尚未安裝時見 [`installation.md`](installation.md)。
+If Flow isn't installed yet, see [Installation](installation.md).
 
-## 開啟影片
+## Open a video
 
-未開啟影片時，視窗顯示歡迎視窗：`Open…`、`Open URL…` 與最近播放的檔案。點最上方的檔案或按 Return 即續播；其餘依播放日期分段，附剩餘時間。點一下或以方向鍵選取後按 Return 開啟，點兩下直接開啟，Esc 回到最上方，Delete 從最近播放移除；按右鍵可在 Finder 中顯示、移除或清除全部。
+- Drop a file, or a video link from a web page, on the window.
+- `File > Open…` (⌘O)
+- `File > Open URL…` (⇧⌘O) for `http`, `https`, `dav`, `davs` and `smb` URLs (see [Supported formats](codecs.md#containers)).
+- In Finder, right-click a file and choose `Open With > Flow`.
+- In a terminal, run `flow <file|url>` (see [Command line](cli.md)).
 
-- 把檔案或網頁上的影片連結拖到視窗
-- `File › Open…`（⌘O）
-- `File › Open URL…`（⇧⌘O）：輸入 `http`、`https`、`dav`、`davs`、`smb` 網址（見[支援格式](codecs.md#檔案格式)）
-- 在 Finder 對檔案按右鍵，選「打開檔案的應用程式 › Flow」
-- 在終端機執行 `flow <檔案或網址>`（見 [`cli.md`](cli.md)）
+Flow has one window; opening a file replaces the one playing. A file you stopped partway [resumes where it stopped](settings.md#playback-history). The window takes the video's size, or shrinks to fit the screen.
 
-Flow 只有一個視窗，開啟新檔案時會取代正在播放的影片。再次開啟看到一半的檔案時，從上次停止的位置繼續播放（見[播放紀錄](settings.md#播放紀錄)）。視窗依影片尺寸調整，太大時縮小到螢幕內。
+With no video open, the welcome window lists recently played files. Click the top one, or press Return, to resume it. The rest are grouped by day with the time left: double-click one to open it, or select it with a click or the arrow keys and press Return. Esc goes back to the top file, and Delete removes the selected one from the list. Right-click a file to show it in Finder, remove it, or clear the list.
 
-要讓 Finder 預設以 Flow 開啟：對檔案「取得資訊」，在「打開檔案的應用程式」選 Flow，再按「全部更改…」。
+To make Flow the default player for a format, select a file in Finder, choose `Get Info`, pick Flow under `Open with`, and click `Change All…`.
 
-## 播放控制
+## Playback controls
 
-移動指標時，視窗下方顯示控制列：播放／暫停、已播放時間、進度列、總長度、靜音、音量、速度與調整。播放中指標靜止 2.5 秒後，控制列與指標一起隱藏。
+Move the pointer to show the control bar: play/pause, elapsed time, seek bar, duration, mute, volume, speed, and adjustments. During playback it hides, with the pointer, after 2.5 seconds of stillness.
 
-- 拖曳進度列時以關鍵幀快速預覽，放開後跳到精確位置。
-- 指標停在進度列上時，上方顯示該位置的時間與縮圖（最近的關鍵幀）；可在設定視窗關閉縮圖。
-- 拖曳控制列的空白處可移動控制列，位置在結束 Flow 後保留；雙擊空白處回到預設位置。
-- 雙擊影片進入、退出全螢幕；在影片上按右鍵播放、暫停；拖曳影片移動視窗。
-- 速度可選 0.5–2×，變速時音調不變；雙擊音量滑桿回到預設音量。
-- `Subtitles` 選單可關閉字幕或選擇字幕軌（以語言與標題列出）；開檔時依系統的偏好語言選擇字幕軌，都不符合時顯示有預設旗標的字幕軌。
-- 鍵盤的媒體鍵、控制中心與耳機可播放、暫停、前後跳 10 秒與拖曳位置；控制中心的「正在播放」顯示檔名與進度。
-- 控制列的調整按鈕在畫面右側開啟控制面板（再按一次、按關閉鈕或 Esc 關閉），以 0°、90°、180°、270° 按鈕旋轉畫面，以滑桿調整亮度、對比、彩度、Gamma，選擇縮放器、縮放光域與銳化強度，以及字幕軌、字幕的延遲、大小與位置，並顯示目前的值；不同於預設值的控制項旁出現重設鈕，按下或雙擊滑桿回到預設值。調整到結束 Flow 為止，不寫入設定。
+- **Seek**: dragging the seek bar previews keyframes; releasing goes to the exact position. Hovering shows the time and a thumbnail of the nearest keyframe, which you can turn off in Settings.
+- **Move the control bar**: drag its background. Flow remembers the position; double-click the background to reset it.
+- **On the video**: double-click for full screen, right-click to play or pause, drag to move the window.
+- **Speed**: 0.5–2×, without changing the pitch.
+- **Volume**: double-click the slider for the default volume.
+- **Subtitles**: pick a track, or none, in the `Subtitles` menu. When a file opens, Flow picks the track that matches your system languages, else one flagged as default.
+- **System controls**: media keys, Control Center and headphones can play, pause, skip 10 seconds and seek.
 
-## 快捷鍵
+The adjustments button opens a panel at the right of the window with rotation, brightness, contrast, saturation, gamma, scaler, scaling light, sharpening, and the subtitle track, delay, size and position. A changed control shows a reset button; double-clicking its slider also resets it. Close the panel with its button or Esc.
 
-| 按鍵 | 動作 |
+Adjustments last until you quit Flow and are not written to the settings. Some, such as color, are also [remembered for the file](settings.md#playback-history).
+
+## Keyboard shortcuts
+
+| Key | Action |
 |---|---|
-| Space | 播放／暫停 |
-| ← → | 後退／前進 5 秒 |
-| , . | 暫停並顯示上一幀／下一幀 |
-| ↑ ↓ | 音量增減 5% |
-| M | 靜音 |
-| [ ] | 速度降一級／升一級 |
-| 1 2 | 對比 −1／+1 |
-| 3 4 | 亮度 −1／+1 |
-| 5 6 | Gamma −1／+1 |
-| 7 8 | 彩度 −1／+1 |
-| ⌘K | 順時針旋轉 90° |
-| ⌘← ⌘→ | 開啟同資料夾的上一個／下一個影音檔（依檔名排序，同 Finder） |
-| J ⇧J | 下一個／上一個字幕軌（最後一軌之後為關閉） |
-| Z ⇧Z | 字幕提早／延後 0.1 秒 |
-| ⇧F ⇧G | 字幕字級倍率 −0.1／+0.1 |
-| R ⇧R | 字幕上移／下移（`sub.pos` −1／+1） |
-| F | 全螢幕 |
-| I | 顯示／隱藏統計 OSD |
-| ⌘O | 開啟檔案 |
-| ⌘, | [設定](settings.md#設定視窗) |
+| Space | Play/pause |
+| ← → | Back/forward 5 seconds |
+| , . | Pause and show the previous/next frame |
+| ↑ ↓ | Volume up/down 5% |
+| M | Mute |
+| [ ] | Slower/faster |
+| 1 2 | Contrast −1/+1 |
+| 3 4 | Brightness −1/+1 |
+| 5 6 | Gamma −1/+1 |
+| 7 8 | Saturation −1/+1 |
+| ⌘K | Rotate 90° clockwise |
+| ⌘← ⌘→ | Previous/next media file in the folder, in Finder's name order |
+| J ⇧J | Next/previous subtitle track; off comes after the last |
+| Z ⇧Z | Subtitles 0.1 seconds earlier/later |
+| ⇧F ⇧G | Subtitle size −0.1/+0.1 |
+| R ⇧R | Subtitles up/down |
+| F | Full screen |
+| I | Statistics |
+| ⌘O | Open a file |
+| ⇧⌘O | Open a URL |
+| ⌘, | [Settings](settings.md#settings-window) |
 
-`Playback` 選單列出播放、seek、音量、速度與上一個／下一個檔案的動作與快捷鍵，`Video` 選單列出色彩調整（−100–100，0 為不調整；起始值可在[設定視窗](settings.md#設定視窗)調整），`Subtitles` 選單列出字幕軌、切換與字幕的延遲、大小、位置調整；全螢幕與統計在 `View` 選單，開啟在 `File` 選單。快捷鍵可在[設定視窗](settings.md#設定視窗)的「快捷鍵」頁面或 [`input.conf`](settings.md#inputconf) 自訂。
+The `Playback`, `Video`, `Subtitles` and `View` menus list the same actions. Change shortcuts on the [Shortcuts page](settings.md#settings-window) of Settings or in [`input.conf`](settings.md#inputconf).
 
-## 下一步
+## Next steps
 
-- [`mcp.md`](mcp.md)：讓 AI agent 控制 Flow
-- [`compete.md`](compete.md)：與 IINA、mpv、VLC、QuickTime Player 的效能比較
+- [Settings](settings.md): the settings window, `settings.json` and `input.conf`
+- [MCP](mcp.md): let AI agents control Flow
+- [Module development](module-sdk.md): extend Flow

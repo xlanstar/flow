@@ -7,7 +7,7 @@ import FlowTestSupport
 import Synchronization
 import Testing
 
-/// Matroska, WebM, MPEG-TS, AVI, FLV, and audio files (docs/codecs.md#檔案格式) through the real modules.
+/// Matroska, WebM, MPEG-TS, AVI, FLV, and audio files (docs/codecs.md#containers) through the real modules.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct ContainerTests {

@@ -1,6 +1,6 @@
 public import FlowModuleAPI
 
-/// When taking from a queue wakes its producer (docs/architecture/engine.md#批次喚醒): at or below the low water, where
+/// When taking from a queue wakes its producer (docs/architecture/engine.md#batched-wakeups): at or below the low water, where
 /// the producer refills in one burst, or, if the producer waits on a full queue at any level, when it was full.
 @usableFromInline
 struct RefillWakeup: Sendable {

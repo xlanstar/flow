@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Release drops reflection metadata, which C struct fields drag in (docs/architecture/packages.md#最佳化等級).
+// Release drops reflection metadata, which C struct fields drag in (docs/architecture/packages.md#optimization-levels).
 let noReflection: [SwiftSetting] = [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"], .when(configuration: .release))]
 
 let package = Package(

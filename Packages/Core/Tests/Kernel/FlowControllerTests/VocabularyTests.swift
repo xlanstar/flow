@@ -13,7 +13,7 @@ private let level = PropertyKey<Int>("module.level")
 private let quality = PropertyKey<Quality>("module.quality")
 private let reset = CommandKey<Int>("module.reset")
 
-/// Properties, commands, and bindings registered and revoked at runtime (docs/architecture/player-api.md#commandproperty-系統).
+/// Properties, commands, and bindings registered and revoked at runtime (docs/architecture/player-api.md#commands-and-properties).
 @MainActor
 struct VocabularyTests {
     let player = PlayerController()

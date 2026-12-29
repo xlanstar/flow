@@ -11,7 +11,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Core integration tests (docs/architecture.md#測試策略): full lifecycle with mock modules, real threads, and real time.
+/// Core integration tests (docs/architecture.md#testing): full lifecycle with mock modules, real threads, and real time.
 @MainActor
 final class Harness {
     let store = ComponentStore()
@@ -250,7 +250,7 @@ struct PlayerSessionTests {
         #expect(harness.events.last == .endFile(.stopped))
     }
 
-    /// docs/architecture/engine.md#批次喚醒: paused, audio decodes nothing, so every seek leaves its audio packets in
+    /// docs/architecture/engine.md#batched-wakeups: paused, audio decodes nothing, so every seek leaves its audio packets in
     /// the ring; they are dropped at the next seek, or the ring would fill and stop the Demux thread after about ten seeks.
     @Test(arguments: [SeekMode.keyframe, .exact])
     func pausedSeeksNeverFillTheAudioPacketRing(mode: SeekMode) async throws {
@@ -265,7 +265,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/player-api.md#commandproperty-系統: each event finds the properties already updated.
+    /// docs/architecture/player-api.md#commands-and-properties: each event finds the properties already updated.
     @Test func propertiesAreUpdatedBeforeEvents() async throws {
         let harness = Harness(media: MockMedia(duration: 0.3))
         let player = harness.player
@@ -300,7 +300,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#狀態機與-seek: in unseekable media (a live stream), seeks and backward frame steps fail
+    /// docs/architecture/engine.md#state-machine-and-seeking: in unseekable media (a live stream), seeks and backward frame steps fail
     /// as commands while playback goes on, and a load starts where the demuxer does.
     @Test func unseekableMediaRefusesSeeks() async throws {
         let harness = Harness(media: MockMedia(duration: 3, isSeekable: false))
@@ -377,7 +377,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#核心協定: sinks hold no decoder, so unloading releases every decoder.
+    /// docs/architecture/engine.md#core-protocols: sinks hold no decoder, so unloading releases every decoder.
     @Test func stopReleasesTheDecoders() async throws {
         let harness = Harness()
         try await harness.start()
@@ -438,7 +438,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: a fallback decoder with another output format the runtime accepts; the
+    /// docs/architecture/engine.md#decoding: a fallback decoder with another output format the runtime accepts; the
     /// display recompiles for it.
     @Test func fallbackRecompilesForAnotherOutputFormat() async throws {
         let fallback = MockVideoDecoderFactory(id: "sw", support: .software, outputFormat: .p010)
@@ -456,7 +456,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: a decoder with no layout the runtime accepts is declined before it is made.
+    /// docs/architecture/engine.md#decoding: a decoder with no layout the runtime accepts is declined before it is made.
     @Test func loadSkipsDecodersWithoutAnAcceptedLayout() async throws {
         let harness = Harness(
             videoDecoders: [
@@ -489,7 +489,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#幀數預算: a decoder holding back the most frames the contract allows loses none at the
+    /// docs/architecture/engine.md#frame-budget: a decoder holding back the most frames the contract allows loses none at the
     /// end, and learns how many frames the core holds.
     @Test func longestOutputDelayLosesNoFrame() async throws {
         let decoder = MockVideoDecoderFactory(id: "hw", outputDelay: VideoDecoderLimits.maxOutputDelay)
@@ -540,7 +540,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: with no decoder for either track, the error lists why each factory declined
+    /// docs/architecture/engine.md#decoding: with no decoder for either track, the error lists why each factory declined
     /// or failed.
     @Test func noPlayableTrackListsEveryReason() async throws {
         let harness = Harness(
@@ -564,7 +564,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: the final error also lists the decoders that failed at load.
+    /// docs/architecture/engine.md#decoding: the final error also lists the decoders that failed at load.
     @Test func fallbackErrorListsTheDecodersThatFailedAtLoad() async throws {
         let harness = Harness(videoDecoders: [
             MockVideoDecoderFactory(id: "broken-hw", support: .hardware, failsToMake: true),
@@ -595,7 +595,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/codecs.md#播放規則: without an audio output, the video plays alone on host time.
+    /// docs/codecs.md#playback-rules: without an audio output, the video plays alone on host time.
     @Test func noAudioOutputPlaysVideoAlone() async throws {
         // Outlasts the wait for playback: a busy main actor may first look after 1 s.
         let harness = Harness(media: MockMedia(duration: 3), audioOutputFails: true)
@@ -625,7 +625,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: a reset keeps the decoder, which is flushed and decodes again from the
+    /// docs/architecture/engine.md#decoding: a reset keeps the decoder, which is flushed and decodes again from the
     /// keyframe before the position, exactly, in a new generation. Not a seek: no `seek` event or `seeking` state.
     @Test func resetKeepsTheDecoderAndDecodesAgainExactly() async throws {
         let hardware = MockVideoDecoderFactory(id: "hw", support: .hardware, resetsAtPackets: [10])
@@ -690,7 +690,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/player-api.md#錯誤: the reason a source words in the app's language reaches the user, both when it
+    /// docs/architecture/player-api.md#errors: the reason a source words in the app's language reaches the user, both when it
     /// cannot connect and when a read fails mid-playback; the detail stays English.
     @Test func sourceFailuresCarryTheirReason() async throws {
         let unreachable = Harness(mediaSources: [MockSourceFactory(connectError: MockError(description: "dns", errorDescription: "No server"))])
@@ -738,7 +738,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// The audio track is dropped (docs/codecs.md#播放規則): video plays on host time, also after a seek.
+    /// The audio track is dropped (docs/codecs.md#playback-rules): video plays on host time, also after a seek.
     @Test func audioDecodeErrorWithoutFallbackPlaysVideoAlone() async throws {
         // Outlasts the wait for playback: a busy main actor may first look after 1 s.
         let harness = Harness(media: MockMedia(duration: 3), audioDecoders: [MockAudioDecoderFactory(failsAfterPackets: 5)])
@@ -769,7 +769,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/audio.md#音訊圖: a device with another format gets a decoder resampling to it, decoding again from
+    /// docs/architecture/audio.md#audio-graph: a device with another format gets a decoder resampling to it, decoding again from
     /// the position, so the output never converts.
     @Test(arguments: [false, true])
     func audioOutputFormatChangeRenewsTheDecoder(paused: Bool) async throws {
@@ -906,7 +906,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: a stop or a newer load cancels a load stalled opening its media, in the source's
+    /// docs/architecture/engine.md#interruption: a stop or a newer load cancels a load stalled opening its media, in the source's
     /// connect or the demuxer's first read, whether a first load (opened inside `build`) or one replacing the media loaded
     /// (opened before unloading it).
     @Test(arguments: [StallingSource.Stall.connect, .read], [false, true])
@@ -943,7 +943,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: a stop while the display binds stops the pipeline at once, so a Demux read
+    /// docs/architecture/engine.md#interruption: a stop while the display binds stops the pipeline at once, so a Demux read
     /// stalled on I/O returns before the binding does.
     @Test func stopWhileBindingCancelsAStalledRead() async throws {
         let stalling = StallingSourceFactory()
@@ -1009,7 +1009,7 @@ struct PlayerSessionTests {
         #expect(await harness.wait { harness.liveDecoders == 0 })
     }
 
-    /// docs/architecture/player-api.md#commandproperty-系統: the media is replaced only once the new one opens.
+    /// docs/architecture/player-api.md#commands-and-properties: the media is replaced only once the new one opens.
     @Test func failedOpenKeepsTheCurrentMedia() async throws {
         let harness = Harness(media: MockMedia(duration: 3))
         try await harness.start()
@@ -1106,7 +1106,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#狀態機與-seek: relative seeks add to the seek in progress and clamp to the media.
+    /// docs/architecture/engine.md#state-machine-and-seeking: relative seeks add to the seek in progress and clamp to the media.
     @Test func relativeSeeksAddUpAndClamp() async throws {
         let hostClock = ManualHostClock()
         let harness = Harness(media: MockMedia(duration: 3), hostClock: hostClock)
@@ -1207,7 +1207,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/audio.md#響度正規化: the mock's ±0.25 at Nyquist measures about −5.7 LUFS, so normalizing cuts it
+    /// docs/architecture/audio.md#loudness-normalization: the mock's ±0.25 at Nyquist measures about −5.7 LUFS, so normalizing cuts it
     /// about 12 dB; after turning it off, a seek's first audio is at full level again.
     @Test func normalizeLowersLoudAudio() async throws {
         let harness = Harness(media: MockMedia(duration: 3))
@@ -1225,7 +1225,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#時鐘與-av-同步: resuming re-anchors on the output's timestamps without a jump,
+    /// docs/architecture/engine.md#clock-and-av-sync: resuming re-anchors on the output's timestamps without a jump,
     /// although the device's sample time kept running while paused, and even if the output's host time lags by the
     /// pause (`AVAudioEngine.pause()`). On a virtual clock: in real time, a late start of the device reads as a jump.
     @Test(arguments: [false, true])
@@ -1265,7 +1265,7 @@ struct PlayerSessionTests {
     }
 
     /// Adjustments while the runtime prepares the adjusted plan start no more preparations; the plan built after it has
-    /// the last value, and no superseded plan is built or applied (docs/architecture/rendering.md#編譯).
+    /// the last value, and no superseded plan is built or applied (docs/architecture/rendering.md#compilation).
     @Test func adjustmentsDuringPreparationBuildTheLastValue() async throws {
         let gate = MockAsyncGate()
         let runtime = MockDisplayRuntime(requiresPreparation: { Self.adjustment(in: $0) != nil }, preparationGate: gate)
@@ -1511,7 +1511,7 @@ struct PlayerSessionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/rendering.md#runtime-介面: a runtime without a step the plan needs fails the load with why.
+    /// docs/architecture/rendering.md#runtime-interface: a runtime without a step the plan needs fails the load with why.
     @Test func loadFailsWithoutARequiredStep() async {
         let runtime = MockDisplayRuntime(supportedSteps: Set(DisplayStep.Kind.allCases).subtracting([.scale]))
         let harness = Harness(media: MockMedia(duration: 1), runtime: runtime)
@@ -1606,7 +1606,7 @@ struct PlayerSessionTests {
     }
 
     /// Pipelines hold their connection and are released on the Render thread; the connection, whose `deinit` may wait
-    /// for the GPU, must still be released last, on the main actor (docs/architecture/engine.md#核心協定).
+    /// for the GPU, must still be released last, on the main actor (docs/architecture/engine.md#core-protocols).
     @Test func connectionsAreReleasedOnTheMainActorAfterTheirPipelines() async throws {
         let harness = Harness()
         try await harness.start()
@@ -1629,7 +1629,7 @@ struct PlayerSessionTests {
     }
 
     /// A recompile keeps the binding; each unload of the last binding releases what drawing held, once, on the main
-    /// actor after the pipelines (docs/architecture/rendering.md#runtime-介面).
+    /// actor after the pipelines (docs/architecture/rendering.md#runtime-interface).
     @Test func unloadReleasesTheConnectionsIdleResources() async throws {
         let harness = Harness()
         let released = MockDisplayRuntime.IdleRelease(onMainThread: true, livePipelines: 0)

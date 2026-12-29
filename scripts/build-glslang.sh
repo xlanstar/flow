@@ -85,7 +85,7 @@ cmake_build spirv-cross "$work/SPIRV-Cross-$SPIRV_CROSS_VERSION" \
     -DSPIRV_CROSS_CLI=OFF -DSPIRV_CROSS_ENABLE_TESTS=OFF
 
 # Module maps sit in a directory named after the module: SwiftPM copies every static XCFramework's headers into one
-# include/ (docs/architecture/packages.md#c-函式庫). Both libraries are C++ behind a C API.
+# include/ (docs/architecture/packages.md#c-libraries). Both libraries are C++ behind a C API.
 stage="$build/glslang/stage"
 headers="$build/glslang-headers/glslang"
 mkdir -p "$headers/Include" "$headers/Public"

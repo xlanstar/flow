@@ -72,7 +72,7 @@ struct NetworkTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#狀態機與-seek: without range requests the position cannot change; playback still runs
+    /// docs/architecture/engine.md#state-machine-and-seeking: without range requests the position cannot change; playback still runs
     /// to the end.
     @Test func serverWithoutRangesIsUnseekable() async throws {
         let server = try serving("h264-aac.mp4")
@@ -137,7 +137,7 @@ struct NetworkTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: a stop cancels a load whose server never answers.
+    /// docs/architecture/engine.md#interruption: a stop cancels a load whose server never answers.
     @Test func stopCancelsALoadStalledConnecting() async throws {
         let server = try serving("h264-aac.mp4")
         defer { server.stop() }
@@ -158,7 +158,7 @@ struct NetworkTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: unloading cancels a thumbnail source whose server never answers.
+    /// docs/architecture/engine.md#interruption: unloading cancels a thumbnail source whose server never answers.
     @Test func unloadCancelsAThumbnailStalledConnecting() async throws {
         let server = try serving("h264-aac.mp4")
         defer { server.stop() }
@@ -182,7 +182,7 @@ struct NetworkTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/player-api.md#錯誤: the error says what the server answered, in the system's words.
+    /// docs/architecture/player-api.md#errors: the error says what the server answered, in the system's words.
     @Test func serverErrorReachesTheUser() async throws {
         let server = try serving("h264-aac.mp4")
         defer { server.stop() }

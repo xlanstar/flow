@@ -4,7 +4,7 @@ import Foundation
 import Network
 import os
 
-/// MCP server for AI agents at `http://127.0.0.1:<port>/mcp` (Streamable HTTP, docs/architecture/player-api.md#平台整合).
+/// MCP server for AI agents at `http://127.0.0.1:<port>/mcp` (Streamable HTTP, docs/architecture/player-api.md#platform-integration).
 ///
 /// ```swift
 /// let server = MCPServer(player: player.api)

@@ -98,7 +98,7 @@ struct AudioRendererPassthroughTests {
     }
 }
 
-/// The loudness gain (docs/architecture/audio.md#響度正規化) multiplies the volume on the Audio render thread.
+/// The loudness gain (docs/architecture/audio.md#loudness-normalization) multiplies the volume on the Audio render thread.
 struct AudioRendererLoudnessTests {
     let gain = AudioRendererGainTests()
 
@@ -143,7 +143,7 @@ struct AudioRendererLoudnessTests {
     }
 }
 
-/// docs/architecture/engine.md#逐幀: a forward frame step moves the clock while paused; audio that played before starts
+/// docs/architecture/engine.md#frame-stepping: a forward frame step moves the clock while paused; audio that played before starts
 /// again at the resume point, not where it paused.
 struct AudioRendererResumeTests {
     static let frames = 64
@@ -208,7 +208,7 @@ struct AudioRendererResumeTests {
     }
 }
 
-/// docs/architecture/engine.md#時鐘與-av-同步: once the generation's audio has ended the host driver runs the clock, at
+/// docs/architecture/engine.md#clock-and-av-sync: once the generation's audio has ended the host driver runs the clock, at
 /// the playback rate rather than the last slew.
 struct AudioRendererEndTests {
     static let frames = 64

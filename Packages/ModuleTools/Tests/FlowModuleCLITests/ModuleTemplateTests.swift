@@ -221,7 +221,7 @@ struct ModuleTemplateTests {
     }
 
     /// The template's `FlowMetalLibrary` compiles the target's `Shaders/` once for both: `build` packs the metallib, and
-    /// the tests find it in the target's resource bundle, as docs/module-sdk.md#測試 tells authors: through
+    /// the tests find it in the target's resource bundle, as docs/module-sdk.md#testing tells authors: through
     /// `Bundle.module` in Swift, next to the test bundle for a C target, which has no `Bundle.module`.
     @Test(arguments: [ModuleTemplate.Language.swift, .c])
     func buildsShadersIntoTheModule(language: ModuleTemplate.Language) async throws {

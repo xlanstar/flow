@@ -1,7 +1,7 @@
 import FlowSampling
 import MallocCounter
 
-/// Heap allocations per thread name, counted in a window after the measured one (docs/benchmark.md#記憶體).
+/// Heap allocations per thread name, counted in a window after the measured one (docs/benchmark.md#memory).
 struct Allocations {
     /// One entry per `Scenario.engineThreads` name.
     var counts: [String: UInt64] = [:]

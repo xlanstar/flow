@@ -13,7 +13,7 @@ let benchmarks: @Sendable () -> Void = {
     displayGraphBenchmarks()
     flowMetricsBenchmarks()
     mediaTimeBenchmarks()
-    // Hot paths by thread (docs/architecture/engine.md#執行緒分級). Audio render:
+    // Hot paths by thread (docs/architecture/engine.md#thread-classes). Audio render:
     audioRendererBenchmarks()
     audioRenderStateBenchmarks()
     pcmResamplerBenchmarks()
@@ -49,7 +49,7 @@ let benchmarks: @Sendable () -> Void = {
 }
 
 /// Allocations stay 0 (zero values in Thresholds/); instructions within 1% of the baseline median; wall clock is reported only.
-// Instructions compare the median process (docs/benchmark.md#baseline-與-gate), which moves at most 0.3% on hot paths.
+// Instructions compare the median process (docs/benchmark.md#baseline-and-gates), which moves at most 0.3% on hot paths.
 // Computed: `BenchmarkThresholds` is not `Sendable`.
 var microThresholds: [BenchmarkMetric: BenchmarkThresholds] {
     [
@@ -60,7 +60,7 @@ var microThresholds: [BenchmarkMetric: BenchmarkThresholds] {
 }
 
 /// Allocation counts compared with the baseline through p90 only: Metal and Swift tasks allocate in the odd sample, so
-/// above p90 the count moves by one or two between processes (docs/benchmark.md#baseline-與-gate).
+/// above p90 the count moves by one or two between processes (docs/benchmark.md#baseline-and-gates).
 var allocationsThroughP90: BenchmarkThresholds {
     BenchmarkThresholds(absolute: [.p0: 0, .p25: 0, .p50: 0, .p75: 0, .p90: 0])
 }

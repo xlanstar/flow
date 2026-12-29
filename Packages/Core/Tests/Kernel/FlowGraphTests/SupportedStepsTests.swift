@@ -4,7 +4,7 @@ import FlowModuleAPI
 import FlowPlayerAPI
 import Testing
 
-/// `SupportedSteps` (`DisplayRuntime.supportedSteps`, docs/architecture/rendering.md#runtime-介面): plans of only the
+/// `SupportedSteps` (`DisplayRuntime.supportedSteps`, docs/architecture/rendering.md#runtime-interface): plans of only the
 /// steps a runtime runs.
 struct SupportedStepsTests {
     static func without(_ kinds: DisplayStep.Kind...) -> Set<DisplayStep.Kind> {

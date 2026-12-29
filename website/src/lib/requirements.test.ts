@@ -8,13 +8,13 @@ test("counts tasks per section", () => {
         "",
         "> intro",
         "",
-        "## PLAY 播放",
+        "## PLAY Playback",
         "",
         "- [x] PLAY-01 a",
         "- [ ] PLAY-02 b",
-        "- [ ] PLAY-03 c — 待規劃",
+        "- [ ] PLAY-03 c — unplanned",
         "",
-        "## UI 介面",
+        "## UI Interface",
         "- [X] UI-01 c `settings.json`",
         "- [ ] no id",
         "## Empty",
@@ -22,8 +22,8 @@ test("counts tasks per section", () => {
     expect(parseRequirements(markdown)).toEqual([
         {
             code: "PLAY",
-            name: "播放",
-            heading: "PLAY 播放",
+            name: "Playback",
+            heading: "PLAY Playback",
             done: 1,
             total: 3,
             items: [
@@ -34,8 +34,8 @@ test("counts tasks per section", () => {
         },
         {
             code: "UI",
-            name: "介面",
-            heading: "UI 介面",
+            name: "Interface",
+            heading: "UI Interface",
             done: 1,
             total: 2,
             items: [

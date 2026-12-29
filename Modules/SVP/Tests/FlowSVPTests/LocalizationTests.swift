@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct LocalizationTests {
-    /// The languages besides English (docs/architecture/player-api.md#本地化).
+    /// The languages besides English (docs/architecture/player-api.md#localization).
     static let languages = ["de", "es", "fr", "ja", "ko", "zh-Hans", "zh-Hant"]
 
     /// Every string in FlowSVP's catalog is translated into every language.

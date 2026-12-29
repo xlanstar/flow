@@ -32,10 +32,10 @@ public final class FlowPlayer {
     public var settings: (any UserSettings)? { settingsFile }
     /// The views modules registered (docs/architecture/modules.md#module-ui); observable.
     public var moduleViews: any ModuleViewCatalog { viewStore }
-    /// Installs and uninstalls third-party modules (docs/architecture/modules.md#安裝); `nil` for players Benchmarks
+    /// Installs and uninstalls third-party modules (docs/architecture/modules.md#installation); `nil` for players Benchmarks
     /// make.
     public var moduleInstaller: (any ModuleInstaller)? { installer }
-    /// Crashes of past runs to tell the user about, each once (docs/architecture/modules.md#復原); for one task to
+    /// Crashes of past runs to tell the user about, each once (docs/architecture/modules.md#recovery); for one task to
     /// iterate. Ends at `shutdown()`.
     public var crashNotices: AsyncStream<CrashNotice> { crashNoticeStream.stream }
 
@@ -59,7 +59,7 @@ public final class FlowPlayer {
     private var nodeTypesObserver: ObserverToken?
 
     /// Applies the user's settings files, then activates `FlowModules.all` and the external modules in order but those
-    /// `modules.disabled` turns off (docs/architecture/modules.md#啟用與停用). A module that fails is left out; throws
+    /// `modules.disabled` turns off (docs/architecture/modules.md#enabling-and-disabling). A module that fails is left out; throws
     /// if no module provides a `ComponentKind.required` kind, e.g. a display runtime without a Metal 4 GPU.
     ///
     /// - Parameters:
@@ -67,7 +67,7 @@ public final class FlowPlayer {
     ///   - settingsDirectory: Where `settings.json` and `input.conf` are, read now and whenever they change; default
     ///     `~/.config/flow`.
     ///   - safeMode: Adds no external module and leaves `modules.disabled` alone, to recover from one that crashes at
-    ///     launch (docs/architecture/modules.md#外部模組).
+    ///     launch (docs/architecture/modules.md#external-modules).
     // Untyped: `ModuleHostError` is a kernel type, which the app does not see.
     public convenience init(
         vocabulary: FrontendVocabulary = FrontendVocabulary(),
@@ -92,7 +92,7 @@ public final class FlowPlayer {
         startCrashReports()
     }
 
-    /// Where `ModuleContext.storage` keeps each module's files (docs/settings.md#保存位置).
+    /// Where `ModuleContext.storage` keeps each module's files (docs/settings.md#locations).
     static let moduleStorageDirectory = URL.applicationSupportDirectory.appending(
         path: "dev.lanstar.flow/Modules",
         directoryHint: .isDirectory
@@ -207,7 +207,7 @@ public final class FlowPlayer {
     }
 
     /// Replaces the per-file overrides with `values`, savable properties by name, for the file starting to load: above
-    /// settings, and each drops its runtime value (docs/architecture/player-api.md#commandproperty-系統). Returns the
+    /// settings, and each drops its runtime value (docs/architecture/player-api.md#commands-and-properties). Returns the
     /// names it rejected.
     @discardableResult
     public func replaceFileOverrides(_ values: [String: PropertyValue]) -> [PropertyError] {
@@ -276,7 +276,7 @@ public final class FlowPlayer {
         return settings
     }
 
-    /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#復原): saved in
+    /// Recovery from a module that crashed Flow while loading (docs/architecture/modules.md#recovery): saved in
     /// `settings.json` so it stays off, or else off for this run.
     private static func disable(_ id: String, settings: SettingsFile?, player: PlayerController) {
         var disabled = player.value(of: .modulesDisabled)
@@ -322,7 +322,7 @@ public final class FlowPlayer {
         }
     }
 
-    /// Asks MetricKit for past crashes in an installed module's code (docs/architecture/modules.md#復原); not without
+    /// Asks MetricKit for past crashes in an installed module's code (docs/architecture/modules.md#recovery); not without
     /// `Installed Modules/`, as for the launch record.
     private func startCrashReports() {
         guard let installedModules, FileManager.default.fileExists(atPath: installedModules.directory.path(percentEncoded: false)) else { return }
@@ -480,7 +480,7 @@ extension PlayerModule {
 }
 
 extension PropertyDescriptor {
-    /// `modules.list` and `modules.disabled`: the composition root's, not built in (docs/architecture/modules.md#啟用與停用).
+    /// `modules.list` and `modules.disabled`: the composition root's, not built in (docs/architecture/modules.md#enabling-and-disabling).
     static let modules: [PropertyDescriptor] = [
         PropertyDescriptor(
             .modulesList,

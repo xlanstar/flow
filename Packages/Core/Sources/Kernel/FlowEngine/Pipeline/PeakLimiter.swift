@@ -1,7 +1,7 @@
 import Accelerate
 import FlowModuleAPI
 
-/// Keeps decoded PCM within full scale before the PCM ring (docs/architecture/audio.md#音訊圖): a downmix keeps each
+/// Keeps decoded PCM within full scale before the PCM ring (docs/architecture/audio.md#audio-graph): a downmix keeps each
 /// source channel's level, so 5.1 can reach 2.4× full scale; lossy codecs also overshoot. Nothing after the ring lowers
 /// it.
 ///

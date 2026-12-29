@@ -6,7 +6,7 @@ import FlowPlayerAPI
 import IOSurface
 import Testing
 
-/// Seek bar thumbnails with the shipped modules (docs/architecture/engine.md#縮圖). In `StructureTests`, which runs
+/// Seek bar thumbnails with the shipped modules (docs/architecture/engine.md#thumbnails). In `StructureTests`, which runs
 /// serially, so nothing else moves the process-wide counters.
 extension StructureTests {
     static let thumbnailBox = PixelSize(width: 160, height: 160)

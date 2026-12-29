@@ -1,4 +1,4 @@
-/// Forward frame steps from the `FrameQueue` (docs/architecture/engine.md#逐幀): while the clock is stopped, each step the
+/// Forward frame steps from the `FrameQueue` (docs/architecture/engine.md#frame-stepping): while the clock is stopped, each step the
 /// control plane requested takes the next queued frame and holds the clock at it through the `SyncController`. Render
 /// thread only; lock- and allocation-free.
 final class FrameStepper {

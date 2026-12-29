@@ -1,7 +1,7 @@
 public import FlowPlayerAPI
 public import Foundation
 
-/// Installs, updates, and uninstalls third-party modules (docs/architecture/modules.md#安裝): `prepare` checks a module
+/// Installs, updates, and uninstalls third-party modules (docs/architecture/modules.md#installation): `prepare` checks a module
 /// for the user to confirm, then `install` or `cancel` it.
 @MainActor
 public protocol ModuleInstaller: AnyObject {

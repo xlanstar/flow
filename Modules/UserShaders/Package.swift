@@ -15,7 +15,7 @@ let package = Package(
     ],
     targets: [
         // Modules depend only on the contract, FlowModuleUI, runtime modules, and language frontends
-        // (docs/architecture/packages.md#依賴方向).
+        // (docs/architecture/packages.md#dependency-direction).
         .target(
             name: "FlowUserShaders",
             dependencies: [

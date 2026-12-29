@@ -1,7 +1,7 @@
 import FlowMedia
 
 /// Decides from progress snapshots when a load or seek restarts playback and when playback ends
-/// (docs/architecture/engine.md#狀態機與-seek). The caller supplies the progress and the time.
+/// (docs/architecture/engine.md#state-machine-and-seeking). The caller supplies the progress and the time.
 struct RestartTracker {
     struct Events: OptionSet, Sendable {
         let rawValue: UInt8

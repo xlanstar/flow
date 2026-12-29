@@ -4,7 +4,7 @@ public import FlowModuleAPI
 public import FlowPlayerAPI
 import os
 
-/// One module in the app's composition root (docs/architecture/modules.md#模組模型). Order sets component preference.
+/// One module in the app's composition root (docs/architecture/modules.md#module-model). Order sets component preference.
 public struct ModuleEntry: Sendable {
     /// Ids with it are first-party; `ModuleHost` rejects it on others.
     public static let firstPartyPrefix = "dev.lanstar.flow."
@@ -78,7 +78,7 @@ public typealias VocabularyProvider = @MainActor (ComponentRegistrar) -> any Voc
 public typealias RegistryProvider = @MainActor (ComponentRegistrar) -> Any
 
 /// Activates, deactivates, and revokes modules, and keeps which ones are disabled
-/// (docs/architecture/modules.md#啟用與停用). Modules are added at launch or later (`add(_:at:)`), never removed: a
+/// (docs/architecture/modules.md#enabling-and-disabling). Modules are added at launch or later (`add(_:at:)`), never removed: a
 /// loaded image cannot be unloaded safely, so a module uninstalled or upgraded is retired until the next launch.
 @MainActor
 public final class ModuleHost {

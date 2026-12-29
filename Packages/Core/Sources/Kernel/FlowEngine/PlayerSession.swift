@@ -38,7 +38,7 @@ public final class PlayerSession {
         return components
     }
 
-    /// Current Display Graph plan (docs/benchmark.md#pass-數).
+    /// Current Display Graph plan (docs/benchmark.md#pass-count).
     public var displayPlan: DisplayPlan? { binding?.plan }
     /// Current media time; `.zero` when nothing is loaded.
     public var position: MediaTime { pipeline?.position ?? .zero }
@@ -121,7 +121,7 @@ public final class PlayerSession {
         publishNodeTypes()
         observeDisplayNodeInstances()
         observeMonitor()
-        // Pulled, not published: reading costs nothing until a frontend asks (docs/architecture/player-api.md#統計).
+        // Pulled, not published: reading costs nothing until a frontend asks (docs/architecture/player-api.md#statistics).
         player.provideStatistics { [weak self] in self?.currentStatistics ?? PlayerStatistics() }
     }
 
@@ -169,7 +169,7 @@ public final class PlayerSession {
 
     // MARK: Load / seek / stop (the `load`, `seek`, `stop` commands)
 
-    /// Opens `request.url`, replacing the current media (docs/architecture/player-api.md#commandproperty-系統).
+    /// Opens `request.url`, replacing the current media (docs/architecture/player-api.md#commands-and-properties).
     func load(_ request: LoadRequest) async throws {
         try await load(request, reopening: nil)
     }
@@ -319,7 +319,7 @@ public final class PlayerSession {
         }
     }
 
-    /// Seeks the current media (docs/architecture/engine.md#狀態機與-seek).
+    /// Seeks the current media (docs/architecture/engine.md#state-machine-and-seeking).
     /// Old frames and samples are dropped by generation, without waiting.
     private func seek(to target: MediaTime, mode: SeekMode = .exact) throws {
         guard let pipeline = seekablePipeline else { throw EngineError.notLoaded }
@@ -329,7 +329,7 @@ public final class PlayerSession {
         didSeek(pipeline, to: clamped, paused: paused)
     }
 
-    /// `frame-step` (docs/architecture/engine.md#逐幀): pauses, then shows the frame after or before the one on screen.
+    /// `frame-step` (docs/architecture/engine.md#frame-stepping): pauses, then shows the frame after or before the one on screen.
     /// Forward with a display, the Render thread takes the next queued frame, without a seek; otherwise, and backward,
     /// seeks to it. Only pauses while a seek is in progress, so a held key steps as fast as frames decode, forward at the
     /// end, or without video.
@@ -404,7 +404,7 @@ public final class PlayerSession {
     }
 
     /// Every caller checks the state first, so a rejected transition is a bug in the session. Publishes
-    /// `playback.state`; callers publish the other properties first (docs/architecture/player-api.md#commandproperty-系統).
+    /// `playback.state`; callers publish the other properties first (docs/architecture/player-api.md#commands-and-properties).
     private func transition(_ transition: PlaybackTransition) {
         let from = state
         if !machine.apply(transition) {
@@ -521,7 +521,7 @@ extension PlayerSession {
         }
     }
 
-    /// docs/architecture/engine.md#解碼策略: the layouts the display `runtime` accepts, the video decoder's `accepting` at
+    /// docs/architecture/engine.md#decoding: the layouts the display `runtime` accepts, the video decoder's `accepting` at
     /// load and on reselection without a Frame Graph; with one the first segment's are (`FramePlan.decoderFormats`).
     /// None without a runtime, so video is not decoded.
     static func acceptedPixelFormats(display runtime: (any DisplayRuntime)?) -> Set<VideoPixelFormat> {

@@ -1,105 +1,117 @@
-# 套件劃分
+# Packages
 
-> Swift Packages 的目錄、命名、分層、契約劃分、依賴方向、邊界規則與 C 函式庫橋接。總覽見 [`architecture.md`](../architecture.md)。
+> How the Swift packages are laid out, named, and layered, what may depend on what, and how C libraries are bridged. For the overview, see [`architecture.md`](../architecture.md).
 
-## 目錄
+## Directories
 
 ```
 Flow/
 ├── Apps/FlowMac/                # App target
-├── Benchmarks/                  # package-benchmark（docs/benchmark.md）
+├── Benchmarks/                  # package-benchmark (docs/benchmark.md)
 ├── Packages/
-│   ├── Core/                    # 播放器核心，不含實作；target 位於 Sources/<層>/<target>/，測試位於 Tests/<層>/
-│   │   ├── Contract/            # 契約，見「契約劃分」
+│   ├── Core/                    # Player core, no implementations. Targets in Sources/<layer>/<target>/, tests in Tests/<layer>/
+│   │   ├── Contract/            # See "Contract targets"
 │   │   │   ├── FlowMedia/
 │   │   │   ├── FlowDiagnostics/
 │   │   │   ├── FlowPlayerAPI/
 │   │   │   ├── FlowSettingsAPI/
 │   │   │   └── FlowModuleAPI/
 │   │   ├── Kernel/
-│   │   │   ├── FlowComponents/  # ComponentStore、ComponentRegistrar：依擁有者記錄、排序與撤銷元件
-│   │   │   ├── FlowGraph/       # Display Graph 編譯、pass 切分、成本估算；Frame Graph 的分段（FramePlan）與時間驗證
-│   │   │   ├── FlowController/  # PlayerController（PlayerAPI、PlayerBackend、SettingsSink 實作）、PropertyStore、VocabularyRegistrar、內建 Property 目錄、按鍵綁定
-│   │   │   ├── FlowSettings/    # settings.json 與 input.conf 的讀寫與監看（SettingsFile、JSONC）
-│   │   │   ├── FlowEngine/      # PlayerSession、執行緒、佇列、時鐘與 A/V 同步、Seek、元件選擇與 fallback
-│   │   │   └── FlowModuleHost/  # 模組啟用／停用
-│   │   └── Development/         # Core 自身的測試也用，故留在 Core
-│   │       ├── FlowSampling/    # 行程／執行緒／記憶體取樣器
-│   │       └── FlowTestSupport/ # mock 模組、RecordingComponentRegistrar、fixture、MemorySource
-│   ├── CLI/                     # 命令列工具 flow（FlowCLITool）與它和 App 共用的 FlowCLI：flow://open 連結、Command socket
-│   ├── Composition/             # FlowComposition：唯一組裝 Modules/* 之處；App 與 Benchmarks 共用
-│   ├── IntegrationTests/        # 真實模組 + mock 或 offscreen 輸出的端到端播放測試
-│   ├── Library/                 # FlowLibrary：播放紀錄與單檔覆寫（SwiftData）
-│   ├── MCP/                     # FlowMCP：MCP server（Streamable HTTP，僅 loopback）
-│   ├── ModuleSDK/               # FlowModuleABI：外部模組的 C ABI（flow_module.h 的副本）；FlowModuleSDK、FlowModuleSDKTesting：作者端的 Swift SDK 與假 host；FlowMetalLibrary：編譯 shader 的 plugin；同步到 flow-module-sdk
-│   ├── ModuleTools/             # FlowModuleFormat：manifest 與 .flowmodule 的讀取與驗證；FlowModuleCLI：作者的命令列工具 flow-module；EmbedSDKFiles：內嵌範本與 conformance 情境的 plugin
-│   ├── ModuleUI/                # FlowModuleUI：模組 UI 契約（SwiftUI），模組與前端共用
-│   └── UI/                      # FlowUI：SwiftUI 元件
-├── Modules/                     # 實作；靜態連結（LGPL 函式庫除外）
-│   ├── File/                    # FileSource
-│   ├── Network/                 # HTTPSource：HTTP(S) MediaSource
-│   ├── FFmpeg/                  # FFmpegDemuxer、FFmpegAudioDecoder、FFmpegSubtitleDecoder
-│   ├── VideoToolbox/            # VTVideoDecoder
-│   ├── Dav1d/                   # Dav1dVideoDecoder：AV1 軟解
+│   │   │   ├── FlowComponents/  # Registered components by owner: ordering and revocation
+│   │   │   ├── FlowGraph/       # Display Graph compilation, pass splitting, cost estimates; Frame Graph segments and time checks
+│   │   │   ├── FlowController/  # PlayerController (implements PlayerAPI), built-in Properties, key bindings
+│   │   │   ├── FlowSettings/    # Reads, writes, and watches settings.json and input.conf
+│   │   │   ├── FlowEngine/      # Threads, queues, clock and A/V sync, seeking, component selection and fallback
+│   │   │   └── FlowModuleHost/  # Activates and deactivates modules
+│   │   └── Development/         # In Core because Core's own tests use them
+│   │       ├── FlowSampling/    # Process, thread, and memory samplers
+│   │       └── FlowTestSupport/ # Mock modules, RecordingComponentRegistrar, fixtures
+│   ├── CLI/                     # Command line tool flow (FlowCLITool), and FlowCLI, which it shares with the app: flow://open links, Command socket
+│   ├── Composition/             # FlowComposition: the only place that assembles Modules/*; used by the app and Benchmarks
+│   ├── IntegrationTests/        # End-to-end playback: real modules with a mock or offscreen output
+│   ├── Library/                 # FlowLibrary: playback history and per-file overrides (SwiftData)
+│   ├── MCP/                     # FlowMCP: MCP server (Streamable HTTP, loopback only)
+│   ├── ModuleSDK/               # For module authors, synced to flow-module-sdk: C ABI, Swift SDK, fake host, shader plugin
+│   ├── ModuleTools/             # FlowModuleFormat (reads and validates manifests and .flowmodule), flow-module, EmbedSDKFiles plugin
+│   ├── ModuleUI/                # FlowModuleUI: contract for module views (SwiftUI)
+│   └── UI/                      # FlowUI: SwiftUI interface
+├── Modules/                     # Implementations, linked statically except the LGPL libraries
+│   ├── File/                    # File MediaSource
+│   ├── Network/                 # HTTP(S), WebDAV, and SMB MediaSources
+│   ├── FFmpeg/                  # Demuxer; software video, audio, and subtitle decoders
+│   ├── VideoToolbox/            # Hardware video decoder
+│   ├── Dav1d/                   # AV1 software decoder
 │   ├── AVAudio/                 # AVAudioEngine AudioOutput
-│   ├── CoreAudio/               # ExclusiveOutput：passthrough 的 Core Audio HAL 獨佔 AudioOutput
-│   ├── Libass/                  # LibassRenderer：ASS 字幕渲染
-│   ├── Effects/                 # Display Graph 節點：縮放器（依賴 Metal）
-│   ├── GLSL/                    # FlowGLSL：GLSL 編譯為 MSL 與綁定資訊（glslang、SPIRV-Cross）
-│   ├── UserShaders/             # FlowUserShaders：使用者 shader（.glsl、.metal）的節點
-│   ├── VapourSynth/             # VSRuntime、VapourSynthFilterNode 協定、設定頁面；以 dlopen 載入使用者的 VS，同進程執行
-│   ├── SVP/                     # SVP Manager 的 mpv IPC socket 與 vapoursynth.svp 節點類型（依賴 VapourSynth）
-│   ├── External/                # InstalledModules、NativeModule、ExternalModuleInstaller：列出、安裝並載入 .flowmodule，把 C ABI 包成元件，崩潰的復原；FlowModuleConformance：conformance runner flow-module-conformance（AllocationCounter 計配置）；TestModules/ 為測試用的 C 與 SDK 模組
-│   └── Metal/                   # Metal4DisplayRuntime（含 Frame Graph 的段）、MetalLayerPresenter、OffscreenPresenter
-│       ├── Plugins/             # 建置期把 Shaders/*.metal 編譯為 <target>.metallib（Effects 共用）
-│       └── Shaders/             # Include/Flow/ 為 Shader ABI（modules.md#metal）
-├── SDK/                         # abi/：外部模組的 C ABI 正本 flow_module.h、layout 快照與 tools/dump-layout；conformance/：標準範例模組的規格 SPEC.md 與情境 scenarios/；rust/：Rust SDK（flow-module-sdk-sys、flow-module-sdk 與 SPEC 的範例 example）；swift-template/、<lang>/template/：flow-module init 的範本；copies.txt：正本與副本的清單（modules.md#sdk）
-├── Vendor/                      # scripts/ 產生，不入庫：FFmpeg、FriBidi xcframework（LGPL，動態）、libass xcframework（含 FreeType、HarfBuzz，靜態）、dav1d xcframework（靜態）、glslang 與 SPIRV-Cross xcframework（靜態）、libsmb2 xcframework（LGPL，動態）、Licenses/；入庫的 Package.swift 宣告 FFmpeg 的 xcframework
-├── community/                   # modules.json：Community Modules 的清單（modules.md#community-modules）
+│   ├── CoreAudio/               # Passthrough AudioOutput with exclusive device access (Core Audio HAL)
+│   ├── Libass/                  # ASS subtitle renderer
+│   ├── Effects/                 # Display Graph nodes: scalers and sharpen
+│   ├── GLSL/                    # Compiles GLSL to MSL with binding information (glslang, SPIRV-Cross)
+│   ├── UserShaders/             # Nodes for user shaders (.glsl, .metal)
+│   ├── VapourSynth/             # VSRuntime, script nodes, and their settings; loads the user's VapourSynth with dlopen
+│   ├── SVP/                     # mpv IPC socket for SVP Manager and the vapoursynth.svp node type
+│   ├── External/                # Installs, lists, and loads .flowmodule; crash recovery; conformance runner flow-module-conformance
+│   │   └── TestModules/         # C and SDK modules for the tests
+│   └── Metal/                   # Display, Frame Graph, and image runtime; layer and offscreen presenters
+│       ├── Plugins/             # Compiles a target's Shaders/*.metal into <target>.metallib at build time (also for Effects)
+│       └── Shaders/             # Include/Flow/ is the Shader ABI (modules.md#metal)
+├── SDK/                         # Sources of the module SDKs (modules.md#sdk)
+│   ├── abi/                     # flow_module.h (the C ABI), layout snapshot, layout dump tool
+│   ├── conformance/             # SPEC.md of the standard sample module, and scenarios/
+│   ├── rust/                    # Rust SDK, sample module, and template
+│   ├── c/, cpp/, swift-template/  # Templates for flow-module init
+│   └── copies.txt               # Which files are copies of which source
+├── Vendor/                      # XCFrameworks and Licenses/ made by scripts/build-*.sh, not committed; Package.swift declares FFmpeg's
+├── community/                   # modules.json: the Community Modules list (modules.md#community-modules)
 └── docs/
 ```
 
-## 命名
+## Naming
 
-資料夾與 package 以角色命名（`Core`、`UI`、`FFmpeg`），product 與 module 加 `Flow` 前綴（`FlowUI`、`FlowFFmpeg`），以免與 Apple framework 撞名。`Core`、`IntegrationTests`、`Vendor`（FFmpeg 的各 framework）、`ModuleSDK` 與 `ModuleTools` 以外皆為單一 library product `Flow<資料夾>`（`Metal` 另有供模組共用的 plugin product，`External` 另有 executable `flow-module-conformance`）；`ModuleSDK`、`ModuleTools` 的 product 以角色命名（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowModuleFormat`，plugin `FlowMetalLibrary`，執行檔 `flow-module`）。
+Directories and packages are named by role (`Core`, `UI`, `FFmpeg`). Products and modules add the prefix `Flow` (`FlowUI`, `FlowFFmpeg`), so they never clash with Apple frameworks. A package has one library product, `Flow<Directory>`, except:
 
-## 分層
+- `Core`, `Vendor`, `ModuleSDK`, and `ModuleTools` have several products, named by role. `IntegrationTests` has none.
+- `Metal` also has the plugin `MetalLibraryPlugin`, and `External` the executable `flow-module-conformance`.
+- `ModuleSDK` has `FlowModuleABI`, `FlowModuleSDK`, `FlowModuleSDKTesting`, and the plugin `FlowMetalLibrary`. `ModuleTools` has `FlowModuleFormat`, the executable `flow-module`, and the plugin `EmbedSDKFiles`.
 
-Core 的層即 `Sources/` 下的目錄，`check-deps.sh` 據此判定 target 所屬的層。
+## Layers
 
-| 層 | 位置 | 可依賴 |
+Core's layers are the directories under `Sources/`; `check-deps.sh` reads a target's layer from its path.
+
+| Layer | Location | May depend on |
 | --- | --- | --- |
-| 契約 | `FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI`、`FlowModuleAPI` | 契約 |
-| Kernel | `FlowComponents`、`FlowGraph`、`FlowController`、`FlowSettings`、`FlowEngine`、`FlowModuleHost` | 契約、Kernel |
-| 模組 UI 契約 | `ModuleUI`（`FlowModuleUI`） | `FlowModuleAPI`、`FlowPlayerAPI` |
-| 模組 | `Modules/*` | 契約（`FlowSettingsAPI` 除外）、`FlowModuleUI`、runtime 模組、語言前端；`External` 另可用 `FlowModuleABI`、`FlowModuleFormat`；測試與 executable 另可用開發用 |
-| 組裝 | `Composition` | 契約、Kernel、模組、`FlowModuleUI`；測試另可用開發用 |
-| 前端 | `UI`、`MCP`、`Library` | `FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI`；`UI` 另可用 `FlowModuleUI` |
-| 模組 SDK 與工具 | `ModuleSDK`（`FlowModuleABI`、`FlowModuleSDK`、`FlowModuleSDKTesting`、`FlowMetalLibrary`）、`ModuleTools`（`FlowModuleFormat`、`FlowModuleCLI`） | 不依賴其他 package；`ModuleTools` 只用 Foundation、Security、MachO，`FlowModuleCLI` 另用 CryptoKit 與 `FlowModuleFormat` |
-| 命令列 | `CLI`（`FlowCLI`、`FlowCLITool`） | 只用 Foundation，`flow` 因此不連結播放器；`FlowCLITool` 另可依賴 `FlowCLI` |
-| App | `Apps/FlowMac` | 前端、`FlowCLI`、`FlowComposition`、`FlowMedia`、`FlowDiagnostics`、`FlowPlayerAPI`、`FlowSettingsAPI` |
-| 開發用 | `FlowSampling`、`FlowTestSupport` | 契約（`FlowSettingsAPI` 除外）；App 不連結 |
-| 工具 | `IntegrationTests`、`Benchmarks` | 不限；App 不連結 |
+| Contract | `FlowMedia`, `FlowDiagnostics`, `FlowPlayerAPI`, `FlowSettingsAPI`, `FlowModuleAPI` | Contract |
+| Kernel | `FlowComponents`, `FlowGraph`, `FlowController`, `FlowSettings`, `FlowEngine`, `FlowModuleHost` | Contract, kernel |
+| Module UI contract | `ModuleUI` | `FlowModuleAPI`, `FlowPlayerAPI` |
+| Modules | `Modules/*` | Contract except `FlowSettingsAPI`, `FlowModuleUI`, runtime modules, language frontends. `External` also `FlowModuleABI` and `FlowModuleFormat`. Tests and executables also development targets |
+| Composition | `Composition` | Contract, kernel, modules, `FlowModuleUI`. Tests also development targets |
+| Frontends | `UI`, `MCP`, `Library` | `FlowMedia`, `FlowDiagnostics`, `FlowPlayerAPI`, `FlowSettingsAPI`. `UI` also `FlowModuleUI` |
+| Module SDK and tools | `ModuleSDK`, `ModuleTools` | No other package. `ModuleTools` uses only system frameworks |
+| Command line | `CLI` | No other package. `FlowCLI` uses only Foundation, and `flow` adds AppKit, so the tool links no player code |
+| App | `Apps/FlowMac` | Frontends, `FlowCLI`, `FlowComposition`, `FlowMedia`, `FlowDiagnostics`, `FlowPlayerAPI`, `FlowSettingsAPI` |
+| Development | `FlowSampling`, `FlowTestSupport` | Contract except `FlowSettingsAPI`. Not linked into the app |
+| Tools | `IntegrationTests`, `Benchmarks` | Anything. Not linked into the app |
 
-## 契約劃分
+A *runtime module* implements a runtime (`FlowMetal`, `FlowVapourSynth`). A *language frontend* depends on no Flow target (`FlowGLSL`).
 
-| target | 收錄 |
+## Contract targets
+
+| Target | Contents |
 | --- | --- |
-| `FlowMedia` | 媒體與時間：`Track`（`CodecID`、`VideoFormat`、`ChromaFormat`）、`ColorInfo`、`HDRMetadata`、色彩標準公式（`ColorPrimaries.rgbToXYZ`、`PerceptualQuantizer`）、`OutputColor`、`FrameGeometry`、`MediaTime`、`HostTime`／`HostClock`、`FrameRate`、`SeekMode` |
-| `FlowDiagnostics` | Log、signpost、計數器（含 display runtime 回報的 `DisplayCounters`） |
-| `FlowPlayerAPI` | 前端操作與讀取播放器：Command、Property、Event、統計、縮圖、按鍵綁定、內建名稱；登記它們的 `VocabularyRegistry` 與 `RegistrationError`；`FlowExternal` 也用的 `CatalogModule`、`ModuleUpdate`（模組看不到 `FlowSettingsAPI`） |
-| `FlowSettingsAPI` | 前端讀寫使用者的設定檔：`UserSettings`、`SettingsListEntry`、`SettingsIssue`、`SettingsError`；安裝模組：`ModuleInstaller`；崩潰的提示：`CrashNotice`；模組看不到 |
-| `FlowModuleAPI` | 實作間交換資料：`FlowModule`、擴充點協定、`ComponentRegistry`、`Packet`、`VideoFrame`、`VideoPixelFormat`、`StreamSpec`、`PCMFormat`、`DisplayPlan`、`SPSCRing`、`LatestMailbox`、`OutputTimeline`、`PacketTimeline`、`PixelBufferPool` |
+| `FlowMedia` | Media and time: tracks, codec and chroma formats, color and HDR metadata, standard color formulas, output color, frame geometry, media and host time, frame rate, seek mode |
+| `FlowDiagnostics` | Logs, signposts, and counters, including those display runtimes report (`DisplayCounters`) |
+| `FlowPlayerAPI` | What frontends use to control and read the player: Commands, Properties, Events, statistics, thumbnails, key bindings, built-in names, and the registry for them (`VocabularyRegistry`). Also `CatalogModule` and `ModuleUpdate`, which `FlowExternal` needs and could not see in `FlowSettingsAPI` |
+| `FlowSettingsAPI` | For frontends only: reading and writing the user's settings files (`UserSettings`), installing modules (`ModuleInstaller`), crash notices (`CrashNotice`). Modules cannot see it |
+| `FlowModuleAPI` | What implementations exchange: `FlowModule`, extension point protocols, `ComponentRegistry`, packets, frames, stream and PCM formats, `DisplayPlan`, and shared building blocks |
 
-- CoreVideo 只作 `CVPixelBuffer`／IOSurface 的不透明載體（與建立它們的 `PixelBufferPool`），只出現在 `FlowModuleAPI`；其餘契約不匯入 CoreVideo、CoreMedia、IOSurface。
-- 同一概念分屬兩層時，`FlowMedia` 描述來源標示，`FlowModuleAPI` 描述資料平面排列：`ChromaFormat`／`ChromaSubsampling`、`AudioFormat`／`PCMFormat`。
-- `FlowPlayerAPI` 看不到 `FlowModuleAPI`，統計以名稱字串回報資料平面格式（如 `PlayerStatistics.Video.pixelFormat`）。
-- `SPSCRing`、`LatestMailbox` 放在 `FlowModuleAPI`，因為那是 Kernel 與模組唯一的共同依賴；模組之間不得互相依賴，故多個模組為履行契約共用的實作（`OutputTimeline`、`PacketTimeline`、`PixelBufferPool`）也放在這裡。
-- 官方功能用 `FlowModuleAPI` 寫不出來即視為介面缺陷。
+- Only `FlowModuleAPI` uses CoreVideo and IOSurface, as opaque carriers of `CVPixelBuffer` (and in `PixelBufferPool`, which makes them). The other contract targets do not import CoreVideo, CoreMedia, or IOSurface.
+- When both layers describe a concept, `FlowMedia` has the source's description and `FlowModuleAPI` the data plane layout: `ChromaFormat` and `ChromaSubsampling`, `AudioFormat` and `PCMFormat`.
+- `FlowPlayerAPI` cannot see `FlowModuleAPI`, so statistics report data plane formats by name, as in `PlayerStatistics.Video.pixelFormat`.
+- `FlowModuleAPI` is the only dependency the kernel and all modules share, and modules may not depend on each other. Code that both sides or several modules need to meet the contract therefore lives there: `SPSCRing`, `LatestMailbox`, `OutputTimeline`, `PacketTimeline`, `PixelBufferPool`.
+- An official feature that `FlowModuleAPI` cannot express is an interface defect.
 
-## 依賴方向
+## Dependency direction
 
-只能向下（`check-deps.sh` 讀這張圖檢查 Core 的 target）：
+Dependencies only point down. `check-deps.sh` reads this block to check Core's targets:
 
 ```
 Apps → {FlowUI, FlowMCP, FlowLibrary, FlowCLI, FlowComposition}
@@ -119,49 +131,69 @@ FlowExternal → {FlowModuleABI, FlowModuleFormat, FlowMetal}
 FlowModuleConformance → {AllocationCounter, FlowExternal, FlowMetal, FlowModuleABI, FlowModuleFormat, FlowTestSupport}
 ```
 
-- `FlowModuleAPI` 依賴 `FlowPlayerAPI` 只為 `ModuleContext.player` 與 `vocabulary`：模組經它們使用與登記 Command／Property。
-- `FlowEngine`、`FlowSettings` 只經協定使用 `FlowController`：`PlayerSession` 依賴 `PlayerBackend`，`SettingsFile` 依賴只能套用設定的 `SettingsSink`，都不依賴 `PlayerController`。
-- 模組另可依賴 vendored 函式庫、runtime 模組（實作 runtime 的模組，如 `FlowMetal`、`FlowVapourSynth`）與語言前端（不依賴任何 Flow target 的模組，如 `FlowGLSL`），不得依賴 Kernel 與其他模組；測試以 `RecordingComponentRegistrar` 記錄註冊。
-- `ModuleSDK`、`ModuleTools` 不依賴其他 package，第三方模組的作者不需 Flow 即可建置；Flow 的 target 中只有載入外部模組的 `FlowExternal` 依賴它們，且只依賴 `FlowModuleABI` 與 `FlowModuleFormat`；conformance runner `FlowModuleConformance` 另以 `ModuleTools` 的 plugin `EmbedSDKFiles` 內嵌情境。`ModuleSDK` 的 `Package.swift` 不用 `unsafeFlags`：SwiftPM 拒絕以版本引用含它的依賴。
-- 前端與 App 只經 `PlayerAPI` 操作播放器（App 由 `FlowPlayer` 取得），統計經 `PlayerAPI.statistics`。前端之間互不依賴。例外：`FlowUI`、`FlowMCP`、`FlowLibrary` 的測試可依賴 `FlowController`，以真實 `PlayerController` 搭配 stub handler；`FlowUI` 的測試另可依賴 `FlowSettings`，以真實 `SettingsFile` 讀寫暫存資料夾。
+- `FlowModuleAPI` depends on `FlowPlayerAPI` only for `ModuleContext.player` and `ModuleContext.vocabulary`, through which modules use and register Commands and Properties.
+- `FlowEngine` and `FlowSettings` use `FlowController` only through protocols, never `PlayerController`: the engine through `PlayerBackend`, the settings files through `SettingsSink`, which can only apply settings.
+- Modules may also use vendored libraries. They never depend on the kernel; tests record registrations with `RecordingComponentRegistrar`.
+- `ModuleSDK` and `ModuleTools` depend on no other package, so module authors do not need Flow's source. Of Flow's targets, only `FlowExternal` and its conformance runner use them, and only `FlowModuleABI` and `FlowModuleFormat`; the runner also embeds the scenarios with the `EmbedSDKFiles` plugin. `ModuleSDK` uses no `unsafeFlags`, which SwiftPM rejects in a dependency referenced by version.
+- Frontends and the app control the player and read statistics only through `PlayerAPI`; the app gets it from `FlowPlayer`. Frontends do not depend on each other. Their tests may use `FlowController`, for a real `PlayerController` with stub handlers, and `FlowUI`'s also `FlowSettings`, for a real `SettingsFile` in a temporary directory.
 
-## 邊界規則
+## Boundary rules
 
-### 匯入
+### Imports
 
-- `Core/` 不得匯入 SwiftUI、AppKit、Network、Metal、VideoToolbox、AVFAudio、MediaPlayer、SwiftData 與 vendored C 函式庫；CoreVideo 見[契約劃分](#契約劃分)。需要 SwiftUI 的模組 UI 契約因此是 Core 以外的 `FlowModuleUI`（見 [Module UI](modules.md#module-ui)）。
-- SwiftLint rule `core_banned_import`、`core_banned_link`、`frontend_contract_banned_import` 檢查。
+- `Core` must not import or link SwiftUI, AppKit, Network, Metal, VideoToolbox, AVFoundation, AVFAudio, AudioToolbox, MediaPlayer, SwiftData, Core ML, or vendored C libraries (SwiftLint `core_banned_import`, `core_banned_link`). The module UI contract needs SwiftUI, so it is a package of its own, `FlowModuleUI` (see [Module UI](modules.md#module-ui)).
+- `FlowMedia`, `FlowDiagnostics`, and `FlowPlayerAPI` must not import CoreVideo, CoreMedia, or IOSurface (SwiftLint `frontend_contract_banned_import`).
+- The app and frontends must not import with `@_spi` or `@testable`.
 
-### 公開範圍
+### Visibility
 
-- 模組只公開 `FlowModule` 型別，測試以 `@testable import`、同 package 的工具（`FlowModuleConformance`）以 `package` 存取其餘。例外：語言前端模組（`FlowGLSL`）不註冊元件，公開編譯 API；runtime 模組（`FlowMetal`、`FlowVapourSynth`）公開自己的節點協定與 runtime id，供依賴它的模組實作節點。
-- 只有 Benchmarks 需要的型別（如 `FrameQueue`、`PlaybackClock`）以 `@_spi(Benchmark)` 開放，簽名只用契約型別；模組的內部型別（如 `SurfaceTextureCache`、`FrameReorder`）不開放，Micro 經模組的 probe（如 `TextureCacheProbe`、`FrameReorderProbe`）量測，內部型別與其框架不必 `public import`；probe 只在 `Metrics` trait 編譯，App 不含；`FlowPlayer` 以此開放指定模組與必要元件的 init、額外 presenter 與 `PresentationSurface`，不暴露 `ComponentStore`、display runtime 與 `PlayerSession`。
-- App 與前端不得以 `@_spi`、`@testable` import。
+- A module's public API is its `FlowModule` type. Its tests reach the rest with `@testable import`, and tools in the same package with `package`. Exceptions:
+    - Runtime modules publish their node protocols and runtime id, for modules that implement nodes.
+    - Language frontends register nothing and publish their compile API.
+    - `FlowEffects` publishes its nodes, and `FlowUserShaders` its parsed shader types.
+- Types only Benchmarks need, such as `FrameQueue` and `PlaybackClock`, are opened with `@_spi(Benchmark)`, with only contract types in their signatures.
+- A module's hot path types, such as `SurfaceTextureCache` and `FrameReorder`, stay internal, so their frameworks need no `public import`. Micro benchmarks measure them through probes such as `TextureCacheProbe`, compiled only with the `Metrics` trait and so not in the app.
+- `FlowPlayer` opens, also as `@_spi(Benchmark)`, an init that picks modules and required components, plus extra presenters, nodes, and surfaces. It never exposes `ComponentStore`, the display runtime, or `PlayerSession`.
 
-### 檢查
+### Checks
 
-- `Package.swift` 宣告依賴，explicit module build 把 import 限制在依賴閉包內；閉包含間接依賴（如 `FlowUI` 經 `FlowModuleUI` 可見 `FlowModuleAPI`），故 App 與前端的 import 另行檢查。
-- `scripts/check-deps.sh` 依[分層](#分層)檢查各 manifest、`project.yml` 連結的 product、App 與前端的 import 與命名；Core 的每個 target 另只能依賴[依賴方向](#依賴方向)圖中它以下的 target（圖須列出每個 target），模組只能依賴 runtime 模組與語言前端（`FlowExternal` 另可依賴 `FlowModuleABI`、`FlowModuleFormat`），模組的測試與 executable（App 不連結的工具，如 `FlowModuleConformance`）另可依賴開發用，`ModuleSDK`、`ModuleTools` 不依賴其他 package、`ModuleSDK` 不用 `unsafeFlags`。先以違規的例子自我測試各規則，含只給模組、`FlowUI` 與組裝的 `FlowModuleUI`（App 不得匯入），以及 `FlowUI` 不得匯入 `FlowModuleAPI`。
-- 所有 target 啟用 `MemberImportVisibility`、`ExistentialAny`、`InternalImportsByDefault`（公開 API 用到的型別才 `public import`，vendored C 型別因此出不了公開 API），警告視為錯誤；`scripts/check-settings.sh` 確認各 `Package.swift` 與 `project.yml` 一致。
+`Package.swift` declares dependencies, and explicit module builds limit imports to the dependency closure. The closure includes indirect dependencies (`FlowUI` can see `FlowModuleAPI` through `FlowModuleUI`), so scripts check the rest. Both run in `prek`:
 
-## 最佳化等級
+- `scripts/check-deps.sh` first tests its own rules with violations, then checks that:
+    - each package depends only on what [Layers](#layers) allows (`IntegrationTests` and `Benchmarks` are free)
+    - each Core target lives in `Sources/{Contract,Kernel,Development}/<target>`, appears in the block under [Dependency direction](#dependency-direction), and depends only on targets below it there
+    - `ModuleSDK` and `ModuleTools` depend on no package, and `ModuleSDK` uses no `unsafeFlags`
+    - packages and library products follow [Naming](#naming)
+    - `project.yml` links only products the app may use, names each product, and uses no `include` or templates
+    - the app, frontends, and `CLI` import only the Flow modules they may, without `@_spi` or `@testable`
+- `scripts/check-settings.sh` checks that:
+    - every `Package.swift` has the same shared settings block, and `project.yml` matches it: `MemberImportVisibility`, `ExistentialAny`, `InternalImportsByDefault`, and warnings as errors. Only types in public API are `public import`ed, so vendored C types cannot leave a module through its API
+    - the `FlowMac` scheme lists every package test target, which gives sourcekit-lsp their compile flags
 
-Release 預設 `-O`。不在資料平面（見[執行緒分級](engine.md#執行緒分級)）的 `FlowUI`、`FlowMCP`、`FlowLibrary`、`FlowCLI`、`FlowController`、`FlowSettings`、`FlowSettingsAPI`、`FlowModuleHost` 改以 `-Osize`（`unsafeFlags`，只在 release），主執行檔小約 0.1 MB；它們最頻繁的工作是每 0.25 秒更新一次 `playback.position`。`FlowComposition`、`FlowModuleUI`、`FlowModuleFormat` 與 App target 以 `-Osize` 反而不變或變大，維持 `-O`；`FlowModuleFormat` 由 `FlowExternal` 帶入、連結在 `FlowEngine` 之前，以 `-Osize` 也會違反下述 link 順序。資料平面的 target 不得改用 `-Osize`。
+  The module templates in `SDK/` are exempt.
 
-Xcode 把每個 package target 預連結成一個 `.o`，預設把 hidden 的 weak symbol 轉為 local，各模組相同的泛型特化便各留一份。`scripts/build.sh` 與 `scripts/bench.sh size` 以 `KEEP_PRIVATE_EXTERNS=YES` 建置讓它們合併，主執行檔小約 0.1 MB。Linker 保留 link 順序中的第一份，故 `FlowComposition` 先列 `-O` 的依賴，依賴 `-Osize` target 的（如 `FlowEngine`）會把它一併帶入、列在 `-O` 的最後，資料平面不會呼叫到 `-Osize` 編出的版本；`bench.sh size` 以 `scripts/check-link-order.sh` 檢查 link map。
+## Optimization levels
 
-`FlowFFmpeg`、`FlowVideoToolbox`、`FlowDav1d`、`FlowLibass`、`FlowExternal`、`FlowCoreAudio` 在 release 以 `-disable-reflection-metadata` 編譯：欄位指向 C struct 的型別會把整串 C 型別的反射資訊與 metadata 拉進主執行檔，拿掉後小約 92 KB，函式的機器碼不變。這些模組的型別在 `String(describing:)`、`Mirror` 與 release 的除錯器中只剩型別名，錯誤型別須實作 `CustomStringConvertible`。`FlowVapourSynth` 不加：SwiftUI 以反射資訊找 view 的 `@State`、`@Environment`，它有設定頁面（約 16 KB）。
+Release builds use `-O`, with these exceptions. Never build a data plane target with `-Osize`.
 
-契約與值型別預設只有 `Equatable`；要當 `Set`、`Dictionary` 的 key 或 SwiftUI 的 identity 時才加 `Hashable`，每個型別的雜湊約 0.5～1.6 KB。
+- **`-Osize`** (`unsafeFlags`, release only) for targets off the data plane (see [Thread classes](engine.md#thread-classes)): `FlowUI`, `FlowMCP`, `FlowLibrary`, `FlowCLI`, `FlowController`, `FlowSettings`, `FlowSettingsAPI`, `FlowModuleHost`. This makes the main executable about 0.1 MB smaller; their most frequent work is updating `playback.position` every 0.25 seconds. `FlowComposition`, `FlowModuleUI`, `FlowModuleFormat`, and the app target do not shrink with it and stay at `-O`.
+- **`KEEP_PRIVATE_EXTERNS=YES`** in `scripts/build.sh` and `scripts/bench.sh size`. Xcode prelinks each package target into one `.o` and by default makes hidden weak symbols local, so each target keeps its own copy of the same generic specialization. With the setting they merge, for another 0.1 MB.
+- **Link order**: the linker keeps the first copy of a merged symbol, so `-O` objects must come before `-Osize` ones, or the data plane would call code built for size. `FlowComposition` therefore lists its `-O` dependencies first, and last among them those that bring in an `-Osize` target, such as `FlowEngine`. This is also why `FlowModuleFormat`, linked with `FlowExternal` before `FlowEngine`, cannot use `-Osize`. `bench.sh size` checks the link map with `scripts/check-link-order.sh`.
+- **`-disable-reflection-metadata`** (release only) for `FlowFFmpeg`, `FlowVideoToolbox`, `FlowDav1d`, `FlowLibass`, `FlowExternal`, `FlowCoreAudio`. A field that points to a C struct pulls the reflection data and metadata of the whole chain of C types into the executable; dropping them saves about 92 KB and leaves the machine code unchanged. In these modules, `String(describing:)`, `Mirror`, and the release debugger show only type names, so error types must implement `CustomStringConvertible`. `FlowVapourSynth` keeps its metadata (about 16 KB): it has a settings page, and SwiftUI finds `@State` and `@Environment` through reflection.
 
-Log 與控制平面的 signpost 經 `FlowDiagnostics` 的非 inline 函式發出（`Logger.publish`、`Logger.failure`、`FlowSignpost.beginControl`／`endControl`）：`Logger` 與 `OSSignposter` 的插值在每個呼叫點各展開約 0.5～1.5 KB。資料平面上呼叫它們的錯誤處理標 `@inline(never)`，以免變小後被 inline 進每個封包都會執行的迴圈。
+Two coding rules also keep the binary small:
 
-## C 函式庫
+- Contract and value types are only `Equatable`. Add `Hashable` when a type is a `Set` or `Dictionary` key or a SwiftUI identity; each conformance costs about 0.5-1.6 KB.
+- Log and send control plane signposts through the non-inlined functions in `FlowDiagnostics` (`Logger.publish`, `Logger.failure`, `FlowSignpost.beginControl`, `FlowSignpost.endControl`). Interpolating into `Logger` or `OSSignposter` expands to about 0.5-1.5 KB per call site. Mark error handling that calls them on the data plane `@inline(never)`, or it becomes small enough to be inlined into the per-packet loop.
 
-- C 型別與指標只留在使用它的模組，跨界只用 `FlowModuleAPI` 型別。FFmpeg 的 xcframework 由 `Vendor/Package.swift` 宣告，`FlowFFmpeg` 與 `FlowVideoToolbox`（只用 H.264／HEVC parser）共用：SwiftPM 不允許兩個 package 宣告同一個 binary target。只有一個模組使用的 xcframework（libass、FriBidi、dav1d、glslang、SPIRV-Cross、libsmb2）由該模組的 `Package.swift` 宣告；SwiftPM 把各靜態 xcframework 的 headers 複製到同一個 `include/`，故 dav1d 的 module map 放在 `dav1d/` 子目錄，不與 libass 的衝突。
-- 同一模組的元件可辨識自己的 `Packet.owner` 並共用 C 物件（如音訊解碼器借出 demuxer 的 `AVBufferRef`），但只為省配置或拷貝：輸出只依契約欄位。
-- `AVPacket`、`AVFrame` 在 `Factory.make` 或 `init` 配置一次，以 `av_packet_unref`／`av_frame_unref` 重用，於 `deinit` 釋放。FFmpeg 每次呼叫仍配置資料 buffer，故只在吞吐級執行緒處理（見[執行緒分級](engine.md#執行緒分級)）。
-- `withUnsafe*` 的指標不得逃出 closure；長期使用的記憶體自行 `allocate` 並指定擁有者。
-- C callback 用 `@convention(c)`，以 `Unmanaged.passUnretained(self).toOpaque()` 傳 context；擁有者可能比 C 端先死時用 `passRetained`，拆除時 `release()`。
-- C callback 跑在函式庫自己的執行緒：依其分級，不得阻塞，不碰 actor 狀態。
-- 第三方原始碼除了 `scripts/ffmpeg-hls.patch` 不修改：libavformat 的 hls demuxer 只開內建 protocol 的 URL，Flow 不內建 protocol（I/O 皆經模組），故讓它在呼叫端自訂 I/O（`AVFMT_FLAG_CUSTOM_IO`）時接受 `http`、`https`、`file` URL。`scripts/build-ffmpeg.sh` 套用，升級 FFmpeg 後套不上即停止；修改的檔案標有說明（見 [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)）。
+## C libraries
+
+- C types and pointers stay inside the module that uses them; only `FlowModuleAPI` types cross its boundary.
+- `Vendor/Package.swift` declares FFmpeg's XCFrameworks, because `FlowFFmpeg` and `FlowVideoToolbox` (for the H.264 and HEVC parsers) share them and SwiftPM does not let two packages declare one binary target. Every other XCFramework is declared by the one module that uses it.
+- SwiftPM copies the headers of all static XCFrameworks into one `include/`, so dav1d's module map lives in a `dav1d/` subdirectory to avoid clashing with libass's.
+- Components of one module may recognize their own `Packet.owner` and share C objects, as the audio decoder does by borrowing the demuxer's `AVBufferRef`. Do this only to save an allocation or a copy; the output must depend only on contract fields.
+- Allocate `AVPacket` and `AVFrame` once, when the component is made, reuse them with `av_packet_unref` and `av_frame_unref`, and free them in `deinit`. FFmpeg still allocates data buffers on each call, so use it only on throughput threads (see [Thread classes](engine.md#thread-classes)).
+- A pointer from `withUnsafe*` must not escape its closure. For longer use, `allocate` the memory and give it an owner.
+- C callbacks are `@convention(c)` and get their context from `Unmanaged.passUnretained(self).toOpaque()`. If the owner can die before the C side, use `passRetained` and `release()` it on teardown.
+- C callbacks run on the library's own threads: follow the rules of that thread's class, never block, and never touch actor state.
+- The only patch to third-party source is `scripts/ffmpeg-hls.patch`. libavformat's HLS demuxer opens only URLs of built-in protocols, and Flow builds none, since modules do all I/O. The patch makes it accept `http`, `https`, and `file` URLs when the caller does the I/O (`AVFMT_FLAG_CUSTOM_IO`). `scripts/build-ffmpeg.sh` applies it and stops if it does not fit a new FFmpeg version. The patched file carries a notice (see [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md)).

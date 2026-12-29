@@ -18,7 +18,7 @@ struct VideoStream {
     let subtitles: SubtitlePlayback
 }
 
-/// What the display's pacing follows besides the display (docs/architecture/engine.md#時鐘與-av-同步).
+/// What the display's pacing follows besides the display (docs/architecture/engine.md#clock-and-av-sync).
 struct PacingOptions: Equatable {
     var rate: Double
     var sync: VideoSync
@@ -33,12 +33,12 @@ extension PacingOptions {
 }
 
 /// One media's video on the presenter: its `RenderLoop` on the Render thread and the `DisplayCompiler` of its plans
-/// (docs/architecture/rendering.md#編譯). Made by `DisplayOutput.bind`; hands each new plan's pipeline to the loop, and
+/// (docs/architecture/rendering.md#compilation). Made by `DisplayOutput.bind`; hands each new plan's pipeline to the loop, and
 /// once the runtime took the plan, applies its output to the presenter and tells the subtitles its `OverlayTarget`. A
 /// plan the runtime has not prepared is prepared off the main actor while the current pipeline keeps drawing.
 ///
 /// Holds the connection on the main actor; `unbind()` releases the loop's pipeline on the Render thread first, so a
-/// pipeline is never the connection's last reference (docs/architecture/engine.md#核心協定). Counted in the route's
+/// pipeline is never the connection's last reference (docs/architecture/engine.md#core-protocols). Counted in the route's
 /// `ConnectionBindings` from `start` until `unbind`.
 @MainActor
 final class DisplayBinding {
@@ -108,7 +108,7 @@ final class DisplayBinding {
 
     /// Compiles the first plan, with the subtitles' overlays if a track plays, and attaches the loop to the presenter's
     /// vsync. A runtime that rejects the overlay plan gets the plan without them. Awaits the runtime's preparation of the
-    /// plan, if it needs one, before the first pipeline (docs/architecture/rendering.md#建立期).
+    /// plan, if it needs one, before the first pipeline (docs/architecture/rendering.md#setup).
     /// - Throws: `CancellationError` if `isCurrent` is false after a preparation: a newer load or a stop took the
     ///   presenter meanwhile, so this binding applies nothing and never attaches its loop.
     func start(options: DisplayOptions, isCurrent: () -> Bool) async throws {
@@ -150,7 +150,7 @@ final class DisplayBinding {
         queue?.attach(wake)
     }
 
-    /// Composites overlays from `queue` (`nil`: none) from the next vsync (docs/architecture/subtitles.md#overlay-佇列);
+    /// Composites overlays from `queue` (`nil`: none) from the next vsync (docs/architecture/subtitles.md#overlay-queue);
     /// recompiles when overlays come or go, since only then does the plan have an `overlay` step.
     func setOverlays(_ queue: OverlayQueue?) {
         if let queue, let wake { queue.attach(wake) }
@@ -181,7 +181,7 @@ final class DisplayBinding {
         return change == .nodes
     }
 
-    /// The video decoder changed (docs/architecture/engine.md#解碼策略): compiles for its frames, unless only their
+    /// The video decoder changed (docs/architecture/engine.md#decoding): compiles for its frames, unless only their
     /// `frameRate` or `timeGrid` changed, which only the pacing and the loop's timing follow. Frames of the old format
     /// left in the queue are not drawn by the new pipeline.
     func setSource(_ source: StreamSpec) {
@@ -214,7 +214,7 @@ final class DisplayBinding {
 
     /// While playing, each poll of the playback monitor, `seconds` after the one before: bypasses the nodes whose pass ran
     /// longer than a frame shows, the refresh interval or the frame's duration at the playback rate, whichever is longer,
-    /// or runs one bypassed earlier again, and rebuilds (docs/architecture/rendering.md#編譯). Not at an unknown frame
+    /// or runs one bypassed earlier again, and rebuilds (docs/architecture/rendering.md#compilation). Not at an unknown frame
     /// rate, whose frames may show far longer than a refresh, nor while none is drawn: the window is hidden or playback
     /// waits for data.
     func judgeSlowNodes(after seconds: Double) {

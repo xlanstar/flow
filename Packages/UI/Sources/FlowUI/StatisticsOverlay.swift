@@ -2,7 +2,7 @@ import FlowPlayerAPI
 import SwiftUI
 
 /// The statistics OSD (`window.statistics`). Reads `PlayerAPI.statistics` only while shown, once per
-/// `PlayerDesign.statisticsInterval`, so hiding it leaves no work (docs/architecture/player-api.md#統計).
+/// `PlayerDesign.statisticsInterval`, so hiding it leaves no work (docs/architecture/player-api.md#statistics).
 struct StatisticsOverlay: View {
     let player: any PlayerAPI
     /// nil while the file opens and there is nothing to show yet.

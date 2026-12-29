@@ -5,7 +5,7 @@ public import FlowSettingsAPI
 public import Foundation
 import os
 
-/// Remembers, for each file, where it stopped and the adjustments made while it played (docs/settings.md#播放紀錄),
+/// Remembers, for each file, where it stopped and the adjustments made while it played (docs/settings.md#playback-history),
 /// only through `PlayerAPI`.
 ///
 /// Opens its store on first use, off the main actor; only a file opened makes it. Saves when playback pauses, ends,

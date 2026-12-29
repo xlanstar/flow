@@ -3,7 +3,7 @@ public import FlowMedia
 
 /// Compiled Display Graph: what the `DisplayRuntime` encodes each frame (docs/architecture/rendering.md#display-graph).
 ///
-/// Produced by `FlowGraph`, with its cost apart (docs/architecture/rendering.md#編譯).
+/// Produced by `FlowGraph`, with its cost apart (docs/architecture/rendering.md#compilation).
 public struct DisplayPlan: Sendable, Equatable {
     /// Decoded frames the plan expects.
     public struct Source: Sendable, Equatable {
@@ -56,12 +56,12 @@ public struct DisplayPlan: Sendable, Equatable {
     public var output: Output
     public var geometry: Geometry
     public var passes: [DisplayPass]
-    /// Texture table (docs/architecture/rendering.md#紋理表): what passes write for later ones, in pass order; names are
+    /// Texture table (docs/architecture/rendering.md#texture-table): what passes write for later ones, in pass order; names are
     /// unique.
     public var textures: [DisplayTexture]
     /// Whether the pass with the `overlay` step also writes the picture before it to `DisplayTextureName.output`, kept
     /// across frames and not in `textures`, so a redraw for a new overlay on an unchanged frame runs only
-    /// `redrawPasses` (ADR 25, docs/architecture.md#架構決策): with an `overlay` step and more than one pass.
+    /// `redrawPasses` (ADR 25, docs/architecture.md#decisions): with an `overlay` step and more than one pass.
     public var writesOutput: Bool
 
     /// With `writesOutput`, the passes that redraw a new overlay on an unchanged frame: from the pass with the `overlay`
@@ -78,14 +78,14 @@ public struct DisplayPlan: Sendable, Equatable {
 
     /// Format of the kept `DisplayTextureName.output` (`writesOutput`): the picture before the overlay. `rgb10a2Unorm`
     /// when the pass with the `overlay` step writes a `bgra8Unorm` drawable, which blends over the picture clamped
-    /// anyway, with 2 bits more than the drawable for its dither (docs/architecture/rendering.md#pass-切分); else
+    /// anyway, with 2 bits more than the drawable for its dither (docs/architecture/rendering.md#pass-splitting); else
     /// `rgba16Float`, at shader precision.
     public var keptOutputFormat: DisplayPixelFormat {
         let overlayPass = passes.first { $0.overlay != nil }
         return output.pixelFormat == .bgra8Unorm && overlayPass?.output == .target ? .rgb10a2Unorm : .rgba16Float
     }
 
-    /// Passes from the one that writes `name` to the last that reads it (docs/architecture/rendering.md#紋理表); `nil`
+    /// Passes from the one that writes `name` to the last that reads it (docs/architecture/rendering.md#texture-table); `nil`
     /// if no pass writes it. Textures whose lifetimes do not overlap may share memory.
     public func lifetime(of name: DisplayTextureName) -> ClosedRange<Int>? {
         guard let first = passes.firstIndex(where: { $0.output == .texture(name) }) else { return nil }
@@ -121,7 +121,7 @@ public struct DisplayPlan: Sendable, Equatable {
     }
 }
 
-/// One GPU pass (docs/architecture/rendering.md#pass-切分).
+/// One GPU pass (docs/architecture/rendering.md#pass-splitting).
 public enum DisplayPass: Sendable, Equatable {
     /// Built-in steps, after a sampler node if any, fused into one kernel; intermediate values stay in registers.
     case fused(FusedPass)
@@ -170,7 +170,7 @@ public enum DisplayPass: Sendable, Equatable {
 
 /// The steps of a fused pass as fields in the order its kernel runs them, each run once or left out (`nil`, `false`):
 /// no other order is representable, and `FlowGraph` keeps the values to the plan invariants
-/// (docs/architecture/rendering.md#plan-不變式).
+/// (docs/architecture/rendering.md#plan-invariants).
 public struct FusedPass: Sendable, Equatable {
     /// What the pass reads, and how.
     public enum Fetch: Sendable, Equatable {
@@ -338,14 +338,14 @@ public struct PlaneMerge: Sendable, Equatable {
     }
 }
 
-/// A module's node (docs/architecture/rendering.md#runtime-介面) reading one texture and writing its output.
+/// A module's node (docs/architecture/rendering.md#runtime-interface) reading one texture and writing its output.
 public struct NodePass: Sendable, Equatable {
     public var node: DisplayStep.Node
     /// The picture at its hook; a decoded plane (`DisplayTextureName.plane(_:)`) at `plane`. Read only with
     /// `DisplayStep.Node.readsInput`; without it, its lifetime may have ended (`DisplayPlan.lifetime(of:)`).
     public var input: DisplayTextureName
     public var output: PassOutput
-    /// `NodeDescriptor.bindings`, each resolved to the texture it names now (docs/architecture/rendering.md#紋理表).
+    /// `NodeDescriptor.bindings`, each resolved to the texture it names now (docs/architecture/rendering.md#texture-table).
     public var bindings: [DisplayTextureName]
     /// `NodeTextures.scratch`, alive only during this pass.
     public var scratch: [ScratchTexture]
@@ -440,14 +440,14 @@ public struct DisplayTexture: Sendable, Equatable {
     }
 }
 
-/// Parameters of the Display Graph's steps (docs/architecture/rendering.md#內建步驟), as `DisplayPass` holds them.
+/// Parameters of the Display Graph's steps (docs/architecture/rendering.md#built-in-steps), as `DisplayPass` holds them.
 public enum DisplayStep {
     /// SDR white in cd/m² (BT.2408): display light 1, the peak HDR maps to in an SDR image, and overlay white on HDR
     /// outputs.
     public static let sdrWhite = 203.0
 
     /// A built-in step, by the name of its `FusedPass` field; `DisplayRuntime.supportedSteps` lists those a runtime runs
-    /// (docs/architecture/rendering.md#runtime-介面).
+    /// (docs/architecture/rendering.md#runtime-interface).
     public enum Kind: Sendable, Hashable, CaseIterable {
         case chromaUpsample
         case yuvToRGB
@@ -517,7 +517,7 @@ public enum DisplayStep {
     }
 
     /// The `MatrixCoefficients` `yuvToRGB` can have, by the same names; `FlowGraph` approximates the rest
-    /// (docs/architecture/rendering.md#內建步驟).
+    /// (docs/architecture/rendering.md#built-in-steps).
     public enum YUVMatrix: String, Sendable, Hashable, CaseIterable {
         case smpte170m
         case bt709
@@ -540,7 +540,7 @@ public enum DisplayStep {
 }
 
 extension DisplayStep {
-    /// The user's color adjustments (docs/architecture/rendering.md#內建步驟), in mpv's order: saturation, contrast,
+    /// The user's color adjustments (docs/architecture/rendering.md#built-in-steps), in mpv's order: saturation, contrast,
     /// brightness, gamma. PQ and HLG are adjusted in display light relative to SDR white, encoded with a 1/2.4 power.
     public struct ColorAdjust: Sendable, Equatable {
         /// The source's; selects the light the adjustments act in.
@@ -563,7 +563,7 @@ extension DisplayStep {
         }
 
         /// Upper bound in cd/m² of PQ or HLG display light whose largest component is at most `peak`, after this
-        /// adjustment; runtimes stay within it (docs/architecture/rendering.md#輸出色彩). Saturation above 1 raises the
+        /// adjustment; runtimes stay within it (docs/architecture/rendering.md#output-color). Saturation above 1 raises the
         /// largest component by at most its factor, and the other steps are monotonic.
         public func peak(after peak: Double) -> Double {
             let white = DisplayStep.sdrWhite
@@ -575,7 +575,7 @@ extension DisplayStep {
         }
     }
 
-    /// Tone mapping by the graph (docs/architecture/rendering.md#內建步驟), for outputs the compositor does not tone map:
+    /// Tone mapping by the graph (docs/architecture/rendering.md#built-in-steps), for outputs the compositor does not tone map:
     /// the BT.2390 EETF on max(R, G, B), which keeps hue, maps `sourcePeak` to the target peak. Display-linear light in
     /// and out, 1 = SDR white (203 cd/m², BT.2408).
     public struct ToneMap: Sendable, Equatable {
@@ -620,7 +620,7 @@ extension DisplayStep {
         case linear
     }
 
-    /// Display-linear light, 1 = SDR white, to the output (docs/architecture/rendering.md#內建步驟): converted from
+    /// Display-linear light, 1 = SDR white, to the output (docs/architecture/rendering.md#built-in-steps): converted from
     /// `sourcePrimaries` to `primaries` in linear light, then encoded with `curve`.
     public struct Encoding: Sendable, Equatable {
         /// The source's; has `ColorPrimaries.chromaticities`.
@@ -639,7 +639,7 @@ extension DisplayStep {
 
 extension DisplayStep {
     /// Between the source's transfer function and display-linear light, 1 = SDR white (203 cd/m², BT.2408)
-    /// (docs/architecture/rendering.md#內建步驟): SDR as BT.1886 with zero black (a 2.4 power); PQ and HLG as for color
+    /// (docs/architecture/rendering.md#built-in-steps): SDR as BT.1886 with zero black (a 2.4 power); PQ and HLG as for color
     /// adjustments, HLG with the 1000 cd/m² OOTF.
     public struct Linearization: Sendable, Equatable {
         /// The source's.
@@ -673,7 +673,7 @@ extension DisplayStep {
 }
 
 extension DisplayStep {
-    /// Ordered dither (docs/architecture/rendering.md#內建步驟): adds a fixed threshold pattern of under one step of
+    /// Ordered dither (docs/architecture/rendering.md#built-in-steps): adds a fixed threshold pattern of under one step of
     /// `bitDepth` per channel before the drawable rounds, so gradients do not band.
     public struct Dither: Sendable, Equatable {
         /// Bits per channel of the drawable, e.g. 8 for `bgra8Unorm`, 10 for `rgb10a2Unorm`.
@@ -696,7 +696,7 @@ extension DisplayStep {
     }
 
     /// Blends the `OverlayFrame` given to `DisplayPipeline.render`, if any, over the output
-    /// (docs/architecture/rendering.md#內建步驟). Overlays are sRGB: converted to `primaries` in linear light, then
+    /// (docs/architecture/rendering.md#built-in-steps). Overlays are sRGB: converted to `primaries` in linear light, then
     /// encoded with `curve`, as `encode` names its curves for the runtime.
     public struct Overlay: Sendable, Equatable {
         /// The output's; has `ColorPrimaries.chromaticities`.

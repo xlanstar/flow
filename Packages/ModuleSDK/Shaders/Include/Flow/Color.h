@@ -117,7 +117,7 @@ inline metal::float3 adjustColorBeforeGamma(metal::float3 rgb, LumaWeights weigh
     return metal::select(rgb, 0.0f, rgb < 1e-6f);
 }
 
-/// User color adjustment in mpv's order (docs/architecture/rendering.md#內建步驟): saturation around the matrix's luma,
+/// User color adjustment in mpv's order (docs/architecture/rendering.md#built-in-steps): saturation around the matrix's luma,
 /// contrast gain, brightness offset, then gamma. `params` as in `DisplayUniforms::adjust`.
 inline metal::float3 adjustColor(metal::float3 rgb, LumaWeights weights, metal::float4 params) {
     return metal::powr(adjustColorBeforeGamma(rgb, weights, params), params.w);

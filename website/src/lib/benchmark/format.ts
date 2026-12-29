@@ -1,4 +1,4 @@
-// Units follow the metric name (docs/benchmark.md#指標); History stores base units.
+// Units follow the metric name (docs/benchmark.md#metrics); History stores base units.
 
 interface Unit {
     /** Divisor from the raw value. */

@@ -7,7 +7,7 @@ import Foundation
 import Synchronization
 import Testing
 
-// docs/architecture/engine.md#時鐘與-av-同步: display-resample on a simulated display (`DisplaySyncHarness`), with audio
+// docs/architecture/engine.md#clock-and-av-sync: display-resample on a simulated display (`DisplaySyncHarness`), with audio
 // from a simulated 48 kHz device running 50 ppm fast where noted.
 
 /// Each frame shows exactly its refreshes, from the cadence, not from the callbacks.
@@ -89,7 +89,7 @@ struct DisplaySyncCadenceTests {
     }
 
     /// Every span repeats `pattern`, in some phase.
-    /// Soft telecine (docs/architecture/engine.md#核心協定): 23.976 fps film on the 59.94 Hz field grid, its frames 3 and
+    /// Soft telecine (docs/architecture/engine.md#core-protocols): 23.976 fps film on the 59.94 Hz field grid, its frames 3 and
     /// 2 ticks in turn. Paced on the grid, every frame shows for its ticks: 3 and 2 refreshes at 60 Hz, 6 and 4 at 120 Hz
     /// with the link at 60 Hz; none is skipped.
     @Test(arguments: [(60.0, Int64(1)), (120.0, Int64(2))])
@@ -464,7 +464,7 @@ struct DisplaySyncDisturbanceTests {
     }
 }
 
-/// Writes by other threads between two of the display's (docs/architecture/engine.md#時鐘與-av-同步: each write is based on
+/// Writes by other threads between two of the display's (docs/architecture/engine.md#clock-and-av-sync: each write is based on
 /// the display's own last one).
 @Suite(.timeLimit(.minutes(2)))
 struct DisplaySyncRaceTests {

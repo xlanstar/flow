@@ -5,7 +5,7 @@ import FlowModuleAPI
 import Foundation
 import Testing
 
-/// dav1d decoding into IOSurface-backed buffers (docs/architecture/engine.md#解碼策略).
+/// dav1d decoding into IOSurface-backed buffers (docs/architecture/engine.md#decoding).
 struct Dav1dVideoDecoderTests {
     let factory = Dav1dVideoDecoderFactory()
     static let everyLayout = Set(VideoPixelFormat.allCases)
@@ -146,7 +146,7 @@ struct Dav1dVideoDecoderTests {
         #expect(resumed.map { ($0.pts.seconds * 30).rounded() } == (30..<60).map(Double.init))
     }
 
-    /// docs/architecture/engine.md#幀數預算: dav1d holds at most its frame delay after a call, so `drain` pushes no more.
+    /// docs/architecture/engine.md#frame-budget: dav1d holds at most its frame delay after a call, so `drain` pushes no more.
     @Test func outputDelayBoundsWhatDrainPushes() throws {
         let sink = RecordingFrameSink()
         let decoder = try factory.make(Clip.main.format, accepting: Self.everyLayout, heldFrames: 8, sink: sink)
@@ -218,7 +218,7 @@ struct Dav1dVideoDecoderTests {
         #expect(differing > grained.count / 10, "The clip's weak grain changes about a quarter of the luma samples")
     }
 
-    /// docs/architecture/engine.md#執行緒分級: dav1d's workers start at the default QoS, whatever thread creates the
+    /// docs/architecture/engine.md#thread-classes: dav1d's workers start at the default QoS, whatever thread creates the
     /// decoder, so below the Video decode thread (user-initiated).
     @Test func workersRunBelowTheVideoDecodeThread() throws {
         let decoder = try factory.make(Clip.main.format, accepting: Self.everyLayout, heldFrames: 8, sink: RecordingFrameSink())

@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// App-layer MCP server (docs/architecture/player-api.md#平台整合): AI agents control the player through Commands and Properties (FlowPlayerAPI).
+// App-layer MCP server (docs/architecture/player-api.md#platform-integration): AI agents control the player through Commands and Properties (FlowPlayerAPI).
 let package = Package(
     name: "MCP",
     platforms: [.macOS(.v26)],
@@ -19,7 +19,7 @@ let package = Package(
                 .product(name: "FlowMedia", package: "Core"),
                 .product(name: "FlowPlayerAPI", package: "Core"),
             ],
-            // Off the data plane: Release optimizes for size (docs/architecture/packages.md#最佳化等級).
+            // Off the data plane: Release optimizes for size (docs/architecture/packages.md#optimization-levels).
             swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))]
         ),
         .testTarget(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Benchmark entry point (docs/benchmark.md#類別).
+# Benchmark entry point (docs/benchmark.md#categories).
 set -euo pipefail
 
 usage() {
@@ -90,7 +90,7 @@ defaults_backup="$root/Benchmarks/.build/$flow_defaults.plist"
 # package-benchmark's BenchmarkTool directly. Its arguments are the plugin's private interface: on upgrading, compare
 # `bench` with `swift package benchmark ... --debug`.
 benchmark_version=1.38.1
-# Processes per Micro benchmark (docs/benchmark.md#baseline-與-gate); odd, so the median is one of them.
+# Processes per Micro benchmark (docs/benchmark.md#baseline-and-gates); odd, so the median is one of them.
 micro_runs=5
 main_bin=
 playback_bin=
@@ -138,7 +138,7 @@ record_or_filter() {
     record=1
 }
 
-# --- Clean environment (docs/benchmark.md#baseline-與-gate)
+# --- Clean environment (docs/benchmark.md#baseline-and-gates)
 
 # clean <command...>: <command> with only the variables benchmarks need and the clean home. Apps opened through
 # LaunchServices inherit the caller's environment, so Flow.app and the compared players read no settings or caches from
@@ -451,7 +451,7 @@ micro() {
     mark_reusable Micro "$filter"
 }
 
-# A regression fails only if a rerun of the regressed scenarios also regresses (docs/benchmark.md#baseline-與-gate).
+# A regression fails only if a rerun of the regressed scenarios also regresses (docs/benchmark.md#baseline-and-gates).
 playback() {
     local filter code rerun log
     filter_of playback "$@"
@@ -481,7 +481,7 @@ playback() {
 
 # Flow.app launched on screen until its first frame (PERF-02), against the budgets in Thresholds/ only: on screen, so
 # not in the baseline. `cold` purges the file cache with sudo before every launch. `--record` runs every scenario and
-# appends one record to History/Launch/ (docs/benchmark.md#暫停首幀pacing).
+# appends one record to History/Launch/ (docs/benchmark.md#pause-first-frame-and-pacing).
 launch() {
     local filter='.*' record='' dirty='' selected keepalive='' code=0
     record_or_filter launch "$@"
@@ -523,7 +523,7 @@ launch() {
 }
 
 # On screen, so the display must be awake and unlocked; each player's window is placed at the same frame.
-# `--record` runs every scenario and appends one record to History/Compete/ (docs/benchmark.md#競品比較).
+# `--record` runs every scenario and appends one record to History/Compete/ (docs/benchmark.md#comparison-with-other-players).
 compete() {
     local filter='.*' record='' dirty=''
     record_or_filter compete "$@"
@@ -762,7 +762,7 @@ dirty() {
     if [[ -z "$(git status --porcelain -- . ':!*.md')" ]]; then echo false; else echo true; fi
 }
 
-# environment <dirty>: package-benchmark records host and kernel only (docs/benchmark.md#baseline-與-gate).
+# environment <dirty>: package-benchmark records host and kernel only (docs/benchmark.md#baseline-and-gates).
 environment() {
     jq -n \
         --arg commit "$(git rev-parse HEAD)" \

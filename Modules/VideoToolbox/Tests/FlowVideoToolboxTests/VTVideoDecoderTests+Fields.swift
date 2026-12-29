@@ -4,7 +4,7 @@ import FlowMedia
 import FlowModuleAPI
 import Testing
 
-/// Each frame's fields: from FFmpeg's H.264 parser, or the ProRes frame header (docs/architecture/engine.md#核心協定).
+/// Each frame's fields: from FFmpeg's H.264 parser, or the ProRes frame header (docs/architecture/engine.md#core-protocols).
 extension VTVideoDecoderTests {
     /// The parser reads MBAFF frames' field order from their field POCs and `pic_struct`.
     @Test(arguments: [("h264-1080i-tff.mp4", FieldOrder.topFieldFirst), ("h264-480i-bff.mp4", .bottomFieldFirst)])
@@ -20,7 +20,7 @@ extension VTVideoDecoderTests {
     }
 
     /// The hardware decoder takes no interlaced H.264 (M4 Max: `VTDecompressionSessionCreate` fails with -12911), so
-    /// `make` throws and the engine falls back to software (docs/codecs.md#影像); where it does, frames carry the order.
+    /// `make` throws and the engine falls back to software (docs/codecs.md#video); where it does, frames carry the order.
     @Test(arguments: [("h264-1080i-tff.mp4", FieldOrder.topFieldFirst), ("h264-480i-bff.mp4", .bottomFieldFirst)])
     func interlacedH264DecodesOnlyWithAHardwareSession(_ fixture: String, _ order: FieldOrder) async throws {
         let clip = try await open(fixture)

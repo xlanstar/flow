@@ -78,12 +78,12 @@ final class SubtitlePlayback: PipelineStage {
         worker?.setLayout(layout)
     }
 
-    /// docs/architecture/subtitles.md#軌道選擇: stops the track playing, then plays track `number` (`nil`: none) with a
+    /// docs/architecture/subtitles.md#track-selection: stops the track playing, then plays track `number` (`nil`: none) with a
     /// decoder and renderer from `factories`, made off the main actor; the Demux thread re-reads it from `position`.
     /// Returns the number now playing, `nil` if the track does not exist or no decoder or renderer takes it. Run in
     /// `PipelineCommandQueue`.
     /// - Parameter again: Also if `number` is playing, to choose its decoder and renderer again
-    ///   (docs/architecture/modules.md#啟用與停用).
+    ///   (docs/architecture/modules.md#enabling-and-disabling).
     nonisolated(nonsending) func select(
         _ number: Int?,
         factories: SubtitleFactories,
@@ -120,7 +120,7 @@ final class SubtitlePlayback: PipelineStage {
     }
 
     /// Whether switching to the track playing would choose another decoder or renderer from `factories` now, skipping
-    /// those that failed for it (docs/architecture/modules.md#啟用與停用).
+    /// those that failed for it (docs/architecture/modules.md#enabling-and-disabling).
     func prefersOther(_ factories: SubtitleFactories) -> Bool {
         guard let number, let choice, case .subtitle(let format) = tracks[number - 1].format else { return false }
         let decoders = ComponentSelector.subtitleDecoders(factories.decoders, for: format).factories.map(\.id)
@@ -141,7 +141,7 @@ final class SubtitlePlayback: PipelineStage {
     }
 }
 
-/// `sub.delay`, `sub.scale`, and `sub.pos` (docs/architecture/subtitles.md#調整).
+/// `sub.delay`, `sub.scale`, and `sub.pos` (docs/architecture/subtitles.md#adjustments).
 struct SubtitleAdjustment: Sendable, Equatable {
     /// Nanoseconds the subtitles show later; negative shows them earlier.
     var delay: Int64 = 0

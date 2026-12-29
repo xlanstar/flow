@@ -109,7 +109,7 @@ public struct OverlayTarget: Sendable, Equatable {
     }
 }
 
-/// The user's subtitle adjustments (`sub.scale`, `sub.pos`, docs/architecture/subtitles.md#調整); a renderer applies what
+/// The user's subtitle adjustments (`sub.scale`, `sub.pos`, docs/architecture/subtitles.md#adjustments); a renderer applies what
 /// its format allows.
 public struct SubtitleStyle: Sendable, Equatable {
     /// Font size factor; 1 keeps the script's size.

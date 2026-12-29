@@ -94,7 +94,7 @@ struct SMBSourceTests {
         #expect(domain.length == Int64(Self.body.count))
     }
 
-    /// The error alert shows the system's words for each failure (docs/architecture/player-api.md#錯誤).
+    /// The error alert shows the system's words for each failure (docs/architecture/player-api.md#errors).
     @Test func failuresFailTheConnectWithTheSystemsWords() throws {
         let server = try served(user: "flow", password: "secret")
         defer { server.stop() }
@@ -123,7 +123,7 @@ struct SMBSourceTests {
         #expect(error?.code == .EHOSTUNREACH)
     }
 
-    /// docs/architecture/engine.md#中斷: a cancel from another thread ends a connect the server never answers.
+    /// docs/architecture/engine.md#interruption: a cancel from another thread ends a connect the server never answers.
     @Test func cancelEndsAStalledConnect() throws {
         // Takes the connection into its backlog and never answers.
         let listener = socket(AF_INET, SOCK_STREAM, 0)
@@ -146,7 +146,7 @@ struct SMBSourceTests {
         }
     }
 
-    /// docs/architecture/engine.md#中斷: a cancel ends a read waiting on a stalled server, and every later read throws.
+    /// docs/architecture/engine.md#interruption: a cancel ends a read waiting on a stalled server, and every later read throws.
     @Test func cancelEndsAStalledRead() throws {
         let server = try served()
         defer { server.stop() }
@@ -192,7 +192,7 @@ struct SMBSourceTests {
         #expect(again.reads.contains { $0.offset == 900_000 })
     }
 
-    /// docs/architecture/engine.md#中斷: a cancel ends the wait between reconnects.
+    /// docs/architecture/engine.md#interruption: a cancel ends the wait between reconnects.
     @Test func cancelEndsAReconnect() throws {
         let server = try served()
         var configuration = Self.quick

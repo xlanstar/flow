@@ -161,7 +161,7 @@ targets:
             destination: resources
             subpath: Licenses
     dependencies:
-      # Composition is the only dependency that knows the modules (docs/architecture/modules.md#模組模型).
+      # Composition is the only dependency that knows the modules (docs/architecture/modules.md#module-model).
       - package: Composition
         product: FlowComposition
       - package: UI
@@ -212,7 +212,7 @@ targets:
         ENABLE_APP_SANDBOX: NO
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
-        # String Catalog (docs/architecture/player-api.md#本地化); building in the Xcode editor adds new strings to it.
+        # String Catalog (docs/architecture/player-api.md#localization); building in the Xcode editor adds new strings to it.
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
       configs:

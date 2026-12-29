@@ -10,7 +10,7 @@ import Foundation
 import Testing
 
 /// Structural invariants of the shipped player with real decode and Metal 4 on an offscreen display
-/// (docs/benchmark.md#結構指標): checked on every push, so `scripts/bench.sh playback` only needs scenarios for cost.
+/// (docs/benchmark.md#structural-metrics): checked on every push, so `scripts/bench.sh playback` only needs scenarios for cost.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)), .enabled(if: FlowMetrics.isEnabled, "Counters need --traits Metrics"), .requiresMetal4)
 struct StructureTests {
@@ -92,7 +92,7 @@ struct StructureTests {
         }
 
         /// A sanity bound on the decoder's surfaces, not a derived maximum: VideoToolbox may also keep reference frames.
-        /// The frames Flow holds without a seek (docs/architecture/engine.md#幀數預算): queued (the high water and the
+        /// The frames Flow holds without a seek (docs/architecture/engine.md#frame-budget): queued (the high water and the
         /// decoder's reorder depth, or a Frame Graph's read-ahead and the landing's frame), on the GPU, and on screen;
         /// plus the one being decoded.
         var decodedSurfaceLimit: Int {

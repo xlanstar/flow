@@ -5,7 +5,7 @@ import FlowPlayerAPI
 import Foundation
 
 /// The video track of one media: its `VideoDecodeWorker` and Video decode thread, the decoders tried for it, and the
-/// switch to the next one (docs/architecture/engine.md#解碼策略); with a Frame Graph its stage, built again when
+/// switch to the next one (docs/architecture/engine.md#decoding); with a Frame Graph its stage, built again when
 /// `render.frame-nodes` changes (docs/architecture/rendering.md#frame-graph). Owned by `MediaPipeline` on the control
 /// plane.
 final class VideoTrackPlayback: PipelineStage {
@@ -153,12 +153,12 @@ final class VideoTrackPlayback: PipelineStage {
 
     // MARK: Decoder fallback
 
-    /// docs/architecture/engine.md#解碼策略: restarts the Video decode thread with the next video decoder, made off the
+    /// docs/architecture/engine.md#decoding: restarts the Video decode thread with the next video decoder, made off the
     /// main actor from the currently registered `factories`; its `outputFormat` may differ, so the display recompiles
     /// for it (`DisplayBinding.setSource`). Returns `false` if the pipeline stopped meanwhile. Run in
     /// `PipelineCommandQueue`.
     /// - Parameter reason: Why the current decoder failed; `nil` if it did not, and the first of `factories` that has
-    ///   not failed is preferred (docs/architecture/modules.md#啟用與停用).
+    ///   not failed is preferred (docs/architecture/modules.md#enabling-and-disabling).
     /// - Throws: `allCandidatesFailed`, listing the decoders that failed before, `reason` for this one included.
     nonisolated(nonsending) func replaceDecoder(_ factories: [any VideoDecoderFactory], reason: String?) async throws(EngineError) -> Bool {
         await haltDecoding()
@@ -184,7 +184,7 @@ final class VideoTrackPlayback: PipelineStage {
         return true
     }
 
-    /// Whether the current decoder holds `frames` (docs/architecture/engine.md#幀數預算): it was made for at least as
+    /// Whether the current decoder holds `frames` (docs/architecture/engine.md#frame-budget): it was made for at least as
     /// many, or bounds no pool by them.
     private func decoderHolds(_ frames: Int) -> Bool {
         !decoderUsesHeldFrames || decoderHeldFrames >= frames
@@ -289,7 +289,7 @@ final class VideoTrackPlayback: PipelineStage {
         return true
     }
 
-    // MARK: Reselection (docs/architecture/modules.md#啟用與停用)
+    // MARK: Reselection (docs/architecture/modules.md#enabling-and-disabling)
 
     /// The display runtime changed to one taking `display` with `framesInFlight` on the GPU: decoders are made from now
     /// on for it, and Frame Graphs built for it; `reselectDecoder` builds the current one again.

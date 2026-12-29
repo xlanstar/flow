@@ -46,7 +46,7 @@ final class RecordingFrameSink: FrameSink {
     var snapshot: [Frame] { frames.withLock { $0 } }
 }
 
-/// libavcodec software decoding into IOSurface-backed buffers (docs/architecture/engine.md#解碼策略).
+/// libavcodec software decoding into IOSurface-backed buffers (docs/architecture/engine.md#decoding).
 struct VideoDecoderTests {
     let factory = FFmpegVideoDecoderFactory()
     static let everyLayout = Set(VideoPixelFormat.allCases)
@@ -247,7 +247,7 @@ struct VideoDecoderTests {
         #expect(resumed.map(\.pts) == (30..<60).map { MediaTime(value: $0, timescale: 30) })
     }
 
-    /// docs/architecture/engine.md#幀數預算: frame threads past the first plus the codec's reorder bound; at no point
+    /// docs/architecture/engine.md#frame-budget: frame threads past the first plus the codec's reorder bound; at no point
     /// does the decoder hold more, so `drain` pushes no more.
     @Test(arguments: [(Fixture.h264VideoOnly, 16), (.vp9YUV444WebM, 0), (.mpeg2MKV, 1)])
     func outputDelayBoundsWhatDrainPushes(_ fixture: Fixture, _ reorder: Int) throws {
@@ -299,7 +299,7 @@ struct VideoDecoderTests {
         #expect(pts == pts.sorted())
     }
 
-    /// The thumbnail cycle (docs/architecture/engine.md#縮圖): one keyframe in, drained, gives that frame.
+    /// The thumbnail cycle (docs/architecture/engine.md#thumbnails): one keyframe in, drained, gives that frame.
     @Test func backgroundDecoderDecodesLoneKeyframes() throws {
         let clip = try open(.vp9YUV444WebM)
         let sink = RecordingFrameSink()

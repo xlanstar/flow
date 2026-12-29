@@ -10,7 +10,7 @@ public struct DisplayNodes: Sendable {
         /// The entry of `render.display-nodes` its `NodeType` made it for; `nil` for a node a module registers itself.
         public var instance: Instance?
         /// Who registered a node without `instance`, e.g. its module's id: the scope of the textures it saves
-        /// (docs/architecture/rendering.md#紋理表).
+        /// (docs/architecture/rendering.md#texture-table).
         public var owner: String?
 
         public init(_ node: any RenderNode, instance: Instance? = nil, owner: String? = nil) {
@@ -87,7 +87,7 @@ public struct SkippedNode: Sendable, Hashable, CustomStringConvertible {
     public var description: String { "\(id): \(reason)" }
 }
 
-/// Where the names a node saves and binds resolve first (docs/architecture/rendering.md#紋理表).
+/// Where the names a node saves and binds resolve first (docs/architecture/rendering.md#texture-table).
 enum TextureScope: Equatable {
     /// An entry of `render.display-nodes`.
     case instance(Int)
@@ -112,7 +112,7 @@ struct NodeScheduler {
         var scratch: [ScratchTexture]
     }
 
-    /// A texture a node can bind (docs/architecture/rendering.md#紋理表).
+    /// A texture a node can bind (docs/architecture/rendering.md#texture-table).
     struct BindableTexture {
         var ref: PictureRef
         var spec: NodeSpec

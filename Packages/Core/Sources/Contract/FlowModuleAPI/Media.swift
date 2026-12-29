@@ -12,13 +12,13 @@ public protocol MediaSource: Sendable {
     /// Total size; `nil` if unknown (live). Valid after `connect()`.
     var length: Int64? { get }
     /// Control plane, once, before any other call but `cancel()`: blocks until the media can be read, e.g. on a network
-    /// request, which `cancel()` from another thread interrupts (docs/architecture/engine.md#中斷). Throws if the media
+    /// request, which `cancel()` from another thread interrupts (docs/architecture/engine.md#interruption). Throws if the media
     /// cannot be opened, so the next factory tries.
     func connect() throws
     /// Reads up to `buffer.count` bytes at `offset`; returns the count, 0 at end of file.
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int
     /// Any thread: makes a `connect` or `read` blocked on I/O return soon and every later one throw, so stopping or
-    /// replacing the media never waits for a stalled network (docs/architecture/engine.md#中斷). Cannot be undone.
+    /// replacing the media never waits for a stalled network (docs/architecture/engine.md#interruption). Cannot be undone.
     func cancel()
 }
 
@@ -46,7 +46,7 @@ public protocol MediaOpener: Sendable {
     func open(_ url: URL) throws -> any MediaSource
     /// Any thread: makes an `open` blocked on I/O return soon, cancels the sources it opened (`MediaSource.cancel()`), and
     /// makes every later open throw `CancellationError`, on which a demuxer stops as if cancelled. The core calls it while
-    /// the demuxer is made, a demuxer from `Demuxer.cancel()` (docs/architecture/engine.md#中斷). Cannot be undone.
+    /// the demuxer is made, a demuxer from `Demuxer.cancel()` (docs/architecture/engine.md#interruption). Cannot be undone.
     func cancel()
 }
 
@@ -87,7 +87,7 @@ public protocol Demuxer: AnyObject {
     /// Embedded files (fonts for subtitles); stable after `make`.
     var attachments: [Attachment] { get }
     /// Stable after `make`. `false` if `seek` cannot reposition: a live stream, or a source read by offset that is not
-    /// seekable (`MediaSource.isSeekable`); the core then refuses seeks (docs/architecture/engine.md#狀態機與-seek).
+    /// seekable (`MediaSource.isSeekable`); the core then refuses seeks (docs/architecture/engine.md#state-machine-and-seeking).
     var isSeekable: Bool { get }
     /// Called before the first `readPacket`, and again on the Demux thread when the subtitle track changes; packets of
     /// other tracks need not be read or returned. A track enabled later delivers packets from the next `seek` on.
@@ -95,7 +95,7 @@ public protocol Demuxer: AnyObject {
     /// Next packet in file order; `nil` at end of stream. Throw only for errors, which end the playback with an error.
     func readPacket() throws -> Packet?
     /// Repositions so the next packets start at the keyframe at or before `time` for every enabled track; enabled
-    /// subtitle tracks also send again the packets still showing at that keyframe (docs/architecture/subtitles.md#subtitle-執行緒).
+    /// subtitle tracks also send again the packets still showing at that keyframe (docs/architecture/subtitles.md#subtitle-thread).
     /// The core trims or skips to `time` itself for `.exact`. Errors end the playback with an error.
     func seek(to time: MediaTime, mode: SeekMode) throws
     /// Any thread, also while the Demux thread is in `readPacket` or `seek`: makes them return soon and every later call

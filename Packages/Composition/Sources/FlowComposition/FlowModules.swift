@@ -16,7 +16,7 @@ import FlowVapourSynth
 import FlowVideoToolbox
 import Foundation
 
-/// The modules Flow ships, in preference order (docs/architecture/modules.md#模組模型). `FlowPlayer()` activates them;
+/// The modules Flow ships, in preference order (docs/architecture/modules.md#module-model). `FlowPlayer()` activates them;
 /// Benchmarks pick from them.
 ///
 /// The only place that names implementations. To replace one, change its line and import here
@@ -41,13 +41,13 @@ import Foundation
         ModuleEntry(SVPModule.self),
     ]
 
-    /// Third-party modules: `<id>/receipt.json` and `<id>/<version>/` (docs/settings.md#保存位置).
+    /// Third-party modules: `<id>/receipt.json` and `<id>/<version>/` (docs/settings.md#locations).
     static let installedDirectory = URL.applicationSupportDirectory.appending(
         path: "dev.lanstar.flow/Installed Modules",
         directoryHint: .isDirectory
     )
 
-    /// Modules from outside the app that `FlowPlayer` adds (docs/architecture/modules.md#外部模組): the active version of
+    /// Modules from outside the app that `FlowPlayer` adds (docs/architecture/modules.md#external-modules): the active version of
     /// each one installed, then the bundles `--module <dir>` names for this run, which replace an installed one with the
     /// same id. Reads only their manifests.
     static func external(arguments: [String] = CommandLine.arguments, installedIn directory: URL = installedDirectory) -> [ExternalModule] {
@@ -60,7 +60,7 @@ import Foundation
     }
 
     /// Records this launch until `FlowPlayer` ends it; the launches in a row before it that crashed soon after starting
-    /// (docs/architecture/modules.md#復原).
+    /// (docs/architecture/modules.md#recovery).
     static func beginLaunch(installedIn directory: URL = installedDirectory) -> Int {
         InstalledModules(directory: directory).beginLaunch()
     }

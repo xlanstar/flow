@@ -1,6 +1,6 @@
 public import Foundation
 
-/// `Corpus/corpus.json` (docs/benchmark.md#情境與語料). Items also carry `format`, `license`, and `attribution` for people.
+/// `Corpus/corpus.json` (docs/benchmark.md#scenarios-and-corpus). Items also carry `format`, `license`, and `attribution` for people.
 public struct Corpus: Decodable {
     struct Item: Decodable {
         /// Referenced by scenarios, e.g. `.player(corpus:)`.

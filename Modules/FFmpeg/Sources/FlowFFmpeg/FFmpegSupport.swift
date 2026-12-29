@@ -27,7 +27,7 @@ enum FFmpegError: LocalizedError, Sendable, Equatable, CustomStringConvertible {
         }
     }
 
-    /// The source's, for the user (docs/architecture/player-api.md#錯誤); FFmpeg's own errors only describe themselves in
+    /// The source's, for the user (docs/architecture/player-api.md#errors); FFmpeg's own errors only describe themselves in
     /// English.
     var errorDescription: String? {
         if case .source(_, let localized) = self { localized } else { nil }

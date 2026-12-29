@@ -7,7 +7,7 @@
 # Packages build in parallel, then test in parallel: tests start only after every build so timing tests don't share the CPU with compilers,
 # and at most one test process per two CPUs runs at once, each with at most one test per CPU, so on few cores (CI's virtual
 # machine) timing tests don't starve.
-# Tests run with Metal API and shader validation (`man MetalValidation`); see docs/architecture.md#測試策略.
+# Tests run with Metal API and shader validation (`man MetalValidation`); see docs/architecture.md#testing.
 # A package's test run longer than FLOW_TEST_TIMEOUT seconds (default 600) fails: its processes are sampled to
 # tmp/test-timeout/ for diagnosis, then killed.
 set -euo pipefail

@@ -2,7 +2,7 @@ import FlowMedia
 import FlowModuleAPI
 import Synchronization
 
-/// display-resample on the Render thread (docs/architecture/engine.md#時鐘與-av-同步): given a cadence of p/q refreshes
+/// display-resample on the Render thread (docs/architecture/engine.md#clock-and-av-sync): given a cadence of p/q refreshes
 /// per frame, locks the clock to the display, so each frame shows exactly its refreshes and audio follows the clock.
 ///
 /// - The refresh grid counts slots of the display's top rate from presentation times, so the callback rate (24 or

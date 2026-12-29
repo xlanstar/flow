@@ -2,7 +2,7 @@ import FlowMedia
 public import FlowModuleAPI
 public import FlowPlayerAPI
 
-/// Records a module's registrations, so module tests need no kernel target (docs/architecture/packages.md#依賴方向).
+/// Records a module's registrations, so module tests need no kernel target (docs/architecture/packages.md#dependency-direction).
 ///
 /// ```swift
 /// let registrar = RecordingComponentRegistrar()

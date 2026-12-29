@@ -1,7 +1,7 @@
 import FlowMedia
 import Synchronization
 
-/// Display latency that frame selection adds to the vsync's presentation time (docs/architecture/engine.md#時鐘與-av-同步):
+/// Display latency that frame selection adds to the vsync's presentation time (docs/architecture/engine.md#clock-and-av-sync):
 /// an exponential average of `presented − expected` reported by the presenter.
 ///
 /// Engine state, not a statistic: `PlaybackStatistics` only reads it.

@@ -29,7 +29,7 @@ export function environmentChanges(runs: readonly SeriesRun[]): { index: number;
         const changed = environmentFields
             .filter(([key]) => before[key] !== after[key])
             .map(([, label]) => label(after));
-        if (changed.length > 0) out.push({ index, label: changed.join("、") });
+        if (changed.length > 0) out.push({ index, label: changed.join(", ") });
     }
     return out;
 }

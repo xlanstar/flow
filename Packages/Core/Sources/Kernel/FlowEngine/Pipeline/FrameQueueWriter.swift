@@ -3,7 +3,7 @@ public import FlowModuleAPI
 import Synchronization
 
 /// The last stage before the Render thread: queues frames into the `FrameQueue` and publishes each generation's first
-/// frame and end, which start playback and end video (docs/architecture/engine.md#時鐘與-av-同步). Written by the
+/// frame and end, which start playback and end video (docs/architecture/engine.md#clock-and-av-sync). Written by the
 /// decoder's side, or with a Frame Graph by its pull task.
 @_spi(Benchmark) public final class FrameQueueWriter: VideoFrameWriter {
     public let queue: FrameQueue

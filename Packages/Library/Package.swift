@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// App-layer playback history (docs/architecture/packages.md#分層): resume points and per-file overrides in SwiftData,
+// App-layer playback history (docs/architecture/packages.md#layers): resume points and per-file overrides in SwiftData,
 // applied to the player only through Commands and Properties (FlowPlayerAPI).
 let package = Package(
     name: "Library",
@@ -21,7 +21,7 @@ let package = Package(
                 .product(name: "FlowPlayerAPI", package: "Core"),
                 .product(name: "FlowSettingsAPI", package: "Core"),
             ],
-            // Off the data plane: Release optimizes for size (docs/architecture/packages.md#最佳化等級).
+            // Off the data plane: Release optimizes for size (docs/architecture/packages.md#optimization-levels).
             swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))]
         ),
         .testTarget(

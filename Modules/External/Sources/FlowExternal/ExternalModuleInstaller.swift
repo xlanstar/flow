@@ -6,7 +6,7 @@ public import Foundation
 import os
 
 /// Installs `.flowmodule` files, from disk, GitHub, or Community Modules, into `Installed Modules/`
-/// (docs/architecture/modules.md#安裝): extracted to `.staging/<pid>-<preparation>.bundle/` and checked, then renamed to
+/// (docs/architecture/modules.md#installation): extracted to `.staging/<pid>-<preparation>.bundle/` and checked, then renamed to
 /// `<id>/<version>/` with a receipt. The composition root offers it to the app as `ModuleInstaller`, whose fields and
 /// errors these mirror.
 @MainActor

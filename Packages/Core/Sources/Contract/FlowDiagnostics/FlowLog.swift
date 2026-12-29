@@ -1,6 +1,6 @@
 public import os
 
-/// `os.Logger` instances grouped by subsystem and category (docs/architecture.md#可觀測性).
+/// `os.Logger` instances grouped by subsystem and category (docs/architecture.md#observability).
 ///
 /// ```swift
 /// FlowLog.demux.failure(.error, "open failed", error)

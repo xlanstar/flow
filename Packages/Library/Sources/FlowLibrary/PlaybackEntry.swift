@@ -2,7 +2,7 @@ public import FlowMedia
 public import FlowPlayerAPI
 public import Foundation
 
-/// What Flow remembers of one file (docs/settings.md#播放紀錄): where to resume and the file's own adjustments.
+/// What Flow remembers of one file (docs/settings.md#playback-history): where to resume and the file's own adjustments.
 public struct PlaybackEntry: Sendable, Equatable {
     /// `playback.path`: the file path, or the URL if not a file.
     public var path: String

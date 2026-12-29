@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A load or playback failure: a stable code and an English detail (docs/architecture/player-api.md#錯誤).
+/// A load or playback failure: a stable code and an English detail (docs/architecture/player-api.md#errors).
 ///
 /// `localizedDescription` is a localized sentence for users, chosen by `code`, and `failureReason` the system's reason
 /// when one is known; `detail` is for logs and bug reports.
@@ -44,7 +44,7 @@ public struct PlayerError: Error, Sendable, Equatable {
 }
 
 extension PlayerError.Code {
-    /// The sentence for users, in the app's language (docs/architecture/player-api.md#本地化).
+    /// The sentence for users, in the app's language (docs/architecture/player-api.md#localization).
     ///
     /// Set `locale` to read it in another language; MCP reports it in English.
     public var message: LocalizedStringResource {

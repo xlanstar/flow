@@ -16,7 +16,7 @@ enum PlaybackTransition: Sendable {
     case stop
 }
 
-/// Pure transition table (docs/architecture/engine.md#狀態機與-seek):
+/// Pure transition table (docs/architecture/engine.md#state-machine-and-seeking):
 /// `idle → loading → ready → playing ⇄ paused`, `ready → paused`, `playing → ended`,
 /// `{ready, playing, paused, ended, seeking} → seeking → {ready, playing, paused}`,
 /// any → `loading` (load) or `idle` (stop), any but `idle` → `error` (fail).

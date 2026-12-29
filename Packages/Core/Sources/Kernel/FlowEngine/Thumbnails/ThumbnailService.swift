@@ -7,7 +7,7 @@ import FlowPlayerAPI
 import Foundation
 import os
 
-/// Seek bar thumbnails (docs/architecture/engine.md#縮圖), `PlayerAPI.thumbnail(at:maxSize:)`.
+/// Seek bar thumbnails (docs/architecture/engine.md#thumbnails), `PlayerAPI.thumbnail(at:maxSize:)`.
 ///
 /// Runs a `ThumbnailWorker` on `Flow.Thumbnail`, a utility queue below the data plane, one job at a time; of the requests
 /// waiting only the newest stays. Nothing exists until the first request, and the worker is released when idle.
@@ -58,7 +58,7 @@ final class ThumbnailService {
             player.observe(.windowThumbnails) { [weak self] enabled in
                 if !enabled { self?.reset() }
             },
-            // docs/architecture/modules.md#啟用與停用: the worker's components are a snapshot of the store; the next
+            // docs/architecture/modules.md#enabling-and-disabling: the worker's components are a snapshot of the store; the next
             // request opens the media again with those chosen now, and one in progress finishes with them.
             store.observe { [weak self] in self?.releaseWorker(cancelling: false) },
         ]

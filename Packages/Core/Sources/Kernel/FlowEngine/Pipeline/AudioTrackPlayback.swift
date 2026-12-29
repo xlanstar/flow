@@ -5,8 +5,8 @@ import Foundation
 import os
 
 /// The audio track of one media: its `AudioDecodeWorker` and Audio decode thread, the decoders tried for it, the output
-/// and its format (docs/architecture/audio.md#音訊圖), passthrough (docs/architecture/audio.md#passthrough), and the
-/// switch to the next decoder (docs/architecture/engine.md#解碼策略). Owned by `MediaPipeline` on the control plane.
+/// and its format (docs/architecture/audio.md#audio-graph), passthrough (docs/architecture/audio.md#passthrough), and the
+/// switch to the next decoder (docs/architecture/engine.md#decoding). Owned by `MediaPipeline` on the control plane.
 final class AudioTrackPlayback: PipelineStage {
     let track: Track
     let format: AudioFormat
@@ -114,7 +114,7 @@ final class AudioTrackPlayback: PipelineStage {
 
     // MARK: Decoder fallback, format change, and passthrough
 
-    /// docs/architecture/engine.md#解碼策略: like `VideoTrackPlayback.replaceDecoder`. A failed passthrough packer is not
+    /// docs/architecture/engine.md#decoding: like `VideoTrackPlayback.replaceDecoder`. A failed passthrough packer is not
     /// replaced: the track is decoded from then on, by an output for PCM. If it throws, the Audio decode thread runs on
     /// without a decoder: audio stays ended and its packets are drained. Run in `PipelineCommandQueue`.
     /// - Parameter reason: Why the current decoder failed; `nil` if it did not, and another is preferred while decoding.
@@ -178,7 +178,7 @@ final class AudioTrackPlayback: PipelineStage {
         return formatChanged ? try await updateFormat(factories) : false
     }
 
-    /// docs/architecture/modules.md#啟用與停用: replaces the output, with its ring and decoder, if a load now would choose
+    /// docs/architecture/modules.md#enabling-and-disabling: replaces the output, with its ring and decoder, if a load now would choose
     /// another output from `outputs` or pass through otherwise; else only the decoder, if a load would choose another
     /// from `factories`. Skips what failed for the track. Returns `true` if the PCM ring or decoder changed; the caller
     /// then decodes again from the position. Audio that stays ended is left so. Run in `PipelineCommandQueue`.
@@ -322,7 +322,7 @@ final class AudioTrackPlayback: PipelineStage {
         }
     }
 
-    /// docs/architecture/audio.md#音訊圖: adopts the output's new format with a PCM ring and an audio decoder for it, made
+    /// docs/architecture/audio.md#audio-graph: adopts the output's new format with a PCM ring and an audio decoder for it, made
     /// off the main actor. Returns `true` if the format changed.
     /// - Throws: `allCandidatesFailed` if no decoder takes the new format; audio then stays ended.
     private nonisolated(nonsending) func updateFormat(_ factories: [any AudioDecoderFactory]) async throws(EngineError) -> Bool {

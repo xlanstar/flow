@@ -2,7 +2,7 @@ import FlowMedia
 public import FlowModuleAPI
 
 /// Where the Demux thread reads packets: the demuxer and its media source, which the control plane cancels to stop a
-/// read stalled on I/O (docs/architecture/engine.md#中斷).
+/// read stalled on I/O (docs/architecture/engine.md#interruption).
 // @unchecked: after `start` only the Demux thread calls the demuxer, but `cancel()`, which the contract allows anywhere.
 @_spi(Benchmark) public struct PacketSource: @unchecked Sendable {
     private let source: (any MediaSource)?

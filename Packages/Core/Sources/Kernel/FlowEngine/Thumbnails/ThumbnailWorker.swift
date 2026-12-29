@@ -4,7 +4,7 @@ import FlowMedia
 import FlowModuleAPI
 import Foundation
 
-/// The thumbnail pipeline's components (docs/architecture/engine.md#縮圖): a media source, demuxer, background decoder,
+/// The thumbnail pipeline's components (docs/architecture/engine.md#thumbnails): a media source, demuxer, background decoder,
 /// and image renderer of its own, opened on the first job and never shared with playback.
 // @unchecked Sendable: made on the main actor, then used only on `Flow.Thumbnail`, one job at a time; `cancel()` is
 // thread-safe.
@@ -99,7 +99,7 @@ final class ThumbnailWorker: @unchecked Sendable {
         }
         media.demuxer.setEnabledTracks([track.index])
         // The selector's non-generic `select`: the generic one would be specialized again for these types (binary size).
-        // The renderer first: the decoder outputs a layout its runtime samples (docs/architecture/engine.md#解碼策略).
+        // The renderer first: the decoder outputs a layout its runtime samples (docs/architecture/engine.md#decoding).
         let runtimes = source.imageRuntimes
         var rendererChoice = ComponentSelector(.imageRenderer)
         var renderer: (any ImageRenderer)?

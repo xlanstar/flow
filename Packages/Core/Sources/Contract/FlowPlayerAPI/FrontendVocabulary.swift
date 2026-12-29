@@ -1,5 +1,5 @@
 /// Properties and default key bindings a frontend owns (e.g. its window's), registered under the `frontend` owner
-/// through the same `VocabularyRegistry` modules use (docs/architecture/player-api.md#commandproperty-系統); the core
+/// through the same `VocabularyRegistry` modules use (docs/architecture/player-api.md#commands-and-properties); the core
 /// never reads them.
 public struct FrontendVocabulary: Sendable {
     /// Registered after the built-in properties, in order; names must not repeat.

@@ -2,7 +2,7 @@ public import Benchmark
 import BenchmarkSupport
 public import Foundation
 
-/// One iteration of a scenario in its own `PlaybackWorker` process (docs/benchmark.md#基礎設施): heap, lifetime peak
+/// One iteration of a scenario in its own `PlaybackWorker` process (docs/benchmark.md#infrastructure): heap, lifetime peak
 /// footprint, and first-use costs then belong to that iteration alone instead of carrying over to the next.
 public enum Iteration {
     /// The worker's output file.
@@ -48,7 +48,7 @@ public enum Iteration {
             guard let scenario = Scenario.all.first(where: { $0.name == arguments[1] }) else {
                 throw PlaybackError.workload("unknown scenario \(arguments[1])")
             }
-            // Render above decode, as in Flow.app (docs/benchmark.md#基礎設施).
+            // Render above decode, as in Flow.app (docs/benchmark.md#infrastructure).
             try Environment.adoptForegroundRole()
             ExternalProcesses.recordPreexisting(Scenario.externalProcesses)
             for (metric, value) in try await run(scenario) {
@@ -69,7 +69,7 @@ public enum Iteration {
     }
 }
 
-/// One run (docs/benchmark.md#情境與語料): only the window after warmup and operations is measured.
+/// One run (docs/benchmark.md#scenarios-and-corpus): only the window after warmup and operations is measured.
 private func run(_ scenario: Scenario) async throws -> [(BenchmarkMetric, Int)] {
     let workload = try await PlayerWorkload(scenario)
     if case .open = scenario.measure {

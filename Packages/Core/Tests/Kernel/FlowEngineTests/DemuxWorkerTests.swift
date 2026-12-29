@@ -226,7 +226,7 @@ struct PacketRouterTests {
 
 private final class Owner: Sendable {}
 
-/// `ThumbnailWorker.cancel()` from another thread ends a job stalled reading the media (docs/architecture/engine.md#縮圖).
+/// `ThumbnailWorker.cancel()` from another thread ends a job stalled reading the media (docs/architecture/engine.md#thumbnails).
 @Suite(.timeLimit(.minutes(1)))
 struct ThumbnailCancellationTests {
     @Test func cancelEndsAStalledJob() async throws {

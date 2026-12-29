@@ -10,7 +10,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// PIPE-09: a node bypassed for its GPU time runs again by itself (docs/architecture/rendering.md#編譯). `Film` plays
+/// PIPE-09: a node bypassed for its GPU time runs again by itself (docs/architecture/rendering.md#compilation). `Film` plays
 /// without real time; the session's part, that only playing time counts, runs on a virtual clock.
 @MainActor
 @Suite(.timeLimit(.minutes(1)))

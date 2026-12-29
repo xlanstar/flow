@@ -14,7 +14,7 @@ func metalDisplayPipelineBenchmarks() {
     // Render thread per frame: the PERF-01 source drawn into its 1080p target, from slot and texture lookup to commit.
     // Each sample starts with the GPU idle and its feedback handled, as at 60 Hz where the previous frame finished long
     // before the next vsync; so the frame never skips and no Metal thread runs while measuring. Metal allocates inside
-    // encoding and commit, which the Render thread allows (docs/architecture/engine.md#執行緒分級).
+    // encoding and commit, which the Render thread allows (docs/architecture/engine.md#thread-classes).
     renderBenchmark("Metal4DisplayPipeline.render", overlay: false)
     // With subtitles: the plan blends an overlay, whose BGRA surface the pipeline also samples.
     renderBenchmark("Metal4DisplayPipeline.render.overlay", overlay: true)
@@ -26,7 +26,7 @@ func metalDisplayPipelineBenchmarks() {
     renderBenchmark("Metal4DisplayPipeline.render.node", overlay: false, node: { try InvertNode() })
     // The same while the statistics are read: every frame also times each pass (docs/architecture/rendering.md#displayruntime).
     renderBenchmark("Metal4DisplayPipeline.render.node.timed", overlay: false, node: { try InvertNode() }, timed: true)
-    // The abstraction tax of a third-party node (docs/benchmark.md#抽象化稅): the same, the node being the test module's
+    // The abstraction tax of a third-party node (docs/benchmark.md#abstraction-tax): the same, the node being the test module's
     // `invert` behind the C ABI, loaded from a .flowmodule as Flow loads one.
     renderBenchmark("Metal4DisplayPipeline.render.node.cABI", overlay: false, node: SyntheticModuleBundle.invertNode)
 }

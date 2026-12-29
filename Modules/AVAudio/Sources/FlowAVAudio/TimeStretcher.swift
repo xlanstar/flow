@@ -3,7 +3,7 @@ import AudioToolbox
 import FlowModuleAPI
 
 /// `AUNewTimePitch` rendered from the source node's block rather than as a graph node, so a rate change never reconnects
-/// or restarts the engine (docs/architecture/audio.md#倍速).
+/// or restarts the engine (docs/architecture/audio.md#playback-speed).
 ///
 /// Only the Audio render thread renders, resets, and sets the rate, so `AudioUnitReset` never races `AudioUnitRender`.
 /// Holds no Swift references: the render thread uses it without reference counting. Measured (`TimeStretcherTests`): at

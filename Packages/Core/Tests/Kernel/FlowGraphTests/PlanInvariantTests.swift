@@ -4,7 +4,7 @@ import FlowModuleAPI
 import FlowPlayerAPI
 import Testing
 
-/// The plan invariants (docs/architecture/rendering.md#plan-不變式) hold for what `DisplayGraph` compiles; runtimes do
+/// The plan invariants (docs/architecture/rendering.md#plan-invariants) hold for what `DisplayGraph` compiles; runtimes do
 /// not check them.
 struct PlanInvariantTests {
     static let source = PixelSize(width: 1920, height: 1080)

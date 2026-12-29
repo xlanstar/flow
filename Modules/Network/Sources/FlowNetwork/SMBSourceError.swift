@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why an `SMBSource` failed. The description is English, for logs; `errorDescription` is the system's wording of the
-/// POSIX error, which the error alert shows (docs/architecture/player-api.md#錯誤).
+/// POSIX error, which the error alert shows (docs/architecture/player-api.md#errors).
 enum SMBSourceError: LocalizedError, Sendable, Equatable, CustomStringConvertible {
     /// Not `smb://host/share/path`.
     case invalidURL

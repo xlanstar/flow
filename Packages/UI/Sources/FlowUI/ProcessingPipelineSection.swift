@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Pipeline section (docs/settings.md#設定視窗): read only, what runs on the current video in order, each Frame Graph
+/// The Pipeline section (docs/settings.md#settings-window): read only, what runs on the current video in order, each Frame Graph
 /// segment, then each Display Graph hook with its nodes, their pass or why they are left out. A list rather than a graph,
 /// so VoiceOver and the keyboard read it row by row.
 struct ProcessingPipelineSection: View {

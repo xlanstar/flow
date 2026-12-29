@@ -1,7 +1,7 @@
 import FlowMedia
 import FlowModuleAPI
 
-/// Frames the video path holds at once (docs/architecture/engine.md#幀數預算), in two parts: from the decoder to the
+/// Frames the video path holds at once (docs/architecture/engine.md#frame-budget), in two parts: from the decoder to the
 /// first queue, which sets the decoders' `heldFrames`, and from the last queue to the display. Without a Frame Graph the
 /// decoder writes into the `FrameQueue`, so it is both queues; with one, the decoder writes into the root queue, the
 /// segments between the two queues get `segmentHeldFrames`, and the Frame Graph reads ahead into the `FrameQueue` up

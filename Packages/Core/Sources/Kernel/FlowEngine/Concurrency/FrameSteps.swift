@@ -1,6 +1,6 @@
 import Synchronization
 
-/// Forward frame steps of the current generation (docs/architecture/engine.md#逐幀): the control plane counts those
+/// Forward frame steps of the current generation (docs/architecture/engine.md#frame-stepping): the control plane counts those
 /// requested, the Render thread those done. Each count is stored with its generation in one atomic, so a seek cancels
 /// the steps without a reset; counts wrap, compared like `Generation`. Lock- and allocation-free.
 struct FrameSteps: ~Copyable, Sendable {

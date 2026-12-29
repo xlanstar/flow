@@ -290,7 +290,7 @@ final class SegmentInput: FrameSource {
     }
 
     /// `upstream`'s, with its input's `timeGrid` if the segment kept the frame rate and none if it changed it: frames of a
-    /// segment that retimes leave the grid (docs/architecture/engine.md#核心協定).
+    /// segment that retimes leave the grid (docs/architecture/engine.md#core-protocols).
     var spec: StreamSpec {
         var spec = upstream.spec
         if let input {

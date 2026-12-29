@@ -132,7 +132,7 @@ final class Harness {
     }
 
     /// Waits until a seek restarted playback and its first frame is drawn: `.playing` alone may come before the draw, as
-    /// a queued frame counts as shown after `displayWaitLimit` (docs/architecture/engine.md#狀態機與-seek).
+    /// a queued frame counts as shown after `displayWaitLimit` (docs/architecture/engine.md#state-machine-and-seeking).
     /// - Parameter generation: The last generation drawn before the seek; `nil` if none was.
     func waitForRestart(after generation: UInt32?, _ condition: () -> Bool = { true }) async -> Bool {
         let restarted = {
@@ -371,7 +371,7 @@ struct PlaybackTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/audio.md#音訊圖: a loud 5.1 track, downmixed to 2.2× full scale by the decoder, is limited to
+    /// docs/architecture/audio.md#audio-graph: a loud 5.1 track, downmixed to 2.2× full scale by the decoder, is limited to
     /// full scale before the output rather than attenuated.
     @Test func loudSurroundDownmixStaysWithinFullScale() async throws {
         let harness = Harness(display: false, capturesAudio: true)
@@ -385,7 +385,7 @@ struct PlaybackTests {
         #expect(peak > 0.99, "Peak \(peak)")
     }
 
-    /// docs/architecture/player-api.md#commandproperty-系統: a file FFmpeg cannot open leaves the playing media alone.
+    /// docs/architecture/player-api.md#commands-and-properties: a file FFmpeg cannot open leaves the playing media alone.
     @Test func unopenableFileKeepsThePlayingMedia() async throws {
         let harness = Harness()
         try await harness.load("h264-video-only.mp4")

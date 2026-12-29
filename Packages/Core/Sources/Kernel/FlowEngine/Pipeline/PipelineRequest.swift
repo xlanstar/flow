@@ -105,7 +105,7 @@ struct SubtitleFactories: Sendable {
     var renderers: [any SubtitleRendererFactory]
 
     /// `display`: the runtime paired with the presenter (`DisplayOutput.runtime`), `nil` without one. A runtime without the `overlay` step draws no
-    /// subtitles, so there is no renderer (docs/architecture/rendering.md#runtime-介面).
+    /// subtitles, so there is no renderer (docs/architecture/rendering.md#runtime-interface).
     @MainActor
     init(_ store: ComponentStore, display: (any DisplayRuntime)?) {
         decoders = store.subtitleDecoderFactories
@@ -115,7 +115,7 @@ struct SubtitleFactories: Sendable {
 
 /// Which subtitle track a pipeline plays first.
 enum SubtitleTrackChoice: Sendable {
-    /// By `EngineConfiguration.subtitleLanguages`, then the default flag (docs/architecture/subtitles.md#軌道選擇).
+    /// By `EngineConfiguration.subtitleLanguages`, then the default flag (docs/architecture/subtitles.md#track-selection).
     case defaultTrack
     /// `sub.track` of the media opened again; `nil` plays none.
     case number(Int?)

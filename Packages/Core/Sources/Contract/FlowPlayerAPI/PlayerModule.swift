@@ -1,4 +1,4 @@
-/// A module in `modules.list` (docs/architecture/modules.md#啟用與停用).
+/// A module in `modules.list` (docs/architecture/modules.md#enabling-and-disabling).
 // Encodable only, for MCP, like `PlayerTrack`.
 public struct PlayerModule: Sendable, Equatable, Encodable {
     /// Stable id, as `modules.disabled` holds it.

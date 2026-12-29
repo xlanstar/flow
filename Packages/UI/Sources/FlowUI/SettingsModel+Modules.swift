@@ -1,6 +1,6 @@
 import FlowPlayerAPI
 
-// The Modules page: `modules.disabled` in settings.json (docs/architecture/modules.md#啟用與停用).
+// The Modules page: `modules.disabled` in settings.json (docs/architecture/modules.md#enabling-and-disabling).
 extension SettingsModel {
     /// Not in settings.json's `modules.disabled`; setting it writes the list, appending or removing only `id`.
     subscript(isModuleEnabled id: String) -> Bool {
@@ -11,7 +11,7 @@ extension SettingsModel {
         }
     }
 
-    /// A module was removed or updated while Flow runs; that takes a restart (docs/architecture/modules.md#外部模組).
+    /// A module was removed or updated while Flow runs; that takes a restart (docs/architecture/modules.md#external-modules).
     var needsRestart: Bool {
         player.value(of: .modulesList).contains(where: \.needsRestart)
     }

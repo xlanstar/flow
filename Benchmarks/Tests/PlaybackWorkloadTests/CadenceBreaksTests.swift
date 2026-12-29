@@ -1,7 +1,7 @@
 @testable import PlaybackWorkload
 import Testing
 
-/// `cadenceBreaks` (docs/benchmark.md#暫停首幀pacing): frames off the cadence the content has on the display.
+/// `cadenceBreaks` (docs/benchmark.md#pause-first-frame-and-pacing): frames off the cadence the content has on the display.
 struct CadenceBreaksTests {
     /// 23.976p on 60 Hz: 2.5 refreshes per frame, 3 and 2 in turn.
     static let film = (frame: UInt64(41_708_333), refresh: UInt64(16_666_666))

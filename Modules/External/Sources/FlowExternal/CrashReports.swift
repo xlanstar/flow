@@ -3,7 +3,7 @@ public import Foundation
 public import MetricKit
 
 /// MetricKit's reports of crashes in past runs, which it hands over once each, at some point after `start()`
-/// (docs/architecture/modules.md#復原).
+/// (docs/architecture/modules.md#recovery).
 public final class CrashReports: NSObject, MXMetricManagerSubscriber, Sendable {
     private let received: @Sendable (_ callStackTrees: [Data]) -> Void
 

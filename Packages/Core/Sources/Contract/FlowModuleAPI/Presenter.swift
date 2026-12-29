@@ -28,9 +28,9 @@ extension PresenterFactory {
 /// Drawable pixel format of the display target.
 public enum DisplayPixelFormat: String, Sendable, Hashable, CaseIterable {
     case bgra8Unorm
-    /// 10-bit for the compositor's tone mapping, which takes BGR order slowly (docs/architecture/rendering.md#輸出色彩).
+    /// 10-bit for the compositor's tone mapping, which takes BGR order slowly (docs/architecture/rendering.md#output-color).
     case rgb10a2Unorm
-    /// 10-bit the display scans out directly in full screen (docs/architecture/rendering.md#輸出色彩).
+    /// 10-bit the display scans out directly in full screen (docs/architecture/rendering.md#output-color).
     case bgr10a2Unorm
     case rgba16Float
 
@@ -108,7 +108,7 @@ public struct OutputColorSpace: Sendable, Equatable {
     public static let extendedLinearP3 = Self(.smpte432, .linear)
 }
 
-/// What a presenter can hand to the compositor (docs/architecture/rendering.md#輸出色彩); the Display Graph picks the
+/// What a presenter can hand to the compositor (docs/architecture/rendering.md#output-color); the Display Graph picks the
 /// drawable format, color, and who tone maps from it.
 public struct OutputCapability: Sendable, Equatable {
     /// Colors the drawable can be tagged with, which the compositor converts to the display; the Display Graph
@@ -156,7 +156,7 @@ public struct OutputCapability: Sendable, Equatable {
     }
 }
 
-/// Refresh rates in Hz for the display to run at, chosen by the core (docs/architecture/engine.md#時鐘與-av-同步).
+/// Refresh rates in Hz for the display to run at, chosen by the core (docs/architecture/engine.md#clock-and-av-sync).
 public struct FrameRateRange: Sendable, Equatable {
     public var minimum: Double
     public var maximum: Double
@@ -186,7 +186,7 @@ public protocol Presenter: AnyObject {
     /// the first `startVSync` and again whenever the choice changes.
     func setFrameRateRange(_ range: FrameRateRange)
     /// Main actor, once per new plan: after its pipeline is built and before it renders. Applies the plan's
-    /// drawable size, format, and color (docs/architecture/rendering.md#輸出色彩); must not change `target`. Drawables
+    /// drawable size, format, and color (docs/architecture/rendering.md#output-color); must not change `target`. Drawables
     /// follow only this, not the view: a pipeline skips one of another size or format.
     @MainActor func apply(_ output: DisplayPlan.Output)
 }

@@ -5,7 +5,7 @@ import FlowPlayerAPI
 import Foundation
 import Testing
 
-/// docs/settings.md#播放紀錄: each file remembers its adjustments and gets them back when it loads.
+/// docs/settings.md#playback-history: each file remembers its adjustments and gets them back when it loads.
 @MainActor
 struct FileOverrideTests {
     let engine = StubEngine()

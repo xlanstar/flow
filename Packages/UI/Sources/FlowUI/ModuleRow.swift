@@ -133,7 +133,7 @@ struct ModuleRow: View {
         }
     }
 
-    /// Kinds and failures are not translated, as component ids (docs/architecture/player-api.md#本地化).
+    /// Kinds and failures are not translated, as component ids (docs/architecture/player-api.md#localization).
     private func status(_ module: PlayerModule) -> LocalizedStringResource? {
         if let failure = module.failure {
             return .flowUI("Couldn’t start: \(failure)")

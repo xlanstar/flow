@@ -19,7 +19,7 @@ struct Candidates<Factory> {
     }
 }
 
-/// One component's choice and fallback (docs/architecture/engine.md#解碼策略): makes candidates in order until one
+/// One component's choice and fallback (docs/architecture/engine.md#decoding): makes candidates in order until one
 /// succeeds, skipping those that failed before, and keeps why each failed. A fallback reuses the selector of the first
 /// choice, so its error also lists the failures at load.
 struct ComponentSelector: Sendable {
@@ -146,7 +146,7 @@ extension ComponentSelector {
 
 /// The core's `MediaOpener`: first registered factory for the URL scheme that opens and connects it. One per demuxer;
 /// `cancel()` interrupts the connects of its opens and cancels the sources it returned that are still alive
-/// (docs/architecture/engine.md#中斷).
+/// (docs/architecture/engine.md#interruption).
 final class SchemeMediaOpener: MediaOpener {
     /// The sources of `open`, for `cancel()`.
     private struct Opens {
@@ -206,7 +206,7 @@ final class SchemeMediaOpener: MediaOpener {
     }
 
     /// The connected source and the ID of the factory that opened it. `cancellation` gets each source before it connects,
-    /// so a connect stalled on the network returns once cancelled (docs/architecture/engine.md#中斷).
+    /// so a connect stalled on the network returns once cancelled (docs/architecture/engine.md#interruption).
     func openSource(_ url: URL, cancellation: MediaCancellation?) throws(EngineError) -> (source: any MediaSource, id: String) {
         try openSource(url) { source in
             cancellation?.add(source)

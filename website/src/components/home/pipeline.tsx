@@ -34,7 +34,7 @@ import {
 } from "./pipeline-layout";
 import { useReveal } from "./reveal";
 
-/** docs/architecture.md#資料流, video only. Solid is implemented, outline is planned. */
+/** docs/architecture.md#data-flow, video only. Solid is implemented, outline is planned. */
 const stages = [
     { name: "Demuxer", detail: "FFmpeg", lane: "CPU", node: true },
     { name: "PacketQueue", detail: "packets", lane: "CPU", node: false },

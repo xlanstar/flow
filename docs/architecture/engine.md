@@ -1,428 +1,527 @@
-# 播放引擎
+# Playback engine
 
-> 執行緒與分級、核心協定、解碼策略、zero-copy、時鐘與 A/V 同步、狀態機與 Seek、Presenter、縮圖。總覽見 [`architecture.md`](../architecture.md)。
+> Threads and their classes, core protocols, decoding, zero-copy, clock and A/V sync, state machine and seeking, presenter, and thumbnails. See [`architecture.md`](../architecture.md) for the overview.
 
-## 執行緒模型
+## Thread model
 
-執行緒由 `FlowEngine` 建立與擁有；模組方法只在下表指定的執行緒被呼叫。
+`FlowEngine` creates and owns the threads. Module methods are called only on the threads listed here.
 
-| 執行緒（名稱）                      | QoS／優先權                           | 職責                                                                                                   |
-| ----------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Demux（`Flow.Demux`）               | userInitiated                         | `DemuxWorker`：經 `PacketSource` 呼叫 `Demuxer.readPacket`，由 `PacketRouter` 寫入各軌的 `PacketQueue` |
-| Video decode（`Flow.VideoDecode`）  | userInitiated                         | 呼叫 `VideoDecoder.decode`；VT 等非同步解碼器由其 callback 寫入 `FrameSink`                            |
-| Audio decode（`Flow.AudioDecode`）  | userInteractive                       | 解碼並重取樣到輸出格式，經 `PCMSink` 寫入 `PCMBuffer`；限制峰值（見[音訊圖](audio.md#音訊圖)）並量測響度（見[響度正規化](audio.md#響度正規化)） |
-| Audio render（Core Audio IO 執行緒） | 即時                                  | `AudioOutput` 向核心的 `AudioRenderSource` 拉樣本；核心讀 `PCMBuffer`（`display-resample` 時經 `PCMResampler` 微調速度）、套用音量與響度增益，把聽到的時間交給 `SyncController`，**禁止上鎖與配置記憶體** |
-| Subtitle（`Flow.Subtitle`）         | userInitiated                         | 只在啟用字幕軌時建立：呼叫 `SubtitleDecoder.decode`，依事件與時鐘預先呼叫 `SubtitleRenderer.render`，寫入 overlay 佇列（見[字幕](subtitles.md#subtitle-執行緒)） |
-| Render（`Flow.Render`）             | userInteractive，`CAMetalDisplayLink` | 選幀與 overlay、呼叫 `DisplayPipeline.render`；無音訊驅動時啟動停住的時鐘                              |
-| Audio control（`Flow.AudioControl`） | userInitiated，序列 `DispatchQueue`    | 控制平面：呼叫 `AudioOutput` 的 `start`、`stop`、`updateFormat`（見下方「音訊裝置控制」）      |
-| Thumbnail（`Flow.Thumbnail`）       | utility，序列 `DispatchQueue`          | 縮圖 pipeline 的讀檔、解碼與繪製（見[縮圖](#縮圖)）；不屬資料平面，可阻塞                          |
-| Frame Graph（Swift task）            | userInitiated                         | 只在有 Frame Graph 時：依 PTS 順序 pull 各段，經落點寫入 `FrameQueue`；不屬熱路徑，可使用 Swift Concurrency；`makeSegment` 與段的 `reset` 在 GCD global queue（見 [Frame Graph](rendering.md#frame-graph)） |
+| Thread (name) | QoS / priority | Work |
+| --- | --- | --- |
+| Demux (`Flow.Demux`) | userInitiated | `DemuxWorker` calls `Demuxer.readPacket` through `PacketSource`; `PacketRouter` writes each track's `PacketQueue` |
+| Video decode (`Flow.VideoDecode`) | userInitiated | Calls `VideoDecoder.decode`; an asynchronous decoder such as VideoToolbox writes the `FrameSink` from its callback |
+| Audio decode (`Flow.AudioDecode`) | userInteractive | Decodes and resamples to the output format, limits peaks (see [Audio graph](audio.md#audio-graph)), measures loudness (see [Loudness normalization](audio.md#loudness-normalization)), and writes the `PCMBuffer` through `PCMSink` |
+| Audio render (Core Audio IO thread) | real time | `AudioOutput` pulls samples from the core's `AudioRenderSource`. The core reads the `PCMBuffer`, adjusts the speed through `PCMResampler` under `display-resample`, applies volume and loudness gain, and reports the time heard to `SyncController`. **No locks, no allocation** |
+| Subtitle (`Flow.Subtitle`) | userInitiated | Exists only while a subtitle track plays: calls `SubtitleDecoder.decode`, renders ahead with `SubtitleRenderer.render`, and writes the overlay queue (see [Subtitle thread](subtitles.md#subtitle-thread)) |
+| Render (`Flow.Render`) | userInteractive, run loop with `CAMetalDisplayLink` | Selects the frame and overlay, calls `DisplayPipeline.render`, and starts a stopped clock when no audio drives it |
+| Audio control (`Flow.AudioControl`) | userInitiated, serial `DispatchQueue` | Control plane: `AudioOutput.start`, `stop`, and `updateFormat` (see "Audio device control" below) |
+| Thumbnail (`Flow.Thumbnail`) | utility, serial `DispatchQueue` | Reads, decodes, and draws [thumbnails](#thumbnails). Not part of the data plane, so it may block |
+| Frame Graph (Swift tasks) | userInitiated | Exists only with a Frame Graph: pulls the segments in PTS order and writes the `FrameQueue` through the landing filter. Not a hot path, so Swift Concurrency is fine. `makeSegment` and a segment's `reset` run on a GCD global queue (see [Frame Graph](rendering.md#frame-graph)) |
 
-資料平面元件之間以核心提供的**單一生產者／單一消費者 lock-free ring buffer** 溝通。跨平面不用事件串流：資料平面把各世代的進度（首幀入列、全部入列、已顯示、已播完）寫入 `PlaybackAtomics` 的原子欄位，控制平面的 `PlaybackMonitor` 只在載入、seek、[逐幀](#逐幀)等待或播放中輪詢（`MediaPipeline.progress()` 一次讀出當前世代的進度），不寫時鐘；致命錯誤、解碼器重設、音訊輸出的格式變更與字幕解碼錯誤以 `Task { @MainActor }` 回報控制平面（只在 `PlayerSession.request(for:route:ticket:)` 交給 `PipelineRequest.onEvent` 的 closure 建立；各元件出錯後停止處理，每次只回報一次；重設後該世代不再解碼），顯示目標變化經 `PresenterBridge` 以 `Task { @MainActor }` 回呼；統計為原子計數器（`PlaybackStatistics`）。
+**Between threads.** Data-plane threads exchange items only through the core's lock-free [SPSC ring buffers](#spsc-ring-buffer).
 
-控制平面在 main actor（音訊裝置啟停除外，見下方「音訊裝置控制」），各元件單一擁有者：
+**Data plane to control plane.** There is no event stream:
 
-| 元件 | 職責 |
+- Progress of each generation (first frame queued, all frames queued, displayed, played out) is stored in atomics in `PlaybackAtomics`. `PlaybackMonitor` polls it through `MediaPipeline.progress()`, only during a load, a seek, a waiting [frame step](#frame-stepping), or playback. It never writes the clock.
+- Fatal errors, decoder resets, audio output format changes, subtitle decoder errors, and Frame Graph rebuilds are reported with `Task { @MainActor }`. The only place that creates it is the closure `PlayerSession.request(for:subtitleTrack:route:ticket:)` passes as `PipelineRequest.onEvent`. A failed component stops working and reports once. After a reset the decoder gets no more packets of that generation.
+- Display target changes arrive through `PresenterBridge`, also with `Task { @MainActor }`.
+- Statistics are atomic counters (`PlaybackStatistics`).
+
+**Control plane.** It runs on the main actor, except for starting and stopping the audio device. Each component has one owner:
+
+| Component | Responsibility |
 | --- | --- |
-| `PlayerSession` | Command／Property 對應到狀態機與錯誤處理；組合下列元件 |
-| `LoadCoordinator` | `load` 的階段（opening、building、binding、loaded），較新的 `load` 或 `stop` 在任一階段取代它，opening、building 中被取代時取消其媒體（見[中斷](#中斷)）；資料平面的回報依建立 pipeline 的 load 轉送，建立與綁定顯示期間暫存到載入完成；`load` 先等進行中的 attach，building 先以 `DisplayOutput.prepare` 決定 presenter 與 runtime |
-| `PipelineEventPolicy` | 資料平面回報的處理：demuxer 錯誤使播放失敗，解碼器錯誤換用下一個、重設沿用，音訊輸出格式變更重建音訊解碼器，passthrough 的條件改變時換音訊輸出（見 [Passthrough](audio.md#passthrough)），之後重新解碼；字幕解碼錯誤關閉字幕、不重新解碼（見[解碼策略](#解碼策略)） |
-| `MediaPipelineBuilder` | 在背景開啟媒體、選軌，建立佇列與元件；縮圖共用開啟與選軌 |
-| `MediaPipeline` | 一個媒體的 generation、時鐘與播放控制：seek、播放與暫停、速率與音量、進度快照 |
-| `SyncController` | 一個媒體的 `PlaybackClock` 的唯一寫入者：控制平面停住、暫停、改速率，各世代的 `ClockDriver` 起播與推進（見[時鐘與 A/V 同步](#時鐘與-av-同步)） |
-| `DemuxStage`、`VideoTrackPlayback`、`AudioTrackPlayback`、`SubtitlePlayback` | 各擁有一條資料平面執行緒與其 worker，以 `PipelineStage`（`start`、`requestStop`、`join`）由 `MediaPipeline` 啟動與停止；各軌另擁有格式、已試過的元件（`ComponentSelector`）與換用，音訊另擁有輸出；有 Frame Graph 時 `VideoTrackPlayback` 另擁有 `FrameGraphStage`（以 task 代替執行緒），`render.frame-nodes` 改變時由 `VideoPathFactory` 換用路徑 |
-| `PipelineCommandQueue` | 一個媒體的解碼器換用、音訊格式變更、音訊輸出更換、字幕切換與 Frame Graph 的重建，一次一個依序執行 |
-| `DisplayOutput`、`DisplayBinding` | Render 執行緒、presenter 與 runtime 的配對（`DisplayRoute`），各媒體的 `RenderLoop`、Display Graph（見[渲染](rendering.md#執行緒與元件)） |
-| `PlaybackMonitor` | 輪詢進度快照，以 `RestartTracker` 依進度與時間判定起播（`playbackRestart`）與 EOF，`load`、`seek` 的 signpost 到起播為止；起播、EOF 與位置由觀察者處理，往前逐幀等待中也輪詢以發布位置 |
+| `PlayerSession` | Maps Commands and Properties to the state machine, handles errors, and composes the components below |
+| `LoadCoordinator` | The phases of `load`: opening, building, binding, loaded. A newer `load` or a `stop` supersedes it in any phase, and cancels its media while opening or building (see [Interruption](#interruption)). Routes data-plane events to the load that built the pipeline and holds them until that load finishes. A `load` first waits for an attach in progress; before building, `DisplayOutput.prepare` chooses the presenter and runtime |
+| `PipelineEventPolicy` | What a data-plane event does (see [Decoding](#decoding)): a demuxer error fails playback, a decoder error switches to the next decoder, a reset keeps it. An output format change renews the audio decoder, and a change of the passthrough conditions replaces the output (see [Passthrough](audio.md#passthrough)). Decoding then starts again from the position. A subtitle decoder error only turns subtitles off |
+| `MediaPipelineBuilder` | Opens the media, chooses tracks, and creates queues and components in the background. Thumbnails share the opening and track choice |
+| `MediaPipeline` | One media's generation, clock, and playback control: seek, play and pause, rate and volume, progress snapshot |
+| `SyncController` | The only writer of one media's `PlaybackClock` (see [Clock and A/V sync](#clock-and-av-sync)) |
+| `DemuxStage`, `VideoTrackPlayback`, `AudioTrackPlayback`, `SubtitlePlayback` | Each owns one data-plane thread and its worker. `MediaPipeline` starts and stops them as `PipelineStage`s (`start`, `requestStop`, `join`). Tracks also own their format, the components tried (`ComponentSelector`), and the switch to another; audio also owns its output. With a Frame Graph, `VideoTrackPlayback` also owns a `FrameGraphStage` (tasks instead of a thread); `VideoPathFactory` makes another path when `render.frame-nodes` needs one |
+| `PipelineCommandQueue` | Runs decoder switches, audio format changes, output replacement, subtitle switches, and Frame Graph rebuilds of one media, one at a time and in order |
+| `DisplayOutput`, `DisplayBinding` | The Render thread, the presenter and runtime pair (`DisplayRoute`), and each media's `RenderLoop` and Display Graph (see [Threads and components](rendering.md#threads-and-components)) |
+| `PlaybackMonitor` | Polls progress. `RestartTracker` decides from progress and time when playback restarts (`playbackRestart`) and ends. The `load` and `seek` signposts last until the restart; observers handle the restart, the end, and the position |
 
-main actor 與 cooperative pool 不得阻塞於 I/O 或 IPC：會阻塞的模組呼叫（開啟來源與 demuxer、元件的 `make`、`support` 查詢）以 `offPool` 在 GCD global queue 執行；cooperative pool 每核只有一條執行緒，少核的機器上幾個呼叫阻塞就沒有 task 能執行。`AudioOutput` 的啟停見下。
+**No blocking on the main actor or the cooperative pool.** Module calls that may block (opening a source or demuxer, a component's `make`, `support` queries) run on a GCD global queue through `offPool`. The cooperative pool has one thread per core, so on a Mac with few cores a handful of blocked calls would stop every task.
 
-**音訊裝置控制**：`AudioOutput` 的 `start`、`stop`、`updateFormat` 會阻塞於裝置 IPC（藍牙耳機 `start` 150–310 ms），由 `AudioOutputControl` 在 `Flow.AudioControl` 一次一個呼叫。不用 actor：阻塞會佔住 cooperative pool。
+**Audio device control.** `AudioOutput.start`, `stop`, and `updateFormat` block on device IPC (`start` takes 150-310 ms on Bluetooth headphones), so `AudioOutputControl` calls them one at a time on `Flow.AudioControl`. It is not an actor, because blocking would hold a cooperative pool thread.
 
-- 控制平面只寫期望狀態（是否播放、是否因換格式保持停止）並立即返回；佇列每次依最新期望調整裝置，慢的 `start` 期間連按播放／暫停最多再多一次轉換。`start` 失敗時等下一次請求再試。
-- `SyncController` 在控制平面同步更新 `playing` 與時鐘：暫停時 renderer 已輸出靜音、不動時鐘，裝置晚點停止只延後釋放 IO 資源；播放時時鐘本由首批音訊啟動。
-- `setRate`、`flush` 由 main actor 直接呼叫，與讀 `format` 同樣不等啟停。
-- 換格式時輸出保持停止，直到 renderer 換上新格式的 ring；卸載 pipeline 前等裝置停止。
+- The control plane sets only the desired state (playing, or kept stopped for a format change) and returns at once. The queue moves the device to the latest desired state, so presses of play and pause during a slow `start` cost at most one more transition. A failed `start` waits for the next request.
+- `SyncController` updates `playing` and the clock synchronously. While paused, the renderer outputs silence and leaves the clock alone, so stopping the device late only delays releasing IO resources. On play, the first audio samples start the clock anyway.
+- `setRate` and `flush` are called directly on the main actor. Like reading `format`, they do not wait for a start or stop.
+- During a format change the output stays stopped until the renderer has the new format's ring. A pipeline is released only after the device stopped.
 
-### 批次喚醒
+### Batched wakeups
 
-佇列到高水位後，生產端睡到消費端把它降到低水位，才一次補回高水位（`EngineConfiguration` 的 `videoFrameLowWater`、`packetLowWater`、`audioLowWater`、`overlayLowWater`）。各執行緒與 `VTDecoderXPCService` 因此每批醒一次，而非每幀或每個 packet 一次。
+Once a queue reaches its high water, the producer sleeps until the consumer takes it down to the low water, then refills it in one burst (`videoFrameLowWater`, `packetLowWater`, `audioLowWater`, `overlayLowWater` in `EngineConfiguration`). Threads and `VTDecoderXPCService` therefore wake once per batch, not once per frame or packet.
 
-- 佇列決定何時喚醒誰：`PacketQueue`、`FrameQueue`、`OverlayQueue` 與 `PCMBuffer` 的標記都是 `WakingRing`（`SPSCRing` 加兩端的 `Wakeup`），`PCMBuffer` 的樣本依同一規則（`RefillWakeup`）：
-    - push 使 ring 由空轉為非空時喚醒消費端；由 display link 或音訊回呼驅動的 Render、Audio render 執行緒不需喚醒（`NoWakeup`，泛型參數，push 不多做任何事）。
-    - 取出後剩餘量 ≤ 低水位時喚醒生產端。生產端在佇列滿時等待者（`PacketQueue`、`PCMBuffer` 的標記）取出前已滿也喚醒：Demux 執行緒在任一軌的 ring 滿時等待，一有空位就繼續讀，另一軌不因交錯差而耗盡；其餘佇列滿了只是一批結束，仍等到低水位。
-- 有 Frame Graph 時 Video decode 執行緒寫入根佇列（`RootFrameQueue`），第一段取到低水位時喚醒它；寫入 `FrameQueue` 的是 Frame Graph 的 task，它補到預讀深度，Render 執行緒取到預讀深度減一批（`videoFrameHighWater − videoFrameLowWater`）時以 `TaskWakeup` resume 它、不喚醒 Video decode 執行緒；播放中加入第一個或移除最後一個節點時，`FrameQueue` 隨之切換喚醒的對象（見 [Frame Graph](rendering.md#frame-graph)）。
-- 其他喚醒：`VideoFrameSink` 丟棄舊世代的幀、`SeekLandingFilter` 暫存落點前的幀（exact seek 與[逐幀](#逐幀)）時喚醒 Video decode 執行緒，`framesInFlightDidDecrease` 只在 `FrameQueue` ≤ 低水位時喚醒（重排序暫留的幀不白醒）；Render 執行緒依顯示時間（`refillAt`）喚醒 Subtitle 執行緒，Subtitle 執行緒以 `RunLoopWakeup` 喚醒暫停中的 Render 執行緒（見[字幕](subtitles.md#overlay-佇列)）。
-- 生產端只決定要不要補：Video decode、Audio decode 的遲滯由 `Refill` 實作，只由生產端執行緒讀寫；Demux 執行緒補到 `packetReadahead`，Subtitle 執行緒繪製到 `overlayLookahead` 或佇列滿。
-- 消耗 packet 的 Video decode、Audio decode、Subtitle 執行緒共用 `PacketConsumerLoop`（以各自的 stage 為泛型參數）：停止與暫停、等待、世代同步、丟棄舊世代的 packet（stage 不接收 packet 時也丟棄排在前面的，如暫停的 Audio decode，否則 seek 後 ring 滿了會使 Demux 執行緒停止）、失敗只回報一次，之後 stage 仍接受的 packet 取出即丟（Audio decode、Subtitle 如此，不卡住 Demux）；stage 決定何時取 packet、如何解碼，以及 packet 以外的工作（寫入結束標記、預先繪製字幕）。
-- `PlayerSession` 建立時以 `EngineConfiguration.violations` 驗證水位；`MediaPipelineBuilder` 與 `SubtitleSetup` 把它們交給佇列，字幕的 packet ring 低水位為 0。
+Queues decide who to wake. `PacketQueue`, `FrameQueue`, `OverlayQueue`, and the marks of `PCMBuffer` are `WakingRing`s (an `SPSCRing` with a `Wakeup` at either end); PCM samples follow the same rule through `RefillWakeup`:
 
-### 幀數預算
+- **Push** wakes the consumer when the ring goes from empty to non-empty. The Render and Audio render threads are driven by the display link and the audio callback, so their rings use `NoWakeup`, a type parameter that costs nothing.
+- **Take** wakes the producer when what remains is at or below the low water. If the producer waits on a full ring (`PacketQueue`, the `PCMBuffer` marks), taking from a full ring wakes it too. The Demux thread waits when any track's ring is full and reads on as soon as there is room, so badly interleaved files do not starve the other track. For the other queues, full just ends a batch.
 
-`FrameQueue` 的容量與解碼器 surface 的上限由核心（`VideoFrameBudget`）統一計算，解碼器只加上自己內部的需求。預算分成兩部分：最後一個佇列到顯示（`display`）決定 `FrameQueue` 的容量；解碼器到第一個佇列（`decoderHeldFrames`）是從第一個佇列起持有的幀，即交給解碼器的 `heldFrames`。沒有 Frame Graph 時解碼器直接寫入 `FrameQueue`，第一個與最後一個佇列都是它，故 `decoderHeldFrames` 等於 `display` 從佇列起持有的幀。
+With a Frame Graph:
 
-- **解碼延遲**：`VideoDecoder.outputDelay` 是呼叫返回後、`framesInFlight` 之外仍暫留的幀數上限（重排序、frame thread），之後任一次 `decode` 或 `drain` 都可能一次送出；make 後固定，上限為 `VideoDecoderLimits.maxOutputDelay`（24：H.264／HEVC 重排序 16 加 frame thread 8），超過者視同建立失敗、改用下一個。VideoToolbox 為 `FrameReorder` 的 reorder depth；軟解為 frame thread 數減 1 加編碼的重排序上限。
-- **佇列**：呼叫前佇列低於高水位，一次呼叫最多送出一幀加全部暫留的幀，落點（`SeekLandingFilter`）另暫存一幀，故 `FrameQueue` 最多 `videoFrameHighWater + maxOutputDelay + 1` 幀，容量取不小於它的 2 的冪（預設 32 格），任何突發都不溢出（`framesOverflowed` 僅為防呆）。以上限而非當下解碼器的延遲計算：佇列在載入時建立、由 Render 執行緒讀取，換用的解碼器延遲可能較長。
-- **不分批送出**：解碼中的一次呼叫同樣可能送出全部暫留的幀（如 IDR 結束前一個 epoch 的重排序、HEVC 的 bumping），`drain` 分批只解決 EOF；逐幀背壓則須每個解碼器暫存推不出的幀。佇列格只是 `VideoFrame`，surface 本就由解碼器或佇列持有，加大容量不多佔像素記憶體。
-- **Surface**：`VideoDecoderFactory.make` 的 `heldFrames`（`decoderHeldFrames`）是核心同時持有的幀：佇列的上述上限、runtime 的 `maxFramesInFlight`（GPU 未完成，`FlowMetal` 為 3）與顯示中的一幀；縮圖為 `ThumbnailSink` 的 4 格。有固定 pool 的解碼器以它加自己的參考幀與解碼中的幀為上限（見[軟解](#解碼策略)）；VideoToolbox 自管 pool，不使用它，`VideoDecoder.usesHeldFrames` 為 `false`。
-- **Frame Graph**：第一個佇列是根佇列（`videoFrameHighWater + maxOutputDelay` 幀，容量取 2 的冪）；`FrameQueue` 由 Frame Graph 的 task 每次寫入一幀，至多預讀 `maxPrereadFrames`（63）幀加落點暫存的一幀，載入時即取兩種寫入者所需較大的容量（預設 64 格，格中只是 `VideoFrame`），之後加入節點也不重建。`VideoFrameBudget` 自最後一段往前逐段推算各段的 `maxHeldFrames`：最後一段為上述 64 幀加 `maxFramesInFlight` 與顯示中的一幀（pool 的上限，實際持有的幀由預讀深度決定，見 [Frame Graph](rendering.md#frame-graph)），其他段為下一段的上限、`heldInputFrames` 與其 `next()` 中的一幀之和（段可把輸入幀直接當輸出）；`decoderHeldFrames` 為根佇列加第一段的上述和；`render.frame-nodes` 或顯示 runtime 改變後它大於目前解碼器的 `heldFrames`、且解碼器的 `usesHeldFrames` 為 `true` 時換用解碼器。
+- The Video decode thread writes the root queue (`RootFrameQueue`), and the first segment wakes it at the low water.
+- The Frame Graph's task writes the `FrameQueue` up to its read-ahead depth. The Render thread resumes that task through `TaskWakeup` once the queue is one batch below that depth (`videoFrameHighWater - videoFrameLowWater`), and does not wake the Video decode thread.
+- Adding the first node or removing the last during playback switches which producer the `FrameQueue` wakes (see [Frame Graph](rendering.md#frame-graph)).
 
-### 執行緒分級
+Other wakeups:
 
-資料平面一律跑在 `Thread` 或系統執行緒（Core Audio IO、display link），彼此以 [SPSC ring buffer](#spsc-ring-buffer) 溝通，不用 Swift Concurrency 與 GCD（[ADR 6](../architecture.md#架構決策)）。限制依執行緒分級；規則與量測衝突時以量測為準並更新本節。
+- `VideoFrameSink` wakes the Video decode thread when it drops a frame of an old generation, and `SeekLandingFilter` when it holds back a frame before the landing point. `framesInFlightDidDecrease` wakes it only while the `FrameQueue` is at or below the low water, so frames held for reordering cause no useless wakeups.
+- The Render thread wakes the Subtitle thread by display time (`refillAt`). The Subtitle thread wakes a paused Render thread through `RunLoopWakeup` (see [Overlay queue](subtitles.md#overlay-queue)).
 
-| 分級   | 執行緒                            | 理由                                                                 |
-| ------ | --------------------------------- | -------------------------------------------------------------------- |
-| 硬即時 | Audio render                      | 錯過期限即爆音                                                       |
-| 軟即時 | Render                            | 每個 vsync 預算固定，錯過即丟幀                                      |
-| 吞吐   | Demux、Video decode、Audio decode、Subtitle | 佇列深度吸收延遲；FFmpeg、VideoToolbox 每次呼叫內部都會配置、上鎖與阻塞 |
+Producers decide only whether to refill. Video decode and Audio decode use `Refill` for the hysteresis, read and written only by the producer thread. The Demux thread fills to `packetReadahead`. The Subtitle thread renders to `overlayLookahead` or until its queue is full.
 
-| 行為                               | 硬即時                          | 軟即時                                | 吞吐                                              |
-| ---------------------------------- | ------------------------------- | ------------------------------------- | ------------------------------------------------- |
-| `await`、`Task {}`、GCD            | 禁止                            | 禁止                                  | 禁止；例外：致命錯誤與解碼器重設的回報（見[執行緒模型](#執行緒模型)） |
-| Flow 程式碼上鎖                    | 禁止                            | 禁止                                  | 禁止                                              |
-| Flow 程式碼配置記憶體              | 禁止                            | 禁止                                  | 避免；能預先配置的都預先配置                      |
-| 內部會配置或上鎖的函式庫、系統 API | 禁止                            | 允許（Metal、CoreVideo）              | 允許（FFmpeg、VideoToolbox、CoreMedia）           |
-| 阻塞（I/O、IPC、等待）             | 禁止                            | 禁止，含等 GPU 完成與 `nextDrawable`  | 允許，但控制平面須能中斷（見[中斷](#中斷)）        |
-| Log 與 signpost                    | 禁止，含 signpost               | `Logger`、`FlowSignpost.begin`／`end` | `Logger`、`FlowSignpost.begin`／`end`             |
-| 釋放物件的最後一個參照             | 禁止（觸發 `deinit`／`free`）   | C 函式庫物件禁止；CoreVideo 物件允許  | 允許                                              |
+Video decode, Audio decode, and Subtitle share `PacketConsumerLoop`, generic over their stage. It handles stop and halt, waiting, generation sync, dropping stale packets, and reporting a failure once. Two rules keep the Demux thread from stalling on a full ring:
 
-- 規則適用於生命週期的處理階段（`readPacket`、`decode`、`render` 等）；Flow 擁有的物件在建立時（`Factory.make` 或 `init`）配置。
-- Audio render 執行緒不持有參照：`AudioSourceProxy` 以不保活的參照讀 renderer，擁有權在控制平面，只在輸出停止時換用（`OutputStopped`）。Render 執行緒釋放換下的 `VideoFrame` 與 `OverlayFrame`（`CVPixelBuffer` 回到解碼器或 renderer 的 pool），`DisplayPipeline` 也在此換新或解除綁定時釋放（見[生命週期契約](#核心協定)）。
-- Callback 依所在執行緒分級，且一律不得阻塞：VideoToolbox output callback 阻塞會卡住解碼器。
-- 各執行緒的細則見[解碼策略](#解碼策略)、[Render 執行緒](rendering.md#執行緒與元件)、[Audio render](audio.md#render)、[C 函式庫](packages.md#c-函式庫)。
+- Stale packets are dropped even while the stage takes none, as Audio decode does while paused.
+- After a failure, packets the stage still admits (Audio decode, Subtitle) are taken and dropped.
 
-**常見違規**（硬即時、軟即時禁止，吞吐避免）：
+`PlayerSession` checks the water levels at creation through `EngineConfiguration.violations`. The subtitle packet ring's low water is 0.
 
-| 寫法                                                       | 原因                      | 改用                                     |
-| ---------------------------------------------------------- | ------------------------- | ---------------------------------------- |
-| `Mutex`、`NSLock`、`os_unfair_lock`、切到 `@MainActor`     | 優先權反轉                | `Atomic` + SPSC ring buffer              |
-| 建立 class 實例、捕捉變數的 escaping closure               | 堆積配置                  | 在 `Factory.make` 或 `init` 預先配置並重用 |
-| `Array`／`Data`／`String` 成長、字串插值、寫入共享 `Array` | 配置或 copy-on-write 複製 | 預先配置的 `UnsafeMutableBufferPointer`  |
-| 超過 3 個 word 的值存入 `any P`                            | existential box 配置      | 具體型別或泛型                           |
-| 以 throw 表達 EAGAIN、EOF 等正常狀態                       | 配置 error 實例           | 回傳值；只對錯誤 throw                   |
-| `print`、`String(format:)`                                 | 配置與 I/O                | `Logger`、`FlowSignpost`                 |
+### Frame budget
 
-**驗證**（Instruments）：
+`VideoFrameBudget` computes the `FrameQueue` capacity and the frames a decoder's surfaces must cover; the decoder adds only its internal needs. `display` covers the last queue to the display and sets the `FrameQueue` capacity. `decoderHeldFrames` covers everything from the first queue on and is the `heldFrames` given to the decoder. Without a Frame Graph both queues are the `FrameQueue`.
 
-- Allocations 依執行緒篩選：穩態播放時 Audio render 執行緒完全不配置，Render 執行緒沒有來自 Flow 程式碼的配置；吞吐執行緒每個 packet 的配置次數對照 baseline 保持穩定（自動量測見[記憶體](../benchmark.md#記憶體)）。
-- System Trace：Audio render callback 無上鎖與阻塞，Render 執行緒無阻塞與優先權反轉；吞吐執行緒的阻塞只來自 I/O 或函式庫，且可中斷。
+- **Decoder delay**: `VideoDecoder.outputDelay` is the most frames a decoder keeps after a call returns, besides `framesInFlight` (reordering, frame threads). Any later `decode` or `drain` may output them all at once. It is fixed after `make`. A decoder above `VideoDecoderLimits.maxOutputDelay` (24: 16 for H.264/HEVC reordering plus 8 for frame threads) counts as failed, and the next one is tried.
+- **Queue**: before a call the queue is below the high water; a call outputs at most one frame plus every delayed frame, and `SeekLandingFilter` holds one more. The `FrameQueue` therefore holds at most `videoFrameHighWater + maxOutputDelay + 1` frames, rounded up to a power of two (32 with the defaults), and no burst overflows it. `framesOverflowed` is only a safeguard. The bound is the limit, not the current decoder's delay, because the queue is made at load and a decoder switched to later may delay more.
+- **No split output**: a normal decode call can also output every delayed frame (an IDR ends the previous epoch, HEVC bumping), so splitting `drain` would not help, and per-frame backpressure would make every decoder buffer what it cannot push. Queue slots hold only a `VideoFrame`; surfaces belong to the decoder or the queue anyway, so a larger capacity costs no pixel memory.
+- **Surfaces**: `heldFrames` is what the core holds at once: the queued frames above, the runtime's `maxFramesInFlight` (3 in `FlowMetal`), and the frame on screen. For thumbnails it is the 4 slots of `ThumbnailSink`. A decoder with a fixed pool adds its reference frames and frames being decoded. VideoToolbox manages its own pool, ignores `heldFrames`, and returns `false` from `usesHeldFrames`.
+- **With a Frame Graph**:
+    - The root queue holds `videoFrameHighWater + maxOutputDelay` frames, rounded up to a power of two.
+    - The `FrameQueue` holds at most `maxPrereadFrames` (63) frames plus the one held back by the landing. At load it takes the larger capacity of either writer (64 with the defaults), so nodes added later need no new queue.
+    - `maxHeldFrames` of each segment is computed from the last to the first. The last gets those 64 frames plus `maxFramesInFlight` and the frame on screen. Any other gets the next segment's limit plus its `heldInputFrames` plus one frame inside its `next()`, since a segment may pass input frames through as output. These are pool limits; the read-ahead depth decides what is really held.
+    - `decoderHeldFrames` is the root queue plus the same sum for the first segment. When `render.frame-nodes` or the display runtime changes and it exceeds the current decoder's `heldFrames`, the decoder is replaced if its `usesHeldFrames` is `true`.
 
-#### 中斷
+### Thread classes
 
-讀取可能卡在 I/O（如網路斷線），停止與換檔不能等它返回。`MediaSource.cancel()` 與 `Demuxer.cancel()` 可在任何執行緒呼叫，使進行中的 `connect`、`read`、`readPacket`、`seek` 盡快返回、之後的呼叫一律拋錯，且不可復原；預設不做任何事，供不會長時間阻塞者使用。兩者都取消時先取消 demuxer：來源中斷的讀取才不會被當成串流結尾。
+The data plane runs only on `Thread`s and system threads (Core Audio IO, display link). It uses SPSC ring buffers, not Swift Concurrency or GCD ([ADR 6](../architecture.md#decisions)). When a rule conflicts with a measurement, the measurement wins and this section is updated.
 
-- **開啟來源**：分兩階段。`MediaSourceFactory.open` 不做會卡住的 I/O（如網路請求），核心（`SchemeMediaOpener`）先把來源交給該次的 `MediaCancellation`，再呼叫 `MediaSource.connect()`：卡住的 I/O 從這裡開始，取消即返回；`connect` 失敗時換下一個 factory。`isSeekable`、`length` 在 `connect` 之後才有效；不需連線的來源（`FileSource`）沿用預設、不做任何事。
+| Class | Threads | Why |
+| --- | --- | --- |
+| Hard real-time | Audio render | A missed deadline is an audible glitch |
+| Soft real-time | Render | Each vsync has a fixed budget; missing it drops a frame |
+| Throughput | Demux, Video decode, Audio decode, Subtitle | Queue depth absorbs latency; FFmpeg and VideoToolbox allocate, lock, and block inside each call |
 
-- **另開的來源**：demuxer 經 `MediaOpener` 開啟的來源（如 HLS 的 playlist 與 segment）由核心的 `SchemeMediaOpener` 連線。`MediaOpener.cancel()` 中斷連線中的來源、取消它開啟且仍在使用的來源（弱參照），之後的開啟拋 `CancellationError`，demuxer 即如同被取消。demuxer 建立期間（`make`）由載入或縮圖的 `MediaCancellation` 取消它，之後由 demuxer 的 `cancel()` 呼叫。
-- **Demux**：`DemuxWorker` 分為 `PacketSource`（demuxer 與其來源）與 `PacketRouter`（軌道到 ring、結束標記、字幕槽、重讀的過濾）；`DemuxStage.requestStop` 取消 `PacketSource`，之後讀取拋出的錯誤不回報。
-- **載入**：`OpenedMedia` 保留來源與 demuxer；每次 `load` 的 `MediaCancellation` 記下正在開啟（含連線中）的來源、交給 demuxer 的 `MediaOpener` 與 demuxer（在取消之後才加入者立即取消），opening、building 中被較新的 `load` 或 `stop` 取代時取消；建好的 pipeline 改由 `requestStop` 取消。
-- **縮圖**：`ThumbnailWorker.cancel()` 取消其來源（含連線中）、`MediaOpener` 與 demuxer，釋放 worker 前呼叫。
-- **實作**：`FFmpegDemuxer` 設 `AVIOInterruptCB`，`MediaSourceIO` 在每次讀取前檢查，取消後 libavformat 回報的結尾改拋錯；`FileSource` 進行中的 `pread` 無法中斷，之後的讀取拋錯。
+| Action | Hard real-time | Soft real-time | Throughput |
+| --- | --- | --- | --- |
+| `await`, `Task {}`, GCD | Forbidden | Forbidden | Forbidden, except reporting the events listed in [Thread model](#thread-model) |
+| Locks in Flow code | Forbidden | Forbidden | Forbidden |
+| Allocation in Flow code | Forbidden | Forbidden | Avoid; preallocate whatever can be |
+| Libraries and system APIs that allocate or lock inside | Forbidden | Allowed (Metal, CoreVideo) | Allowed (FFmpeg, VideoToolbox, CoreMedia) |
+| Blocking (I/O, IPC, waiting) | Forbidden | Forbidden, including waiting for the GPU and a `nextDrawable` that may wait | Allowed, but the control plane must be able to interrupt it (see [Interruption](#interruption)) |
+| Logs and signposts | Forbidden, signposts included | `Logger`, `FlowSignpost.begin`/`end` | `Logger`, `FlowSignpost.begin`/`end` |
+| Releasing the last reference to an object | Forbidden (runs `deinit`/`free`) | Forbidden for C library objects; allowed for CoreVideo objects | Allowed |
+
+- The rules cover the processing phase (`readPacket`, `decode`, `render`, and so on). Objects Flow owns are allocated at creation (`Factory.make` or `init`).
+- The Audio render thread holds no references. `AudioSourceProxy` reads the renderer through a reference that does not retain it; the control plane owns the renderer and swaps it only while the output is stopped (`OutputStopped`).
+- The Render thread releases the `VideoFrame` and `OverlayFrame` it replaces, returning each `CVPixelBuffer` to its pool, and a `DisplayPipeline` when it is replaced or unbound (see the lifecycle contract in [Core protocols](#core-protocols)).
+- `nextDrawable` is called on the Render thread only before the first frame is drawn, when no drawable of the display link is in flight, so it does not wait (see [Threads and components](rendering.md#threads-and-components)).
+- A callback has the class of the thread it runs on and must never block. Blocking VideoToolbox's output callback stalls the decoder.
+- Rules for specific threads: [Decoding](#decoding), [Render thread](rendering.md#threads-and-components), [Audio render](audio.md#render), [C libraries](packages.md#c-libraries).
+
+**Common violations** (forbidden in both real-time classes, avoided in throughput):
+
+| Code | Problem | Use instead |
+| --- | --- | --- |
+| `Mutex`, `NSLock`, `os_unfair_lock`, hopping to `@MainActor` | Priority inversion | `Atomic` and an SPSC ring buffer |
+| Creating a class instance or a capturing escaping closure | Heap allocation | Create it in `Factory.make` or `init` and reuse it |
+| Growing an `Array`, `Data`, or `String`; string interpolation; writing to a shared `Array` | Allocation or copy-on-write | A preallocated `UnsafeMutableBufferPointer` |
+| Storing a value larger than 3 words in `any P` | Existential box allocation | A concrete or generic type |
+| Throwing for normal states such as EAGAIN or EOF | Allocates an error | A return value; throw only for errors |
+| `print`, `String(format:)` | Allocation and I/O | `Logger`, `FlowSignpost` |
+
+**Verify with Instruments:**
+
+- Allocations, filtered by thread, in steady playback: none on the Audio render thread, none from Flow code on the Render thread, and a stable count per packet against the baseline on throughput threads (measured automatically, see [Memory](../benchmark.md#memory)).
+- System Trace: no locks or blocking in the Audio render callback; no blocking or priority inversion on the Render thread; throughput threads block only in I/O or libraries, and interruptibly.
+
+#### Interruption
+
+A read may be stuck in I/O, such as a dropped network, and stopping or replacing the media must not wait for it. `MediaSource.cancel()` and `Demuxer.cancel()` may be called on any thread. They make a `connect`, `read`, `readPacket`, or `seek` in progress return soon and every later call throw, and cannot be undone. The default does nothing, for implementations that never block for long. When both are cancelled, the demuxer goes first, so a read the source cuts short is not taken for the end of the stream.
+
+- **Opening a source** has two phases. `MediaSourceFactory.open` does no I/O that can stall. The core (`SchemeMediaOpener`) registers the source with the load's `MediaCancellation`, then calls `MediaSource.connect()`, where stalling I/O starts and cancellation takes effect. If `connect` fails, the next factory is tried. `isSeekable` and `length` are valid only after `connect`. Sources that need no connection (`FileSource`) keep the empty default.
+- **Sources a demuxer opens** itself (HLS playlists and segments) go through `MediaOpener`, which `SchemeMediaOpener` connects. `MediaOpener.cancel()` interrupts sources being connected and cancels those still in use (held weakly). Later opens throw `CancellationError`, on which the demuxer stops as if cancelled. While the demuxer is being made, the `MediaCancellation` of the load or thumbnail calls it; afterwards the demuxer's own `cancel()` does.
+- **Demux**: `DemuxStage.requestStop` cancels the `PacketSource` (the demuxer and its source). Errors thrown by reads after that are not reported.
+- **Load**: each `load` has a `MediaCancellation` that records the source being opened, the `MediaOpener`, and the demuxer; anything added after cancellation is cancelled at once. It is cancelled when a newer `load` or a `stop` supersedes the load while opening or building. Once the pipeline is built, `requestStop` cancels the media instead.
+- **Thumbnails**: `ThumbnailWorker.cancel()` cancels its source, `MediaOpener`, and demuxer before the worker is released. Only when the registered components change does a job in progress finish instead.
+- **Implementations**: `FFmpegDemuxer` sets an `AVIOInterruptCB`, and `MediaSourceIO` checks before each read; after cancellation, an end of stream reported by libavformat becomes an error. A `pread` in progress in `FileSource` cannot be interrupted; the next read throws.
 
 ### SPSC ring buffer
 
-`SPSCRing`（`FlowModuleAPI`）：
+`SPSCRing` (`FlowModuleAPI`):
 
-- 容量在 `init` 固定為 2 的冪，並預先配置儲存空間。
-- 每個 ring 恰有一個生產者執行緒與一個消費者執行緒。
-- 生產者寫入元素後以 `.releasing` store tail，消費者以 `.acquiring` load tail；head 反之。
-- Seek 後由消費端依 `generation` 丟棄過期項目，不在鎖下清空（見[狀態機與 Seek](#狀態機與-seek)）。世代以 `Generation` 比較新舊，跨越 `UInt32` 回繞仍正確；各世代的進度（首幀入列、已顯示等）以 `GenerationFlag` 記為所屬的世代，seek 後不需重設。
-- 只需最新值的指令（Demux 的 seek 與字幕路線、Subtitle 執行緒的 `OverlayTarget`、`OffscreenPresenter` 的目標）改用 `LatestMailbox`（`FlowModuleAPI`）：triple buffer，新值取代尚未取走的舊值，兩端不等待、不配置；連續拖動不會因佇列滿而遺失最新的 seek。
+- The capacity is a power of two fixed in `init`, which allocates the storage.
+- Each ring has exactly one producer thread and one consumer thread.
+- The producer writes the element, then stores the tail with `.releasing`; the consumer loads the tail with `.acquiring`. The head works the other way around.
+- After a seek the consumer drops stale items by `generation`; nothing is cleared under a lock (see [State machine and seeking](#state-machine-and-seeking)). `Generation` compares correctly across `UInt32` wraparound. Facts about a generation (first frame queued, displayed, and so on) are `GenerationFlag`s that store the generation they hold for, so a seek resets nothing.
+- Where only the latest value matters, `LatestMailbox` (`FlowModuleAPI`) replaces the ring: seeks and subtitle routes for the Demux thread, the layout for the Subtitle thread, the targets of `OffscreenPresenter`. It is a triple buffer in which a new value replaces one not taken yet. Neither end waits or allocates, and continuous scrubbing never loses the latest seek to a full queue.
 
-## 核心協定
+## Core protocols
 
-定義於 `FlowModuleAPI`；實作以 factory 註冊，由 `FlowEngine` 選擇與建立。
+Defined in `FlowModuleAPI`. Implementations register factories; `FlowEngine` chooses and creates them. The main ones:
 
 ```swift
 public protocol MediaSource: Sendable {
     var url: URL { get }
-    var isSeekable: Bool { get }   // connect 之後有效
-    var length: Int64? { get }     // connect 之後有效
-    /// 控制平面，讀取前一次；會卡住的 I/O（如網路請求）從這裡開始，見「中斷」
+    var isSeekable: Bool { get }   // valid after connect
+    var length: Int64? { get }     // valid after connect
+    /// Control plane, once before reading; I/O that can stall starts here
     func connect() throws
     func read(into buffer: UnsafeMutableRawBufferPointer, at offset: Int64) throws -> Int
-    /// 任何執行緒；見「中斷」
-    func cancel()
-}
-
-public protocol DemuxerFactory: Sendable {
-    var id: String { get }
-    func probe(_ source: any MediaSource) -> ProbeScore   // .unsupported 表示不支援
-    /// `opener` 供需另開 URL 的 demuxer 使用
-    func make(_ source: any MediaSource, opener: any MediaOpener) throws -> any Demuxer
-}
-
-/// 核心實作；依 URL scheme 選用已註冊的 `MediaSourceFactory`，回傳已 connect 的來源
-public protocol MediaOpener: Sendable {
-    func open(_ url: URL) throws -> any MediaSource   // 可在 Demux 執行緒阻塞於 I/O
-    /// 任何執行緒；見「中斷」
+    /// Any thread
     func cancel()
 }
 
 public protocol Demuxer: AnyObject {
     var tracks: [Track] { get }
-    /// 內嵌檔案（字幕字型）；make 後固定，預設為空
+    /// Embedded files (subtitle fonts); fixed after make, empty by default
     var attachments: [Attachment] { get }
-    /// make 後固定，預設為 true；直播或來源不可 seek 時為 false，見「狀態機與 Seek」
+    /// Fixed after make, true by default; false for live streams and unseekable sources
     var isSeekable: Bool { get }
-    /// 第一次 readPacket 前呼叫；切換字幕軌時在 Demux 執行緒再次呼叫，新啟用的軌自下一次 seek 起送出 packet
+    /// Before the first readPacket, and again on the Demux thread when the subtitle track changes;
+    /// a track enabled later delivers packets from the next seek on
     func setEnabledTracks(_ indices: Set<Int>)
-    func readPacket() throws -> Packet?            // nil = EOF
+    func readPacket() throws -> Packet?            // nil = end of stream
     func seek(to time: MediaTime, mode: SeekMode) throws
-    /// 任何執行緒；見「中斷」
+    /// Any thread
     func cancel()
 }
 
-/// accepting：顯示端能取樣的排列（見「解碼策略」的格式協商）
+/// accepting: the layouts the decoder's downstream can sample
 public protocol VideoDecoderFactory: Sendable {
     var id: String { get }
-    /// .hardware / .software / .none(reason:)；能輸出的排列都不在 accepting 內時為 .none
+    /// .hardware / .software / .none(reason:); .none if no layout it can output is in accepting
     func support(for format: VideoFormat, accepting: Set<VideoPixelFormat>) -> DecoderSupport
-    /// 解出的幀寫入 `sink`；佇列由核心擁有。outputFormat 為 accepting 中解碼器偏好的排列；heldFrames 見「幀數預算」
+    /// Frames go to `sink`; the core owns the queue behind it
     func make(_ format: VideoFormat, accepting: Set<VideoPixelFormat>, heldFrames: Int, sink: any FrameSink) throws -> any VideoDecoder
-    /// 縮圖用，可降低優先權；預設同 make
+    /// For thumbnails, at lower priority where possible; make by default
     func makeBackground(_ format: VideoFormat, accepting: Set<VideoPixelFormat>, heldFrames: Int, sink: any FrameSink) throws -> any VideoDecoder
 }
 
 public protocol VideoDecoder: AnyObject {
-    /// 每幀的像素格式；make 後固定，讓 Display Graph 在首幀前編譯
+    /// Layout of every frame; fixed after make, so the Display Graph compiles before the first frame
     var outputFormat: VideoPixelFormat { get }
-    /// 解碼器內部把原生排列轉成 outputFormat 時為 false；make 後固定，列於統計
+    /// false if the decoder converts its native layout to outputFormat; fixed after make
     var outputIsNative: Bool { get }
-    /// 非同步解碼器已收下、尚未產出的 packet 數；核心計入佇列高水位（同步解碼器為 0）
+    /// Packets an asynchronous decoder took and has not answered yet, counted toward the high water; 0 if synchronous
     var framesInFlight: Int { get }
-    /// 呼叫返回後另外暫留的幀數上限（重排序、frame thread）；make 後固定，見「幀數預算」
+    /// Most frames kept after a call returns (reordering, frame threads); fixed after make
     var outputDelay: Int { get }
-    /// pool 是否以 make 的 heldFrames 為上限；自管 pool（VideoToolbox）為 false，核心持有的幀變多時不換用它；預設 true
+    /// Whether the pool is bounded by make's heldFrames; true by default
     var usesHeldFrames: Bool { get }
     func decode(_ packet: Packet) throws
-    /// EOF 時送出內部剩餘幀（如重排序中的 B 幀）
+    /// End of stream: outputs every frame still inside, such as reordered B-frames
     func drain() throws
     func flush()
 }
 
-/// 核心實作，不阻塞；背壓由 `FlowEngine` 暫停呼叫 `decode` 達成。不持有解碼器，解碼器可強參照 sink
+/// Implemented by the core; never blocks. Backpressure is `FlowEngine` pausing `decode` calls.
+/// Holds no decoder, so a decoder may hold its sink strongly
 public protocol FrameSink: AnyObject, Sendable {
-    /// Video decode 執行緒或解碼器 callback 呼叫，一次一個；依 PTS 遞增寫入
+    /// Video decode thread or decoder callback, one at a time, in increasing PTS order
     func push(_ frame: VideoFrame)
-    /// 解碼器 callback 中 framesInFlight 減少但未 push（丟棄、失敗或暫留的幀）時呼叫，讓核心恢復解碼；多呼叫無害
+    /// From the callback, when framesInFlight went down without a push (dropped, failed, or held frame),
+    /// so the core can resume decoding; extra calls are harmless
     func framesInFlightDidDecrease()
-}
-
-// CVPixelBuffer 非 Sendable；建立後唯讀故安全。CoreVideo 標註 Sendable 後移除 @unchecked
-public struct VideoFrame: @unchecked Sendable {
-    public let pixelBuffer: CVPixelBuffer   // 一律 IOSurface-backed
-    public let pts: MediaTime
-    public let duration: MediaTime
-    public let color: ColorInfo             // primaries / transfer / matrix / range / chroma location
-    public let geometry: FrameGeometry      // 旋轉（90° 倍數）、鏡像、像素長寬比
-    public let generation: UInt32           // seek 世代，用來丟棄過期幀
-    public let fields: FrameFields          // 場序、重複的場數；預設逐行
 }
 ```
 
-`MediaSource`、`AudioDecoder`、`SubtitleDecoder`、`SubtitleRenderer`（見[字幕](subtitles.md)）、`AudioOutput`、`Presenter` 同樣採 factory + 實例協定；`AudioDecoder` 寫入核心的 `PCMSink`，規則同 `FrameSink`。`Presenter` 與 `DisplayRuntime` 由核心成對選擇（見 [Runtime 介面](rendering.md#runtime-介面)）。
+`MediaSource`, `AudioDecoder`, `SubtitleDecoder`, `SubtitleRenderer` (see [Subtitles](subtitles.md)), `AudioOutput`, and `Presenter` follow the same factory and instance pattern. `AudioDecoder` writes the core's `PCMSink` under the same rules as `FrameSink`. The core chooses `Presenter` and `DisplayRuntime` as a pair (see [Runtime interface](rendering.md#runtime-interface)).
 
-- **編碼**：`CodecID` 是開放的字串型別，不依賴函式庫，但沿用它的命名慣例：名稱為 FFmpeg 的 codec descriptor 名稱（`ffprobe -codecs`），常用編碼另有常數（[ADR 26](../architecture.md#架構決策)）。Demuxer 無損傳遞編碼識別，沒有常數的編碼也保留名稱；無法辨識時為 `.unknown`，沒有解碼器支援。`codecTag` 為容器的 fourcc（FFmpeg 的 `codec_tag`），沒有時為 `nil`。`FlowFFmpeg` 以名稱與 `AVCodecID` 互轉，不維護對應表。
-- **色度格式**：`VideoFormat.chromaFormat`（`ChromaFormat`）如實描述來源，可表達單色、4:1:1、4:4:0；讀不到或非 Y'CbCr（RGB、調色盤）時為 `nil`；H.264／HEVC 以 identity matrix 的 4:4:4 編碼 RGB，demuxer 同樣標為 `nil`，`VideoFormat.isRGB` 即 identity matrix 且為 `nil`。`chromaBitDepth` 另記 chroma 位元深度（H.264／HEVC 可與 luma 不同），單色時為 `nil`。兩者決定幀排列，不設預設值；依規範推得的值是事實（如 H.264 非 High profile 為 4:2:0 8-bit，§7.4.2.1.1）。幀排列另以 `ChromaSubsampling`（420／422／444）描述，`ChromaSubsampling.init?(ChromaFormat)` 只對能排成雙平面的來源成功（[ADR 20](../architecture.md#架構決策)）。
-- **重排序深度**：`VideoFormat.reorderDepth` 為解碼順序在前、顯示順序在後的最多幀數，由 demuxer 取自設定記錄的 SPS：H.264 為 `max_num_reorder_frames`（缺少時依 profile、POC type 與 level 推得），HEVC 為最高 sub-layer 的 `sps_max_num_reorder_pics`，多個 SPS 取最大；讀不到或編碼沒有時為 `nil`。
-- **聲道排列**：`AudioFormat.channelLayout`（`ChannelLayout`，不依賴函式庫）如實描述來源：`.positions` 為各聲道的位置，聲道依位元順序排列（位元同 FFmpeg 的 `AVChannel`，前 18 個即 WAVEFORMATEXTENSIBLE 的 `dwChannelMask`）；位置未知或不依位元順序（如 ambisonics）時為 `.unknown(count:)`，只記聲道數。`blockAlign` 為編碼區塊的位元組數（FFmpeg 的 `block_align`：PCM 的一幀、ADPCM／WMA 的一個 block），容器沒有時為 `nil`。解碼後的排列是 `PCMFormat`。
-- **設定記錄**：`VideoFormat.extradata` 為 ISO BMFF 的設定記錄（avcC、hvcC；VP9 為 `vpcC` box 的內容，含 version 與 flags），Matroska 的 CodecPrivate 即此記錄；容器沒有時由 demuxer 合成（如 VP9，與 MPEG-TS、AVI 的 H.264／HEVC，見 [FFmpeg](modules.md#ffmpeg)）；ProRes 沒有設定記錄。
-- **Packet**：`bytes` 由 `owner`（`Sendable`）保活；解碼器可持有 `owner` 到 `decode` 之後，在任何執行緒釋放（VideoToolbox 在自己的執行緒）。`padding` 為 `bytes` 之後可讀的零位元組數。容器的修剪由 demuxer 對應到契約欄位，解碼器照做：`isDiscardable` 只解碼供參考、不輸出；`trim` 為音訊開頭與結尾要丟的樣本數（如 AAC priming）。解碼器的輸出只依契約欄位，不依 `owner` 的型別（見 [C 函式庫](packages.md#c-函式庫)）。
-- **場序**：`VideoFormat.fieldOrder`（`FieldOrder`：逐行、上場先、下場先）取自容器（MOV `fiel`、Matroska FieldOrder；儲存與顯示順序相反的 TB、BT 各家寫法不一，視為未宣告）；沒有時 H.264（每個 SPS 皆 `frame_mbs_only_flag`）、HEVC（`general_progressive_source_flag`）、MPEG-2（`progressive_sequence`）與 VP8、VP9、AV1 為逐行，其餘為 `nil`。每幀的 `VideoFrame.fields`（`FrameFields`）由解碼器填入：`order` 為該幀的場序，宣告逐行的串流一律逐行；`repeatedFields` 為兩場之外多顯示的場數（同 FFmpeg 的 `repeat_pict`），幀長已含它們。`FlowFFmpeg` 取自 libavcodec，`FlowVideoToolbox` 取自 H.264 parser（`pic_struct`、場的 POC）與 ProRes 幀標頭；HEVC 的場各自成畫面，與 `FlowDav1d`、外部模組的幀同為逐行；Frame Graph 的段沿用輸入幀的值。
-- **Soft telecine**：逐行的幀每隔一幀多顯示一場，保留容器的 3:2 時間。`VideoFormat.frameRate` 為解出的幀的平均（影片的 24000/1001），`VideoFormat.timeGrid` 為幀落在其上的格線（場率 60000/1001），其他串流沒有；`StreamSpec` 帶著它，`StreamSpec.pacingRate`（`timeGrid`，沒有時 `frameRate`）決定刷新率（見[時鐘與 A/V 同步](#時鐘與-av-同步)），60 Hz 與 120 Hz 螢幕上每幀都依其場數以 3:2 顯示。Frame Graph 的段保持幀率時沿用輸入的 `timeGrid`，重定時的段沒有。`FlowFFmpeg` 由前 8 幀的長度判斷：H.264 有 `pic_struct_present_flag`（場率為 VUI 的 `time_scale ÷ num_units_in_tick`）或 MPEG-2 不是 `progressive_sequence`（場率為序列標頭幀率的兩倍），且每幀為 3 或 2 場、兩者數量相差至多一；長度取自 MP4、MOV 的索引，MPEG-TS 則開檔時多讀這幾幀。Matroska 的索引只有關鍵幀，不判斷。
-- **顯示幾何**：`FrameGeometry` 由 demuxer 自容器（MP4 display matrix；Matroska 的 DisplayWidth／DisplayHeight 與 projection）或碼流（SAR）取得，存於軌道層級的 `VideoFormat.geometry`，解碼器複製到每幀；像素保持儲存方向，由 Display Graph 的 `scale` 依 `VideoFormat.geometry` 套用（見[內建步驟](rendering.md#內建步驟)）。
+**Stream description:**
 
-**生命週期契約**：
+- **Codec**: `CodecID` is an open string type that depends on no library. Its names are FFmpeg's codec descriptor names (`ffprobe -codecs`), with constants for common codecs ([ADR 26](../architecture.md#decisions)). Demuxers pass on names without a constant unchanged; `.unknown` means unidentified, and no decoder supports it. `codecTag` is the container's fourcc, or `nil`.
+- **Chroma format**: `VideoFormat.chromaFormat` (`ChromaFormat`) describes the source as it is, including monochrome, 4:1:1, and 4:4:0. It is `nil` when unknown or not Y'CbCr. RGB that H.264/HEVC code as 4:4:4 with the identity matrix is also `nil`, and `VideoFormat.isRGB` detects it. `chromaBitDepth` may differ from luma and is `nil` for monochrome. These fields decide the frame layout, so they have no default; values the specification implies (H.264 below High profile is 8-bit 4:2:0) are facts, not defaults. Frame layouts use a separate type, `ChromaSubsampling` (4:2:0, 4:2:2, 4:4:4), so a source that cannot be laid out cannot pass for one that can ([ADR 20](../architecture.md#decisions)).
+- **Reorder depth**: `VideoFormat.reorderDepth` is the most frames that precede a picture in decode order and follow it in display order. The demuxer reads it from the SPS: H.264 `max_num_reorder_frames` (inferred from profile, POC type, and level when absent), HEVC `sps_max_num_reorder_pics` of the highest sub-layer, and the largest of several SPS. It is `nil` when unknown.
+- **Channel layout**: `AudioFormat.channelLayout` is `.positions` with channels in bit order (FFmpeg's `AVChannel` bits; the first 18 are WAVEFORMATEXTENSIBLE's `dwChannelMask`), or `.unknown(count:)` when positions are unknown or in another order (ambisonics). `blockAlign` is the bytes per coded block, or `nil`. `PCMFormat` describes the decoded output.
+- **Configuration record**: `VideoFormat.extradata` holds the ISO BMFF record (avcC, hvcC, av1C; for VP9 the `vpcC` payload with version and flags), which is also Matroska's CodecPrivate. The demuxer builds one when the container has none (VP9; H.264/HEVC in MPEG-TS and AVI, see [FFmpeg](modules.md#ffmpeg)). ProRes has none.
+- **Packet**: `owner` keeps `bytes` alive. A decoder may hold it past `decode` and release it on any thread, as VideoToolbox does. `padding` is the number of zero bytes readable after `bytes`. Container trimming arrives in contract fields that decoders must apply: `isDiscardable` means decode for reference only, `trim` is the audio samples to drop at either end (such as AAC priming). Decoder output depends only on contract fields, never on the type of `owner` (see [C libraries](packages.md#c-libraries)).
+- **Geometry**: `FrameGeometry` (rotation in 90-degree steps, mirroring, pixel aspect ratio) comes from the container (MP4 display matrix, Matroska DisplayWidth/DisplayHeight and projection) or the bitstream (SAR). It is stored in `VideoFormat.geometry`, and decoders copy it to each frame. Pixels keep the stored orientation; the Display Graph's `scale` step applies `VideoFormat.geometry` (see [Built-in steps](rendering.md#built-in-steps)).
 
-| 階段  | 方法                                | 執行緒                                                 | 規則                                                   |
-| ----- | ----------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
-| 建立  | `Factory.make`                      | 控制平面：GCD global queue（`offPool`，由 `MediaPipelineBuilder.build` 等待，影片解碼器與音訊元件並行；解碼失敗後換用的解碼器亦同）；`PresenterFactory.make`、`DisplayRuntime.connect` 在 main actor | 同步，可阻塞、配置記憶體、拋錯；失敗時 `FlowEngine` 換下一個實作 |
-| 準備  | `DisplayRuntime.preparePipeline` | 背景 task（`@concurrent`，非 main actor、非 Render 執行緒），每個 binding 一次一個；`isPipelinePrepared` 在 main actor | 可配置、可等編譯，不得碰 connection 與 presenter；失敗留給 `makePipeline` 拋出；`unbind` 取消後不再套用（見[編譯](rendering.md#編譯)） |
-| 處理  | `readPacket`、`decode`、`render` 等 | 資料平面（見[執行緒模型](#執行緒模型)）                | 不得 await；上鎖、配置記憶體、阻塞依[執行緒分級](#執行緒分級)限制 |
-| 啟停  | `AudioOutput` 的 `start`、`stop`、`updateFormat` | `Flow.AudioControl`（見[執行緒模型](#執行緒模型)） | 可阻塞於裝置；一次一個；`setRate`、`flush`、`format` 不得等它們 |
-| Flush | `flush`、`seek`；`FrameSource.reset` | 該元件的資料平面執行緒；`AudioOutput.flush` 在控制平面，立即返回；`reset` 在 Frame Graph 的 supervisor task，seek 時由根往下，段的 `next()` 未進行中 | 只丟棄內部狀態，不釋放資源                             |
-| 釋放  | `deinit`                            | 控制平面；`DisplayPipeline` 在 Render 執行緒換新或解除綁定時釋放 | `FlowEngine` 保證在最後一次處理之後；`DisplayPipeline` 的 `deinit` 不得等 GPU；`DisplayConnection` 在其所有 pipeline 之後於控制平面釋放，可等 GPU；跨載入沿用時，每次其 pipeline 全部釋放後於控制平面呼叫 `releaseIdleResources`，同樣可等 GPU |
+**Field order:**
 
-**輸出契約**：所有解碼器輸出 IOSurface-backed `CVPixelBuffer` 並填妥 `ColorInfo`，**不做色彩轉換**；YUV→RGB 由 Display Graph 掌控以保證品質一致。色彩以 `ColorInfo` 為準，`CVPixelBuffer` 的色彩 attachment 不屬契約、可能不完整（VT 為省每幀建立 `CGColorSpace` 的成本，只傳 BT.709 的轉移函數）；需要 attachment 的輸出依 `ColorInfo` 自行設定。輸出須依顯示順序且 PTS 遞增，重排序與 PTS 修正由解碼器模組負責（如 VT，見[解碼策略](#解碼策略)的顯示順序）。packet 沒有 `duration` 時由解碼器補上（如 VT 沿用前一幀的，與串流同 timescale、跟得上 VFR；首幀用 `VideoFormat.frameRate.frameDuration`）。`FlowFFmpeg`、`FlowDav1d` 共用 `PacketTimeline`（`FlowModuleAPI`）：依序號記下 packet 的 PTS、長度、世代與 `isDiscardable`，輸出時套用上述規則。
+- `VideoFormat.fieldOrder` (progressive, top first, bottom first) comes from the container (MOV `fiel`, Matroska FieldOrder). FFmpeg's TB and BT orders count as undeclared, because muxers disagree on their meaning.
+- Without a container value, a stream is progressive when the bitstream says so: H.264 `frame_mbs_only_flag` in every SPS, HEVC `general_progressive_source_flag` without `general_interlaced_source_flag`, MPEG-2 `progressive_sequence`, and always VP8, VP9, and AV1. Otherwise it is `nil`.
+- `VideoFrame.fields` is per frame. `order` is always progressive in a stream declared progressive. `repeatedFields` counts fields shown beyond the frame's two (FFmpeg's `repeat_pict`); the frame's duration already includes them.
+- `FlowFFmpeg` takes them from libavcodec. `FlowVideoToolbox` takes them from the H.264 parser (`pic_struct`, field POCs) and ProRes frame headers. HEVC fields are pictures of their own, so HEVC frames are progressive, as are those of `FlowDav1d` and external modules. Metal Frame Graph segments keep the input frame's fields; VapourSynth output is progressive.
 
-## 解碼策略
+**Soft telecine** repeats a field in every other frame, so the container's 3:2 timing is kept:
 
-1. `FlowEngine` 依 `VideoFormat`（codec、profile、bit depth、色度格式、解析度）詢問所有已註冊 factory 的 `support()`：`.hardware` 優先於 `.software`，同級依偏好順序：先依 owner 在 `ComponentStore.owners` 的位置（模組依 App 組裝順序加在最後），同一 owner 依註冊先後；`.none` 附英文原因（如 `12-bit is not supported`）。
-2. 建立或解碼發生致命錯誤時，`FlowEngine` 改用下一個 factory，並從播放位置以新世代與 `.exact` 重新解碼（從前一關鍵幀解到目標）；這不是使用者的 seek：不發出 `seek` Event、狀態不變；進行中的載入或 seek 改以同一目標與落點在新世代重新 seek、等它起播（見[逐幀](#逐幀)）。換用的解碼器輸出格式不同時，`DisplayBinding.setSource` 依新的 `StreamSpec` 重新編譯 Display Graph，舊格式留在佇列的幀不再繪製。解碼中換用時在背景建立，依當下註冊的 factory 並略過已失敗的；模組啟用、停用後的改選沿用同一換用，原本的解碼器不記為失敗（見[啟用與停用](modules.md#啟用與停用)）；換用、音訊格式變更與字幕切換都要停下執行緒、換元件再啟動，由 `PipelineCommandQueue` 一次一個依序執行。全部失敗時依序列出各次失敗（含載入時）與 `.none` 的原因（`PlayerError.detail` 與 log）並進入 `error`；載入時沒有解碼器的軌道不播放、原因記入 log，兩軌都沒有時以 `noPlayableTrack` 列出。音訊例外：有影片時只停用音訊，影片依 host time 單獨播放（同[播放規則](../codecs.md#播放規則)）；音訊輸出全部建立失敗時同樣處理。各種元件（含 demuxer、音訊輸出、presenter 與 runtime、字幕）都經 `ComponentSelector`：依序 `make`，記下失敗的 ID 與原因，首次建立與換用共用。
-    - 音訊與影片同樣換 factory，不重試同一解碼器：解碼器只對無法繼續的錯誤拋錯（損壞的 packet 自行略過）。停用音訊後 Audio decode 執行緒仍消耗 packet，各世代的音訊立即結束，避免 Demux 卡在滿的 ring。
-    - 例外：影片解碼器可繼續但失去參考幀時（如 VideoToolbox 在睡眠、換 GPU 後重建 session）拋 `VideoDecoderError.resetRequired`，由核心決定之後的處理與丟棄：沿用同一解碼器，不再送該世代的 packet，同樣從播放位置重新解碼（新世代先 `flush`）。在重設開始的世代出第一幀前再次要求重設，視為致命錯誤。
-3. **格式協商**（[ADR 21](../architecture.md#架構決策)，同 FFmpeg `get_format`）：`FlowEngine` 把影像解碼器下游接受的排列（`PipelineRequest.acceptedPixelFormats`，由 `PlayerSession.acceptedPixelFormats(display:)` 取使用中 `DisplayRuntime` 的 `acceptedPixelFormats`，見[配對](rendering.md#runtime-介面)）交給 `support`、`make` 的 `accepting`，載入與換用皆然；縮圖則用 `ImageRuntime` 的（見[縮圖](#縮圖)）。解碼器從中選原生排列，能輸出的排列都不在集合內時回 `.none`（原因如 `no accepted layout for 10-bit 4:2:2`），在 `support` 就排除、不建立 session。`make` 後核心仍檢查 `outputFormat` 在集合內，違反者視同建立失敗、改選下一個。
-4. 解碼器以 `outputIsNative` 回報 `outputFormat` 是否為原生排列，與來源格式一起列於[統計](player-api.md#統計)的 `video`。實作細節屬各模組，例如 `FlowVideoToolbox` 依色度格式與位元深度選輸出格式（4:2:0 → `nv12`／`p010`、4:2:2 → `nv16`／`p210`、4:4:4 → `nv24`／`p410`、單色 → `gray`／`gray10`，HEVC 的 RGB 同 4:4:4 → `nv24`／`p410`，G、B、R 在 Y'、Cb、Cr 的平面；`VideoRange`／`FullRange` 依來源 range），每種來源只有這一種排列，不在 `accepting` 內時回 `.none`（其他排列都要 VideoToolbox 轉換）。原生輸出以不帶 `kCVPixelBufferPixelFormatTypeKey` 建立的 session 實測（M4 Max，1080p 每幀指令數）：帶 `kCVPixelBufferMetalCompatibilityKey` 時一律為無損壓縮排列（如 `&8v0`、`&xv2`、`&L08`），公開的 Metal API 取樣只得到壓縮後的位元組；不帶時為同結構的非壓縮排列，要求它只多解壓（`VTDecoderXPCService` 多約 10～16%），視為原生，8-bit 的 `420v`、`422v`、`444v`、單色的 `L008`／`L010` 與 ProRes 的 16-bit `sv22`／`sv44` 即是（單色若要求 4:2:0，由 VideoToolbox 填入中性色度，多約 85%）。以下例外由 VideoToolbox 內部轉換：
-    - 10-bit（單色除外）：非壓縮的原生為 packed 的 `p420`／`p422`／`p444`，每個 texel 含三個樣本，列內 bilinear 須在 kernel 內計算，GPU 時間的增加多於解碼端的節省，故要求 `x420`／`x422`／`x444`（1080p：比無損壓縮多約 18～25%，比 packed 多約 3～5%；`play-2160p60-hevc-hdr10`（4K HEVC 10-bit）改用 packed 時 `VTDecoderXPCService` 每幀指令少約 9%、footprint 少約 66 MB）。
-    - 要求的位元深度與來源不同時同樣轉換（多約 70～80%），故輸出格式一律依來源位元深度。
-    - ProRes 4444 有 alpha 時原生為 packed 的 `y416`，Display Graph 不支援 alpha，故一律要求 `sv44`（`p416`）、捨去 alpha；格式看不出有無 alpha，4444 一律回報非原生。ProRes 422 要求 `sv22`（`p216`），兩者皆保留來源的 10／12-bit。ProRes 沒有 configuration record，codec type 即容器的 fourcc（`apco`～`ap4x`）；只有畫面內編碼，`FrameReorder` 不需 POC，每幀自成 epoch、reorder depth 為 0。沒有 ProRes 引擎的晶片以不要求硬解的 session 解碼，`support` 回 `.software`。
+- `VideoFormat.frameRate` is the average of the decoded frames (24000/1001 for film), and `VideoFormat.timeGrid` is the grid their times fall on (the field rate, 60000/1001). Other streams have no `timeGrid`.
+- `StreamSpec.pacingRate` (`timeGrid`, else `frameRate`) sets the refresh rate (see [Clock and A/V sync](#clock-and-av-sync)), so 60 Hz and 120 Hz displays show each frame for its number of fields. A Frame Graph segment keeps `timeGrid` if it keeps the frame rate, and loses it if it changes the rate.
+- `FlowFFmpeg` detects it from the durations of the first 8 frames: each is 3 or 2 fields, with counts that differ by at most one. Candidates are H.264 with `pic_struct_present_flag` (field rate `time_scale / num_units_in_tick` from the VUI) and MPEG-2 without `progressive_sequence` (twice the sequence header's rate). Durations come from the index in MP4 and MOV; MPEG-TS reads those frames ahead when opening. Matroska indexes only keyframes, so it is never detected there.
 
-**顯示順序**（`FlowVideoToolbox`）：VideoToolbox 即使開啟 temporal processing，HEVC 仍依解碼順序輸出（實測）；容器的 PTS 也可能缺失或錯誤（如有 B 幀卻 PTS 等於 DTS）。故 `FrameReorder` 不依 PTS 排序：
+**Lifecycle contract:**
 
-- `VTVideoDecoder.decode` 以 FFmpeg 的 H.264／HEVC parser 算出每個 packet 的 POC，遇 IDR（H.264）或 IRAP（HEVC）開新的 epoch，依 `(epoch, POC)` 排序。只把參數集、1 KB 以內的 H.264 SEI（picture timing 的 `pic_struct`，給[場序](#核心協定)）與第一個 slice 的前 1 KB 複製到預先配置的 buffer 交給 parser，不讀整個 packet。
-- 較早 epoch 的幀都已送出，可直接推出；最新 epoch 等待的幀超過 reorder depth 時推出最前者（同 DPB 的 bumping）。reorder depth 為 demuxer 回報的 `VideoFormat.reorderDepth`（見[核心協定](#核心協定)），最多 16（DPB 上限），沒有時取 16。
-- 推出前修正 PTS，比照 mpv 的 `crazy_video_pts_stuff`：每幀依序取解碼順序的下一個 DTS；PTS 缺失，或 PTS 不單調的次數多於 DTS 時改用 DTS；仍缺失或不遞增時用前一幀的 PTS 加其長度。顯示順序在後的幀已有較早的 PTS 也算不單調，故在推出 PTS 過大的幀之前就改用 DTS。`flush` 時重設。
+| Phase | Methods | Thread | Rules |
+| --- | --- | --- | --- |
+| Create | `Factory.make` | Control plane, on a GCD global queue (`offPool`). `MediaPipelineBuilder.build` makes the video decoder and the audio components in parallel. `PresenterFactory.make` and `DisplayRuntime.connect` run on the main actor | Synchronous; may block, allocate, and throw. On failure `FlowEngine` tries the next implementation |
+| Prepare | `DisplayRuntime.preparePipeline` | Background task (`@concurrent`, neither the main actor nor the Render thread), one at a time per binding. `isPipelinePrepared` runs on the main actor | May allocate and wait for compilation. Must not touch the connection or presenter. Leaves failures for `makePipeline` to throw. Not applied after `unbind` cancels it (see [Compilation](rendering.md#compilation)) |
+| Process | `readPacket`, `decode`, `render`, ... | Data plane (see [Thread model](#thread-model)) | No `await`. Locks, allocation, and blocking follow the [thread classes](#thread-classes) |
+| Start and stop | `AudioOutput.start`, `stop`, `updateFormat` | `Flow.AudioControl` | May block on the device; one at a time. `setRate`, `flush`, and `format` must not wait for them |
+| Flush | `flush`, `seek`, `FrameSource.reset` | The component's own data-plane thread. `AudioOutput.flush` runs on the control plane and returns at once. `reset` runs on a GCD global queue for the Frame Graph's supervisor task: root first, and never while a segment's `next()` runs | Drops internal state only; releases no resources |
+| Release | `deinit` | Control plane, after the last processing call. A `DisplayPipeline` is released on the Render thread when replaced or unbound | A `DisplayPipeline`'s `deinit` must not wait for the GPU. A `DisplayConnection` is released on the control plane after all its pipelines and may wait for the GPU. When it is kept across loads, `releaseIdleResources` is called on the control plane each time all its pipelines are gone, and may wait too |
 
-**VP9**（`FlowVideoToolbox`）：
+**Output contract** of every video decoder:
 
-- 系統以 supplemental decoder 提供，`VTRegisterSupplementalVideoDecoderIfAvailable` 登記後 `VTIsHardwareDecodeSupported` 才回報；`VTVideoDecoderFactory` 首次求值時登記，啟用時的背景預熱即完成（M4 Max 約 10 ms）。沒有 VP9 硬解時 `support` 回 `.none`。
-- 只取 profile 0／2 的 8／10-bit 4:2:0（profile 1／3 交給[軟解](#解碼策略)）；codec type 為 `kCMVideoCodecType_VP9`，`vpcC` 與 avcC／hvcC 同樣經 `SampleDescriptionExtensionAtoms` 傳入，仍要求硬體解碼器。原生排列同 HEVC：8-bit 為 `420v`，10-bit 為 packed 的 `p420`，故要求 `x420`。
-- superframe（隱藏的 alt-ref 加顯示幀）整包送入不拆分，每個 packet 恰好產出一幀，依解碼順序輸出、沒有 POC：`FrameReorder` 每幀自成 epoch，reorder depth 為 0。
+- Output IOSurface-backed `CVPixelBuffer`s, read-only from then on, with complete `ColorInfo`, and **convert no colors**. The Display Graph does YUV to RGB, so quality is the same for every decoder.
+- `ColorInfo` is authoritative. Color attachments on the `CVPixelBuffer` are not part of the contract and may be incomplete: VideoToolbox gets only a BT.709 transfer function, because with others it builds a `CGColorSpace` per frame. An output that needs attachments sets them from `ColorInfo`.
+- Output in display order with increasing PTS. Reordering and PTS repair belong to the decoder module (see [Decoding](#decoding)).
+- Fill in a missing `duration`. VideoToolbox reuses the previous frame's, which keeps the stream's timescale and follows VFR, and starts from `VideoFormat.frameRate`. `FlowFFmpeg` and `FlowDav1d` share `PacketTimeline` (`FlowModuleAPI`), which records each packet's PTS, duration, generation, and `isDiscardable` by sequence number and applies these rules on output.
 
-**AV1**（`FlowVideoToolbox`）：
+## Decoding
 
-- 只在有 AV1 硬解的晶片（M3 起）回報，`VTIsHardwareDecodeSupported` 不需先登記；codec type 為 `kCMVideoCodecType_AV1`，av1C 同 avcC／hvcC 經 `SampleDescriptionExtensionAtoms` 傳入，要求硬體解碼器。沒有 AV1 硬解時 `support` 回 `.none`，由 dav1d 軟解（見下）。
-- 只取 Main（profile 0）的 4:2:0 與單色，8／10-bit；High（4:4:4）與 Professional（4:2:2、12-bit）建不了 session（M4 Max），回 `.none`、交給 dav1d。原生排列同 HEVC：8-bit 為 `420v`，單色為 `L008`／`L010`，10-bit 4:2:0 為 packed 的 `p420`（1080p），故要求 `x420`。1080p 10-bit 的 `VTDecoderXPCService` 每幀指令：無損壓縮 `&xv0` 約 3.7 M、`p420` 約 8.1 M、`x420` 約 8.7 M（M4 Max）。
-- 每個 temporal unit 恰有一個顯示的幀（隱藏幀之後以 show_existing_frame 顯示），每個 packet 產出一幀、依解碼順序輸出：`FrameReorder` 每幀自成 epoch，reorder depth 為 0。
-- Film grain 由 VideoToolbox 套用，與 dav1d 的輸出逐位元相同。1080p24 每幀指令（Flow 加 `VTDecoderXPCService`）約 2.7 M，dav1d 約 47 M（`play-1080p24-av1` 對照 `play-1080p24-av1-sw`）。
+**Choice.** `FlowEngine` asks every registered factory for its `support()` of the `VideoFormat`. `.hardware` comes before `.software`. Within a tier, the owner's place in `ComponentStore.owners` decides (modules follow the App's composition order; an external module may declare another place), then registration order within an owner. `.none` carries a reason in English, such as `12-bit is not supported`. All components, including demuxers, audio outputs, presenters, runtimes, and subtitle components, are made through `ComponentSelector`, which tries candidates in order and records the ID and reason of each failure, at load and on every later switch.
 
-**軟解**（`FlowFFmpeg` 的 `FFmpegVideoDecoder`，`.software`，VideoToolbox 的 fallback）：
+**Fallback.** When creating or decoding fails fatally, the next factory is used:
 
-- `get_buffer2` 從 `CVPixelBufferPool` 取 IOSurface buffer 並 lock base address，frame 的平面直接指向 buffer 的平面；libavcodec 釋放 `AVBufferRef` 時 unlock 並釋放 `CVPixelBuffer`，回到 pool（列入 `scripts/zero-copy-allowlist`）。
-- buffer 為軌道的畫面尺寸，右、下方以 extended pixels 留出 `avcodec_align_dimensions2` 要求的 coded size 與越界讀取，bytes per row 與平面 64-byte 對齊。畫面尺寸或 pixel format 與軌道不同時為致命錯誤，改用下一個解碼器。
-- pool 以 `kCVPixelBufferPoolAllocationThresholdKey` 限制為參考幀數、frame thread 數與核心的 `heldFrames`（見[幀數預算](#幀數預算)）之和，超過視為錯誤而非再配置。
-- **排列**：libavcodec 的軟解碼器只寫入低位對齊的平面 Y'CbCr，故選對應的三平面排列（如 `yuv420p`、`yuv422p10`），4:0:0 為 `gray`（H.264 填入中性色度，為三平面）；10／12-bit 的 4:0:0 為低位對齊的 `gray10le`、`gray12le`，12-bit 為 `yuv420p12` 等（H.264 只到 10-bit：手邊的編碼器做不出 12-bit 的樣本驗證，回 `.none`）；RGB（H.264 High 4:4:4 Predictive、HEVC RExt、VP9 profile 1／3）為平面 GBR，選 `gbrp`、`gbrp10`、`gbrp12`；不在 `accepting` 或沒有對應排列（如 14-bit）時回 `.none`，不在寫入時轉換。
-- **同步**：`decode`、`drain` 返回前送出所有輸出，`framesInFlight` 為 0。播放開 6 個 frame thread（另開 slice thread）：第一個以外每個延遲一幀並佔一個 buffer；6 個在 M4 Max 解 4K 10-bit HEVC 約 200 fps，已超過 4K60，再多只增加延遲與記憶體；縮圖用 1 個。`outputDelay` 為 frame thread 數減 1 加重排序上限：H.264 為 `MAX_DELAYED_PIC_COUNT`（串流謊報時 libavcodec 會加大重排序 buffer）、HEVC 為 DPB 減目前的幀，皆取 16；MPEG-1／2／4 為一個 B 幀；VP8、VP9 依解碼順序輸出，為 0。
-- **時間**：packet 的序號經 `AVPacket.opaque` 帶到 frame（`AV_CODEC_FLAG_COPY_OPAQUE`），frame 取回該 packet 的 PTS、長度與世代；缺少時用 libavcodec 的 `best_effort_timestamp`，仍不遞增時用前一幀的 PTS 加其長度。
+- Playback decodes again from the current position in a new generation with `.exact` (from the previous keyframe to the target). This is not a user seek: no `seek` Event, no state change. A load or seek still in progress is issued again with the same target and landing in a new generation (see [Frame stepping](#frame-stepping)).
+- If the new decoder's output format differs, `DisplayBinding.setSource` recompiles the Display Graph for the new `StreamSpec`. Frames of the old format left in the queue are not drawn.
+- The new decoder is made in the background from the factories registered at that time, skipping those that failed. Reselection after a module is enabled or disabled uses the same switch, but the old decoder does not count as failed (see [Enabling and disabling](modules.md#enabling-and-disabling)).
+- Decoder switches, audio format changes, and subtitle switches each stop a thread, swap a component, and start the thread again, so `PipelineCommandQueue` runs them one at a time.
+- When every decoder failed, playback goes to `error` with each failure (also those at load) and each `.none` reason in `PlayerError.detail` and the log.
+- At load, a track without a decoder does not play and the reasons are logged. If neither video nor audio plays, `noPlayableTrack` lists them.
+- Audio follows the same rules, with one exception: if there is video, losing every audio decoder or output disables only audio, and video runs on host time (as in the [playback rules](../codecs.md#playback-rules)). The Audio decode thread keeps taking packets, and each generation's audio ends at once, so the Demux thread never waits on a full ring.
+- Decoders throw only for errors they cannot continue from and skip corrupt packets themselves, so a decoder that threw is not retried.
 
-**AV1 軟解**（`FlowDav1d` 的 `Dav1dVideoDecoder`，`.software`，VideoToolbox 的 fallback；libavcodec 不解 AV1）：
+**Reset.** A video decoder that can continue but lost its reference frames (VideoToolbox after sleep or a GPU change) throws `VideoDecoderError.resetRequired`. The core keeps the decoder, sends it no more packets of that generation, and decodes again from the position; the new generation starts with `flush`. A second reset before the first frame of the generation that the reset started counts as a fatal error.
 
-- 同軟解直接解碼到 `CVPixelBufferPool` 的 IOSurface buffer：`Dav1dPicAllocator`（`PicturePool`）取 buffer 並 lock base address，平面與 stride 交給 dav1d，dav1d 釋放 picture 時 unlock（列入 `scripts/zero-copy-allowlist`）。extended pixels 把寬高補到 128 的倍數再多 2 列，平面與每列 64-byte 對齊，滿足 dav1d 的 `picture.h`；建立 pool 時以一個 buffer 檢查平面的位置與 Cb、Cr 同 stride。畫面尺寸（superres、frame size override）、layout 或位元深度與軌道不同時為致命錯誤。
-- packet 以 `dav1d_data_wrap` 直接包住、不複製，保留 `owner` 到 dav1d 放開（可能在 dav1d 的執行緒）；每個 packet 配置一次 `Dav1dRef`。PTS、長度、世代與 `isDiscardable` 依序號經 `Dav1dDataProps` 帶到 picture。
-- **排列**：dav1d 寫入低位對齊的平面 Y'CbCr，同軟解選三平面排列，4:0:0 為 `gray`、`gray10le`、`gray12le`，RGB（identity matrix 的 4:4:4）為 `gbrp`、`gbrp10`、`gbrp12`。
-- **呼叫**：每次 `dav1d_send_data` 之後只取一次 `dav1d_get_picture`（連續兩次會等最舊的 frame context 解完），直到 packet 送完；`drain` 取到沒有為止，`flush` 為 `dav1d_flush`。損壞的 OBU 略過該 packet，配置失敗為致命錯誤。
-- **執行緒**：播放開 8 個，frame context 為 dav1d 依此預設的 3：M4 Max 解 4K60 10-bit 約 280 fps，16 個約 300 fps、CPU 時間相同。`outputDelay` 為 `dav1d_get_frame_delay`（3）。worker 由 dav1d 建立，QoS 為 default（實測不繼承建立者），低於 Video decode 執行緒。縮圖用 1 個、不套用 film grain。pool 上限為參考幀 8、frame delay、輸出與其 film grain 副本 2 與 `heldFrames` 之和。
-- **Film grain**：dav1d 在 CPU 套用到另取的 buffer，參考幀不受影響；每幀指令比無 grain 多約 36%（`play-1080p24-av1-sw-grain` 對照 `play-1080p24-av1-sw`）。
+**Format negotiation** ([ADR 21](../architecture.md#decisions), like FFmpeg's `get_format`). The core passes the layouts the decoder's downstream accepts as `accepting` to `support` and `make`, at load and on every switch: the first segment's with a Frame Graph, otherwise `DisplayRuntime.acceptedPixelFormats` (see [Runtime interface](rendering.md#runtime-interface)), and `ImageRuntime`'s for [thumbnails](#thumbnails). The decoder picks its native layout from the set. If none of its layouts is in it, `support` returns `.none` (such as `no accepted layout for 10-bit 4:2:2`), before any session is made. After `make` the core still checks `outputFormat` and treats a violation as a failed decoder. `outputIsNative` is listed in the `video` [statistics](player-api.md#statistics).
 
-**解碼器呼叫**：
+**Decoder calls:**
 
-- `kVTDecodeFrame_EnableAsynchronousDecompression` 不會讓 `VTDecompressionSessionDecodeFrame` 不阻塞，只在 Video decode 執行緒呼叫。
-- 同一 session 的 VideoToolbox output callback 在同一執行緒依序執行（實測），只由 callback 存取的狀態（如 `FrameReorder` 的重排序緩衝）不需上鎖。
-- libavcodec 可能阻塞等待 frame threading 的 worker，只在解碼執行緒呼叫；dav1d 同理，`flush` 等 worker 停下。
+- `kVTDecodeFrame_EnableAsynchronousDecompression` does not keep `VTDecompressionSessionDecodeFrame` from blocking, so it is called only on the Video decode thread.
+- VideoToolbox runs the output callbacks of one session in order, one at a time (measured), so state touched only by the callback, such as the reorder buffer, needs no lock.
+- libavcodec may wait for its frame threads and dav1d for its workers (`flush` waits for them to stop), so both are called only on the decode thread.
+
+**VideoToolbox output layouts** (`FlowVideoToolbox`). Each source has exactly one layout, chosen by chroma format and bit depth, with range following the source; any other would cost VideoToolbox a conversion. RGB in HEVC decodes as 4:4:4 with G, B, R in the Y', Cb, Cr planes.
+
+| Source | 8-bit | 10-bit |
+| --- | --- | --- |
+| 4:2:0 | `nv12` | `p010` |
+| 4:2:2 | `nv16` | `p210` |
+| 4:4:4, RGB | `nv24` | `p410` |
+| Monochrome | `gray` | `gray10` |
+| ProRes 422 / 4444 | - | `p216` / `p416` (10- or 12-bit in 16 bits) |
+
+What counts as native was measured with sessions created without `kCVPixelBufferPixelFormatTypeKey` (M4 Max, instructions per 1080p frame):
+
+- With `kCVPixelBufferMetalCompatibilityKey`, native output is always a lossless compressed layout (`&8v0`, `&xv2`, `&L08`), which the public Metal API samples only as compressed bytes. Without the key it is the uncompressed layout of the same structure. Requesting that one adds only decompression (about 10-16% in `VTDecoderXPCService`) and counts as native: 8-bit `420v`, `422v`, `444v`, monochrome `L008`/`L010`, and ProRes `sv22`/`sv44`. Asking for 4:2:0 from monochrome would add about 85%.
+- **10-bit except monochrome is converted.** The uncompressed native layouts are the packed `p420`, `p422`, `p444`. Each texel holds three samples, so bilinear filtering along a row would have to run in the kernel, which costs more GPU time than decoding saves. Flow requests `x420`, `x422`, `x444`: about 18-25% more than lossless compressed and 3-5% more than packed. For `play-2160p60-hevc-hdr10`, packed would save about 9% of the instructions per frame and 66 MB of footprint in `VTDecoderXPCService`.
+- **Bit depth always follows the source**, because converting it costs about 70-80% more.
+- **ProRes 4444** with alpha is natively the packed `y416`. The Display Graph has no alpha, so Flow always requests `sv44` and drops it. The format does not tell whether there is alpha, so 4444 is always reported as converted.
+- **ProRes** has no configuration record; the codec type is the container's fourcc (`apco` to `ap4x`). On chips without a ProRes engine the session does not require hardware, and `support` returns `.software`.
+
+**VideoToolbox display order.** HEVC output follows decode order even with temporal processing on (measured), and container PTS may be missing or wrong (PTS equal to DTS despite B-frames). `FrameReorder` therefore does not sort by PTS:
+
+- The decode thread gets each packet's POC from FFmpeg's H.264/HEVC parser. Each IDR (H.264) or IRAP (HEVC) starts an epoch, and frames sort by `(epoch, POC)`. Only the parameter sets, H.264 SEI up to 1 KB (picture timing, for the [field order](#core-protocols)), and the first 1 KB of the first slice are copied into a preallocated buffer for the parser.
+- Frames of earlier epochs are complete and go out at once. In the latest epoch the first frame goes out when more frames wait than the reorder depth (DPB bumping): `VideoFormat.reorderDepth`, at most 16, and 16 when unknown.
+- PTS is then repaired like mpv's `crazy_video_pts_stuff`. Each frame takes the next DTS in decode order. DTS replaces a missing PTS, and every PTS once PTS was out of order more often than DTS. A frame later in display order with an earlier PTS counts as out of order, so the switch happens before a too-large PTS goes out. If the time is still missing or does not increase, it is the previous frame's PTS plus its duration. `flush` resets all of this.
+- ProRes, VP9, and AV1 output one frame per packet in decode order, so each frame is its own epoch and the reorder depth is 0.
+
+**VideoToolbox VP9:**
+
+- VP9 is a supplemental decoder: `VTIsHardwareDecodeSupported` reports it only after `VTRegisterSupplementalVideoDecoderIfAvailable`. The factory registers it on first use, during the module's background warm-up (about 10 ms on an M4 Max).
+- Only profiles 0 and 2 (4:2:0, 8- or 10-bit) are taken, and only with a hardware decoder. Profiles 1 and 3 go to `FlowFFmpeg`.
+- A superframe (a hidden alt-ref frame with a shown one) is sent whole.
+
+**VideoToolbox AV1:**
+
+- Reported only on chips with an AV1 decoder (M3 and later), without registration. Other chips use dav1d.
+- Only Main profile (4:2:0 or monochrome, 8- or 10-bit) is taken. Sessions for High (4:4:4) and Professional (4:2:2, 12-bit) cannot be created (M4 Max), so they go to dav1d.
+- `VTDecoderXPCService` takes about 3.7 M instructions per 1080p 10-bit frame for the lossless compressed `&xv0`, 8.1 M for `p420`, and 8.7 M for the requested `x420` (M4 Max).
+- VideoToolbox applies film grain, bit-identical to dav1d. At 1080p24, Flow plus `VTDecoderXPCService` takes about 2.7 M instructions per frame, against about 47 M with dav1d (`play-1080p24-av1` and `play-1080p24-av1-sw`).
+
+**Software decoding** (`FFmpegVideoDecoder` in `FlowFFmpeg`, `.software`, the fallback for VideoToolbox):
+
+- **Buffers**: `get_buffer2` takes an IOSurface buffer from a `CVPixelBufferPool` and locks its base address, and libavcodec decodes straight into its planes. When libavcodec frees the `AVBufferRef`, the buffer is unlocked and released to the pool (listed in `scripts/zero-copy-allowlist`).
+- **Size**: buffers have the track's picture size. Extended pixels on the right and bottom give the room `avcodec_align_dimensions2` and overreads need; rows and planes are 64-byte aligned. A picture size or pixel format other than the track's is a fatal error, so the next decoder is tried.
+- **Limit**: `kCVPixelBufferPoolAllocationThresholdKey` allows reference frames plus frame threads plus `heldFrames` (see [Frame budget](#frame-budget)). Needing more is an error, not a new allocation.
+- **Layouts**: libavcodec writes planar Y'CbCr with samples in the low bits: `yuv420p`, `yuv422p10`, `yuv420p12`, and so on. 4:0:0 is `gray`, `gray10le`, or `gray12le`; H.264 instead fills neutral chroma, so it is three planes. RGB (H.264 High 4:4:4 Predictive, HEVC RExt, VP9 profiles 1 and 3) is `gbrp`, `gbrp10`, or `gbrp12`. Layouts outside `accepting` or without an equivalent (14-bit) return `.none`; nothing is converted. H.264 above 10-bit also returns `.none`, because no available encoder makes a sample to verify it.
+- **Threads**: `decode` and `drain` output everything before returning, so `framesInFlight` is 0. Playback uses at most 6 frame threads, with slice threads on. Each after the first adds a frame of delay and a buffer. Six decode 4K 10-bit HEVC at about 200 fps on an M4 Max, well above 4K60. Thumbnails use one.
+- **`outputDelay`**: frame threads minus 1, plus the codec's reordering limit: 16 for H.264 (`MAX_DELAYED_PIC_COUNT`, as libavcodec grows its buffer when a stream lies) and HEVC (the DPB), 1 for MPEG-1/2/4, 0 for VP8 and VP9.
+- **Time**: the packet's sequence number travels in `AVPacket.opaque` (`AV_CODEC_FLAG_COPY_OPAQUE`) to the frame, which takes its PTS, duration, and generation from that packet. Without a PTS it uses `best_effort_timestamp`, and if the time still does not increase, the previous PTS plus its duration.
+
+**Software AV1** (`Dav1dVideoDecoder` in `FlowDav1d`, `.software`, the fallback for VideoToolbox; libavcodec does not decode AV1):
+
+- **Buffers**: as above, through `Dav1dPicAllocator` (`PicturePool`, in `scripts/zero-copy-allowlist`). Extended pixels pad width and height to multiples of 128 plus 2 rows, and planes and rows are 64-byte aligned, as dav1d's `picture.h` requires. Creating the pool checks one buffer's plane positions and that Cb and Cr have the same stride. A picture size (superres, frame size override), layout, or bit depth other than the track's is fatal. The pool limit is 8 reference frames, the frame delay, 2 for the output and its film grain copy, and `heldFrames`.
+- **Packets**: `dav1d_data_wrap` wraps the bytes without copying and holds `owner` until dav1d lets go, possibly on its own thread. This allocates one `Dav1dRef` per packet. The sequence number travels in `Dav1dDataProps`.
+- **Layouts**: as for software decoding: planar, `gray` / `gray10le` / `gray12le`, and `gbrp` / `gbrp10` / `gbrp12` for RGB.
+- **Calls**: one `dav1d_get_picture` after each `dav1d_send_data` until the packet is sent, because a second in a row waits for the oldest frame context. `drain` takes pictures until none is left. Corrupt OBUs cost that packet; running out of memory is fatal.
+- **Threads**: playback uses at most 8, for which dav1d picks 3 frame contexts. On an M4 Max that decodes 4K60 10-bit at about 280 fps, against 300 fps with 16 threads in the same CPU time. `outputDelay` is `dav1d_get_frame_delay` (3). dav1d creates its workers at default QoS (measured; they do not inherit the creator's), below the Video decode thread. Thumbnails use one thread and no film grain.
+- **Film grain**: dav1d applies it on the CPU into another buffer, leaving reference frames untouched, for about 36% more instructions per frame (`play-1080p24-av1-sw-grain` and `play-1080p24-av1-sw`).
 
 ## Zero-copy
 
-像素從解碼器輸出到顯示全程留在 IOSurface-backed `CVPixelBuffer`／`MTLTexture`；計數器、lint 與例外的登記見 [`benchmark.md`](../benchmark.md#zero-copy)。
+From decoder output to display, pixels stay in IOSurface-backed `CVPixelBuffer`s and `MTLTexture`s. Counters, lint, and registered exceptions are in [`benchmark.md`](../benchmark.md#zero-copy).
 
-- `CVPixelBufferPool` 與 VideoToolbox 輸出屬性一律設 `kCVPixelBufferIOSurfacePropertiesKey: [:]` 與 `kCVPixelBufferMetalCompatibilityKey: true`；軟解與 Frame Graph 段的 pool 經 `PixelBufferPool`（`FlowModuleAPI`）建立，並以 allocation threshold 限制同時存在的 buffer 數。
-- 解碼器輸出原生排列；VideoToolbox 內部轉換的例外只列於[解碼策略](#解碼策略)。
-- 送給 VideoToolbox 的 packet 以 `CMBlockBufferCreateWithMemoryBlock` 搭配 `CMBlockBufferCustomBlockSource` 直接包住 packet 記憶體，於 `FreeBlock` 歸還，不複製；送給 libavcodec 的，`FlowFFmpeg` 自己的 packet 直接借出其 `AVBufferRef`（不配置），其他以 `av_buffer_create` 包住並持有 `owner`，`padding` 不足 64 bytes 時由 libavcodec 複製。
-- `CVPixelBuffer` 以 IOSurface 直接建立 `MTLTexture`（見 [`Metal4DisplayPipeline.render`](rendering.md#metal4displaypipelinerender)）。
-- `CVPixelBufferLockBaseAddress` 只用於寫入在 CPU 產生的像素（如[字幕 overlay](subtitles.md#渲染)，每次改變寫一次；[軟解](#解碼策略)直接寫入 IOSurface）；GPU 處理的像素不在 CPU 讀取。
-- 不以 `memcpy`、`Data(bytes:)`、`Array(buffer)` 複製像素，不在 CPU 轉換格式或色彩（`sws_scale`、vImage）。
+- Every `CVPixelBufferPool` and VideoToolbox output sets `kCVPixelBufferIOSurfacePropertiesKey: [:]` and `kCVPixelBufferMetalCompatibilityKey: true`. Software decoders and Frame Graph segments create pools through `PixelBufferPool` (`FlowModuleAPI`), whose allocation threshold limits the buffers alive at once.
+- Decoders output their native layout. The VideoToolbox exceptions are listed only in [Decoding](#decoding).
+- Packets for VideoToolbox are wrapped with `CMBlockBufferCreateWithMemoryBlock` and a `CMBlockBufferCustomBlockSource` that releases them in `FreeBlock`. For libavcodec, `FlowFFmpeg`'s own packets lend their `AVBufferRef` (no allocation), and others are wrapped with `av_buffer_create`, which holds `owner`. libavcodec copies a packet with less than 64 bytes of `padding`.
+- An `MTLTexture` is created directly on the `CVPixelBuffer`'s IOSurface (see [`Metal4DisplayPipeline.render`](rendering.md#metal4displaypipelinerender)).
+- `CVPixelBufferLockBaseAddress` is only for writing pixels the CPU produces: [subtitle overlays](subtitles.md#rendering), once per change, and [software decoding](#decoding) into the IOSurface. Pixels the GPU processes are never read on the CPU, except by [VapourSynth](modules.md#vapoursynth) segments: VapourSynth cannot use outside memory, so each end of a segment copies once.
+- Otherwise never copy pixels with `memcpy`, `Data(bytes:)`, or `Array(buffer)`, and never convert formats or colors on the CPU (`sws_scale`, vImage).
 
-## 時鐘與 A/V 同步
+## Clock and A/V sync
 
-時鐘與同步策略屬 `FlowEngine`；`AudioOutput` 與 `Presenter` 只回報時間戳。
+The clock and sync policy belong to `FlowEngine`; `AudioOutput` and `Presenter` only report timestamps.
 
-**時鐘**
+**Clock**
 
-- `PlaybackClock` 為錨點映射 `(hostTime, mediaTime, rate)`，以原子快照發布，其他執行緒無鎖讀取。
-- **寫入者**：只有 `SyncController`。控制平面的寫入（載入與 seek 時停在目標、暫停、改速率）等進行中的即時寫入完成後一定生效。資料平面先讀時鐘的版本，再讀決策所依的狀態（世代、是否播放）；寫入時版本已變即放棄，下一次 callback 或 vsync 再試，所以過時的寫入不會推翻暫停或 seek。播放中改速率一律寫入（時鐘停住時寫回同一錨點），讀到舊速率的起播因此失敗、以新速率再試；暫停時改速率不寫停住的時鐘，以免首幀的停住失敗。
-- **`ClockDriver`**：有音軌且該世代的音訊尚未播完時為 `audio`，由 Audio render 執行緒依聽到的時間起播與微調；否則為 `host`，依 host time 推進（音訊播完時 Audio render 執行緒把微調中的時鐘改回 `playback.rate`）：`play` 時影像已可起播即由控制平面啟動，否則由 Render 執行緒在發現時鐘停住的 vsync（vsync 停住時為備援 timer）啟動，不靠輪詢。世代第一次起播從起點（往前[逐幀](#逐幀)後的續播點，否則 exact seek 的目標或首幀），之後從暫停處繼續（往前逐幀把停住的時鐘移到該幀）。`display-resample` 鎖定該世代且時鐘在走時為 `display`：Render 執行緒推進時鐘，音訊只跟隨（見下方同步模式）；時鐘停住時照常由 `audio` 或 `host` 起播。
-- 暫停中世代尚未起播時，首幀入列前（`FrameQueueWriter`）即把時鐘停在起點：Render 執行緒取得該幀、或輪詢看到首幀已入列（未繪製也可能判定起播，見[狀態機與 Seek](#狀態機與-seek)）時，時鐘已在那裡，keyframe seek 的位置因此跟著畫面，不必等繪製。
-- 音訊時間＝`AudioOutput` 回報的 (sample time, host time) 扣除輸出延遲（裝置、串流、safety offset、緩衝、time-stretch）；裝置變更時重新查詢延遲。
-- 音訊起播時把時鐘錨定在首個樣本被聽到的未來時間，之前時鐘最多早一個輸出延遲（藍牙約 200 ms）；回報的位置（`SyncController.position`）因此不早於世代的起點。時鐘本身不夾住（微調依它重新錨定），這段期間暫停時鐘仍停在稍早處。
-- 音訊時間與時鐘的誤差小於 50 ms（`hardResyncThreshold`）時以 ≤ 0.5% 的速率微調收斂；超過時直接重新錨定，可向前或向後跳。播放中只差 50 ms 內的倒退不重新錨定，維持連續以免重複幀。
-- 音訊不連續（換裝置）或 underrun 後重新錨定。
-- `AudioOutput` 停止並重啟後，回報的 host time 須與已消耗的樣本一致；核心另保證「聽到的時間」不早於現在，防止輸出的 host time 停住時時鐘倒退。
-- 核心經 `HostClock` 協定取得時間與等待：期限一律為 `HostTime`（monitor 的輪詢、Render 執行緒備援 timer），只在設定 `CFRunLoopTimer` 時換算。測試注入虛擬時鐘（`ManualHostClock`），等待只隨測試推進時間。
+- `PlaybackClock` is an anchor `(hostTime, mediaTime, rate)`, published as an atomic snapshot that any thread reads without a lock.
+- **Writer**: only `SyncController` writes it.
+    - Control-plane writes (holding at the target of a load or seek, pausing, changing the rate) wait for a real-time write in progress and always take effect.
+    - A data-plane writer reads the clock's version first, then the state it decides from (generation, whether playing). If the version changed by the time it writes, it gives up and tries again at the next callback or vsync, so a stale write never undoes a pause or a seek.
+    - A rate change during playback always writes, even the same anchor if the clock is stopped, so a start that read the old rate fails and retries with the new one. A rate change while paused does not write the stopped clock, because that could make the first frame's hold fail.
+- **`ClockDriver`** decides what runs the clock in a generation:
+    - `audio`: there is an audio track and its audio has not ended. The Audio render thread starts the clock and adjusts it toward the time heard.
+    - `host`: otherwise, on host time. `play` starts the clock on the control plane if video is ready; if not, the Render thread starts it at the vsync, or the fallback timer while vsync is stalled, that finds it stopped. When audio ends, the Audio render thread first puts an adjusted clock back at `playback.rate`.
+    - `display`: `display-resample` is locked for the generation and the clock runs. The Render thread runs the clock and audio follows. A stopped clock is still started by `audio` or `host`.
+- **Start point**: the first start of a generation is at its resume point after a forward [frame step](#frame-stepping), else the target of an exact seek, else the first frame. Later starts continue where the clock stopped.
+- While paused, before a generation ever started, the clock is held at the start point before the first frame is queued (`FrameQueueWriter`). Whoever then sees the frame, the Render thread or the monitor (playback may restart without a draw, see [State machine and seeking](#state-machine-and-seeking)), finds the clock there, so the position after a keyframe seek matches the picture.
+- **Audio time** is the (sample time, host time) from `AudioOutput` minus the output latency (device, stream, safety offset, buffer, time-stretch). The latency is queried again when the device changes.
+- When audio starts, the clock is anchored in the future, when the first sample is heard, so until then it reads up to one output latency early (about 200 ms on Bluetooth). The reported position (`SyncController.position`) is never before the generation's start. The clock itself is not clamped, because adjustment re-anchors from it; pausing in that window leaves it slightly early.
+- An error below 50 ms (`hardResyncThreshold`) between audio and clock is closed by changing the rate by at most 0.5%. A larger error re-anchors at once, forward or backward. A running clock never steps back by less than 50 ms, which would repeat frames.
+- Audio discontinuities (device change) and underruns re-anchor the clock.
+- After `AudioOutput` stops and restarts, the host time it reports must match the samples it consumed. The core also never takes the time heard as earlier than now, so a stuck host time cannot move the clock back.
+- The core gets time and waits through `HostClock`. Deadlines (monitor polling, the Render thread's fallback timer) are `HostTime`s, converted only to set a `CFRunLoopTimer`. Tests inject a virtual clock (`ManualHostClock`), which moves only when the test advances it.
 
-**同步模式**（Property `video.sync`）
+**Sync modes** (Property `video.sync`)
 
-- **`display-resample`（預設）**：顯示器主導：每幀固定顯示整數或半整數次刷新（如 24p 在 120Hz 每幀 5 次、119.88 fps 在 120Hz 每幀 1 次、23.976p 在 60Hz 以 3:2 交替），影片速度調整 ≤ 1%，音訊以同樣比例重取樣並修正輸出裝置的漂移（見[重取樣](audio.md#重取樣)）。條件為最高刷新率在 1% 內為實際播放幀率的整數倍或半整數倍（`FramePacing` 求出 `DisplayCadence`），且音訊不是直通。
-- **`audio`**：音訊時鐘主導（無音訊時為 host time），視訊依時鐘丟／重複幀，音訊不調整；`display-resample` 的條件不符時也是如此。
-- **刷新格線**：`DisplaySync`（Render 執行緒）依 vsync 的呈現時間計數最高刷新率的格，週期從 1/R 起以加權最小平方法修正，所以 callback 的速率（24 或 120Hz）與略過的 callback 不影響時鐘。鎖定時第 j 格顯示媒體時間 `media₀ + (j − j₀) × V`（V 為每次刷新的媒體時間）。時鐘從不跳動：以量測的刷新率推進，微調至多 1e-4（偏差超過 2 ms 時至多 5e-4，降到 1 ms 內再回到 1e-4；速率每 100 ms 至多變 1e-4），讓 A/V 偏差收斂到約 0（24Hz callback 鎖定時最多差約 ±20.8 ms，約 40 秒收斂）。格線相對時鐘移動超過 1/4 格（如 display link 以另一個相位重啟）時，從時鐘重建格線，不移動時鐘。
-- **遲滯**：格線收斂且規律、量測的速度在 1% 內、音訊不是直通，且音訊驅動時它與時鐘的誤差小於 2 ms，持續 1 秒才鎖定；速度超過 1.2%、格線不規律或 cadence 改變（換螢幕、Frame Graph 的輸出幀率、`playback.rate`、`video.sync`）即離開。暫停、seek、改速率由控制平面寫入時鐘，鎖定在下一個 vsync 讓出，之後條件仍成立即重新鎖定、不再等待；暫停時 vsync 停住，恢復後沿用原本的格線。
-- **音訊跟隨**：鎖定時 Audio render 執行緒不寫入時鐘，以時鐘速度 ÷ `playback.rate` 重取樣，並以 4 秒的時間常數、至多 0.1% 修正聽到的音訊與時鐘的誤差。音訊不連續、underrun 或誤差超過 20 ms 時為 fault：音訊先記下 fault 再照常寫入時鐘，Render 執行緒離開，10 秒後才再鎖定（每次 fault 加倍，至多 160 秒）；漂移修正停在上限 10 秒時同樣離開。
-- **統計**：實際的模式、每幀的刷新數與速度修正列於 `PlayerStatistics.sync`，顯示於統計 OSD 與 MCP `statistics`（見[統計](player-api.md#統計)）。
-- **寫入**：Render 執行緒每次寫入都以自己上次寫入的版本為準，其他寫入者（控制平面、fault 的音訊）寫過即離開，不會蓋回去；只是寫入旗標被占用時保持鎖定，下一個 vsync 再寫。
+- **`display-resample` (default)**: the display leads. Each frame shows for a whole or half-whole number of refreshes: 24p on 120 Hz for 5, 119.88 fps on 120 Hz for 1, 23.976p on 60 Hz alternating 3:2. Video speed changes by at most 1%. Audio is resampled by the same ratio, which also corrects the output device's drift (see [Resampling](audio.md#resampling)). It needs a top refresh rate within 1% of a whole or half-whole multiple of the played frame rate (`FramePacing` finds the `DisplayCadence`), and audio that is not passed through.
+- **`audio`**: the audio clock leads (host time without audio). Video drops or repeats frames to follow, and audio is not changed. `display-resample` behaves this way when its conditions fail.
 
-**刷新率**：節奏屬核心。`FramePacing` 依實際播放的幀率（顯示來源的幀率 × `playback.rate`；顯示來源的幀率為 `StreamSpec.pacingRate`，即 `VideoFormat.frameRate`，有 Frame Graph 時為最後一段輸出的，soft telecine 為場的格線 `timeGrid`（見[核心協定](#核心協定)）；`FrameRate` 為有理數，如 24000/1001）與顯示目標的 `refreshRateRange` 算出 `FrameRateRange`（最小、最大、偏好）：最高刷新率在 1% 內為該幀率的整數倍時偏好該幀率，每幀得到相同次數的 refresh、Render 執行緒每幀只醒一次（ProMotion／VRR，如 24p → 120Hz 的 5:5 pacing、30p 在 60Hz、24p 以 1.25 倍速在 120Hz 偏好 30Hz）；`display-resample` 時改偏好最高刷新率 ÷ 每幀的刷新數（如 23.976p 在 120Hz 偏好 24Hz，callback 恰在格上）；其他情況（含半整數倍）為整個範圍、偏好最高刷新率。載入與 seek 到 `playbackRestart` 前改交出整個範圍、偏好最高刷新率（`FramePacing.Plan.restartRange`），首幀少等 vsync、上屏也較快（M4 Max 的 120Hz 螢幕上，`CAMetalDisplayLink` 從繪製到上屏 60Hz 約 50 ms、120Hz 約 42 ms；PERF-02），起播後再交出上述範圍。核心以 `Presenter.setFrameRateRange` 交出，presenter 原樣套用（如 `CAMetalDisplayLink.preferredFrameRateRange`）；`refreshRateRange`（如換螢幕）、`playback.rate` 或 `video.sync` 變化時重新計算，結果不同才再交出，不重建 pipeline。
+How `display-resample` locks:
 
-**選幀**（Render 執行緒，每 vsync；`RenderLoop` 的元件見[執行緒與元件](rendering.md#執行緒與元件)）
+- **Refresh grid**: `DisplaySync` (Render thread) counts slots of the top refresh rate from vsync presentation times. The period starts at 1/R and is refined by weighted least squares, so the callback rate (24 or 120 Hz) and skipped callbacks do not affect the clock. While locked, slot j shows media time `media0 + (j - j0) * V`, where V is the media time per refresh.
+- **The clock never jumps.** It runs at the measured refresh rate, slewed by at most 1e-4 (5e-4 while more than 2 ms off, until within 1 ms, changing by at most 1e-4 per 100 ms), which brings the A/V offset to about 0. A lock at 24 Hz callbacks starts at most about 20.8 ms off and closes that in about 40 s. If the grid moves against the clock by more than a quarter slot, such as when the display link restarts at another phase, the grid is rebuilt from the clock, never the reverse.
+- **Entering**: the grid has converged and is regular, measured speed is within 1%, and audio is not passed through, all for 1 second; if audio drives the clock, its error must also be below 2 ms.
+- **Leaving**: speed off by more than 1.2%, an irregular grid, passthrough, or a new cadence (another display, the Frame Graph's output rate, `playback.rate`, `video.sync`). A pause, seek, or rate change writes the clock, and the lock yields at the next vsync; if the conditions still hold, it locks again without waiting. Vsync stops while paused, and the grid is kept on resume.
+- **Audio follows**: while locked, the Audio render thread does not write the clock. It resamples at the clock's speed divided by `playback.rate`, and corrects the error between audio heard and clock by at most 0.1%, with a time constant of 4 s.
+- **Faults**: a discontinuity, an underrun, or an error above 20 ms is a fault. Audio records it, then writes the clock as usual, and the Render thread leaves. It locks again only after 10 s, doubling with each fault up to 160 s, and starting over after 60 s locked. Drift correction at its limit for 10 s also leaves with the same wait, but is not counted as a fault.
+- **Writes**: each Render thread write is based on its own last version. If anything else wrote in between, it leaves instead of overwriting. If the writer flag was merely busy, it stays locked and writes at the next vsync.
+- **Statistics**: the actual mode, refreshes per frame, and speed corrections are in `PlayerStatistics.sync`, the statistics OSD, and MCP `statistics` (see [Statistics](player-api.md#statistics)).
 
-1. `DisplayTimebase` 每個 vsync 只讀一次時鐘（`display-resample` 鎖定時改由 `DisplaySync` 依刷新格線給出時間）：以 display link 的 `targetPresentationTimestamp` 加上量測到的呈現延遲（`PresentationLatencyEstimator`：實際上屏時間 − `targetPresentationTimestamp` 的指數平均），換算該次繪製實際顯示時的媒體時間；同一次讀取也決定時鐘是否在走。
-2. `FrameScheduler` 以 `FrameSelector` 選 `pts ≤ t` 的最新幀，被略過的幀計為丟幀；邊界加遲滯（refresh interval 的 1/4）避免 cadence 抖動。新世代的首幀即使時鐘已越過（Render 執行緒落後）也先顯示一個 vsync，下一個 vsync 再追上。`display-resample` 鎖定時改依格線的媒體時間加上鎖定時選定的偏移選幀、不加遲滯：偏移讓幀的邊界落在兩格中間，每幀即得到固定次數的刷新（如 3:2 交替）；誤差以 `pts` 計，VFR 與毫秒時間戳也不失步。時鐘停住且有往前逐幀等待時，`FrameStepper` 改取佇列的下一幀（見[逐幀](#逐幀)）。
-3. 幀、plan 或 overlay 有變時交由 `DisplayPipeline` 繪製；`Presenter` 回報實際顯示時間，用來校正呈現延遲並統計延遲幀：比呈現延遲再晚超過半個 refresh 才算；固定的延遲（如 GPU 負載重的 plan 每幀都晚一個 refresh）已由第 1 步補償，不算。
-4. `VideoProgress` 發布選到的幀（`shownFrame`，[逐幀](#逐幀)的起點）、已顯示、已排空與落後程度：佇列已空時，目前的幀顯示超過名目幀長的時間，以原子變數交給 Video decode 執行緒（`PlaybackAtomics.videoLag(in:)`）。
-5. vsync 停住（如視窗被遮住）時，Render 執行緒以備援 timer 依時鐘消耗到期的幀，避免解碼卡在高水位；這些幀未繪製，計為隱藏幀而非丟幀。
+**Refresh rate.** Pacing belongs to the core. `FramePacing` computes a `FrameRateRange` (minimum, maximum, preferred) from the played frame rate and the display target's `refreshRateRange`. The played frame rate is `StreamSpec.pacingRate` (of the last segment with a Frame Graph) times `playback.rate`; `FrameRate` is rational, such as 24000/1001.
 
-**起播、Seek、暫停、倍速**
+| Case | Preferred rate |
+| --- | --- |
+| `display-resample` with a whole number of refreshes per frame | Top rate divided by that number, so callbacks land on slots (23.976p on 120 Hz: 24 Hz) |
+| `audio`, top rate within 1% of a whole multiple | The played frame rate, so each frame gets the same refreshes and the Render thread wakes once per frame (24p at 1.25x on 120 Hz: 30 Hz) |
+| Anything else, including half-whole multiples | Top rate, over the full range |
+| From a load or seek until `playbackRestart` | Top rate, over the full range (`FramePacing.Plan.restartRange`) |
 
-- 起播與 seek：新 `generation` 的首個音訊樣本與視訊幀都就緒才啟動時鐘；音訊裁掉目標時間前的樣本，視訊先顯示首幀。
-- 往前逐幀後恢復播放：音訊重新裁掉續播點前的樣本，聽到的時間把時鐘錨定在續播點（見[逐幀](#逐幀)）。
-- 暫停時 Frame Graph 補滿 `FrameQueue` 即停止。
-- 暫停時 `rate = 0` 並停止 display link，只在畫面需更新（seek、往前逐幀、顯示目標或參數變更）時繪製單幀。`playback.rate` 改變時重新錨定，音訊以保持音高的 time-stretch 播放；`AudioOutput.setRate` 不中斷輸出（見[倍速](audio.md#倍速)）。
-- EOF：音訊先結束改由 `host` 推進（`display-resample` 鎖定時繼續由顯示器推進，視訊排空時離開並把時鐘改回 `playback.rate`）；視訊結束時停在最後一幀。
+The last case shows the first frame sooner: it waits less for a vsync, and with `CAMetalDisplayLink` on an M4 Max's 120 Hz display, drawing to screen takes about 42 ms at 120 Hz and 50 ms at 60 Hz (PERF-02). The presenter applies `Presenter.setFrameRateRange` as given (`CAMetalDisplayLink.preferredFrameRateRange`). When `refreshRateRange`, `playback.rate`, or `video.sync` changes, the range is computed again and handed over only if it differs; no pipeline is rebuilt.
 
-## 狀態機與 Seek
+**Frame selection** (Render thread, every vsync; `RenderLoop`'s parts are in [Threads and components](rendering.md#threads-and-components))
+
+1. `DisplayTimebase` reads the clock once per vsync, which gives both the media time and whether the clock runs. The time is when this image will be on screen: the display link's `targetPresentationTimestamp` plus the measured presentation latency (`PresentationLatencyEstimator`, an exponential average of actual minus target time). While `display-resample` is locked, `DisplaySync` gives the time from the refresh grid instead.
+2. `FrameScheduler` takes the newest frame with `pts <= t` through `FrameSelector` and counts skipped ones as dropped. A hysteresis of a quarter refresh interval at frame boundaries keeps the cadence from jittering. The first frame of a generation always shows for one vsync, even if the clock is past it, and the next vsync catches up. While locked, selection uses the grid's media time plus a bias chosen at lock and no hysteresis: the bias puts frame boundaries midway between slots, so each frame gets its fixed refreshes. Errors are measured against `pts`, so VFR and millisecond timestamps stay in sync. With a stopped clock and a forward step waiting, `FrameStepper` takes the next queued frame (see [Frame stepping](#frame-stepping)).
+3. `DisplayPipeline` draws if the frame, plan, or overlay changed, or if the EDR headroom changed and the plan follows it. The presenter reports when the frame was really on screen, which corrects the presentation latency. A frame counts as late only when it is more than half a refresh later than that latency; a constant delay, such as a heavy plan always one refresh behind, is already compensated in step 1.
+4. `VideoProgress` publishes the frame chosen (`shownFrame`, where frame stepping starts), displayed, drained, and in `PlaybackAtomics.videoLag(in:)` how long the frame on screen has outlasted its nominal duration with an empty queue.
+5. When vsync stalls (an occluded window), the Render thread's fallback timer takes due frames by the clock, so decoding does not stop at the high water. Frames taken this way and never drawn count as hidden, not dropped.
+
+**Start, seek, pause, playback speed**
+
+- After a load or seek, the clock starts only once the new generation has both its first audio samples and its first video frame. Audio before the start point is trimmed; video shows its first frame meanwhile.
+- When playback resumes after forward frame steps, audio is trimmed again to the resume point, and the time heard anchors the clock there.
+- While paused, `rate` is 0 and the display link stops. A single frame is drawn only when the picture must change (seek, forward step, new display target or parameters). A Frame Graph stops once the `FrameQueue` is full.
+- A change of `playback.rate` re-anchors the clock, and audio plays time-stretched at the same pitch. `AudioOutput.setRate` does not interrupt output (see [Playback speed](audio.md#playback-speed)).
+- At the end of the stream, if audio ends first, `host` runs the clock on. If `display-resample` is locked, the display runs it on until video drains, then the clock goes back to `playback.rate`. When video ends, the last frame stays on screen.
+
+## State machine and seeking
 
 ```
-idle → loading → ready → playing ⇄ paused
-                 └───────────────→ paused
-playing → ended
-{ready, playing, paused, ended, seeking} → seeking → {ready, playing, paused}
-任何狀態 → loading（load）、idle（stop）；idle 以外 → error（fail）
+idle -> loading -> ready -> playing <-> paused
+                   ready -> paused
+playing -> ended
+{ready, playing, paused, ended, seeking} -> seeking -> {ready, playing, paused}
+any -> loading (load), idle (stop); any but idle -> error (fail)
 ```
 
-- `PlaybackStateMachine` 判定轉移，seek 中另記完成後的狀態（`seeking(resume:)`，seek 中的 `play`、`pause` 只改它）與是否播放中；`PlayerSession` 先檢查狀態再轉移，不合法的轉移視為 bug（`assertionFailure`）。狀態（`PlaybackState`，定義於 `FlowPlayerAPI`）每次轉移後以 `playback.state` 公開；失敗原因轉為 `PlayerError`（見[錯誤](player-api.md#錯誤)）。`shutdown()` 後取消註冊 Command，不再建立 pipeline 與執行緒。
-- Load：已開啟媒體時先在背景開啟來源與 demuxer（`MediaPipelineBuilder.open`），成功後才卸載舊媒體並轉為 `loading`，開不了則維持原狀態（見 [`load`](player-api.md#commandproperty-系統)）；未開啟媒體時由 `MediaPipelineBuilder.build` 一次完成開啟與建立，中途不回到 main actor（PERF-02）。
-- Seek（`MediaPipeline.seek`）把新的 generation、目標與落點（`SeekLanding`，見[逐幀](#逐幀)）以 `SeekEpoch` 一次原子發布（各執行緒不會讀到別次 seek 的目標），再經 `SyncController.hold` 停在目標、經 `DemuxStage.requestSeek` 請 Demux 執行緒呼叫 `Demuxer.seek`、喚醒解碼執行緒並呼叫 `AudioOutput.flush`，不需要同步等待；各 ring 由消費端丟棄舊世代的幀與樣本（控制平面不清空 SPSC ring，以維持單一生產者、單一消費者），解碼器的 `flush` 在其資料平面執行緒呼叫。
-- Seek 與載入的完成條件（`RestartTracker`）：新世代的首幀已渲染、最後一幀已顯示（`videoDrained`，如 seek 到結尾），或首幀已入列且尚無 display pipeline 或已等滿 `displayWaitLimit`（display link 被節流時）；需要播放時另等音訊開始。
-- 完成後的狀態依 `playback.paused`：未暫停為 `playing`；暫停時為 `paused`，seek 前為 `ready` 則仍為 `ready`。從 `ended` seek 也依此規則。
-- `SeekMode`：`.keyframe`（拖動時即時預覽）與 `.exact`（放開後精準定位，從前一關鍵幀解碼至目標）。
-- 相對 seek 以進行中 seek 的目標為基準（到 `playbackRestart` 為止），否則以目前位置；連按方向鍵因此累加（同 mpv）。目標一律 clamp 到 0 與長度之間。
-- **無法 seek**：`Demuxer.isSeekable` 為 `false`（直播，或以位元組讀取、來源不可 seek，如不支援 range 的伺服器）時 `playback.seekable` 為 `false`：`seek` 與往回逐幀拋 `notSeekable`、播放繼續，往前逐幀只取佇列中的幀；`load` 的起點與播完後 `play` 的從頭播放不作用。核心也不呼叫 `Demuxer.seek`：重新解碼（換用、重設解碼器，音訊格式變更等）的新世代從 Demux 執行緒接著讀的 packet 開始，各軌從下一個關鍵幀起（`PacketRouter`），時鐘從其第一幀起，不回到原位置；切換字幕軌不重讀（見[軌道選擇](subtitles.md#軌道選擇)）。
-- `Demuxer` 拋錯（`readPacket`、`seek`）不當作 EOF：Demux 執行緒停止，控制平面以 `demuxFailed` 進入 `error` 並發出 `endFile(.error)`；解碼器錯誤見[解碼策略](#解碼策略)。
+- `PlaybackStateMachine` decides transitions. While seeking it also holds the state to return to (`seeking(resume:)`); `play` and `pause` during a seek change only that. `PlayerSession` checks the state first, so an invalid transition is a bug (`assertionFailure`). Each transition publishes `PlaybackState` (`FlowPlayerAPI`) as `playback.state`; failures become a `PlayerError` (see [Errors](player-api.md#errors)). After `shutdown()` the Commands are unregistered and no pipeline or thread is made.
+- **Load** with media open first opens the new source and demuxer in the background (`MediaPipelineBuilder.open`). Only if that succeeds is the old media unloaded and the state `loading`; otherwise nothing changes (see [`load`](player-api.md#commands-and-properties)). Without media, `MediaPipelineBuilder.build` opens and builds in one go without returning to the main actor (PERF-02).
+- **Seek** (`MediaPipeline.seek`) needs no synchronous waiting. In order:
+    1. Publish the new generation, target, and landing point (`SeekLanding`) in one atomic (`SeekEpoch`), so no thread pairs one seek's generation with another's target.
+    2. Hold the clock at the target (`SyncController.hold`).
+    3. Ask the Demux thread to call `Demuxer.seek` (`DemuxStage.requestSeek`).
+    4. Wake the decode threads and call `AudioOutput.flush`.
 
-### 逐幀
+    Consumers drop old generations from their rings; the control plane never clears an SPSC ring, which keeps one producer and one consumer. A decoder's `flush` runs on its own data-plane thread.
+- **Completion** of a load or seek (`RestartTracker`) needs one of these, plus started audio if playback should run:
+    - the first frame of the generation was drawn;
+    - the last frame was shown (`videoDrained`), such as after a seek to the end;
+    - the first frame is queued, and there is no display pipeline or `displayWaitLimit` (0.1 s) has passed, as with a throttled display link.
+- **State afterwards** follows `playback.paused`: `playing` if not paused; `paused` if paused, or still `ready` if it was `ready`. This also holds for seeks from `ended`.
+- `SeekMode.keyframe` gives immediate previews while dragging; `.exact` decodes from the previous keyframe to the target on release.
+- Relative seeks start from the target of a seek in progress (until `playbackRestart`), else from the position, so repeated arrow keys add up, as in mpv. Targets are clamped between 0 and the duration.
+- **Unseekable media** (`Demuxer.isSeekable` is `false`: live streams, or sources read by offset that cannot seek, such as a server without range requests) sets `playback.seekable` to `false`:
+    - `seek` and a backward `frame-step` throw `notSeekable` and playback goes on. Forward steps take only queued frames. The start position of `load`, and replaying with `play` after the end, have no effect.
+    - The core never calls `Demuxer.seek`. When it must decode again (decoder switch, reset, audio format change), the new generation continues with the packets read next, each track from its next keyframe (`PacketRouter`), and the clock starts at its first frame. Switching subtitle tracks reads nothing again (see [Track selection](subtitles.md#track-selection)).
+- An error thrown by `Demuxer.readPacket` or `seek` is not an end of stream. The Demux thread stops, and the control plane goes to `error` with `demuxFailed` and emits `endFile(.error)`. For decoder errors see [Decoding](#decoding).
 
-`frame-step`（同 mpv；幀數 1 或 −1，負數往回）先暫停，再顯示畫面上那一幀的下一幀或上一幀。往前由 Render 執行緒取 `FrameQueue` 中已解碼的下一幀，不 seek；往回 seek 到上一幀（同 mpv）。
+### Frame stepping
 
-**往前**（同 mpv `frame-step` 的 `mute` 模式，但不起播音訊）：
+`frame-step` (as in mpv; 1 or -1 frames, negative is backward) pauses, then shows the frame after or before the one on screen. Forward, the Render thread takes the next decoded frame from the `FrameQueue` without a seek. Backward seeks to the previous frame, as mpv does.
 
-- **要求**：控制平面把當前世代要求的步數加一並啟動 vsync。`PlaybackAtomics.frameSteps` 的要求數（控制平面寫）與完成數（Render 執行緒寫）各與世代合為一個原子值，以 `Generation` 的方式比較、跨越回繞仍正確。
-- **上限**：等待中的步數最多 2（進行中的一步與下一步）：按住按鍵依按鍵重複的速率前進、不累積，解碼跟不上時放開按鍵也不會多走。
-- **取幀**：Render 執行緒只在時鐘停住時讀取要求數，播放中不讀；vsync 與 `catchUp` 共用 `FrameStepper`。有等待中的步驟且佇列的下一幀屬當前世代時，先讀時鐘的版本，再以 `SyncController.stepped` 的 wait-free 寫入把時鐘停在該幀的 PTS、記為該世代的續播點；寫入成功才取出該幀（`FrameSelector.step`）、發布 `shownFrame`、依該 PTS 選取 overlay（越過 `refillAt` 時喚醒 Subtitle 執行緒）並繪製，完成數加一。寫入失敗表示控制平面剛 seek 或 play：不取幀，seek 使步驟作廢，play 已取消它，其餘下一個 vsync 再試。
-- **等待**：佇列沒有下一幀時步驟保持等待、vsync 不停，直到解碼器補上（暫停中解碼仍補到高水位；佇列的 push 不喚醒 Render 執行緒）；當前世代已全部入列時以最後一幀完成、不動。完成後 vsync 依[閒置](rendering.md#閒置與停頓)規則停止（PERF-04）。
-- **續播點**：時鐘、音訊與字幕從同一處繼續：該世代的起點（`PlaybackAtomics.startTime(of:)`）以續播點優先，host 驅動尚未起播的世代從它起播，起播過的本就從停住處繼續；Audio render 執行緒每次 callback 多讀一個原子值，續播點改變時重新修剪到它，聽到的時間把時鐘錨定在該處（見[起播、Seek、暫停、倍速](#時鐘與-av-同步)）。否則音訊從暫停處接續，音訊驅動把時鐘拉回，畫面停住數幀並播出跳過的音訊。
-- **事件**：狀態不變（`ready`、`paused`），不經 `seeking`，不發出 `seek` 與 `playbackRestart`（同 mpv）；`PlaybackMonitor` 在要求前就開始輪詢（Render 執行緒可能在第一次輪詢前完成步驟），到步驟完成後發布 `playback.position`（停住的時鐘）。
-- **取消**：`play` 把要求數設為完成數，從畫面上的幀播放；seek、重新解碼與載入開始新的世代，等待中的步驟隨之作廢。
-- **讀不到下一幀**：暫停時音訊不取樣本，音訊 packet 填滿 ring 後 Demux 執行緒停止讀取（預設每軌 1024 個 packet，AAC 約 20 秒）。步驟等待時佇列（有 Frame Graph 時含根佇列）與影像 packet 皆空而音訊 packet 的 ring 已滿，即改以 seek 前進：判定看不到解碼中的 packet，其幀可能在判定後被 Render 執行緒取走，故控制平面先取消等待中的步驟，待 Render 執行緒做完進行中的 vsync 或 `catchUp`，仍有步驟未完成才從畫面上的幀 seek。消耗 packet 的執行緒不接收 packet 時（如暫停的 Audio decode）仍丟棄舊世代的 packet，seek 後 Demux 執行緒才能讀新世代的 packet。
+**Forward** (like mpv's `frame-step` in `mute` mode, but without starting audio):
 
-**以 seek 實作**（往回，與上述讀不到下一幀時往前）：seek 到畫面上那一幀的上一幀或下一幀，與 seek 相同經過 `seeking`、發出 `seek`（目標為畫面上那一幀的 PTS）與 `playbackRestart`，音訊、字幕與位置一併跟上。
+- **Request**: the control plane adds one step to the current generation's count and starts vsync. `PlaybackAtomics.frameSteps` holds the requested count (written by the control plane) and the done count (written by the Render thread). Each shares one atomic with its generation and compares correctly across wraparound.
+- **Limit**: at most 2 steps wait (the one in progress and the next). A held key steps at the key repeat rate without a backlog, so releasing it does not run on when decoding is slow.
+- **Taking the frame**: the Render thread reads the request only while the clock is stopped, in `FrameStepper`, shared by vsync and `catchUp`. If a step waits and the next queued frame is of the current generation:
+    1. Read the clock's version.
+    2. Hold the clock at the frame's PTS with a wait-free write (`SyncController.stepped`) and record it as the generation's resume point.
+    3. Only if that succeeds, take the frame (`FrameSelector.step`), publish `shownFrame`, select the overlay for that PTS (waking the Subtitle thread past `refillAt`), draw, and count the step done.
 
-- **畫面上的幀**：Render 執行緒每次選到新的幀（vsync、`catchUp` 與往前逐幀）即把世代與 PTS 一次原子寫入 `PlaybackAtomics.shownFrame`，不上鎖、不配置。控制平面取當前世代的那一幀；Render 執行緒尚未選（如 display link 被節流）時取當前世代最先入列的幀，暫停中它就是下一個顯示的幀；當前世代沒有幀時，舊世代的幀仍在畫面上，取它。以 PTS 而非幀率定位，VFR 也逐幀。
-- **落點**：`SeekEpoch` 以 `SeekLanding` 記錄先顯示哪一幀、時鐘從哪裡起播，由 `FrameQueueWriter` 之前的 `SeekLandingFilter` 依 PTS 過濾；逐幀的時鐘停在顯示的幀的 PTS，而非目標。
-    - **下一幀**（`frameAfter`）：暫存 PTS 不大於目標的最後一幀，第一個大於目標的幀到達即丟棄它；畫面上已是最後一幀時沒有這樣的幀，解碼結束後顯示暫存的幀（同 mpv 越過結尾的 hr-seek）。
-    - **上一幀**（`frameBefore`）：暫存 PTS 小於目標的最後一幀，第一個不小於目標的幀到達時先送出它；畫面上是第一幀時沒有暫存的幀，再顯示畫面上的幀。`Demuxer.seek` 的目標為該 PTS 減 1 ns，畫面上是關鍵幀時才會從前一個關鍵幀解碼。
-    - Demuxer 都以 `.exact` seek，從之前的關鍵幀解碼。
-- **重新解碼**：解碼器換用、重設或格式變更發生在 `playbackRestart` 前時，時鐘可能還停在目標而非落點的幀，從位置 exact seek 會回到原來那一幀，故以同一目標與落點重新 seek（`MediaPipeline.restartDecoding`）。往前逐幀停住的時鐘就是位置，從它 exact seek 即可。
+    A failed write means the control plane just wrote the clock. No frame is taken: a seek voids the step, `play` has cancelled it, and anything else is retried at the next vsync.
+- **Waiting**: without a queued frame, the step waits and vsync keeps running until the decoder delivers one; decoding still refills to the high water while paused, and pushes do not wake the Render thread. If every frame of the generation was queued, the step completes on the last frame. Vsync then stops by the [idle](rendering.md#idle-and-stalls) rules (PERF-04).
+- **Resume point**: clock, audio, and subtitles all continue from it. `PlaybackAtomics.startTime(of:)` prefers it over the generation's start, so the host driver starts a generation that never ran there. The Audio render thread reads one more atomic per callback and, when the resume point changes, trims to it again and anchors the clock there. Without this, audio would continue from where it paused and pull the clock back, freezing the picture for a few frames and playing audio already skipped.
+- **Events**: the state stays `ready` or `paused`, with no `seeking`, `seek`, or `playbackRestart`, as in mpv. `PlaybackMonitor` starts polling before the request, since the Render thread may finish first, and publishes `playback.position` once the steps are done.
+- **Cancelling**: `play` sets the requested count to the done count and plays from the frame on screen. A seek, decoding again, or a load starts a new generation, which voids waiting steps.
+- **When the next frame cannot be read**: paused audio takes no samples, so its packets fill the ring (1024 per track by default, about 20 s of AAC) and the Demux thread stops. If a step waits while the frame queue (and the Frame Graph's root queue) and the video packets are empty and the audio ring is full, the step becomes a seek. This check cannot see a packet being decoded, whose frame the Render thread may still take. The control plane therefore cancels the waiting steps, waits for the Render thread to finish its current vsync or `catchUp`, and seeks from the frame on screen only if a step is still not done.
 
-**只暫停**：seek 進行中（含上一次往回逐幀），按住按鍵因此依解碼速度逐幀；往前時已 `ended`，或畫面上已是最後一幀（當前世代已全部入列且 `FrameQueue` 已空）；沒有影像（同 mpv，純音訊不逐幀；沒有 presenter 時不解碼影像，同樣如此）。
+**By seeking** (backward, and forward in the case above): seeks to the frame before or after the one on screen. It goes through `seeking` and emits `seek` (with the PTS of the frame on screen as target) and `playbackRestart`, so audio, subtitles, and position follow.
+
+- **Frame on screen**: whenever the Render thread chooses a new frame (vsync, `catchUp`, or a forward step), it stores the generation and PTS together in `PlaybackAtomics.shownFrame`, without locks or allocation. The control plane uses the current generation's. If the Render thread has not chosen one yet (a throttled display link), it uses the first frame queued, which shows next while paused. If the generation has no frame at all, an older one is still on screen, and it uses that. Working from PTS rather than frame rate also steps VFR correctly.
+- **Landing point**: `SeekEpoch` carries a `SeekLanding`, which says which frame shows first and where the clock starts. `SeekLandingFilter`, in front of `FrameQueueWriter`, filters by PTS. For a step the clock holds at the PTS of the frame shown, not at the target.
+    - **Next** (`frameAfter`): holds back the latest frame at or before the target and drops it when the first later frame arrives. At the last frame none does, so the held frame shows when decoding ends (as mpv's hr-seek past the end).
+    - **Previous** (`frameBefore`): holds back the latest frame before the target and sends it when the first frame at or after the target arrives. At the first frame nothing is held, so the frame on screen shows again. `Demuxer.seek` gets that PTS minus 1 ns, so that a keyframe on screen still makes it start from the one before.
+    - The demuxer always seeks with `.exact`, so decoding starts from an earlier keyframe.
+- **Decoding again** (decoder switch, reset, format change) before `playbackRestart`: the clock may still be at the target rather than at the landing frame, and an exact seek to the position would return to the original frame. `MediaPipeline.restartDecoding` therefore repeats the seek with the same target and landing. After a forward step the held clock is the position, so an exact seek to it is enough.
+
+**Only pauses**, without stepping: during a seek (including the previous backward step, so a held key steps at decoding speed); forward when `ended` or at the last frame (every frame queued and the `FrameQueue` empty); and without video, including when there is no presenter, as video is then not decoded.
 
 ## Presenter
 
-`Presenter` 協定定義於核心，回報顯示目標（`DisplayTarget`：尺寸、Retina 倍率（每點的像素數）、可切換的刷新率範圍、螢幕可達的 EDR headroom、輸出能力 `OutputCapability`）、每個 vsync 的時間與當前 EDR headroom（`VSyncTiming`），與每幀實際顯示時間；畫進它的 GPU 資源屬與它配對的 `DisplayRuntime`（見 [Runtime 介面](rendering.md#runtime-介面)）。`DisplayTarget` 只描述螢幕；drawable 尺寸、格式與色彩由 `DisplayPlan.Output` 決定，核心在新 plan 的 pipeline 建好後以 `Presenter.apply` 交給 presenter 套用（見[輸出色彩](rendering.md#輸出色彩)）。顯示目標變化時通知 `FlowEngine`：重新編譯 Display Graph，`DisplayPlan` 相同即沿用；刷新率不在 plan 中，只重新計算 `FrameRateRange`（見[時鐘與 A/V 同步](#時鐘與-av-同步)）。實作在 `FlowMetal`：
+The `Presenter` protocol belongs to the core. A presenter reports:
 
-- **`MetalLayerPresenter`**：預設。`CAMetalLayer` 由 Render 執行緒上的 `CAMetalDisplayLink` 驅動（第一幀之前為 timer，見[執行緒與元件](rendering.md#執行緒與元件)）；`DisplayTarget.headroom` 取自所在螢幕的 `maximumPotentialExtendedDynamicRangeColorComponentValue`，當前 headroom（隨亮度變動）取自 `maximumExtendedDynamicRangeColorComponentValue`，於螢幕參數變更時更新，隨每個 vsync 交給核心，不重新編譯。輸出能力為 `OutputCapability.compositor`。依 plan 套用 drawable 尺寸（見[視窗大小影響縮放的路線](rendering.md#視窗大小影響縮放的路線)）、layer 的色彩空間、drawable 格式、HDR metadata、tone mapping 與 EDR（見[輸出色彩](rendering.md#輸出色彩)）。
-- **`OffscreenPresenter`**：以虛擬 vsync 渲染到 IOSurface，不需視窗；以 `@_spi(Benchmark)` 開放，僅供 Benchmarks 自行註冊（見 [`benchmark.md`](../benchmark.md#基礎設施)）。沒有虛擬 vsync 時（`init(size:pixelFormat:)`）由呼叫端直接 render，供測試與 Micro。
+- the display target (`DisplayTarget`): size, Retina scale (pixels per point), range of refresh rates, the most EDR headroom the screen can reach, and what it can output (`OutputCapability`);
+- the timing and current EDR headroom of each vsync (`VSyncTiming`);
+- when each frame was really on screen.
 
-## 縮圖
+GPU resources for drawing belong to the paired `DisplayRuntime` (see [Runtime interface](rendering.md#runtime-interface)). `DisplayTarget` describes only the screen. `DisplayPlan.Output` decides drawable size, format, and color, and the core passes it to `Presenter.apply` once a new plan's pipeline is built (see [Output color](rendering.md#output-color)).
 
-進度列懸停時的預覽（PLAY-06），經 `PlayerAPI.thumbnail(at:maxSize:)` 取得。由核心另開一條與主播放互不共用的縮圖 pipeline，主播放的熱路徑沒有新增工作。
+When the target changes, the presenter notifies `FlowEngine`, which recompiles the Display Graph and keeps the pipeline if the `DisplayPlan` is the same. The refresh rate is not part of the plan and only changes the `FrameRateRange` (see [Clock and A/V sync](#clock-and-av-sync)).
 
-- **結果**：`time` 之前（含）的關鍵幀，縮到 `maxSize` 像素內、保持顯示比例（含 `video.rotate`）。`VideoThumbnail` 為關鍵幀 PTS、尺寸與不透明的 `contents`（標好色彩空間的 IOSurface，供 `CALayer.contents`，不經複製；`FlowPlayerAPI` 不匯入 IOSurface，同 `PresentationSurface`）。沒有影像、`window.thumbnails` 關閉或失敗時為 `nil`；被較新的請求取代或呼叫端取消時拋 `CancellationError`。
-- **隔離**：`ThumbnailService`（main actor）在第一次請求時，於 `Flow.Thumbnail`（序列 `DispatchQueue`，utility QoS，低於資料平面）另開 `MediaSource`、`Demuxer`（只啟用影像軌）、影片解碼器與影像 renderer，不與主播放共用元件、佇列、執行緒或 GPU 佇列。
-    - 先選 `ImageRuntime`，解碼器再依它的 `acceptedPixelFormats` 協商（見[解碼策略](#解碼策略)），以 `VideoDecoderFactory.makeBackground` 建立：預設同 `make`；VideoToolbox 不標 realtime，讓主播放的 session 優先。
-    - `ImageRuntime.makeImageRenderer()` 建立 `ImageRenderer`，`render(_:plan:)` 依 `DisplayPlan` 畫進新的 IOSurface 並等 GPU 完成；`Metal4DisplayRuntime` 的 renderer 有自己的 command queue、residency set 與 uniforms，共用 pipeline state，與播放同樣經 `DisplayEncoder` 編碼，不計入 `FlowMetrics`（只量播放路徑）。
-- **只解關鍵幀**：`seek(.keyframe)` 後讀到影像軌第一個關鍵幀，`decode`、`drain` 取出一幀後 `flush`；之後的幀不讀不解。
-- **色彩**：以 `OutputCapability.sdr` 編譯 Display Graph：8-bit SDR，HDR 由 Graph tone mapping（見[內建步驟](rendering.md#內建步驟)、[輸出色彩](rendering.md#輸出色彩)）；不套用色彩調整。
-- **節流與取消**：一次只處理一個請求；等待中只留最新一個，被取代者拋 `CancellationError`；呼叫端取消即移除尚未開始的請求。進行中的請求做完並寫入快取。`FlowUI` 以整數點量化懸停位置，同一點不重複請求。
-- **快取**：以關鍵幀 PTS 為 key，讀到關鍵幀 packet 後已有即不解碼；另記請求時間對應的關鍵幀，同一位置不再讀檔。上限 `EngineConfiguration.thumbnailCacheBytes`（預設 16 MiB），超過時淘汰最久未用的；尺寸或 `video.rotate` 改變時清空。
-- **生命週期**：`load` 完成後才接受請求；卸載時丟棄等待中的請求、清空快取，取消進行中的讀取（見[中斷](#中斷)），並在 `Flow.Thumbnail` 釋放元件。閒置 `thumbnailIdleTimeout`（預設 10 秒）後釋放解碼器、demuxer 與 renderer，快取保留到換檔，下次請求再開啟；`window.thumbnails` 設為 `false` 時立即釋放。未請求過時不建立任何元件、執行緒或 GPU 資源。
-- **記憶體**：快取上限，加上使用中的一個解碼器（只解關鍵幀，surface pool 小）與一張輸出。
-- **可觀測性**：每個請求一個 `Thumbnail` signpost interval（讀關鍵幀、解碼、繪製）。
+Implementations in `FlowMetal`:
+
+- **`MetalLayerPresenter`** is the default: a `CAMetalLayer` driven by a `CAMetalDisplayLink` on the Render thread, or by a timer until the first frame is drawn (see [Threads and components](rendering.md#threads-and-components)). `DisplayTarget.headroom` is the screen's `maximumPotentialExtendedDynamicRangeColorComponentValue`. The current headroom, which follows brightness, is `maximumExtendedDynamicRangeColorComponentValue`; it is updated when screen parameters change and travels with each vsync, and never changes the plan. The output capability is `OutputCapability.compositor`. `apply` sets the drawable size (see [How window size affects scaling](rendering.md#how-window-size-affects-scaling)), color space, pixel format, HDR metadata, tone mapping, and EDR.
+- **`OffscreenPresenter`** renders into IOSurfaces with a virtual vsync and needs no window. It is `@_spi(Benchmark)`, for Benchmarks to register themselves (see [Infrastructure](../benchmark.md#infrastructure)). Made with `init(size:pixelFormat:)` it has no vsync, and the caller renders directly, for tests and micro benchmarks.
+
+## Thumbnails
+
+The preview while hovering over the seek bar (PLAY-06), from `PlayerAPI.thumbnail(at:maxSize:)`. The core runs a separate thumbnail pipeline that shares nothing with playback and adds no work to its hot path.
+
+- **Result**: the keyframe at or before `time`, fitted into `maxSize` pixels at the display aspect ratio, including `video.rotate`. `VideoThumbnail` has the keyframe's PTS, the size, and opaque `contents`: an IOSurface tagged with its color space, set as `CALayer.contents` without a copy. `FlowPlayerAPI` does not import IOSurface, as with `PresentationSurface`.
+- **No result**: `nil` without video, with `window.thumbnails` off, on failure, or when the media is unloaded while the request waits or runs. A request replaced by a newer one, or cancelled by its caller while waiting, throws `CancellationError`.
+- **Isolation**: `ThumbnailService` (main actor) opens its own `MediaSource`, `Demuxer` (video track only), video decoder, and image renderer on `Flow.Thumbnail` at the first request. No component, queue, thread, or GPU queue is shared with playback.
+    - The `ImageRuntime` is chosen first, and the decoder negotiates against its `acceptedPixelFormats` (see [Decoding](#decoding)). `VideoDecoderFactory.makeBackground` creates the decoder; it defaults to `make`, and VideoToolbox does not mark the session real-time, so playback's session goes first.
+    - `ImageRuntime.makeImageRenderer()` creates an `ImageRenderer`, whose `render(_:plan:)` draws a `DisplayPlan` into a new IOSurface and waits for the GPU. The one from `Metal4DisplayRuntime` has its own command queue, residency set, and uniforms, and shares pipeline states and `DisplayEncoder` with playback. It is not counted in `FlowMetrics`, which measures only playback.
+- **Keyframes only**: after `seek(.keyframe)` it reads up to the video track's first keyframe (at most 256 packets), gets one frame with `decode` and `drain`, then calls `flush`. Later frames are neither read nor decoded.
+- **Color**: the Display Graph is compiled for `OutputCapability.sdr`: 8-bit SDR, with HDR tone mapped by the graph (see [Built-in steps](rendering.md#built-in-steps) and [Output color](rendering.md#output-color)). Color adjustments are not applied.
+- **Throttling**: one request runs at a time, and only the newest one waits. A running request always finishes and fills the cache, even if its caller cancelled. `FlowUI` rounds the hover position to whole points, so the same point is not requested twice.
+- **Cache**: keyed by keyframe PTS. A keyframe already cached is not decoded again, and a time already requested reads no file. The limit is `EngineConfiguration.thumbnailCacheBytes` (16 MiB by default), dropping the least recently used first. A new size or `video.rotate` clears it.
+- **Lifecycle**: requests are accepted once `load` completes. Unloading answers the waiting request with `nil`, clears the cache, cancels a read in progress (see [Interruption](#interruption)), and releases the components on `Flow.Thumbnail`. After `thumbnailIdleTimeout` (10 s by default) without requests, the decoder, demuxer, and renderer are released; the cache stays until the media changes, and the next request opens the components again. Turning `window.thumbnails` off releases everything at once. Until the first request, no component, thread, or GPU resource exists.
+- **Observability**: one `Thumbnail` signpost interval per request (reading, decoding, drawing).

@@ -1,9 +1,9 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// End-to-end playback of generated fixtures with the real media modules and mock outputs (docs/architecture.md#測試策略).
+// End-to-end playback of generated fixtures with the real media modules and mock outputs (docs/architecture.md#testing).
 // A separate package: besides Apps/ and Composition, the only place that may import FlowEngine and FlowModuleHost
-// (docs/architecture/packages.md#分層).
+// (docs/architecture/packages.md#layers).
 let package = Package(
     name: "IntegrationTests",
     platforms: [.macOS(.v26)],

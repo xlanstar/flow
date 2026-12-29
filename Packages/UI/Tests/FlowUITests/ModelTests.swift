@@ -80,7 +80,7 @@ struct ModelTests {
         #expect(PlayerModel.title(of: path) == title)
     }
 
-    /// docs/architecture/player-api.md#錯誤: a reason in the system's words follows the code's sentence.
+    /// docs/architecture/player-api.md#errors: a reason in the system's words follows the code's sentence.
     @Test func errorShowsTheSystemReason() async throws {
         let engine = StubEngine()
         engine.loadError = PlayerError(.cannotOpen, detail: "https://example.com/a.mp4; http: HTTP 404", failureReason: "Not found")

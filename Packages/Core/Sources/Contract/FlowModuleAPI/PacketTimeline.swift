@@ -1,7 +1,7 @@
 public import FlowMedia
 
 /// A `VideoDecoder`'s packet timing as its frames need it: each packet's facts under a sequence number the decoder carries
-/// to the frame, and the output rule of docs/architecture/engine.md#核心協定: display order, increasing PTS, and a duration.
+/// to the frame, and the output rule of docs/architecture/engine.md#core-protocols: display order, increasing PTS, and a duration.
 ///
 /// Video decode thread only: no locks or allocation after `init`.
 // A class: a struct's `InlineArray` read in a non-mutating method is copied whole (2.5 KB) to be addressed; an object's

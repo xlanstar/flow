@@ -4,8 +4,8 @@ public import FlowModuleAPI
 import Synchronization
 
 /// Behind the core's `AudioRenderSource`: plays the PCM ring at `PlaybackAtomics.volume` times the loudness gain
-/// (docs/architecture/audio.md#響度正規化) and reports what is heard to the `SyncController`, whose audio driver runs the
-/// clock (docs/architecture/engine.md#時鐘與-av-同步). Passthrough bursts play unaltered, or as silence while muted
+/// (docs/architecture/audio.md#loudness-normalization) and reports what is heard to the `SyncController`, whose audio driver runs the
+/// clock (docs/architecture/engine.md#clock-and-av-sync). Passthrough bursts play unaltered, or as silence while muted
 /// (docs/architecture/audio.md#passthrough). While the display drives the clock, audio follows it instead
 /// (`DisplayFollower`).
 ///
@@ -181,7 +181,7 @@ import Synchronization
         return applyGain(shared.volume * loudnessLevel(frames: frameCount, wasStarted: wasStarted), to: buffer, frames: filled, channels: channels)
     }
 
-    /// A forward frame step moved the clock while paused (docs/architecture/engine.md#逐幀): audio starts again there,
+    /// A forward frame step moved the clock while paused (docs/architecture/engine.md#frame-stepping): audio starts again there,
     /// trimmed as at the generation's start, and re-anchors the clock exactly.
     @inline(__always)
     private func followResumePoint() {
@@ -255,7 +255,7 @@ import Synchronization
         timestamp: AudioTimestamp,
         since version: ClockVersion
     ) {
-        // After the last sample the clock keeps running on host time (docs/architecture/engine.md#時鐘與-av-同步).
+        // After the last sample the clock keeps running on host time (docs/architecture/engine.md#clock-and-av-sync).
         let underran = filled < frameCount && !reachedEnd
         if underran {
             // Hold media time where real audio stops; the next samples re-anchor from there.
@@ -283,7 +283,7 @@ import Synchronization
 
 extension AudioRenderer {
     /// `render` through the resampler: directly while the display only has a cadence, at the clock's speed while it
-    /// drives the clock (docs/architecture/engine.md#時鐘與-av-同步). A fault counts in `displaySyncFaults` before the
+    /// drives the clock (docs/architecture/engine.md#clock-and-av-sync). A fault counts in `displaySyncFaults` before the
     /// clock write it makes, so the Render thread does not take that write for its own.
     // swiftlint:disable:next function_body_length function_parameter_count - One callback's steps in order, passed in registers.
     private func renderFollowing(

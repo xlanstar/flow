@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails if the executable links an -Osize target's object before an -O one (docs/architecture/packages.md#最佳化等級).
+# Fails if the executable links an -Osize target's object before an -O one (docs/architecture/packages.md#optimization-levels).
 # Run by `scripts/bench.sh size` on the archive's link map.
 set -euo pipefail
 
@@ -57,7 +57,7 @@ done < <(awk '/^# Object files:/ { on = 1; next } /^# / { on = 0 } on && /^\[/ &
 cat >&2 <<EOF
 check-link-order: -O objects link after the -Osize $first_size:$late
 The linker keeps the first copy of a specialization that several modules share, so the data plane would call the
--Osize copy. Keep KEEP_PRIVATE_EXTERNS=YES and this check; fix the order (docs/architecture/packages.md#最佳化等級).
+-Osize copy. Keep KEEP_PRIVATE_EXTERNS=YES and this check; fix the order (docs/architecture/packages.md#optimization-levels).
 
 Link order (* = -Osize; from Package.swift: $(size_targets "$root"/Packages/*/Package.swift "$root"/Modules/*/Package.swift | xargs)):
  $order

@@ -1,12 +1,12 @@
 public import FlowModuleAPI
 import Synchronization
 
-/// Decoded frames waiting for the Render thread (docs/architecture.md#資料流).
+/// Decoded frames waiting for the Render thread (docs/architecture.md#data-flow).
 ///
 /// Single producer (`FrameSink`, or the Frame Graph's task) and single consumer (Render thread); lock- and
 /// allocation-free. After a seek the consumer drops frames of old generations instead of clearing under a lock.
 /// Taking frames down to `EngineConfiguration.videoFrameLowWater` wakes the Video decode thread, or down to the Frame
-/// Graph's own low water its task, to refill (docs/architecture/engine.md#批次喚醒).
+/// Graph's own low water its task, to refill (docs/architecture/engine.md#batched-wakeups).
 @_spi(Benchmark) public final class FrameQueue: Sendable {
     @usableFromInline let ring: WakingRing<VideoFrame, NoWakeup>
     /// The Frame Graph's task waits on it (`waitForRefill`); without one nothing does.

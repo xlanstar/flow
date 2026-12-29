@@ -31,7 +31,7 @@ public enum ChromaSubsampling: String, Sendable, Hashable, CaseIterable {
 }
 
 /// Memory arrangement of decoded frames without alpha in IOSurface-backed `CVPixelBuffer`s, described by its properties
-/// (docs/architecture/rendering.md#內建步驟); consumers read the properties, never branch on `name`.
+/// (docs/architecture/rendering.md#built-in-steps); consumers read the properties, never branch on `name`.
 ///
 /// Range is carried by `ColorInfo.range`, not by the format.
 public struct VideoPixelFormat: Sendable, Hashable, CustomStringConvertible {

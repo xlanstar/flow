@@ -16,7 +16,7 @@ export type Sidebar = readonly SidebarSection[];
 /** The only source of the docs order; every file of docs/ appears once. */
 export const sidebar: Sidebar = [
     {
-        title: "使用",
+        title: "Guide",
         pages: [
             { slug: "getting-started" },
             { slug: "installation" },
@@ -26,11 +26,11 @@ export const sidebar: Sidebar = [
             { slug: "mcp" },
         ],
     },
-    { title: "效能", pages: [{ slug: "compete" }] },
-    { title: "開發", pages: [{ slug: "module-sdk", title: "模組開發" }] },
+    { title: "Performance", pages: [{ slug: "compete" }] },
+    { title: "Development", pages: [{ slug: "module-sdk" }] },
     {
-        title: "專案",
-        pages: [{ slug: "requirements", title: "需求清單" }],
+        title: "Project",
+        pages: [{ slug: "requirements" }],
     },
     // Always last, apart from the sections above.
     {
@@ -38,7 +38,6 @@ export const sidebar: Sidebar = [
         pages: [
             {
                 slug: "architecture",
-                title: "架構",
                 pages: [
                     { slug: "architecture/packages" },
                     { slug: "architecture/engine" },
@@ -49,9 +48,9 @@ export const sidebar: Sidebar = [
                     { slug: "architecture/subtitles" },
                 ],
             },
-            { slug: "properties", title: "Properties" },
-            { slug: "benchmark", title: "Benchmark" },
-            { slug: "brand", title: "品牌" },
+            { slug: "properties" },
+            { slug: "benchmark" },
+            { slug: "brand" },
         ],
     },
 ];

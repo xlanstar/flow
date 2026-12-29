@@ -1,4 +1,4 @@
-/// `playback.state` (docs/architecture/engine.md#狀態機與-seek).
+/// `playback.state` (docs/architecture/engine.md#state-machine-and-seeking).
 public enum PlaybackState: String, Sendable, Hashable, CaseIterable {
     /// Nothing loaded.
     case idle

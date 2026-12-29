@@ -74,7 +74,7 @@ public enum TextureFormat: Sendable, Hashable, CaseIterable {
 }
 
 /// What a node is and where it runs; constant. Textures are named as in mpv (`MAIN`, `NATIVE`, `LUMA`, …,
-/// docs/architecture/rendering.md#紋理表), or as a node saved them; names are shared by every node, the user's shaders'
+/// docs/architecture/rendering.md#texture-table), or as a node saved them; names are shared by every node, the user's shaders'
 /// too.
 public struct NodeDescriptor: Sendable, Hashable {
     /// Unique among the module's nodes; names the node in Flow's statistics.
@@ -179,7 +179,7 @@ public struct ScratchTexture: Sendable, Hashable {
     }
 }
 
-/// A Property's value as JSON, as MCP shows it (docs/mcp.md#播放狀態): times in seconds, sizes `{width, height}`.
+/// A Property's value as JSON, as MCP shows it (docs/mcp.md#playback-state): times in seconds, sizes `{width, height}`.
 public enum PropertyValue: Sendable, Hashable {
     case null
     case bool(Bool)

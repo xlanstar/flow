@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct InputTests {
-    /// docs/getting-started.md#快捷鍵: the defaults users know.
+    /// docs/getting-started.md#keyboard-shortcuts: the defaults users know.
     @Test func defaultBindings() {
         let bindings = PlayerController().bindings
         #expect(bindings.map { "\($0.key) \($0.command)" } == [

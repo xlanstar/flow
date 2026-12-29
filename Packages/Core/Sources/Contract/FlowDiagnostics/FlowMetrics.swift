@@ -2,7 +2,7 @@
 public import Synchronization
 #endif
 
-/// Zero-copy and pause counters (docs/benchmark.md#zero-copy, docs/benchmark.md#暫停首幀pacing).
+/// Zero-copy and pause counters (docs/benchmark.md#zero-copy, docs/benchmark.md#pause-first-frame-and-pacing).
 ///
 /// Safe on any thread, including real-time threads: lock-free and allocation-free.
 /// Without the `Metrics` trait every call compiles to nothing.

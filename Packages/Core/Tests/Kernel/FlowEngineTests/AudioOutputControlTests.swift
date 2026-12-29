@@ -35,7 +35,7 @@ private final class GatedOutput: AudioOutput, Sendable {
     struct Failure: Error {}
 }
 
-/// docs/architecture/engine.md#執行緒模型: the control plane never waits for the device.
+/// docs/architecture/engine.md#thread-model: the control plane never waits for the device.
 struct AudioOutputControlTests {
     private func calls(_ output: GatedOutput) -> [GatedOutput.Call] { output.calls.withLock { $0 } }
 

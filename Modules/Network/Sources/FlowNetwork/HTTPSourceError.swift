@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why an `HTTPSource` failed. The description is English, for logs; `errorDescription` is the system's wording in the
-/// app's language, which the error alert shows (docs/architecture/player-api.md#錯誤).
+/// app's language, which the error alert shows (docs/architecture/player-api.md#errors).
 enum HTTPSourceError: LocalizedError, Sendable, Equatable, CustomStringConvertible {
     /// URLSession failed: no connection, host not found, TLS, a timeout.
     case transport(URLError)

@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 // Frame Graph wake-up: at FrameQueue low water the Render thread resumes the task that fills the queue, once per batch,
-// and must neither allocate nor block (docs/architecture/engine.md#執行緒分級). One resume from a thread outside Swift's
+// and must neither allocate nor block (docs/architecture/engine.md#thread-classes). One resume from a thread outside Swift's
 // cooperative pool, with the waiter suspended and the pool idle, as between batches; the waiter's own wake-up comes after.
 func continuationBenchmarks() {
     continuationResumeBenchmark("CheckedContinuation.resume") { slot in

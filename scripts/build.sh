@@ -51,7 +51,7 @@ rm -rf "$out"
 mkdir -p "$out"
 
 # ARCHS=arm64 keeps package targets from also building x86_64; the app is arm64 only. KEEP_PRIVATE_EXTERNS: see
-# docs/architecture/packages.md#最佳化等級.
+# docs/architecture/packages.md#optimization-levels.
 xcodebuild archive -quiet -project Flow.xcodeproj -scheme FlowMac -configuration Release \
     -destination 'generic/platform=macOS' -skipPackagePluginValidation -archivePath "$out/Flow.xcarchive" \
     ARCHS=arm64 KEEP_PRIVATE_EXTERNS=YES

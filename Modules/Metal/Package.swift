@@ -19,7 +19,7 @@ let package = Package(
         ),
     ],
     targets: [
-        // Modules depend only on the contract (docs/architecture/packages.md#依賴方向).
+        // Modules depend only on the contract (docs/architecture/packages.md#dependency-direction).
         .target(
             name: "FlowMetal",
             dependencies: [
@@ -32,7 +32,7 @@ let package = Package(
         ),
         // Shaders/Include/Flow/ShaderABI.h for Swift: binding indices, function constants, and uniforms.
         .target(name: "FlowShaderABI"),
-        // Compiles a package's Shaders/*.metal into <target>.metallib at build time (docs/architecture.md#技術選型); no
+        // Compiles a package's Shaders/*.metal into <target>.metallib at build time (docs/architecture.md#technology); no
         // runtime source compile.
         .plugin(name: "MetalLibraryPlugin", capability: .buildTool()),
         .testTarget(

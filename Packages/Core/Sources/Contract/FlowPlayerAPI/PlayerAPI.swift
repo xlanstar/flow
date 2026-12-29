@@ -44,7 +44,7 @@ public protocol PlayerAPI: AnyObject {
     /// Counters at this moment, read from the engine on each call; not observable, so poll at the rate you need.
     var statistics: PlayerStatistics { get }
     /// The keyframe at or before `time`, in SDR and at most `maxSize` pixels, from a decoder of its own
-    /// (docs/architecture/engine.md#縮圖). `nil` without video, with `window.thumbnails` off, or if it fails.
+    /// (docs/architecture/engine.md#thumbnails). `nil` without video, with `window.thumbnails` off, or if it fails.
     /// Throws `CancellationError` when the task is cancelled or a newer request replaces this one before it starts.
     func thumbnail(at time: MediaTime, maxSize: PixelSize) async throws -> VideoThumbnail?
 }
@@ -134,7 +134,7 @@ public enum CommandError: Error, Sendable, Equatable {
 }
 
 /// Player notifications. Properties are updated before the event that reports their change is delivered
-/// (docs/architecture/player-api.md#commandproperty-系統).
+/// (docs/architecture/player-api.md#commands-and-properties).
 public enum PlayerEvent: Sendable, Equatable {
     /// Media opened and components chosen.
     case fileLoaded(URL)

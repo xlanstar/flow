@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that every Package.swift but the module templates in SDK/ carries the same shared Swift settings block and that
-# project.yml enables the same upcoming features (docs/architecture/packages.md#邊界規則), and that the FlowMac scheme
+# project.yml enables the same upcoming features (docs/architecture/packages.md#boundary-rules), and that the FlowMac scheme
 # lists every package test target (build-for-testing gives sourcekit-lsp their compile flags). Run by prek.
 set -euo pipefail
 

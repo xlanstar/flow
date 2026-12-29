@@ -19,7 +19,7 @@ public protocol PlayerBackend: PlayerAPI {
 }
 
 /// What the user's settings files apply to: the user layer and the user's bindings, nothing else
-/// (docs/architecture/player-api.md#設定). `PlayerController` implements it.
+/// (docs/architecture/player-api.md#settings). `PlayerController` implements it.
 @MainActor
 public protocol SettingsSink: AnyObject {
     /// Every registered property; the savable ones are what settings can hold.

@@ -96,7 +96,7 @@ config=(
     --disable-everything --disable-network
     # Only system libraries; zlib for compressed moov atoms.
     --disable-autodetect --enable-zlib
-    # MP4/MOV, Matroska (also WebM), MPEG-TS (also M2TS), AVI, FLV, and audio files (docs/codecs.md#檔案格式). FlowFFmpeg
+    # MP4/MOV, Matroska (also WebM), MPEG-TS (also M2TS), AVI, FLV, and audio files (docs/codecs.md#containers). FlowFFmpeg
     # makes the avcC / hvcC records MPEG-TS and AVI lack (docs/architecture/modules.md#ffmpeg). aac only for mpegts to
     # identify ADTS AAC in a private stream (type 0x06, as FFmpeg's M2TS muxer writes it); FlowFFmpeg opens no .aac file.
     # hls opens playlists and segments through FlowFFmpeg's io_open (scripts/ffmpeg-hls.patch); it selects the ac3 and
@@ -108,7 +108,7 @@ config=(
     # video headers, mov and matroska parse MP3 and TrueHD fully and the headers of the others. mlp covers TrueHD, ac3
     # covers E-AC-3.
     "--enable-parser=h264,hevc,mpegvideo,mpeg4video,aac,mpegaudio,opus,flac,vorbis,ac3,dca,mlp"
-    # Video in software, behind VideoToolbox (docs/codecs.md#影像): what it lacks (VP8, MPEG-1/2, MPEG-4 Part 2, H.264
+    # Video in software, behind VideoToolbox (docs/codecs.md#video): what it lacks (VP8, MPEG-1/2, MPEG-4 Part 2, H.264
     # High 10 and 4:2:2 / 4:4:4, VP9 profiles 1 and 3) and a fallback when it fails. The vp9 decoder pulls in its parser.
     "--enable-decoder=h264,hevc,vp9,vp8,mpeg1video,mpeg2video,mpeg4"
     # Float decoders (aac, mp3float) match AVAudioEngine. aac_latm for MPEG-TS stream type 0x11 (DVB, ISDB-Tb): without

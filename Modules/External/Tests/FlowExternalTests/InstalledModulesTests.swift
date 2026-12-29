@@ -7,7 +7,7 @@ import Foundation
 import Testing
 
 /// `Installed Modules/` and `--module` bundles as `ExternalModule`s, and the record of a load in progress
-/// (docs/architecture/modules.md#外部模組).
+/// (docs/architecture/modules.md#external-modules).
 @MainActor
 final class InstalledModulesTests {
     let directory = FileManager.default.temporaryDirectory.appending(path: "InstalledModules-\(UUID().uuidString)", directoryHint: .isDirectory)

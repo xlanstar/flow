@@ -1,7 +1,7 @@
 import Foundation
 
 /// `flow-module install`: opens a `.flowmodule` in Flow, which asks the user to confirm the install
-/// (docs/architecture/modules.md#安裝); Flow installs nothing without it.
+/// (docs/architecture/modules.md#installation); Flow installs nothing without it.
 struct FlowInstallHandoff: Equatable {
     /// The Flow.app to open it with; the one LaunchServices knows if `nil`.
     var app: URL?

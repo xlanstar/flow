@@ -3,7 +3,7 @@ public import FlowMedia
 
 // Not Equatable: comparing whole reads costs binary size (docs/benchmark.md#binary-size) and only tests did it.
 /// Counters since the player was created and the current media's formats, read on demand with `PlayerAPI.statistics`
-/// (docs/architecture/player-api.md#統計). Totals only grow, so subtract two reads for an interval.
+/// (docs/architecture/player-api.md#statistics). Totals only grow, so subtract two reads for an interval.
 public struct PlayerStatistics: Sendable {
     /// Engine counters across loads.
     public struct Playback: Sendable, Equatable {
@@ -13,13 +13,13 @@ public struct PlayerStatistics: Sendable {
         /// those in `framesHidden` excluded.
         public var framesDropped: UInt64
         /// Frames consumed without drawing while vsync stopped, e.g. the window occluded
-        /// (docs/architecture/rendering.md#閒置與停頓).
+        /// (docs/architecture/rendering.md#idle-and-stalls).
         public var framesHidden: UInt64
         /// Frames discarded because the frame queue was full.
         public var framesOverflowed: UInt64
         /// Frames the presenter reported on screen.
         public var framesPresented: UInt64
-        /// Presented later than the steady presentation latency (docs/architecture/engine.md#時鐘與-av-同步).
+        /// Presented later than the steady presentation latency (docs/architecture/engine.md#clock-and-av-sync).
         public var framesLate: UInt64
         /// Audio callbacks that ran out of samples while playing.
         public var audioUnderruns: UInt64
@@ -52,7 +52,7 @@ public struct PlayerStatistics: Sendable {
         }
     }
 
-    /// What paces the video (docs/architecture/engine.md#時鐘與-av-同步).
+    /// What paces the video (docs/architecture/engine.md#clock-and-av-sync).
     public struct Sync: Sendable, Equatable {
         /// The mode in effect: `displayResample` only while the display drives the clock, else `audio`, whatever
         /// `video.sync` is.
@@ -63,7 +63,7 @@ public struct PlayerStatistics: Sendable {
         public var audioSpeed: Double
         /// Refreshes per frame, such as 5 or 2.5; `nil` in `audio`.
         public var vsyncsPerFrame: Double?
-        /// Times the refresh grid was rebuilt from the clock, across loads (docs/architecture/engine.md#時鐘與-av-同步).
+        /// Times the refresh grid was rebuilt from the clock, across loads (docs/architecture/engine.md#clock-and-av-sync).
         public var slips: UInt64
 
         public init(mode: VideoSync = .audio, videoSpeed: Double = 1, audioSpeed: Double = 1, vsyncsPerFrame: Double? = nil, slips: UInt64 = 0) {
@@ -82,7 +82,7 @@ public struct PlayerStatistics: Sendable {
         public let source: VideoFormat
         /// The decoder's output layout, a `VideoPixelFormat` name such as `p010`.
         public let pixelFormat: String
-        /// `false` if the decoder converts its native layout to `pixelFormat` (docs/architecture/engine.md#解碼策略).
+        /// `false` if the decoder converts its native layout to `pixelFormat` (docs/architecture/engine.md#decoding).
         public let isNativeLayout: Bool
         /// `nil` until the Display Graph compiles.
         public let output: Output?
@@ -95,7 +95,7 @@ public struct PlayerStatistics: Sendable {
         }
     }
 
-    /// The drawable of the current Display Graph plan (docs/architecture/rendering.md#輸出色彩).
+    /// The drawable of the current Display Graph plan (docs/architecture/rendering.md#output-color).
     public struct Output: Sendable {
         public var size: PixelSize
         /// A `DisplayPixelFormat` name such as `rgb10a2Unorm`.

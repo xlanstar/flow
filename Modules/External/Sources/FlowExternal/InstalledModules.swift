@@ -6,7 +6,7 @@ public import Foundation
 import os
 
 /// The third-party modules in `Installed Modules/` and those given for one run, as `ExternalModule`s that load when
-/// activated (docs/architecture/modules.md#外部模組).
+/// activated (docs/architecture/modules.md#external-modules).
 public struct InstalledModules: Sendable {
     /// `Installed Modules/`: `<id>/receipt.json` and `<id>/<version>/`, the bundle.
     public let directory: URL
@@ -61,7 +61,7 @@ public struct InstalledModules: Sendable {
     public static let launchWindow = LaunchRecord.window
 
     /// Records this launch until `endLaunch()`; returns how many launches in a row before it crashed within
-    /// `launchWindow` (docs/architecture/modules.md#復原).
+    /// `launchWindow` (docs/architecture/modules.md#recovery).
     public func beginLaunch() -> Int {
         launch.begin()
     }
@@ -73,7 +73,7 @@ public struct InstalledModules: Sendable {
 
     /// The installed modules, in the order of `callStackTrees` (crashes' `MXCallStackTree.jsonRepresentation()`) and each
     /// once, with an image among the top frames of a crashed thread above the first in Flow's own code
-    /// (docs/architecture/modules.md#復原). An image more than one module ships tells none.
+    /// (docs/architecture/modules.md#recovery). An image more than one module ships tells none.
     public func crashedModules(_ callStackTrees: [Data]) -> [(id: String, name: String)] {
         crashedModules(callStackTrees, executable: CrashedThread.flowImage)
     }

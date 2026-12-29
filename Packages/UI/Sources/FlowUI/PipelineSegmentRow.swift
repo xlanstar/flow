@@ -7,7 +7,7 @@ struct PipelineSegmentRow: View {
 
     var body: some View {
         VStack(alignment: .leading) {
-            // Ids and runtimes are not translated (docs/architecture/player-api.md#本地化).
+            // Ids and runtimes are not translated (docs/architecture/player-api.md#localization).
             Text(verbatim: segment.nodes.joined(separator: ", "))
             Text(verbatim: details.joined(separator: " · "))
                 .font(.caption)

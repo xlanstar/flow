@@ -302,10 +302,10 @@ OG_TITLE = "Flow"
 OG_FEATURES = "ZERO-COPY · METAL 4 · FRAME GRAPH"
 
 
-def site_tagline():
-    """The tagline of website/src/lib/site.ts, so og.png and the site never disagree."""
+def site_tagline(name="tagline"):
+    """A tagline of website/src/lib/site.ts, so the images and the site never disagree."""
     text = (ROOT / "website/src/lib/site.ts").read_text()
-    return re.search(r'^export const tagline = "([^"]+)";', text, re.MULTILINE).group(1)
+    return re.search(rf'^export const {name} = "([^"]+)";', text, re.MULTILINE).group(1)
 
 
 def mark_json():
@@ -344,7 +344,7 @@ PREVIEW_THEMES = {
 }
 
 
-def preview(width, height, theme):
+def preview(width, height, theme, tagline):
     """og.png and the README header. Text needs Inter Display, Inter, and PingFang TC installed."""
     fg, muted = PREVIEW_THEMES[theme]["fg"], PREVIEW_THEMES[theme]["muted"]
     pitch, bar, tall = 38, 24, 176
@@ -381,7 +381,7 @@ def preview(width, height, theme):
     label = f'font-family="Inter" font-size="12" letter-spacing="1.8" fill="{muted}"'
     body = f"""<rect width="{width}" height="{height}" fill="{PREVIEW_THEMES[theme]["bg"]}"/>
   <text x="{num(left - 0.04 * title_size)}" y="{num(title_y)}" font-family="Inter Display" font-weight="600" font-size="{title_size}" letter-spacing="-3" fill="{fg}">{OG_TITLE}</text>
-  <text x="{num(left - 1)}" y="{num(tagline_y)}" font-family="Inter, PingFang TC" font-size="{tagline_size}" fill="{fg}" fill-opacity="0.72">{site_tagline()}</text>
+  <text x="{num(left - 1)}" y="{num(tagline_y)}" font-family="Inter, PingFang TC" font-size="{tagline_size}" fill="{fg}" fill-opacity="0.72">{tagline}</text>
   <text x="{num(right)}" y="{num(cap_top + 8.7)}" {label} text-anchor="end">{OG_FEATURES}</text>
   <path d="M{num(left)} {num(axis)}H{num(apex_x)}" stroke="{fg}" stroke-opacity="0.14"/>
   <g fill="none" stroke="{fg}">{outlines}</g>
@@ -473,10 +473,11 @@ def main():
         [path for path in outputs if path.suffix == ".svg" and path.parent != PUBLIC]
     )
     render_png(apple_touch_icon(), PUBLIC / "apple-touch-icon.png")
-    render_png(preview(1200, 630, "dark"), PUBLIC / "og.png")
-    # README header at GitHub's social preview size, 2x for Retina.
+    render_png(preview(1200, 630, "dark", site_tagline()), PUBLIC / "og.png")
+    # README header at GitHub's social preview size, 2x for Retina; the README is in English.
     for theme in PREVIEW_THEMES:
-        render_png(preview(1280, 640, theme), BRAND / f"flow-readme-{theme}.png", 2)
+        source = preview(1280, 640, theme, site_tagline("englishTagline"))
+        render_png(source, BRAND / f"flow-readme-{theme}.png", 2)
 
     if args.png:
         out = Path(args.png)

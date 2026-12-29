@@ -71,7 +71,7 @@ public struct PixelAspectRatio: Sendable, Equatable {
     public static let square = PixelAspectRatio(1, 1)
 }
 
-/// How stored pixels map to the displayed picture (docs/architecture/engine.md#核心協定).
+/// How stored pixels map to the displayed picture (docs/architecture/engine.md#core-protocols).
 ///
 /// Pixels stay in storage orientation; the Display Graph `scale` step applies this.
 /// Order: horizontal mirror, then clockwise rotation; the pixel aspect ratio stretches stored width.

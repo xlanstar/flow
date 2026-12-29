@@ -8,7 +8,7 @@ enum Expectation: String, Encodable {
     case hardware
     /// `docs/codecs.md` says nothing either way.
     case undocumented
-    /// Drawn by the documented approximation (docs/architecture/rendering.md#輸出色彩,
+    /// Drawn by the documented approximation (docs/architecture/rendering.md#output-color,
     /// `Packages/Core/Tests/Kernel/FlowGraphTests/Golden/color-approximation.json`), so its ΔE is by design.
     case approximated
 }

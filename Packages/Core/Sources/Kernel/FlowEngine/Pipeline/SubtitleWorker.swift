@@ -4,7 +4,7 @@ import FlowModuleAPI
 import os
 import Synchronization
 
-/// Subtitle thread (docs/architecture/subtitles.md#subtitle-執行緒): decodes the subtitle track's packets as they arrive
+/// Subtitle thread (docs/architecture/subtitles.md#subtitle-thread): decodes the subtitle track's packets as they arrive
 /// and renders overlays ahead of the clock into the `OverlayQueue`.
 ///
 /// Probes the renderer at event boundaries and, while an event shows, at every video frame step (animations); writes an
@@ -13,7 +13,7 @@ import Synchronization
 /// the control plane then turns the track off.
 ///
 /// Spans, probes, and renders are in subtitle time, the media time minus `sub.delay`; overlay entries and `refillAt` are
-/// in media time, so the Render thread does not know the delay (docs/architecture/subtitles.md#調整).
+/// in media time, so the Render thread does not know the delay (docs/architecture/subtitles.md#adjustments).
 // @unchecked: `decoder`, `renderer`, and the private state belong to the Subtitle thread while it runs; the control
 // plane reads them only after `halt()` + join.
 final class SubtitleWorker: PacketStage, @unchecked Sendable {

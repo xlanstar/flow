@@ -9,7 +9,7 @@ import os
 import QuartzCore
 import Synchronization
 
-/// An offscreen display for `OffscreenPresenterFactory` (docs/benchmark.md#基礎設施): no window or screen needed.
+/// An offscreen display for `OffscreenPresenterFactory` (docs/benchmark.md#infrastructure): no window or screen needed.
 ///
 /// ```swift
 /// player.register(OffscreenPresenterFactory())
@@ -103,7 +103,7 @@ import Synchronization
     }
 }
 
-/// Presents into IOSurface-backed textures, driven by a virtual vsync (docs/benchmark.md#基礎設施); for benchmarks and CI.
+/// Presents into IOSurface-backed textures, driven by a virtual vsync (docs/benchmark.md#infrastructure); for benchmarks and CI.
 /// Without one (`init(size:pixelFormat:)`), the caller renders through a pipeline and waits with `waitUntilIdle`, as
 /// tests and micro benchmarks do.
 ///
@@ -253,7 +253,7 @@ import Synchronization
         guard client != nil, timer == nil else { return }
         let interval = Double(intervalNanoseconds) / 1e9
         // Until a frame is committed, as `MetalLayerPresenter`'s first-frame timer: at once, then every interval, off the
-        // grid (docs/architecture/rendering.md#執行緒與元件).
+        // grid (docs/architecture/rendering.md#threads-and-components).
         onGrid = committed > 0
         var firstFire = CFAbsoluteTimeGetCurrent()
         if onGrid {

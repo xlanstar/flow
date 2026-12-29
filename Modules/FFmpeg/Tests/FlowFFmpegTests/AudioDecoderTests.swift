@@ -215,7 +215,7 @@ struct AudioDecoderTests {
         #expect(abs(frame[1] - right) < 0.001, "right \(frame[1])")
     }
 
-    /// WMA is not built (docs/codecs.md#音訊); `unknown` never has a decoder.
+    /// WMA is not built (docs/codecs.md#audio); `unknown` never has a decoder.
     @Test(arguments: [CodecID("wmav2"), .unknown])
     func unsupportedCodec(_ codec: CodecID) {
         let format = AudioFormat(codec: codec, sampleRate: 48_000, channelLayout: .unknown(count: 6))

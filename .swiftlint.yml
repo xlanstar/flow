@@ -81,11 +81,11 @@ type_body_length:
 type_name:
   allowed_symbols: ["_"]
 
-# Core 邊界（docs/architecture/packages.md#邊界規則）；編譯器無法禁止 import SDK framework，故以 lint 檢查。
+# Core 邊界（docs/architecture/packages.md#boundary-rules）；編譯器無法禁止 import SDK framework，故以 lint 檢查。
 custom_rules:
   core_banned_import:
     name: Core Banned Import
-    message: "Packages/Core 不可匯入 UI、網路、GPU、解碼、音訊 API 或 vendored C 函式庫（docs/architecture/packages.md#邊界規則）"
+    message: "Packages/Core 不可匯入 UI、網路、GPU、解碼、音訊 API 或 vendored C 函式庫（docs/architecture/packages.md#boundary-rules）"
     included: /Packages/Core/
     excluded: /Package\.swift$
     excluded_match_kinds: [comment, doccomment, string]
@@ -93,13 +93,13 @@ custom_rules:
     severity: error
   core_banned_link:
     name: Core Banned Link
-    message: "Packages/Core 不可連結 UI、網路、GPU、解碼、音訊 framework 或 vendored C 函式庫（docs/architecture/packages.md#邊界規則）"
+    message: "Packages/Core 不可連結 UI、網路、GPU、解碼、音訊 framework 或 vendored C 函式庫（docs/architecture/packages.md#boundary-rules）"
     included: /Packages/Core/Package\.swift$
     regex: '(linkedFramework|linkedLibrary)\(\s*"(SwiftUI|AppKit|Network|Metal\w*|VideoToolbox|AVFoundation|AVFAudio|AudioToolbox|MediaPlayer|SwiftData|CoreML|av\w+|sw\w+|dav1d|ass|dovi|smb2|fribidi|freetype|harfbuzz|glslang|spirv-cross\w*)"'
     severity: error
   frontend_contract_banned_import:
     name: Frontend Contract Banned Import
-    message: "前端依賴的契約（FlowMedia、FlowDiagnostics、FlowPlayerAPI）不可匯入 CoreVideo、CoreMedia、IOSurface（docs/architecture/packages.md#邊界規則）"
+    message: "前端依賴的契約（FlowMedia、FlowDiagnostics、FlowPlayerAPI）不可匯入 CoreVideo、CoreMedia、IOSurface（docs/architecture/packages.md#boundary-rules）"
     included: /Packages/Core/Sources/Contract/(FlowMedia|FlowDiagnostics|FlowPlayerAPI)/
     excluded_match_kinds: [comment, doccomment, string]
     regex: '^\s*(@\w+(\([^)]*\))?\s+)*((public|package|internal|fileprivate|private)\s+)?import\s+((typealias|struct|class|enum|protocol|let|var|func)\s+)?(CoreVideo|CoreMedia|IOSurface)\b'

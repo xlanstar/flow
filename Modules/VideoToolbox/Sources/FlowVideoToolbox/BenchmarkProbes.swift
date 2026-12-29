@@ -1,4 +1,4 @@
-// Only with the `Metrics` trait, so the app does not ship them (docs/benchmark.md#基礎設施).
+// Only with the `Metrics` trait, so the app does not ship them (docs/benchmark.md#infrastructure).
 #if Metrics
 import CoreMedia
 import CoreVideo
@@ -7,7 +7,7 @@ public import FlowModuleAPI
 import VideoToolbox
 
 // Video decode work of internal types for Micro benchmarks, reached through contract types only, so the types and
-// their frameworks stay internal (docs/architecture/packages.md#邊界規則).
+// their frameworks stay internal (docs/architecture/packages.md#boundary-rules).
 
 /// `PictureParser` on the packets of one stream.
 @_spi(Benchmark) public final class PictureOrderProbe {

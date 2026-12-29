@@ -7,7 +7,7 @@ import IOSurface
 import Synchronization
 
 /// IOSurface-backed buffers dav1d decodes into through its `Dav1dPicAllocator`, so frames reach the display without a
-/// copy (docs/architecture/engine.md#解碼策略).
+/// copy (docs/architecture/engine.md#decoding).
 ///
 /// Buffers have the track's picture size; extended pixels on the right and bottom give the room dav1d's `picture.h`
 /// asks for: planes 128 pixels wide and high at least, then 64 bytes it may read past each. A buffer stays locked while

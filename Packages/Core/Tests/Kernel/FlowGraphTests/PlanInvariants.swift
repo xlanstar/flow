@@ -1,7 +1,7 @@
 import FlowMedia
 import FlowModuleAPI
 
-/// The plan invariants (docs/architecture/rendering.md#plan-不變式): what every plan `FlowGraph` compiles meets, so
+/// The plan invariants (docs/architecture/rendering.md#plan-invariants): what every plan `FlowGraph` compiles meets, so
 /// runtimes rely on it and check only what they cannot run.
 enum PlanInvariant: String, CaseIterable, Sendable {
     case passes
@@ -25,7 +25,7 @@ struct PlanViolation: CustomStringConvertible {
 /// Checks a plan against `PlanInvariant`; `nodes` are the plan's `DisplayGraph.Compiled.nodes`.
 // A class: the checks' messages read the state they record into.
 final class PlanInvariants {
-    /// The picture's light between steps (docs/architecture/rendering.md#內建步驟).
+    /// The picture's light between steps (docs/architecture/rendering.md#built-in-steps).
     private enum Light: Equatable {
         /// The source's transfer function.
         case signal

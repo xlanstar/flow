@@ -1,10 +1,10 @@
-# 渲染
+# Rendering
 
-> Display Graph 的設計，以及從檔案讀取到畫面顯示的完整流程；以程式碼為準。總覽見 [`architecture.md`](../architecture.md)。
+> The Display Graph design, and the full path from reading a file to showing a frame. See [`architecture.md`](../architecture.md) for the overview.
 
-## 概觀
+## Overview
 
-Display Graph 每 vsync 最多執行一次，一進一出、不得阻塞、不依賴未來幀；由 `FlowGraph` 編譯成 `DisplayPlan`，由 `FlowMetal` 執行。只含 `DisplayRuntime` 提供的內建步驟，融合為 1 個 compute pass（[ADR 16、17](../architecture.md#架構決策)）。沒有 [Frame Graph](#frame-graph) 時解碼器輸出直接進 `FrameQueue`，如下圖。
+The Display Graph runs at most once per vsync. It takes one frame and produces one, never blocks, and never depends on future frames. `FlowGraph` compiles it into a `DisplayPlan`, and `FlowMetal` executes the plan. With only the built-in steps of the `DisplayRuntime`, everything fuses into one compute pass ([ADR 16 and 17](../architecture.md#decisions)). Without a [Frame Graph](#frame-graph), decoder output goes straight into the `FrameQueue`:
 
 ```mermaid
 flowchart LR
@@ -17,88 +17,119 @@ flowchart LR
     DP --> Drawable["CAMetalDrawable"]
 ```
 
-## 執行緒與元件
+## Threads and components
 
-| 執行緒 | 元件 | 工作 |
+| Thread | Components | Work |
 | --- | --- | --- |
-| Main | `PlayerSession`、`DisplayOutput`、`DisplayBinding`、`DisplayCompiler`、`MetalVideoView`、`MetalLayerPresenter`（layer 設定） | 控制平面：編譯 Display Graph、建立 pipeline、更新 `DisplayTarget`；不編譯 pipeline state |
-| 背景 task | `DisplayBinding` 的準備 → `DisplayRuntime.preparePipeline` → `Metal4Context` | 準備 plan：編譯它第一次需要的 pipeline state（見[編譯](#編譯)） |
-| `Flow.Demux` | `DemuxWorker` + `FFmpegDemuxer` | 讀 packet 進 `PacketQueue` |
-| `Flow.VideoDecode` | `VideoDecodeWorker` + `VTVideoDecoder` | 送 packet 給 VideoToolbox；EOF `drain` 時由 `FrameReorder.finish` 推入剩餘幀 |
-| VideoToolbox callback | `FrameReorder` → `VideoFrameSink` → `SeekLandingFilter` → `FrameQueueWriter` | 依 POC 排序、修正 PTS 後推進 `FrameQueue`，發布各世代的首幀與結束 |
-| `Flow.Render` | `CAMetalDisplayLink` → `PresenterBridge` → `RenderLoop` → `Metal4DisplayPipeline` → `FrameSubmitter` | 每個 vsync 選幀與 overlay（見[字幕](subtitles.md#overlay-佇列)）、編碼、提交 |
-| GPU／Metal feedback | `Display.metal`（compute kernel `flow_display`）、`FrameSubmitter` 的 commit feedback、`PresentationLog` | 執行 pass；commit feedback 回報 GPU 時間與錯誤（`MetalDisplayStatistics`，每個 connection 一份；抽樣見 [DisplayRuntime](#displayruntime) 的計時），`PresentationLog` 回報實際顯示時間 |
+| Main | `PlayerSession`, `DisplayOutput`, `DisplayBinding`, `DisplayCompiler`, `MetalVideoView`, `MetalLayerPresenter` (layer configuration) | Control plane: compiles the Display Graph, makes pipelines, updates `DisplayTarget`. Never compiles pipeline states |
+| Background task | `DisplayBinding` -> `DisplayRuntime.preparePipeline` -> `Metal4Context` | Prepares a plan: compiles the pipeline states it needs for the first time (see [Compilation](#compilation)) |
+| `Flow.Demux` | `DemuxWorker`, `FFmpegDemuxer` | Reads packets into the `PacketQueue` |
+| `Flow.VideoDecode` | `VideoDecodeWorker`, `VTVideoDecoder` | Sends packets to VideoToolbox; pushes the remaining frames when `drain` runs at EOF |
+| VideoToolbox callback | `FrameReorder` -> `VideoFrameSink` -> `SeekLandingFilter` -> `FrameQueueWriter` | Orders frames by POC, corrects PTS, pushes into the `FrameQueue`, publishes each generation's first frame and end |
+| `Flow.Render` | `CAMetalDisplayLink` -> `PresenterBridge` -> `RenderLoop` -> `Metal4DisplayPipeline` -> `FrameSubmitter` | Selects a frame and overlay each vsync, encodes, submits |
+| GPU and Metal feedback | `Display.metal` (kernel `flow_display`), commit feedback, `PresentationLog` | Runs the passes; reports GPU time, errors, and actual display times |
 
-`DisplayOutput` 擁有 Render 執行緒、attach 的 surface、presenter、與它配對的 runtime 及 `DisplayConnection`、`PresenterBridge`（後四者合為 `DisplayRoute`），與 `PlayerSession` 同壽命；`DisplayBinding` 每次載入建立，擁有該媒體的 `RenderLoop` 與 `DisplayCompiler`：compiler 持有目前的 `DisplayPlan`，編譯並依序嘗試候選 plan（見[編譯](#編譯)）；binding 把新 pipeline 交給 Render 執行緒、交出 `FrameRateRange`，並在 pipeline 建好後套用 plan 的輸出、把 `OverlayTarget` 交給字幕（見 [Overlay 佇列](subtitles.md#overlay-佇列)）。`DisplayRoute` 的 `ConnectionBindings` 記錄經同一個 connection 繪製的 binding（被取代的載入與下一個可能重疊），最後一個解除時呼叫 `releaseIdleResources`（見 [Runtime 介面](#runtime-介面)）。
+Ownership:
 
-`VideoFrameSink` 濾掉舊世代的幀，`SeekLandingFilter` 再暫存落點前的幀（exact seek 與[逐幀](engine.md#逐幀)），交給寫進 `FrameQueue` 的 `FrameQueueWriter`，由它發布各世代的首幀（`videoReady`）與結束（`videoEnded`）。前兩者的下游是泛型參數 `VideoFrameWriter`（`SeekLandingFilter` 與 `FrameQueueWriter` 都實作），不用 existential。`RenderLoop` 組合下列元件，都只在 Render 執行緒使用：
+- `DisplayOutput` lives as long as `PlayerSession`. It owns the Render thread, the attached surface, and a `DisplayRoute`: the presenter, its paired runtime and `DisplayConnection`, and the `PresenterBridge`.
+- `DisplayBinding` is made per load. It owns that media's `RenderLoop` and `DisplayCompiler`, hands new pipelines and the `FrameRateRange` to the Render thread, applies the plan's output once its pipeline is built, and gives subtitles their `OverlayTarget` (see [Overlay queue](subtitles.md#overlay-queue)).
+- Bindings of a replaced load and the next one can overlap on one connection. When the last one unbinds, the core calls `releaseIdleResources` (see [Runtime interface](#runtime-interface)).
 
-| 元件 | 工作 |
+`VideoFrameSink` drops frames of old generations. `SeekLandingFilter` holds back frames before the landing point (exact seek and [frame stepping](engine.md#frame-stepping)). Their downstream is a generic parameter (`VideoFrameWriter`), not an existential. `RenderLoop` is made of these parts, all used only on the Render thread:
+
+| Component | Work |
 | --- | --- |
-| `DisplayTimebase` | 每個 vsync 讀一次時鐘，算出顯示時的媒體時間；時鐘停住時交給 `SyncController` 起播（見[時鐘與 A/V 同步](engine.md#時鐘與-av-同步)） |
-| `DisplaySync` | 有 cadence 時依 vsync 的呈現時間計數刷新格線；`display-resample` 鎖定時給出格線的時間並推進時鐘（見[時鐘與 A/V 同步](engine.md#時鐘與-av-同步)） |
-| `FrameScheduler` | 以 `FrameSelector` 選到期的幀（`display-resample` 鎖定時依 `DisplaySync` 的格線），計丟幀；vsync 停住時由 `catchUp` 消耗到期的幀，計隱藏幀；`render` 回傳 `deferred` 的幀未繪製即被同一 generation 的幀取代時也計為丟幀，`catchUp` 選的幀則計為隱藏幀（seek 捨棄的皆不計） |
-| `FrameStepper` | 時鐘停住時處理往前逐幀：取佇列的下一幀、經 `SyncController` 把時鐘停在它，佇列空時等待解碼器（見[逐幀](engine.md#逐幀)）；vsync 與 `catchUp` 共用，`catchUp` 取的幀同樣不繪製 |
-| `OverlayLayers` | 每個 overlay 層（字幕）一個固定欄位的值型別，依顯示時間選取（見[字幕](subtitles.md#overlay-佇列)） |
-| `VideoProgress` | 發布選到的幀（`shownFrame`，往回逐幀的起點，`catchUp` 選到與往前逐幀時也發布）、已顯示（`displayed`）、已排空（`videoDrained`）與落後程度（`videoLag`） |
-| `VSyncControl` | 啟停 presenter 的 vsync 與備援 timer（見[閒置與停頓](#閒置與停頓)） |
+| `DisplayTimebase` | Reads the clock once per vsync and computes the media time at display; while the clock is stopped, asks `SyncController` to start it (see [Clock and A/V sync](engine.md#clock-and-av-sync)) |
+| `DisplaySync` | With a cadence, counts the refresh grid; while `display-resample` is locked, gives the grid time and drives the clock |
+| `FrameScheduler` | Takes the due frame through `FrameSelector`. Counts dropped frames, including a frame whose render was `deferred` and that a later one replaced. Frames that `catchUp` takes count as hidden. Frames a seek discards count as neither |
+| `FrameStepper` | Steps forward while the clock is stopped: takes the next queued frame, or waits for the decoder, and holds the clock at it |
+| `OverlayLayers` | One fixed field per overlay layer (subtitles), chosen by display time |
+| `VideoProgress` | Publishes the selected frame, whether the generation was displayed or drained, and how late the video is |
+| `VSyncControl` | Starts and stops vsync and the fallback timer (see [Idle and stalls](#idle-and-stalls)) |
 
-Render 執行緒為軟即時（見[執行緒分級](engine.md#執行緒分級)）：
+The Render thread is soft real-time (see [Thread classes](engine.md#thread-classes)):
 
-- `CAMetalDisplayLink` 加入 Render 執行緒的 run loop，callback 才在 Render 執行緒執行。
-- drawable 取自 `CAMetalDisplayLink.Update.drawable`；不呼叫 `nextDrawable`，它會阻塞到有空的 drawable（最長 1 秒）。例外是第一幀：
-    - 經 link 的 drawable 在 callback 後約 41 ms（120 Hz）、50 ms（60 Hz）上屏，`preferredFrameLatency` 不改變它；立即 present 的 drawable 約 27 ms（120 Hz，M4 Max，macOS 27.2）。
-    - 故 presenter 畫出第一幀後才建立 link：之前的 vsync 來自 Render 執行緒 run loop 上以名目間隔觸發的 timer，drawable 取自 `nextDrawable` 並立即 present（PERF-02）。此時沒有 link 的 drawable 在使用中，`nextDrawable` 不等待；同一時間只有一條路徑，每個 vsync 一個 drawable；畫出第一幀的 vsync 中停止 vsync 時（如暫停載入），link 建立即為暫停（PERF-04）。
-- drawable 數量由 `CAMetalDisplayLink` 決定，不受 `maximumDrawableCount` 與 `preferredFrameLatency` 影響：60 Hz 以下 4 個、120 Hz 5 個（M4 Max，macOS 27.2）。
-- 新 `CAMetalLayer` 最先 present 的兩個 drawable，presented handler 回報 `presentedTime` 0，螢幕擷取（ScreenCaptureKit）顯示它們照常上屏（M4 Max，macOS 27.2）。未處理時第一個載入的首幀與起播後的第一幀都不經 `PresentationLog` 回報，`Present` signpost、`framesPresented` 與延遲估計都漏掉它們，`launch` 量到的首幀因此晚約 85 ms。故 `MetalVideoView` 進入視窗、layer 已有 device 且尚無 plan 時，`MetalLayerPresenter.primeLayer` 在背景先 present 兩個未繪製的 drawable（新配置的為全零，`bgra8Unorm` 即黑色）；drawable 尺寸此後才由 plan 決定。它們 present 前，第一幀的 timer 不發 vsync，黑畫面不會蓋住首幀。
-- 不等 GPU 完成：在 GPU 上的幀以 slot 限制，滿了即 skip（見 [`Metal4DisplayPipeline.render`](#metal4displaypipelinerender)）。
+- **Display link**: `CAMetalDisplayLink` is added to the Render thread's run loop, so its callbacks land there. Drawables come from `Update.drawable`, not `nextDrawable`, which can block for up to 1 second.
+- **First frame**: the exception, for PERF-02. A drawable from the link reaches the screen about 41 ms (120 Hz) or 50 ms (60 Hz) after the callback, whatever `preferredFrameLatency` is; one presented at once takes about 27 ms (120 Hz, M4 Max, macOS 27.2). So until the first frame is drawn, vsync comes from a run loop timer at the nominal interval, and drawables come from `nextDrawable`, which does not wait because no link drawable is in use. The link is made after that, paused if vsync was stopped meanwhile (PERF-04).
+- **Drawable count**: `CAMetalDisplayLink` decides it, ignoring `maximumDrawableCount` and `preferredFrameLatency`: 4 up to 60 Hz, 5 at 120 Hz (M4 Max, macOS 27.2).
+- **Priming**: the first two drawables a new `CAMetalLayer` presents report `presentedTime` 0 although they reach the screen (M4 Max, macOS 27.2). Left alone, the first frame would go unreported, and `launch` would measure it about 85 ms late. So once `MetalVideoView` is in a window, the layer has a device, and no plan has set a drawable size, `primeLayer` presents two black drawables in the background. The first-frame timer waits for them, so they never cover the first frame.
+- **No waiting for the GPU**: slots limit the frames in flight; when all are busy the frame is skipped (see [`Metal4DisplayPipeline.render`](#metal4displaypipelinerender)).
 
 ## Frame Graph
 
-Frame Graph 在解碼器與 `FrameQueue` 之間，依 PTS 順序 pull、領先播放位置執行，可讀前後幀、改幀率；由 `FrameRuntime` 的段組成。
+The Frame Graph sits between the decoder and the `FrameQueue`. It pulls frames in PTS order, ahead of the playback position, so it can read neighboring frames and change the frame rate. It is a chain of segments run by `FrameRuntime`s.
 
 ```mermaid
 flowchart LR
     Dec["VideoDecoder"] --> Sink["VideoFrameSink"] --> Root["RootFrameQueue"]
-    Root -->|next| S1["段 1"] -->|next| S2["段 2"]
+    Root -->|next| S1["Segment 1"] -->|next| S2["Segment 2"]
     S2 -->|next| L["SeekLandingFilter"] --> W["FrameQueueWriter"] --> FQ["FrameQueue"]
 ```
 
-- **串流**：一切皆 `FrameSource`（`spec`、`next()`、`reset()`）；核心一次只呼叫一個 `next()`，`reset()` 只在兩次呼叫之間（見 Stage），故只有這兩者存取的狀態不必上鎖。每個 seek generation 是一段獨立串流，從落點的關鍵幀開始、`next()` 回傳 `nil` 結束；總幀數與時長可未知。
-- **編譯**：`FlowGraph` 把 `render.frame-nodes` 編成 `FramePlan`：依使用者順序，連續同 runtime 的節點合為一段，略過的項目附原因。`FrameChain.build` 依序 `makeSegment`，前一段即下一段的輸入；`makeSegment` 拋錯，或輸出的排列不在下一段（最後一段為 `DisplayRuntime.acceptedPixelFormats`）接受的範圍內時略過該段：排除其項目後重新編譯，相鄰同 runtime 的段因此合併。略過後的第一段（沒有段時為顯示端）不接受解碼器的排列時，不略過它，改經 `VideoPathFactory` 換用輸出其排列的解碼器，同載入時的協商。`makeSegment` 可阻塞，在 cooperative pool 外的 GCD global queue 執行（不共用序列 queue，阻塞的段不拖住下一個媒體）；每次呼叫至多等 `frameGraphFirstFrameTimeout`（見期限），超過時不等它返回，略過該段（`not built within …`）並重新編譯，被放棄的建立在該呼叫返回後停止、釋放已建立的段；呼叫不返回時，它佔用的 GCD 執行緒與收到的 `input`（往上游到根佇列）一直不釋放。runtime 須容許同時呼叫。載入與重建因此不會一直等卡住的段，首幀仍經過其餘的段。
-- **接上設定**：`PlayerSession` 載入時取 `render.frame-nodes`；它、`render.node-types` 或註冊的元件改變時，在 `PipelineCommandQueue` 重新編譯（執行前的改變合為一次），plan 相同（同樣的項目、參數、節點與 runtime）時不重建；plan 不含 `PlayerNodeType.files`，匯入新檔不重建。plan 不同時清除先前 bypass 的項目：解碼器的輸出在新的第一段接受的範圍內、且其 `heldFrames` 不小於新 plan 的 `decoderHeldFrames`（或解碼器自管 pool，`usesHeldFrames` 為 `false`）時，只在背景重建段，期間舊的段照常處理；否則（加入第一個或移除最後一個節點、新的第一段不接受解碼器的輸出、預算變大）由 `VideoPathFactory` 建立新路徑（解碼器與根佇列，或直接寫入 `FrameQueue` 的解碼器），期間舊路徑照常處理，再停下舊的、換上新的。顯示 runtime 改變（見[啟用與停用](modules.md#啟用與停用)）時同樣依新的 `acceptedPixelFormats` 與 `maxFramesInFlight` 重建。兩者都經換用解碼器的路徑（`restartDecoding`）以新 generation 從播放位置重新處理，Display Graph 經 `DisplayBinding.setSource` 收最後一段的 `StreamSpec`，只有 `frameRate`、`timeGrid` 不同時不重編 plan，只更新 `FrameRateRange` 與 `RenderLoop` 的停頓間隔、名目幀長。
-- **根**：有段時 `VideoFrameSink` 寫入 `RootFrameQueue`（`VideoFrameWriter`），它也是第一段的輸入；spec 為 `VideoFormat` 加解碼器的排列，解碼器與第一段的 `SegmentRequirements.pixelFormats` 協商。佇列達高水位時 Video decode 執行緒照常暫停，第一段取到低水位時喚醒它（見[批次喚醒](engine.md#批次喚醒)）；demux EOF 後 `drain`，排空即回傳 `nil`。根只丟棄舊 generation 的幀，遇到較新的 generation，或換用的解碼器改變了排列（段不是為它建立的）時即結束本次 pull。
-- **Stage**：`FrameGraphStage` 為 `MediaPipeline` 的 `PipelineStage`，由 supervisor task 一次處理一個 generation：取消進行中的 pull task 並等它結束，同樣在 pool 外由根往下呼叫各段 `reset`（可能重建狀態，如 VS 圖），再以新 task pull 最後一段，經 `SeekLandingFilter` 寫入 `FrameQueueWriter`（仍由它發布首幀與結束）。不屬熱路徑，可使用 Swift Concurrency、上鎖與配置；段須在 task 取消後盡快返回，seek 會等它。
-- **預讀**：前以根佇列、後以 `FrameQueue` 隔離；pull task 把 `FrameQueue` 補到預讀深度以吸收段的延遲抖動：最後一段輸出的 `EngineConfiguration.frameGraphPrereadSeconds`（0.5 s，幀率未知時以 30 fps 計），且這些幀不超過 `frameGraphPrereadBytes`（256 MiB），介於 `videoFrameHighWater` 與 `VideoFrameBudget.maxPrereadFrames`（63）之間；如 1080p24 為 12 幀、1080p60 為 30 幀、4K 10-bit 為 10 幀。每次建立 chain 時依其輸出重算。根佇列的高水位仍為 `videoFrameHighWater`。
-- **喚醒**：pull task 寫到預讀深度即以 `FrameQueue.waitForRefill` 暫停，Render 執行緒取到預讀深度減一批（`videoFrameHighWater − videoFrameLowWater`，同解碼器的批量）時 resume 它的 `UnsafeContinuation`（`TaskWakeup`，每批一次）：不配置、不阻塞，Micro `RenderLoop.vsync.frameGraph` 為 0 次配置。暫停時補滿 `FrameQueue` 即停止。`FrameQueue` 記錄寫入者是 Video decode 執行緒還是 Frame Graph 的 task（換路徑時切換），只在前者時喚醒 Video decode 執行緒。
-- **落點**：`SeekLandingFilter` 在最後一段之後，依輸出 PTS 判斷（exact seek 與[逐幀](engine.md#逐幀)）；根把落點前的幀照常送入，讀前後幀的段不缺幀。往回逐幀因此以最後一段輸出的幀為準。
-- **時間**：輸出幀自帶 `pts`／`duration`，段的 `spec.frameRate` 與輸入不同即為重定時的段；`SegmentInput` 給其輸出的 `spec.timeGrid` 為空，其他段沿用輸入的（見[核心協定](engine.md#核心協定)）。每段的輸入經 `SegmentInput`，以 `FrameTimeValidator` 驗證輸出：PTS 嚴格遞增；自第一個輸入幀起算，輸出的結尾領先輸入至多一個輸出幀，落後至多一個輸出幀加 `heldInputFrames + 1` 個最長的輸入幀；generation 結束時兩者相差至多最後一個輸出幀。
-- **輸出**：最後一段的 `StreamSpec` 是 Display Graph 的來源（`VideoTrackPlayback.source`），其 `pacingRate` 決定 `FrameRateRange`（見[刷新率](engine.md#時鐘與-av-同步)），`frameRate` 決定 `RenderLoop` 的停頓間隔、名目幀長，播放中改變（重建或 bypass）時一併更新。
-- **幀數預算**：見[幀數預算](engine.md#幀數預算)；核心以 `makeSegment` 的 `maxHeldFrames` 交給各段。
-- **失敗與 bypass**：段的 `next()` 拋錯、超過期限或違反時間驗證時，記下原因（`FramePlan.skipped`，log），排除該段的項目後在背景重新建立，再以 `PipelineEvent.frameGraphRebuilt`（帶當時服務的 generation）經換用解碼器的同一路徑（`restartDecoding`）以新 generation 從播放位置重新處理，並以 `DisplayBinding.setSource` 傳入新的輸出規格；事件處理前已有較新的 generation（如 seek）時只 `setSource`。事件處理前 stage 不 pull 較新的 generation，`FrameQueue` 因此不混入規格不同的幀。換用的解碼器輸出不同排列時同樣重新建立，換用開始的 generation 即由新的 chain 處理。重新建立的第一段不接受解碼器的排列時，事件改由控制平面建立新路徑（同編譯），沿用排除的項目與統計，再以新 generation 從播放位置重新處理。
-- **期限**：核心以 suspending 時間（Mac 睡眠不計）量段自己的時間，不含等待根的時間，沒有段在執行時不輪詢，每次至多睡一幀的期限（首幀期間開始的 pull 不錯過自己的期限）；generation 的首幀（可能含求值腳本）與每次 `makeSegment` 為 `EngineConfiguration.frameGraphFirstFrameTimeout`（10 s），之後各幀為 `frameGraphFrameTimeout`（1 s）；兩者遠高於 VapourSynth 的量測（簡單腳本求值 1–50 ms，4K 每幀含複製至多約 5 ms），只攔下卡住或遠慢於即時的段。逾時時取消 pull task，bypass 當時執行中的段。
-- **沒有節點時**：`render.frame-nodes` 編譯後沒有段，就不建 stage 與根佇列，`VideoFrameSink` 照舊經 `SeekLandingFilter` 寫入 `FrameQueueWriter`，路徑同上方[概觀](#概觀)；`FrameQueue` 每次取出讀喚醒的水位（原子值，解碼器寫入時為 `videoFrameLowWater`），取到它時多讀兩個原子值（Frame Graph 的 task 是否在等、寫入者是誰）。段在播放中都被略過時，stage 直接 pull 根。
-- **統計**：`PlayerStatistics.frameSegments` 每段一項：runtime、節點、bypass 原因、輸出幀數、核心量的累計耗時（段自己 `next()` 的 suspending 時間，不含等上游，含段內的複製與轉換，runtime 不另回報）與輸出的幀率（段的 `spec.frameRate`）。計數只增不減：bypass 的段保留其列，重建後同一組項目的段接續計數，`render.frame-nodes` 改變時從 0 開始。`prereadFrames` 為 Frame Graph 已處理、在 `FrameQueue` 等待顯示的幀數；`nodes` 依序列出 `render.frame-nodes` 各項的節點、所在段（bypass 的節點為其段）或略過原因。統計 OSD 每段一列（節點、兩次讀取間的每幀耗時與重定時後的幀率，或 bypass 原因），略過的項目各一列；OSD 的值不換行，原因只取第一行、超過 48 字以「…」截斷（Display Graph 的列亦同），完整原因見「處理」頁面；MCP `statistics` 同欄位、原因完整；「處理」頁面見[設定視窗](../settings.md#設定視窗)。
-- **縮圖**：不套用 Frame Graph。
+**Stream contract**
 
-## 節點類型與參數
+- Everything is a `FrameSource` (`spec`, `next()`, `reset()`). The core makes one `next()` call at a time and calls `reset()` only between them, so state only they touch needs no lock.
+- Each seek generation is a separate stream: it starts at the keyframe before the landing point and ends when `next()` returns `nil`. Total frame count and duration may be unknown.
+- Output frames carry their own `pts` and `duration`. A segment whose `spec.frameRate` differs from its input's retimes; the core then clears its `spec.timeGrid`, and otherwise keeps the input's (see [Core protocols](engine.md#core-protocols)).
+- The core checks each segment's times: PTS strictly increases. Measured from the first input frame, the end of the output runs ahead of the input by at most one output frame, and behind by at most one output frame plus `heldInputFrames + 1` of the longest input frames. At the end of a generation the two differ by at most the last output frame.
 
-使用者加入的是節點類型，清單每一項以參數建立一個實例：Frame Graph 的在 `render.frame-nodes`，Display Graph 的在 `render.display-nodes`（依類型的 `graph`）；同一類型可有多個實例（如兩個 VapourSynth Script 各用不同腳本、同一使用者 shader 以不同參數用兩次）。類型只差在來源：模組提供的（含第三方模組經 C ABI 註冊的，見[外部模組](modules.md#外部模組)），或使用者匯入的檔案（使用者 shader，見 [UserShaders](modules.md#usershaders)），核心不分。模組固定提供、沒有各自參數的節點（縮放器、銳化）照舊以 `register(_: any RenderNode)` 註冊（`render.scale` 等依 `descriptor.id` 選擇，id 重複時拋 `.duplicate`）、以全域 Property（`render.sharpen`，可以 `input.conf`、`cycle` 操作，清單的實例不能）設定；`render.node-types` 只列 `NodeType`。
+**Compilation**
+
+- `FlowGraph` compiles `render.frame-nodes` into a `FramePlan` in the user's order. Consecutive nodes of one runtime form one segment; entries left out keep a reason.
+- A segment is skipped when `makeSegment` throws, or when its output layout is not accepted by the next segment (for the last one, `DisplayRuntime.acceptedPixelFormats`). The plan then compiles again without its entries, so neighbors of the same runtime may merge.
+- If the first segment does not take the decoder's layout, the core switches to a decoder that outputs one it takes, as at load. The segment is skipped only if no decoder can.
+- `makeSegment` may block. It runs on a GCD global queue, not a shared serial one, so a stuck segment does not hold up the next media. Past the time limit it is abandoned (`not built within ...`): the build goes on without it, and whatever the call made is released when it returns. A call that never returns keeps its GCD thread and its `input` forever. Runtimes must allow concurrent calls.
+
+**Changing the list**
+
+- A change to `render.frame-nodes`, `render.node-types`, or the registered components recompiles in the `PipelineCommandQueue`, with pending changes merged into one. An equal plan (same entries, arguments, nodes, runtimes) rebuilds nothing. `PlayerNodeType.files` is not in the plan, so importing a file rebuilds nothing.
+- For a different plan, earlier bypasses are cleared. If the decoder's output fits the new first segment and its frame budget suffices, only the segments are rebuilt, in the background. Otherwise `VideoPathFactory` makes a new path (decoder and root queue). Either way the old one keeps running until the switch.
+- The switch decodes again from the playback position in a new generation. The Display Graph follows through `DisplayBinding.setSource`; if only `frameRate` or `timeGrid` changed, the plan is not recompiled, only pacing and frame timing.
+
+**Execution**
+
+- **Root**: `VideoFrameSink` writes into the `RootFrameQueue`, which is also the first segment's input. The Video decode thread pauses at its high water and is woken at the low water (see [Batched wakeups](engine.md#batched-wakeups)). The root drops only frames of old generations. A pull ends when it meets a newer generation, or when a replaced decoder changed the layout.
+- **Stage**: `FrameGraphStage` handles one generation at a time. On a seek it cancels the pull task, waits for it, resets the segments root first, and starts a new pull. This is not a hot path: Swift Concurrency, locks, and allocation are allowed. A segment must return soon after its task is cancelled, because the seek waits for it.
+- **Landing point**: `SeekLandingFilter` comes after the last segment and judges by output PTS. The root passes on the frames before the landing point, so segments that read neighbors miss none.
+- **Read-ahead**: the pull task fills the `FrameQueue` to absorb jitter: `frameGraphPrereadSeconds` (0.5 s, at 30 fps if the rate is unknown) of the output, at most `frameGraphPrereadBytes` (256 MiB), and between `videoFrameHighWater` (5) and 63 frames. That is 12 frames for 1080p24, 30 for 1080p60, and 10 for 4K 10-bit.
+- **Wakeups**: at the read-ahead depth the task suspends. The Render thread resumes it once per batch (`videoFrameHighWater - videoFrameLowWater` frames), without allocating or blocking.
+- **Frame budget**: each segment gets its share through `maxHeldFrames` (see [Frame budget](engine.md#frame-budget)).
+
+**Failure and bypass**
+
+- When a segment's `next()` throws, runs past its time limit, or breaks the time checks, the core records and logs the reason, rebuilds the chain without that segment's entries, and decodes again from the playback position. If a newer generation already started (a seek), only the output spec is updated.
+- The stage pulls no newer generation until the control plane has applied the rebuild, so the `FrameQueue` never mixes frames of different specs. If the new first segment does not take the decoder's layout, the control plane makes a new path.
+- The time limit covers only the segment's own time, not waiting for the root. It uses suspending time, so Mac sleep does not count. It is `frameGraphFirstFrameTimeout` (10 s) for a generation's first frame and each `makeSegment`, and `frameGraphFrameTimeout` (1 s) for later frames. Both are far above what VapourSynth needs (1-50 ms to evaluate a simple script, at most about 5 ms per 4K frame including copies), so they catch only hung or hopelessly slow segments.
+
+**Without nodes** there is no stage and no root queue; the path is the one in the [Overview](#overview). If every segment is bypassed during playback, the stage pulls the root directly. Thumbnails do not use the Frame Graph.
+
+**Statistics**
+
+- `PlayerStatistics.frameSegments` has one item per segment: runtime, nodes, bypass reason, output frames, the time spent in the segment's own `next()` (copies and conversions included, upstream excluded), and output frame rate. Counters only grow. A bypassed segment keeps its row, rebuilt segments of the same entries continue counting, and changing `render.frame-nodes` starts from 0.
+- `prereadFrames` counts processed frames waiting in the `FrameQueue`. `nodes` lists each entry with its segment or skip reason.
+- The statistics OSD shows only the first line of a reason, cut to 48 characters. The Processing page (see [Settings window](../settings.md#settings-window)) and MCP `statistics` show it in full.
+
+## Node types and parameters
+
+Users add node types. Each entry of a list makes one instance with its own arguments: `render.frame-nodes` for the Frame Graph, `render.display-nodes` for the Display Graph, by the type's `graph`. One type can have several instances, such as two VapourSynth scripts. A type comes from a module (including third-party ones through the C ABI, see [External modules](modules.md#external-modules)) or from a file the user imported (see [UserShaders](modules.md#usershaders)); the core does not tell them apart.
+
+Nodes a module offers without per-instance arguments, such as scalers and sharpen, are registered directly with `register(_: any RenderNode)`. Global Properties configure them (`render.scale`, `render.sharpen`), so they work in `input.conf` and with `cycle`, which list instances do not. `render.node-types` lists only `NodeType`s.
 
 ```swift
-// FlowModuleAPI；經 ComponentRegistry.register(_:) 註冊，id 重複時拋 .duplicate
+// FlowModuleAPI; registered with ComponentRegistry.register(_:), which throws .duplicate for a repeated id
 public protocol NodeType: Sendable {
-    var id: String { get }                       // 清單項目的 type，如 vapoursynth.script
+    var id: String { get }                       // An entry's `type`, e.g. vapoursynth.script
     var title: LocalizedStringResource { get }
     var runtime: RuntimeID { get }
-    var graph: NodeGraph { get }                 // 實例所在的圖：.frame（預設）或 .display，不必 make 即知
+    var graph: NodeGraph { get }                 // .frame (default) or .display, known without make
     var parameters: [NodeParameter] { get }
-    var isAddable: Bool { get }                  // false 時由模組自己寫入（如 SVP），前端不列為可加入；預設 true
-    /// main actor 以外的任何執行緒，可同時多個、可阻塞；參數（不含 type、bypass）已依 parameters 正規化。一個實例可為多個節點
+    var isAddable: Bool { get }                  // false if the module writes the entry itself (SVP); default true
+    /// Any thread but the main actor, possibly several at once; may block. Arguments are normalized by `parameters`.
+    /// One instance may be several nodes.
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode]
-    /// main actor、不可阻塞：參數改變時 make 的節點能否沿用；預設 false
+    /// Must not block. Whether the nodes from `make` take the changed arguments; default false.
     @MainActor func update(_ nodes: [any RenderNode], with arguments: [String: PropertyValue]) -> Bool
-    func files(for parameter: String) -> [String] // `.file` 參數已匯入的名稱；預設為空
+    func files(for parameter: String) -> [String] // Imported names of a `.file` parameter; default empty
 }
 
 // FlowPlayerAPI
@@ -107,622 +138,694 @@ public struct NodeParameter: Sendable, Equatable {
         case number(ClosedRange<Double>, isInteger: Bool)
         case bool
         case choice([String])
-        case file(extensions: [String])          // 值為已匯入項目的名稱
+        case file(extensions: [String])          // The name of an imported file
     }
-    public var name: String                      // 清單物件的鍵
+    public var name: String                      // Key in the entry
     public var title: LocalizedStringResource
     public var kind: Kind
     public var defaultValue: PropertyValue
 }
 ```
 
-- **清單**：`render.frame-nodes` 與 `render.display-nodes` 為物件陣列（`[{type, bypass, …參數}]`），共用項目格式與正規化，可保存、只寫在 `settings.json`，不做單檔覆寫；值為 `PropertyValue.object`（鍵有序），`settings.json`、MCP 與正規化依類型的參數驗證，不用 mpv `vf` 的字串語法（需要跳脫規則）。唯讀的 `render.node-types` 列出已註冊的類型（`PlayerNodeType`，含 `graph`），模組啟用、停用時更新。兩份清單對應兩張圖的順序語意（[ADR 4](../architecture.md#架構決策)），且 `FramePlan.Node` 依項目索引比較，合為一份時加入 Display 實例會重建 Frame Graph。
-- **正規化**：`FlowController` 寫入清單時依 `render.node-types` 中類型的 `parameters` 處理（`PlayerNodeType.normalize`），規則同其他 Property：數值超出範圍取最近的值，型別不符改用預設值並列入設定問題（`SettingsIssue.invalidParts`，如 `[0].radius`）；缺的參數補預設值，`bypass` 缺時為 `false`；沒有字串 `type` 的項目使整個值無效；未知的鍵與不存在的類型原樣保留。類型晚於清單出現時（模組後啟用），各層的值依新類型重新正規化。模組的參數由 `NodeType.parameterProblem` 檢查（重名、`type`／`bypass`、數值範圍不是有限值或整數超出 `Int`、預設值不合其種類），註冊時不合即停止。
-- **編譯**：引擎只把類型的參數（依名稱）交給 `make`；`bypass` 為 `true`、類型不存在（模組已停用）、類型的 `graph` 為 `.display`（不呼叫 `make`）、`make` 拋錯或沒有節點的項目略過並附原因，`descriptor.placement` 不是 `.frame` 或 runtime 不是 `FrameRuntime` 的節點同樣略過（見 [Frame Graph](#frame-graph)）。參數改變使 plan 不同，以新的實例重建。
-- **Display 實例**：`DisplayNodeInstances`（`FlowEngine`，與媒體無關，由 `PlayerSession` 擁有）在 `render.display-nodes` 或註冊的類型改變時（同一個 main actor 回合的註冊合併為一次，撤銷後重新註冊的類型因此不先略過）建立各項的節點，完成後連同模組註冊的節點一次交給 `DisplayBinding.setNodes`（見 [Hook Points](#hook-points) 的節點變更），期間舊節點照常。類型不存在、`graph` 為 `.frame`（`frame node type in the Display list`）、`make` 拋錯、沒有節點或有 Frame Graph 節點的項目略過並附原因；`make` 失敗的項目到清單或類型改變時才再 `make`，其他元件改變不影響。
-    - **沿用**：依序（1）同一次註冊（`ComponentStore.registrations` 的編號，重新註冊即不同）、參數相同的前一次實例，依清單順序各取第一個未用者，排序不重建；（2）其餘項目若前一次同一索引的實例為同一次註冊且未被取用，問 `update`，`true` 即沿用；（3）否則在 main actor 以外依序 `make`（可阻塞）。
-    - **一次一個**：建置期間的變更使它在下一項之前停止，已建立的節點在背景捨棄，結束後以最新的清單重建。
-    - **bypass**：`bypass` 的項目照樣建立節點（如使用者 shader 仍會編譯），但不進 plan，切換時不重建節點。略過原因一律為 `bypassed`，類型不存在、`make` 拋錯或先前逾時 bypass 的亦然。
-- **參數**：實例的參數經 `NodeContext.arguments` 交給 `configure`（模組註冊的節點為空）。`update` 回 `true` 時節點不變，以新參數重新編譯，同節點讀的 Property 改變（見 [Hook Points](#hook-points) 的參數）；`update` 只回答能否經 `configure` 收新參數，不改 `encode` 讀的東西。
-- **身分與統計**：實例即清單索引：`PlayerStatistics.NodeStatus` 的 `entry` 為所在清單的索引、`type` 為實例的類型（模組註冊的節點皆為 `nil`）；`savesTexture` 為只以 `savedTexture` 存下紋理、本身不改變畫面的節點；沒有節點的 Display 項目 `hook` 為 `nil`，列在 Display Graph 的節點之後，沒有影像時也列出（如編譯失敗的 shader），只在項目改變時重算。統計來自已套用的 plan，建立與準備期間落後清單，前端只在該列的類型與 `type` 相符時對應；略過原因以節點的識別對應（同一類型的實例節點 id 相同）。
-- **檔案參數**：只引用已匯入的腳本與 shader（以匯入時的名稱，`""` 為未選），不收任意路徑（含 `/` 或以 `.` 開頭的值無效）：清單可經 MCP、CLI、`flow://` 寫入，收路徑等於讓它們執行任意 Python。匯入只在介面以開檔或拖放進行；`NodeType.files(for:)` 列出已匯入的名稱，`render.node-types` 的 `PlayerNodeType.files` 依參數名稱帶出，匯入經模組的 `NodeFileImporter`（見 [Module UI](modules.md#module-ui)）。
+- **Lists**: both are arrays of objects (`[{type, bypass, ...parameters}]`) with the same format and normalization. They are saved in `settings.json` only, never as per-file overrides. The read-only `render.node-types` lists the registered types and follows modules as they activate and deactivate. There are two lists because the graphs have different order semantics ([ADR 4](../architecture.md#decisions)), and because `FramePlan` compares nodes by entry index: in one list, adding a Display instance would rebuild the Frame Graph.
+- **Normalization**: `FlowController` normalizes entries by the type's `parameters`.
+    - Numbers are clamped. A value of the wrong kind takes the default and is reported as a settings issue (such as `[0].radius`). Missing parameters get defaults, and a missing `bypass` is `false`.
+    - An entry without a non-empty string `type` makes the whole value invalid. Unknown keys and types are kept as they are, and normalized again if the type is registered later.
+    - Registration stops on invalid parameters: duplicate names, `type` or `bypass` as a name, a range that is not finite or not within `Int`, or a default that does not normalize to itself.
+- **Frame entries left out**, each with a reason: `bypass` is `true`, the type is missing or belongs to the Display Graph, `make` throws or returns nothing, or a node is not placed `.frame` or not on a `FrameRuntime`.
+- **Display instances**: `DisplayNodeInstances` belongs to `PlayerSession`, not to a media. It makes the nodes when `render.display-nodes` or the registered types change, then hands them to the binding together with the modules' nodes; the old nodes run meanwhile. Entries are left out for the same reasons as above, mirrored (such as `frame node type in the Display list`). A failed `make` is not retried until the list or the types change.
+    - **Reuse**: an entry reuses nodes of the same registration and arguments, so reordering makes nothing again. Otherwise the instance that was at the same index is asked to `update`. Otherwise `make` runs, one entry after another.
+    - **Changes during a build** stop it before its next entry; it then starts again from the latest list.
+    - **Bypass**: a bypassed entry still makes its nodes, but plans leave them out, so toggling is immediate. Its skip reason is always `bypassed`, whatever else is wrong with it.
+- **Arguments** reach `configure` through `NodeContext.arguments` (empty for a module's own nodes). When `update` returns `true`, the graph recompiles with the new arguments. `update` only answers whether `configure` can take them; it must not change what `encode` reads.
+- **Statistics**: a `NodeStatus` has the instance's `type` and, in `position`, the hook and the entry index. `savesTexture` marks a node that only saves a texture. Display entries without nodes, such as a shader that failed to compile, come last with a `nil` hook, also without video. Rows follow the applied plan and can lag behind the list, so a frontend matches a row only if its type agrees.
+- **File parameters** name only imported scripts and shaders (`""` for none). A value with `/` or a leading `.` is invalid. MCP, the CLI, and `flow://` can write the lists, so accepting paths would let them run arbitrary Python. Files are imported only in the UI, through a module's `NodeFileImporter` (see [Module UI](modules.md#module-ui)).
 
 ## Display Graph
 
-### Runtime 介面
+### Runtime interface
 
-核心只定義 runtime 介面，不依賴任何 GPU API（[ADR 12](../architecture.md#架構決策)）。runtime 依需要組合 `DisplayRuntime`、`ImageRuntime`、`FrameRuntime`：`Metal4DisplayRuntime` 三者皆實作，`VSRuntime` 只實作 `FrameRuntime`（見[模組一覽](modules.md#模組一覽)）。
+The core defines only the runtime interface and depends on no GPU API ([ADR 12](../architecture.md#decisions)). A runtime combines `DisplayRuntime`, `ImageRuntime`, and `FrameRuntime` as needed: `Metal4DisplayRuntime` implements all three, `VSRuntime` only `FrameRuntime` (see [Module list](modules.md#module-list)).
 
 ```swift
 // FlowModuleAPI
-/// 只提供身分；id 唯一，重複註冊拋 RegistrationError.duplicate
 public protocol NodeRuntime: AnyObject, Sendable {
-    var id: RuntimeID { get }
+    var id: RuntimeID { get }                // Unique; registering a repeated id throws RegistrationError.duplicate
 }
 
-/// 接受，或拒絕的英文原因（log 與 `PlayerError.detail`）
+/// `reason`: a short English phrase for logs and PlayerError.detail
 public enum Acceptance { case accepted, rejected(reason: String) }
 
-/// 能執行 Display Graph 並提供內建步驟
+/// Runs the Display Graph and provides the built-in steps
 public protocol DisplayRuntime: NodeRuntime {
-    /// 能直接取樣（zero-copy）的幀排列；核心交給影片解碼器協商（見解碼策略）
+    /// Frame layouts it samples directly (zero-copy); the core negotiates them with the video decoder
     var acceptedPixelFormats: Set<VideoPixelFormat> { get }
-    /// 實作的內建步驟（DisplayStep.Kind 每個內建步驟一種）；FlowGraph 只在其中編譯
+    /// Built-in steps it runs; FlowGraph compiles only these
     var supportedSteps: Set<DisplayStep.Kind> { get }
-    /// render 返回後 pipeline 仍持有的幀數上限（GPU 未完成）；核心計入幀數預算
+    /// Most frames a pipeline keeps after render returns; counted in the frame budget
     var maxFramesInFlight: Int { get }
-    /// 控制平面；能否畫進 presenter
+    /// Control plane. Whether it can draw into the presenter
     func accepts(_ presenter: any Presenter) -> Acceptance
-    /// 控制平面，每次配對一次；結果持有畫進 presenter 所需的資源
+    /// Control plane, once per pairing. The result owns what drawing into the presenter needs
     func connect(_ presenter: any Presenter) throws -> any DisplayConnection
-    /// 控制平面，不得阻塞；makePipeline 是否不必建立昂貴狀態（pipeline state）。預設 true
+    /// Control plane, must not block. Whether makePipeline would build no expensive state (pipeline states). Default true
     func isPipelinePrepared(for plan: DisplayPlan, nodes: [any ShaderNode]) -> Bool
-    /// 背景（非 main actor、非 Render 執行緒）；建立並保留 makePipeline 需要的昂貴狀態，失敗留給 makePipeline 拋出。預設不做事
+    /// Off the main actor and the Render thread. Builds and keeps that state; leaves failures to makePipeline. Default: nothing
     func preparePipeline(for plan: DisplayPlan, nodes: [any ShaderNode]) async
 }
 
-/// 能執行 Frame Graph 段（見 Frame Graph）
+/// Runs Frame Graph segments (see Frame Graph)
 public protocol FrameRuntime: NodeRuntime {
-    /// main actor 以外的任何執行緒，同 NodeType.make；這些節點組成的段對輸入的需求
+    /// Any thread but the main actor
     func requirements(for nodes: [any RenderNode]) -> SegmentRequirements
-    /// 背景，可阻塞；把連續同 runtime 的節點編成一段，經 input 向上游要幀，輸出至多同時持有 maxHeldFrames 幀；
-    /// 逾時的呼叫被放棄、返回後釋放，可能同時呼叫
+    /// Background, may block, may be called concurrently. Consecutive nodes of this runtime become one segment that pulls
+    /// from input and holds at most maxHeldFrames of its outputs at once
     func makeSegment(_ nodes: [any RenderNode], input: any FrameSource, maxHeldFrames: Int) throws -> any FrameSource
 }
 
 public struct SegmentRequirements: Sendable, Equatable {
-    public var pixelFormats: [VideoPixelFormat]  // 接受的輸入排列，依偏好；含 runtime 自己能轉換的
-    public var heldInputFrames: Int              // 段內持有的輸入幀（時間窗、執行緒），同解碼器的 outputDelay
+    public var pixelFormats: [VideoPixelFormat]  // Input layouts, preferred first, including those it converts itself
+    public var heldInputFrames: Int              // Input frames it holds (time window, threads)
 }
 
-/// 模組的影像處理節點；runtime 轉型為自己的節點協定
+/// A module's image processing node; its runtime casts it to its own node protocol
 public protocol RenderNode: AnyObject, Sendable {
-    var descriptor: NodeDescriptor { get }   // id、placement（.frame 或 .display(hook)）、是否逐像素、是否 sampler、需求色彩空間、品質層級數、讀的 Property、綁定與存下的紋理
-    var runtime: RuntimeID { get }           // 由哪個 runtime 執行
-    /// 品質層級（0 最高）；各層級的 NodeSpec 相同，由 runtime 在兩幀之間呼叫，不重新編譯
+    var descriptor: NodeDescriptor { get }
+    var runtime: RuntimeID { get }
+    /// 0 is the highest. Levels keep the NodeSpec, so the runtime calls it between two frames without recompiling
     func setQuality(_ level: Int)
 }
-/// Display Graph 節點：由 runtime 同步編碼 GPU 指令、不得阻塞；獨占一個 pass，sampler（`NodeDescriptor.isSampler`）除外
+/// Display Graph node: its runtime encodes GPU work synchronously, without blocking. Alone in its pass, unless a sampler
 public protocol ShaderNode: RenderNode {
-    /// 控制平面，每次編譯；回傳輸出規格與 pass 內用的 scratch 紋理（供 FlowGraph 規劃紋理），及此 plan 的狀態；拋錯則此 plan 略過該節點
+    /// Control plane, each time the graph compiles. Throwing leaves the node out of this plan
     func configure(input: NodeSpec, context: NodeContext) throws -> NodeTextures
 }
-/// Frame Graph 節點：可非同步、用 CPU 或外部 runtime；只能放 Frame Graph，輸出與需要的前後幀由段決定
+/// Frame Graph node: may be asynchronous, use the CPU or an external runtime. The segment decides the output
 public protocol FilterNode: RenderNode {}
 
 public enum NodePlacement: Sendable, Equatable {
-    case frame                               // Frame Graph，依使用者順序；runtime 為 FrameRuntime
-    case display(Hook)                       // Display Graph，掛在 hook
+    case frame                               // Frame Graph, in the user's order; the runtime is a FrameRuntime
+    case display(Hook)                       // Display Graph, at a hook
 }
 
 public struct NodeSpec: Sendable, Equatable {
-    public var texture: TextureSpec          // 尺寸與格式（TextureFormat）
-    /// 取樣點相對來源的 offset（正規化，對應 mpv `NAME_off`），由縮放器補償
+    public var texture: TextureSpec          // Size and TextureFormat
+    /// Normalized offset of the samples from the source's (mpv `NAME_off`); the scaler compensates
     public var transform: TextureTransform
 }
 
 public struct NodeTextures: Sendable, Equatable {
     public var output: NodeSpec
-    public var scratch: [ScratchTexture]     // 只在節點的 pass 內存活（見紋理表）；sampler 沒有
-    public var state: (any NodeState)?       // 此 plan 的 encode 讀的值（見 Hook Points 的參數）；NodeState 為 AnyObject & Sendable
+    public var scratch: [ScratchTexture]     // Alive only in the node's pass; none for a sampler
+    public var state: (any NodeState)?       // What encode reads in this plan; NodeState is AnyObject & Sendable
 }
 
-public struct ScratchTexture: Sendable, Equatable {
-    public var size: PixelSize
-    public var format: TextureFormat
-}
-
-/// 節點與 plan 的紋理；drawable 另為 DisplayPixelFormat
+/// Textures of nodes and plans; a drawable has a DisplayPixelFormat
 public enum TextureFormat: String {
     case r16Float, rg16Float, rgba16Float, r32Float, rg32Float, rgba32Float
 }
 
-/// runtime 與一個 presenter 的配對；核心在其所有 pipeline 之後、於控制平面釋放
+/// A runtime paired with one presenter; released on the control plane after all its pipelines
 public protocol DisplayConnection: AnyObject {
-    /// 控制平面；plan 的 `NodePass` 與 sampler 的 fetch 執行 nodes 中對應的節點，encode 時帶 states 中同索引的 NodeTextures.state，pipeline 持有到 GPU 用完其幀；
-    /// plan 或狀態改變就重新呼叫，昂貴狀態（pipeline state）由 runtime 快取，已準備的 plan 不再建立
+    /// Control plane. NodePass and sampler fetches run the nodes by index, and encode gets the state at the same index.
+    /// Called again when the plan or states change, so the runtime caches expensive state
     func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode], states: [(any NodeState)?]) throws -> any DisplayPipeline
-    /// 控制平面，此 connection 的 pipeline 全部釋放後（最後一個媒體卸載）；期間不建立 pipeline。釋放繪製所持有的幀、解碼 surface 的紋理與留給之後 pipeline 的記憶體，可短暫等 GPU
+    /// Control plane, after every pipeline of this connection is released. Frees held frames, textures of decoded
+    /// surfaces, and memory kept for later pipelines; may wait briefly for the GPU
     func releaseIdleResources()
-    /// 任何執行緒；此 connection 所有 pipeline 的提交、pass 數與 GPU 時間
+    /// Any thread. Counters of every pipeline of this connection
     var statistics: DisplayCounters { get }
-    /// 任何執行緒，讀取不使 runtime 多量（不同於 statistics）；最後建立的 pipeline 為 plan 所建時，其各 pass 的 GPU 時間，否則為空。預設為空
+    /// Any thread; unlike statistics, reading does not make the runtime measure more. GPU time of each pass if the latest
+    /// pipeline is for plan, else empty. Default empty
     func passTimes(for plan: DisplayPlan) -> [DisplayPassTime]
 }
 
 public struct DisplayPassTime: Sendable, Equatable {
     public static let recentFrames = 8
-    public var frames: UInt64                // 量到的幀數
-    public var time: UInt64                  // 合計奈秒
-    public var recentMinimum: UInt64         // 最近 recentFrames 個量到的幀中最短的；不足時為 0
+    public var frames: UInt64                // Frames timed
+    public var time: UInt64                  // Total nanoseconds
+    public var recentMinimum: UInt64         // Least of the latest recentFrames timed frames; 0 until that many
 }
 
 public protocol DisplayPipeline: AnyObject {
-    /// Render 執行緒，每 vsync 最多一次；不得阻塞。幀、overlay 與 plan 都沒變時核心不呼叫，畫面維持上一個 drawable
-    /// vsync 帶顯示時間與當前 EDR headroom（`VSyncTiming`）；只畫進符合 plan 輸出的 drawable
+    /// Render thread, at most once per vsync; must not block. The core skips the call if the frame, overlay, plan, and any
+    /// headroom the plan follows are unchanged. Draws only into a drawable of the plan's output
     func render(_ frame: VideoFrame, overlay: OverlayFrame?, for vsync: VSyncTiming) -> RenderResult
 }
 
-/// committed：已提交；deferred：這次沒畫（沒有 drawable、GPU 忙、drawable 不符 plan），核心下個 vsync 再畫；
-/// rejected：這個 pipeline 畫不了這一幀（如格式不同），不再重試
+/// deferred: not drawn (no drawable, GPU busy, drawable not of the plan); the core tries again at the next vsync.
+/// rejected: this pipeline can never draw the frame (such as another pixel format)
 public enum RenderResult { case committed, deferred, rejected }
 ```
 
-|      | `FlowGraph`（核心）                                      | `DisplayRuntime`（模組）                              |
-| ---- | -------------------------------------------------------- | ----------------------------------------------------- |
-| 拓撲 | 依固定順序排列內建步驟、依 hook 排入節點、切分 pass      | —                                                     |
-| 規格 | 解析色彩、套用幾何、計算 letterbox、呼叫 `configure`     | —                                                     |
-| 資源 | 規劃[紋理表](#紋理表)、估算成本（`DisplayCost`）          | 紋理快取、uniform ring、residency set、多 pass 的 heap 與 uniforms（每個 connection 一份，pipeline 間重用）；暫存紋理的 aliasing（每個 pipeline 一份） |
-| 執行 | —                                                        | 合併 pass、編碼與提交、pipeline cache、GPU 計時        |
+|  | `FlowGraph` (core) | `DisplayRuntime` (module) |
+| --- | --- | --- |
+| Topology | Orders the built-in steps, inserts nodes at hooks, splits passes | - |
+| Specs | Resolves color, applies geometry, computes the letterbox, calls `configure` | - |
+| Resources | Plans the [texture table](#texture-table), estimates cost (`DisplayCost`) | Texture caches, uniform ring, residency sets, the heap, aliasing |
+| Execution | - | Encoding, submission, pipeline cache, GPU timing |
 
-presenter 與 runtime 由核心成對選擇（[ADR 22](../architecture.md#架構決策)）：
+The core chooses presenter and runtime as a pair ([ADR 22](../architecture.md#decisions)):
 
-- **配對**：`DisplayOutput.attach` 依序以 `PresenterFactory` 建立 presenter，交給第一個 `accepts` 它的 runtime `connect`；`connect` 失敗換下一個接受的 runtime，沒有 runtime 接受時換下一個 factory，全部失敗才丟 `allCandidatesFailed`，列出各 factory 的錯誤與各 runtime 拒絕的原因。
-- **載入**：建立 pipeline 前由 `DisplayOutput.prepare` 決定這一對，影片解碼器依該 runtime 的 `acceptedPixelFormats` 協商排列（見[解碼策略](engine.md#解碼策略)）；沒有 attach 時不解碼影像。此時配對會選的 presenter factory 與使用中的不同時（模組停用，或偏好的模組啟用；對此 surface 失敗過的略過），以保留的 surface 重新建立 presenter 並配對；只有 runtime 不同時，以同一 presenter 重新配對；失敗時 `load` 以 `displayFailed` 失敗。播放中的改選同樣經 `prepare`（見[啟用與停用](modules.md#啟用與停用)）。載入中 attach 的新 surface 從下一次載入起使用。
-- **分工**：presenter 只提供每個 vsync 的 destination（drawable）、套用 `DisplayPlan.Output` 並回報顯示時間；畫進它的 GPU 資源由 `DisplayConnection` 持有。runtime 取用 presenter 的具體介面（如 `FlowMetal` 的 `MetalPresenter`）屬模組內部。
-- **內建步驟**：`FlowGraph` 只以 `supportedSteps` 中的步驟編譯，`Metal4DisplayRuntime` 宣告全部。必要的為 `chromaUpsample`、`yuvToRGB` 與 bilinear `scale`：plan 需要而缺少時拒絕（`DisplayGraphError.unsupportedStep`，與輸出尺寸無關，尚未有尺寸時亦然；載入以 `displayFailed` 失敗並附原因）。缺少選用的步驟時：
-    - `colorAdjust`、`dither`：略過，同不調整、不 dither。
-    - 縮放光域：缺少該光域的任一步驟（`linearize`、`sigmoidize`、`unsigmoidize`、`delinearize`）時為 gamma。
-    - Graph tone mapping：缺少 `linearize`、`toneMap` 或 `encode` 時改由 compositor，compositor 也不能時拒絕 plan。
-    - `overlay`：同沒有字幕 renderer，不啟用字幕（見[字幕的選擇](subtitles.md#契約)）。播放中改配沒有它的 runtime 時字幕關閉並寫入 `sub.track`；再改配有它的 runtime 後，同重新啟用的 renderer，再次選擇字幕軌才恢復（見[啟用與停用](modules.md#啟用與停用)）。
-    - 因此沒有到達的 hook（`linear`、`sigmoid`、`tonemap`）上的節點不綁定，原因列在 `PlayerStatistics.nodes`。
-- **準備**：plan 需要的 pipeline state 尚未編譯時（`isPipelinePrepared` 為 false），核心不在控制平面呼叫 `makePipeline`，先在背景 `preparePipeline`，期間舊 pipeline 照常繪製（見[編譯](#編譯)）。
-- **統計**：runtime 在 Render 執行緒與 GPU 完成的 callback 以原子計數器記錄，不上鎖、不配置；核心只在 `PlayerAPI.statistics` 被讀取時於控制平面讀 `statistics`（見[統計](player-api.md#統計)）。各 pass 的耗時另由 `passTimes(for:)` 回報，核心依 plan 對到節點（列在 `PlayerStatistics.nodes`），並據以逾時 bypass（見[編譯](#編譯)）。
-- **節點**：`NodePass` 與 sampler 的 fetch（`FusedPass.Fetch.sampler`）以 `DisplayStep.Node` 的索引指向 `makePipeline` 的 `nodes`，由 `FlowGraph` 依 hook 排入（見 [Hook Points](#hook-points)）。具體編碼介面屬 runtime 模組：`FlowMetal` 定義 `Metal4ShaderNode: ShaderNode` 與 `Metal4SamplerNode: ShaderNode`，runtime 以 `as?` 取得自己的節點型別（見 [DisplayRuntime](#displayruntime)）。
-- **影像**：`ImageRuntime`（`makeImageRenderer()`）把單一幀依 `DisplayPlan` 畫進新的影像，不經 presenter，供[縮圖](engine.md#縮圖)；同樣宣告 `acceptedPixelFormats`；`Metal4DisplayRuntime` 兩者皆實作。
-- **釋放**：pipeline 可強參照 connection。核心在 Render 執行緒釋放 pipeline（換新，或 `RenderLoop.detach`），之後才由 `DisplayBinding`、`DisplayOutput` 在控制平面釋放 connection，所以等 GPU 只發生在控制平面。connection 跨載入沿用：經它繪製的最後一個 `DisplayBinding` 解除（停止、換片、失敗）後，核心在控制平面呼叫 `releaseIdleResources`，讓上一部片的 surface 不必等到下一次繪製才釋放；換 pipeline（視窗縮放、調整色彩）不呼叫，紋理照常重用。
+- **Pairing**: on `attach`, each `PresenterFactory` in order makes a presenter, which the first runtime that `accepts` it connects to. A failed `connect` moves on to the next accepting runtime, then to the next factory. If all fail, `allCandidatesFailed` lists every error and rejection reason.
+- **Loading**: `DisplayOutput.prepare` settles the pair before the media is built, so the video decoder negotiates its layout with the runtime's `acceptedPixelFormats` (see [Decoding](engine.md#decoding)). If a load would now choose another presenter or runtime because modules changed, it pairs again on the kept surface; failure ends the load with `displayFailed`. Without an attached surface, video is not decoded. A surface attached during a load is used from the next one.
+- **Division of work**: the presenter only provides each vsync's destination, applies `DisplayPlan.Output`, and reports display times. The `DisplayConnection` owns the GPU resources that draw into it. The concrete interface between them (`MetalPresenter` in `FlowMetal`) is private to the module.
+- **Built-in steps**: `chromaUpsample`, `yuvToRGB`, and bilinear `scale` are required. A plan that needs a missing one is rejected with `DisplayGraphError.unsupportedStep`, even before the target has a size. Without an optional step:
 
-#### Plan 不變式
+    | Missing | Effect |
+    | --- | --- |
+    | `colorAdjust`, `dither` | Left out |
+    | Any step of a scaling light | Scaling works in gamma |
+    | `linearize`, `toneMap`, or `encode` | The compositor tone maps; if it cannot, the plan is rejected |
+    | `overlay` | As without a subtitle renderer: subtitles are off (see [Contract](subtitles.md#contract)). If playback moves to such a runtime, `sub.track` turns off, and the user must choose a track again later |
 
-`FlowGraph` 編譯的每個 plan 都滿足下列條件，runtime 依此執行、不檢查；`makePipeline` 與 `ImageRenderer.render` 只為自己不能執行的 plan 拋錯（見[編譯](#編譯)）。`FlowGraphTests` 的 `PlanInvariants` 逐條對 golden 與各種輸入組合驗證：
+    Nodes at hooks that are never reached (`linear`, `sigmoid`, `tonemap`) do not bind; `PlayerStatistics.nodes` says why.
+- **Statistics**: runtimes record atomic counters, without locks or allocation. The core reads them only when `PlayerAPI.statistics` is read (see [Statistics](player-api.md#statistics)). `passTimes(for:)` also drives the slow-node bypass (see [Compilation](#compilation)).
+- **Images**: an `ImageRuntime` draws single frames of a `DisplayPlan` into new images, without a presenter, for [thumbnails](engine.md#thumbnails).
+- **Release**: a pipeline may hold its connection strongly. The core releases pipelines on the Render thread first and the connection on the control plane after, so only the control plane ever waits for the GPU. The connection survives loads. `releaseIdleResources` runs when the last binding unbinds (stop, next file, failure), not when a pipeline is replaced.
 
-- **pass**：至少一個；恰有一個 fused pass 的 fetch 為 `source` 或 `sourceTextures`，之前只有 plane hook 的節點與合併平面的 `planes` pass，之後只有節點的綁定讀解碼的平面；最後一個寫 target，其餘寫紋理。
-- **紋理表**：即 pass 寫出的紋理，名稱唯一、不含 `OUTPUT` 與解碼平面的 `PLANE0`～`PLANE2`，每張只寫一次；pass 讀的紋理（含 `FusedPass.SourcePlanes` 與節點的綁定）由之前的 pass 寫出，或為解碼的平面（重繪的 pass 另讀 `OUTPUT`）。
-- **`writesOutput`**：有 `overlay` 且不只一個 pass 時才為 true。
-- **節點**：`DisplayStep.Node.index` 指向 `makePipeline` 的 `nodes`，`id`、`isSampler`、`readsInput` 與該節點一致；`NodePass` 不是 sampler，sampler 只做 fetch。
-- **來源步驟**：讀解碼的平面時，`chromaUpsample` 只在 4:2:0、4:2:2 且必有；有紋理取代平面時（`sourceTextures` 與合併的 `planes`），只在 chroma 與 luma（或合併所寫）尺寸不同時有；取樣比例皆等於來源；`yuvToRGB.bitDepth` 等於來源，matrix 為 identity 時來源為 4:4:4 或 GBR、沒有紋理取代平面，GBR 來源的 matrix 必為 identity；`colorAdjust` 的轉移函數為來源的，`gamma` > 0。
-- **光域**：每個光域步驟接在前一步留下的光之後，跨 pass 亦然（節點不改變光域）：`linearize` 由來源的訊號到顯示線性光，`sigmoidize` 由線性到 sigmoid，`unsigmoidize` 反之（參數與其前的 `sigmoidize` 相同），`delinearize` 由線性回到訊號，`toneMap` 在線性光，`encode` 由線性到輸出；`linearize`、`delinearize` 的轉移函數為來源的。所以同一 pass 不會有反方向的步驟。`overlay` 與 target 收到的是來源的訊號，或已 `encode` 的畫面；PQ／HLG 來源而 compositor 不 tone map 時為後者。
-- **輸出**：`OutputColor.isValid`；輸出的 primaries 有 `chromaticities`；`encode` 由有 `chromaticities` 的 primaries 轉到輸出的 primaries，曲線為輸出的轉移函數；`overlay` 至多一個，primaries 為輸出的，曲線為輸出的 PQ、HLG 或 linear，其餘為 sRGB。
-- **dither**：只在寫 target 的 pass，`bitDepth` 為 drawable 的位元深度（浮點 drawable 不 dither）。
-- **tone mapping**：`toneMap.sourcePeak` 在 203～10000 nits；`targetPeak` 為 `nil` 若且唯若 `DisplayPlan.followsHeadroom`，否則大於 0。
+#### Plan invariants
 
-### 內建步驟
+Every plan `FlowGraph` compiles meets these conditions. Runtimes rely on them without checking; `makePipeline` and `ImageRenderer.render` throw only for plans the runtime itself cannot run. `PlanInvariants` in `FlowGraphTests` checks each one against golden plans and combinations of inputs.
 
-步驟依 hook 順序列出；同一 pass 內依 `FusedPass` 的欄位執行（見 [Pass 切分](#pass-切分)）。
+- **Passes**: at least one. Exactly one fused pass fetches `source` or `sourceTextures`. Before it come only nodes at the plane hooks and `planes` merges; after it only node bindings read decoded planes. The last pass writes the target, every other a texture.
+- **Texture table**: exactly the textures the passes write. Names are unique, each is written once, and `OUTPUT` and the decoded planes `PLANE0` to `PLANE2` are never among them. A pass reads only textures written by earlier passes, or decoded planes (a redraw also reads `OUTPUT`).
+- **`writesOutput`**: true exactly when the plan has an `overlay` step and more than one pass.
+- **Nodes**: `DisplayStep.Node.index` points into the `nodes` of `makePipeline`, and `id`, `isSampler`, and `readsInput` match that node. A `NodePass` is never a sampler; a sampler is only a fetch.
+- **Source steps**:
+    - Reading decoded planes, `chromaUpsample` is present exactly for 4:2:0 and 4:2:2. With textures in place of planes, or merging them, it is present exactly when chroma and luma (or the merged size) differ. Its subsampling is the source's.
+    - `yuvToRGB.bitDepth` is the source's. With the identity matrix, the source is 4:4:4 or GBR and no texture replaces a plane. A GBR source always has the identity matrix.
+    - `colorAdjust` has the source's transfer function and a gamma above 0.
+- **Light**: each light step continues from the light the previous step left, across passes too; nodes do not change the light. `linearize` goes from the source signal to display-linear light, `sigmoidize` from linear to sigmoid, `unsigmoidize` back with the same parameters, and `delinearize` back to the signal. `toneMap` works in linear light, and `encode` goes from linear light to the output. `linearize` and `delinearize` use the source's transfer function. `overlay` and the target get the source signal, or the encoded picture when the graph tone maps PQ or HLG.
+- **Output**: `OutputColor.isValid`. The output primaries have `chromaticities`. `encode` converts from primaries with `chromaticities` to the output's, with the output's transfer function. There is at most one `overlay`, with the output's primaries and its PQ, HLG, or linear curve, else sRGB.
+- **Dither**: only in the pass that writes the target, at the drawable's bit depth; never for a floating-point drawable.
+- **Tone mapping**: `toneMap.sourcePeak` is 203 to 10000 nits. `targetPeak` is `nil` exactly when `DisplayPlan.followsHeadroom`, else above 0.
+
+### Built-in steps
+
+Steps are listed in hook order; within one pass they run in the field order of `FusedPass` (see [Pass splitting](#pass-splitting)).
 
 ```mermaid
 flowchart LR
-    L[("plane 0（Y'）")] --> Y2R
-    C[("plane 1（CbCr）")] --> CU
-    CU["chromaUpsample<br/>bilinear<br/>size = source"] --> Y2R["yuvToRGB<br/>matrix · range · bitDepth<br/>size = source"]
-    Y2R --> CA["colorAdjust（有調整時）<br/>size = source"]
-    CA --> LI["linearize → sigmoidize<br/>（scale 節點縮放時，依 render.scale-light）<br/>size = source"]
-    LI --> SC["scale<br/>bilinear 或 scale 節點<br/>size = output"]
-    SC --> UN["unsigmoidize → delinearize<br/>（與 linearize 成對）<br/>size = output"]
-    UN --> TM["linearize → toneMap → encode<br/>（Graph tone mapping 時）<br/>size = output"]
-    TM --> OV["overlay（接上 overlay 佇列時）<br/>size = output"]
-    OV --> DI["dither（drawable 精度較低時）<br/>size = output"]
+    L[("plane 0 (Y')")] --> Y2R
+    C[("plane 1 (CbCr)")] --> CU
+    CU["chromaUpsample<br/>bilinear<br/>size = source"] --> Y2R["yuvToRGB<br/>matrix, range, bitDepth<br/>size = source"]
+    Y2R --> CA["colorAdjust (if adjusted)<br/>size = source"]
+    CA --> LI["linearize -> sigmoidize<br/>(if a scale node scales, by render.scale-light)<br/>size = source"]
+    LI --> SC["scale<br/>bilinear or a scale node<br/>size = output"]
+    SC --> UN["unsigmoidize -> delinearize<br/>(paired with linearize)<br/>size = output"]
+    UN --> TM["linearize -> toneMap -> encode<br/>(if the graph tone maps)<br/>size = output"]
+    TM --> OV["overlay (with an overlay queue)<br/>size = output"]
+    OV --> DI["dither (drawable less precise)<br/>size = output"]
     DI --> T[("target")]
 ```
 
-- **chroma 升取樣**：bilinear；luma 不經此步。4:4:4 與單平面 luma 時省略。位置依 `ColorInfo.chromaLocation`，未指定時為 left（co-sited）；H.273 只對 4:2:0 定義，4:2:2 只取水平部分（H.264／HEVC 的 4:2:2 即 co-sited）。`VideoPixelFormat` 以屬性描述排列（平面配置、色度取樣、位元深度、樣本對齊、色彩模型），皆不含 alpha，`DisplayGraph`、`SurfaceTextureCache`、`DisplayProgram` 只讀屬性，不依名稱分支；名稱只供 plan 與統計顯示。排列為雙平面 Y'CbCr：4:2:0（`nv12`、`p010`）、4:2:2（`nv16`、`p210`）、4:4:4（`nv24`、`p410`）；三平面 Y'CbCr（Cb、Cr 各一個平面，即 FFmpeg 的 `yuv420p`、`yuv422p`、`yuv444p`、`yuv420p10`、`yuv422p10`、`yuv444p10`）；16-bit 的雙平面 4:2:2、4:4:4（`p216`、`p416`，即 CoreVideo 的 `sv22`、`sv44`，ProRes 的原生輸出；只有 video range 的型別，range 仍依 `ColorInfo`）；三平面的 12-bit（`yuv420p12`、`yuv422p12`、`yuv444p12`）；與單色的單平面 luma（`gray`、`gray10`，即 CoreVideo 的 `L008`、`L010`，不分 range；低位對齊的 `gray10le`、`gray12le`，沿用 FFmpeg 的名稱）；色彩模型為 RGB 的三平面 GBR（`gbrp`、`gbrp10`、`gbrp12`，即 FFmpeg 的 `gbrp`、`gbrp10le`、`gbrp12le`），G、B、R 依序放在 Y'、Cb、Cr 的平面、皆不降取樣，`yuvToRGB` 一律以 identity 讀取；雙平面與 `gray10` 的 10-bit 放在 16-bit 樣本的高位，三平面、`gray10le`、`gray12le` 的 10／12-bit 在低位（同 FFmpeg 的 `yuv420p10le`），16-bit 填滿樣本（10-bit 的 ProRes 422 亦以 16-bit 的 code 表示），code scale 由位元深度與對齊推得。CoreVideo 沒有的排列（4:2:2、4:4:4、10／12-bit 的三平面、GBR 與低位對齊的單色）以 Flow 自訂的型別（如 `Fy22`、`Fx20`、`Fg44`、`Fx00`，不分 range）在第一次取用時向 CoreVideo 登記平面描述，pool 與 `CVPixelBufferGetPlaneCount` 等因此與系統型別相同；`yuv420p` 即 `y420`／`f420`。單平面 luma 沒有 chroma texture，pass 只讀 plane 0，kernel 以中性色度代入。
-- **YUV→RGB**：依 `ColorInfo` 的 matrix、range 與位元深度 dequantize 並轉成非線性 RGB。`yuvToRGB` 的 matrix 為契約的 `DisplayStep.YUVMatrix`：BT.601（`smpte170m`）、BT.709、BT.2020 NCL 與 identity，其餘由 `DisplayGraph` 近似：BT.470BG、FCC 為 BT.601；BT.2020 CL、ICtCp 為 BT.2020 NCL；SMPTE 240M、YCgCo、SMPTE 2085、chroma-derived 為 BT.709。identity 即 R'G'B'：G、B、R 放在 Y'、Cb、Cr 的樣本（H.273），不轉換，三者皆依 luma 的 range dequantize；GBR 排列一律為 identity，H.273 只容許 4:4:4，故其他 Y'CbCr 排列標示 identity 時視為 BT.709。
-- **色彩調整**：Property `video.brightness`、`video.contrast`、`video.saturation`、`video.gamma`（整數 −100～100，0 為不調整）在 `yuvToRGB` 後加逐像素的 `colorAdjust`（即 `main` hook 之前，同 libplacebo），併入同一 pass；全部為 0 時省略，plan 與未調整時相同。語意同 mpv，依序：彩度 `1 + saturation/100` 倍（R'G'B' 以 matrix 的 luma 為中心縮放，等同縮放 CbCr）、對比 `1 + contrast/100` 倍（以黑為支點）、亮度加 `brightness/100`、gamma `x^(1/γ)`，`γ = 8^(gamma/100)`。gamma 之前小於 10⁻⁶ 的值視為 0，否則 dequantize 留下的誤差會被 `x^(1/8)` 放大成可見的灰。
-    - **光域**：SDR 直接作用於來源的非線性 R'G'B'。PQ／HLG 的參考白在編碼值約 0.58／0.75，直接套用會使同一調整在 HDR 強數倍、gamma 支點落在錯誤亮度；故先轉為以 SDR 參考白（203 nits，BT.2408）為 1 的顯示光（HLG 以 1000 nits 的 OOTF，同 `toneMap`），以 1/2.4 次方編碼後套用，再轉回來源轉移函數。參考白以下與 SDR 影片效果一致，高光等比縮放，gamma 以參考白為支點；不 clamp 到 1，超出的部分由 drawable 與 compositor tone mapping 處理（見[輸出色彩](#輸出色彩)）。
-    - **縮圖不套用**：縮圖是預覽位置用的關鍵幀，調整時不必重畫或清快取。
-- **輸出**：kernel 寫非線性 RGB，保留來源的色域與轉移函數，由系統 compositor 轉換（見[輸出色彩](#輸出色彩)）；Graph tone mapping 時另經 `encode`（見下）。
-- **Tone mapping**：PQ／HLG 只由 compositor 或 Graph 其中一方 tone map，依 Property `render.tonemap` 與輸出能力（路徑見[輸出色彩](#輸出色彩)）。Graph tone mapping 時 `scaled` 之後為顯示線性光（同縮放光域，1 為 203 nits）：縮放光域為 gamma 時在此加 `linearize`，否則不加 `delinearize`；接著 `tonemap` hook 的節點或內建的 `toneMap`，再加 `encode`。內建的步驟皆為逐像素、併入當前 pass；`tonemap` 節點獨占一個 pass，`encode` 在其後的 pass。
-    - **`toneMap`**：BT.2390 EETF 作用於 max(R,G,B)（保持色相），把來源峰值對應到目標峰值。來源峰值依序取 MaxCLL、mastering 最大亮度、1000 nits（HLG 一律 1000），有色彩調整時再經 `ColorAdjust.peak(after:)`，限於 203～10000。目標峰值為 SDR 白，或為 `nil`：runtime 每幀以 `VSyncTiming.headroom` × 203 nits 為 uniform，不重新編譯；headroom 足以顯示來源峰值時照原值。
-    - **`encode`**：線性光下由來源 primaries（沒有 `chromaticities` 者依[輸出色彩](#輸出色彩)近似）轉到輸出的 primaries，再依 `Encoding.curve` 以 sRGB 曲線或 extended linear 編碼；extended linear 不 clamp，Display P3 之外的 BT.2020 色以負值保留。
-    - **`render.tonemap`**：`auto`（預設）在 compositor 能 tone map 來源時為 `system`，否則由 Graph 以偏好順序中第一個綁定的 `tonemap` 節點、沒有時以 `toneMap`；`system` 為 compositor，不產生步驟，不能時同 `bt2390`；`bt2390` 為 `toneMap`；其他值為該 id 的節點，不存在或綁定失敗時為 `toneMap`。唯讀的 `render.tonemappers` 依偏好順序列出 `tonemap` 節點 id。實際的路徑（`system`、`bt2390` 或節點 id）記在統計的 `toneMapper`。
-    - **降級**：節點綁定失敗或 runtime 拒絕含節點的 plan 時改用 `toneMap`。路徑只依 Property 與輸出能力決定，不因失敗在播放中切換 compositor 與 Graph，避免亮度跳動。
-- **Overlay**：接上 overlay 佇列時（`DisplayGraphInput.overlay`；載入時有字幕軌即在第一個 plan，切換字幕軌時經 `DisplayBinding.setOverlays`），最後加逐像素的 `overlay`，併入最後一個 pass；沒有時 plan 與 Minimal 完全相同。runtime 把 `render` 收到的 `OverlayFrame` 畫到 `rect`（`OverlayFrame.target.size` 與 drawable 不同時，等比縮放並置中），蓋過影片與黑邊；沒有 overlay 的幀照常畫影片。overlay 是 premultiplied sRGB，在輸出的編碼下 blend；寫定點 drawable 的 pass 混合在 clamp 到 [0, 1] 的畫面上（drawable 本來就會 clamp，結果因此與 pass 數無關，同 mpv 把 OSD 畫在已 clamp 的畫面上）；同 `encode`，轉換由 `DisplayGraph` 編進步驟：`Overlay.primaries` 為輸出的 primaries，`Overlay.curve`（`OverlayCurve`）為 sRGB、輸出的 PQ／HLG 或 linear，runtime 依此轉換、不讀 `DisplayPlan.Output`：
-    - **SDR**：線性光下由 BT.709 primaries 轉到輸出的 primaries，再以 sRGB 曲線編碼；BT.709 輸出等於原值。
-    - **PQ／HLG**：白色為 `Overlay.hdrWhite`（203 nits，BT.2408 的 SDR 參考白），轉 BT.2020 等輸出 primaries 後以 PQ 或 HLG（1000 nits 的 OOTF，同 `toneMap`）編碼，不因影片亮度刺眼；字幕模組不需知道 HDR。
-    - **Extended linear**：白為 1（即 `Overlay.hdrWhite`），轉到 Display P3 後不編碼。
-- **Dither**：最後加逐像素的 `dither`（`DisplayStep.Dither`），併入最後一個 pass、接在 overlay 之後：runtime 加上 8×8 Bayer 門檻（ordered dither，小於 drawable 的一階），再由 drawable 捨入，漸層不出現色帶。浮點 drawable（`rgba16Float`）不加。依 Property `render.dither`：
-    - **`auto`**（預設）：畫面精度高於 drawable 時才加：來源位元深度高於 drawable，或有 Minimal 以外的步驟（色彩調整、光域、tone mapping、節點等以 shader 精度計算，不再落在整數 code 上）；Minimal 的 plan 不變。偏好順序中第一個綁定的 `dither` 節點取代內建 dither；沒有節點時不為內建 dither 多加 pass，最後一步是節點（自行寫 target）時不加。
-    - **`no`**：不加。**`ordered`**：任何定點 drawable 皆加內建 dither（含 Minimal）。其他值為該 id 的 `dither` 節點，不存在或綁定失敗時為內建 dither。唯讀的 `render.ditherers` 依偏好順序列出 `dither` 節點 id。
-    - **縮圖不套用**：縮圖尺寸小，8-bit 足夠。
-    - **成本**：每像素數個整數運算與一次加法，併入既有 pass，不增加 pass 與讀寫。
-- **縮放光域**：`scale` 節點（見 [Hook Points](#hook-points)）縮放時，依 Property `render.scale-light` 在 `main` 之後加 `linearize`（與 `sigmoidize`），在 `scale` 之後加 `unsigmoidize`、在 `scaled` 之後加 `delinearize` 轉回來源的轉移函數（Graph tone mapping 時不加），皆為逐像素；光是顯示線性，1 為 SDR 參考白（203 nits，BT.2408）：SDR 以 BT.1886（黑為 0，即 2.4 次方），PQ、HLG 同色彩調整的轉換（HLG 以 1000 nits 的 OOTF），縮放器下衝的負值為黑。sigmoid 同 mpv（中心 0.75、斜率 6.5，作用於 clamp 到 [0, 1] 的光），避免暗邊的振鈴。
-    - **`auto`**（預設）：同 mpv，升頻 sigmoid、降頻（任一軸縮小）線性；PQ、HLG 一律 gamma（同 libplacebo：極端亮度差在線性光放大振鈴，sigmoid 只能表示 [0, 1]），明確選 `sigmoid` 時改為線性。
-    - **gamma**：不加步驟，縮放器作用於來源的轉移函數。沒有 `scale` 節點綁定或不需縮放（1:1）時一律 gamma，bilinear 照舊併入第一個 pass，plan 與 Minimal 相同。
-- **幾何**：`scale` 依 `VideoFormat.geometry`（編譯進 `DisplayPlan.geometry`）與 Property `video.rotate` 套用旋轉、鏡像與像素長寬比，並等比縮放置中於輸出（letterbox）；之前的步驟皆處理未旋轉的儲存畫面（同 mpv）。算法見[縮放](#縮放)。
+- **Chroma upsampling**: bilinear; left out for 4:4:4, GBR, and luma alone. The position follows `ColorInfo.chromaLocation`, left (co-sited) if unspecified. H.273 defines locations only for 4:2:0, so 4:2:2 uses only the horizontal part.
+- **Frame layouts**: `VideoPixelFormat` describes a layout by properties (planes, subsampling, bit depth, sample alignment, color model), none with alpha. The graph and the runtime read the properties and never branch on the name.
 
-### 輸出色彩
+    | Layout | Names |
+    | --- | --- |
+    | Two planes, 4:2:0 / 4:2:2 / 4:4:4 | `nv12`, `p010` / `nv16`, `p210`, `p216` / `nv24`, `p410`, `p416` |
+    | Three planes | `yuv420p`, `yuv422p`, `yuv444p`, and each with `10` and `12` appended |
+    | Three planes, G, B, R | `gbrp`, `gbrp10`, `gbrp12` |
+    | Luma alone | `gray`, `gray10`, `gray10le`, `gray12le` |
 
-`DisplayGraph` 依來源色彩、`DisplayTarget.headroom` 與輸出能力（presenter 以 `DisplayTarget.capability` 宣告，縮圖固定 `OutputCapability.sdr`）決定 `DisplayPlan.Output` 的 drawable 格式與 `OutputColor`；presenter 只套用，不讀來源。輸出能力 `OutputCapability` 列出 presenter 能交給 compositor 的色彩空間（primaries 與轉移函數）、drawable 格式，以及 compositor 是否 tone map PQ／HLG。下表為 `MetalLayerPresenter`（`OutputCapability.compositor`）；HDR 的 tone mapping 由誰做見[內建步驟](#內建步驟)的 `render.tonemap`：
+    - Two-plane 10-bit and `gray10` keep the bits at the top of 16-bit samples; three-plane layouts, `gray10le`, and `gray12le` at the bottom, as FFmpeg does. `p216` and `p416` fill the sample; they are ProRes's native output.
+    - Range always comes from `ColorInfo`, not from the CoreVideo type. For layouts CoreVideo lacks, Flow registers its own pixel format types (such as `Fy22`), so pools and plane queries work as with system types.
+    - Luma alone has no chroma texture; the kernel uses neutral chroma.
+- **YUV to RGB**: dequantizes by matrix, range, and bit depth into non-linear R'G'B'. The step has four matrices: BT.601, BT.709, BT.2020 NCL, and identity. `DisplayGraph` approximates the rest: BT.470BG and FCC as BT.601; BT.2020 CL and ICtCp as BT.2020 NCL; anything else as BT.709. Identity means G, B, R in the Y', Cb, Cr samples, all at luma's range. GBR layouts always use it. H.273 allows it only with 4:4:4, so other Y'CbCr layouts that claim it are treated as BT.709.
+- **Color adjustment**: `video.brightness`, `video.contrast`, `video.saturation`, and `video.gamma` (integers from -100 to 100, 0 is neutral) add a pointwise `colorAdjust` before the `main` hook, in the same pass. With all at 0 the step is left out. The order and mapping are mpv's: saturation by `1 + v/100` around luma, contrast by `1 + v/100` around black, brightness adds `v/100`, then `x^(1/g)` with `g = 8^(v/100)`. Values below 1e-6 count as black before gamma, or it would amplify rounding errors into visible gray.
+    - **Light**: SDR is adjusted in the source's non-linear R'G'B'. PQ and HLG encode reference white near 0.58 and 0.75, where the same adjustment would be several times stronger. They are instead adjusted in display light with 203 nits (BT.2408) as 1, encoded with a 1/2.4 power, then converted back. Below reference white HDR behaves like SDR; highlights scale in proportion and are not clamped.
+    - **Thumbnails** ignore adjustments, so changing one does not redraw them.
+- **Tone mapping**: either the compositor or the graph tone maps PQ and HLG, never both. In the graph, the picture after `scaled` is display-linear (1 is 203 nits). Then a node at `tonemap` or the built-in `toneMap` runs, followed by `encode`.
+    - **`toneMap`**: BT.2390 EETF on max(R, G, B), which keeps the hue. The source peak is MaxCLL, else the mastering display's peak, else 1000 nits (HLG always 1000), adjusted for `colorAdjust` and kept within 203 to 10000. The target peak is SDR white, or `nil` to follow the display: the runtime then uses `VSyncTiming.headroom` x 203 nits each frame, without recompiling.
+    - **`encode`**: converts to the output primaries in linear light, then applies the sRGB curve or keeps extended linear. Extended linear does not clamp; BT.2020 colors outside Display P3 stay as negative values.
+    - **`render.tonemap`**:
 
-| 來源 | tone mapping | `headroom` | drawable | 色彩 | `dynamicRange` | `toneMapping` |
+        | Value | Effect |
+        | --- | --- |
+        | `auto` (default) | The compositor if it can tone map the source; else the graph, with the first `tonemap` node that binds, or `toneMap` |
+        | `system` | The compositor; as `bt2390` if it cannot |
+        | `bt2390` | `toneMap` |
+        | A node id | That node, or `toneMap` if it does not exist or bind |
+
+        The read-only `render.tonemappers` lists the node ids. Statistics report the one in effect as `toneMapper`.
+    - **Fallback**: if a node fails, `toneMap` replaces it. Playback never switches between compositor and graph because of a failure, which would make the brightness jump.
+- **Overlay**: added when an overlay queue is attached, from the first plan if a subtitle track plays. It is pointwise and joins the last pass. The runtime draws the `OverlayFrame` over the picture and the letterbox. If it was drawn for another target size, it is scaled in proportion and centered. Overlays are premultiplied sRGB, blended in the output's encoding. Into a fixed-point drawable, the picture under the overlay is clamped to [0, 1] first, so the result does not depend on the number of passes.
+
+    | Output | Conversion |
+    | --- | --- |
+    | SDR | To the output primaries in linear light, then the sRGB curve; unchanged on BT.709 |
+    | PQ, HLG | White at 203 nits (`Overlay.hdrWhite`), to the output primaries, then PQ, or HLG with the 1000-nit OOTF. Brightness does not depend on the video, and subtitle modules need no HDR knowledge |
+    | Extended linear | White at 1, to Display P3, not encoded |
+- **Dither**: comes last, after the overlay, and joins the last pass. It adds an 8x8 Bayer threshold of less than one drawable step, so gradients do not band. Floating-point drawables get none. It costs a few integer operations per pixel and no extra pass. `render.dither`:
+
+    | Value | Effect |
+    | --- | --- |
+    | `auto` (default) | Only when the picture has more precision than the drawable: a deeper source, or any step beyond Minimal's. Uses the first `dither` node that binds, else the ordered dither, which never adds a pass of its own after a node |
+    | `no` | None |
+    | `ordered` | The ordered dither into any fixed-point drawable |
+    | A node id | That node, or the ordered dither if it does not exist or bind |
+
+    The read-only `render.ditherers` lists the node ids. Thumbnails are not dithered.
+- **Scaling light**: when a `scale` node scales, `render.scale-light` picks the light it works in. Light is display-linear with 1 at SDR white: SDR as BT.1886 with zero black (a 2.4 power), PQ and HLG as for color adjustment. A scaler's negative undershoot becomes black. The sigmoid is mpv's (center 0.75, slope 6.5, on light clamped to [0, 1]) and avoids ringing at dark edges.
+
+    | Value | Effect |
+    | --- | --- |
+    | `auto` (default) | Sigmoid when scaling up, linear when either axis scales down. Gamma for PQ and HLG, as in libplacebo: linear light rings at extreme contrast, and sigmoid holds only [0, 1] |
+    | `linear` | Linear light |
+    | `sigmoid` | Sigmoid; linear for PQ and HLG |
+    | `gamma` | No light steps; the scaler works in the source's transfer function |
+
+    Bilinear scaling and 1:1 always use gamma, so the plan stays the same as Minimal's.
+- **Geometry**: `scale` applies rotation, mirroring, and pixel aspect ratio from `VideoFormat.geometry` and `video.rotate`, then fits the picture centered in the output. Every earlier step works on the stored, unrotated picture, as in mpv. See [Scaling](#scaling).
+
+### Output color
+
+`DisplayGraph` picks the drawable format and `OutputColor` of `DisplayPlan.Output` from the source color, `DisplayTarget.headroom`, and the presenter's `OutputCapability`: the color spaces and drawable formats it can hand to the compositor, and whether the compositor tone maps PQ and HLG. The presenter only applies the result. For `MetalLayerPresenter` (`OutputCapability.compositor`):
+
+| Source | Tone mapping | `headroom` | Drawable | Color | `dynamicRange` | `toneMapping` |
 | --- | --- | --- | --- | --- | --- | --- |
-| SDR 8-bit | — | — | `bgra8Unorm` | 來源 | `standard` | `none` |
-| SDR 10-bit | — | — | `bgr10a2Unorm` | 來源 | `standard` | `none` |
-| HDR（PQ／HLG） | compositor | 1（SDR 螢幕） | `rgb10a2Unorm` | 來源 | `standard` | `compositor` |
-| HDR（PQ／HLG） | compositor | > 1 | `rgb10a2Unorm` | 來源 | `extended` | `compositor` |
-| HDR（PQ／HLG） | Graph | 1 | `bgr10a2Unorm` | 來源 primaries、sRGB | `standard` | `none` |
-| HDR（PQ／HLG） | Graph | > 1 | `rgba16Float` | extended linear Display P3 | `extended` | `none` |
+| SDR 8-bit | - | - | `bgra8Unorm` | Source | `standard` | `none` |
+| SDR above 8 bits | - | - | `bgr10a2Unorm` | Source | `standard` | `none` |
+| HDR (PQ, HLG) | Compositor | 1 (SDR display) | `rgb10a2Unorm` | Source | `standard` | `compositor` |
+| HDR (PQ, HLG) | Compositor | > 1 | `rgb10a2Unorm` | Source | `extended` | `compositor` |
+| HDR (PQ, HLG) | Graph | 1 | `bgr10a2Unorm` | Source primaries, sRGB | `standard` | `none` |
+| HDR (PQ, HLG) | Graph | > 1 | `rgba16Float` | Extended linear Display P3 | `extended` | `none` |
 
-`OutputCapability.sdr` 只有 SDR 色彩空間與 `bgra8Unorm`、不 tone map，所以一律為 `bgra8Unorm`、`standard`、`none`：縮圖尺寸下 8-bit 足夠，且任何顯示端都能顯示。SDR 來源沿用其色彩；HDR 來源由 Graph tone mapping 到 SDR 白，保留 primaries、轉移函數為 sRGB，由 compositor 轉色域。
+Thumbnails use `OutputCapability.sdr`, which has only SDR color spaces and `bgra8Unorm`. HDR sources are tone mapped to SDR white by the graph.
 
-- **Graph tone mapping 到 headroom**：輸出能力含 `rgba16Float` 與 `OutputColorSpace.extendedLinearP3`（`showsExtendedLinear`）且 `headroom` > 1 時，drawable 為 extended linear Display P3，1 為 SDR 白（EDR 的原生格式），`toneMap` 的目標為當前 headroom；否則 tone mapping 到 SDR 白。`DisplayPlan.followsHeadroom` 表示畫面依當前 headroom：當前 headroom 改變時 `RenderLoop` 重畫（暫停時亦然，presenter 經 `displayTargetDidChange` 通知），不重新編譯。
+- **Gamut and transfer function**: the drawable keeps the source's, and the compositor converts to the display, which saves a pass.
+- **Following the headroom**: extended linear Display P3 is EDR's native format, with 1 as SDR white. When `DisplayPlan.followsHeadroom`, `RenderLoop` draws again whenever the current headroom changes, also while paused, without recompiling.
+- **10-bit formats**: `rgb10a2Unorm` when the compositor tone maps, else `bgr10a2Unorm`; if the presenter supports only one, that one.
+    - A drawable written by compute has no lossless compression (see [DisplayRuntime](#displayruntime)), and the compositor takes a slow path to tone map uncompressed `bgr10a2Unorm`. For 4K HDR10 60p in a 1280x720 pt window, `rgb10a2Unorm` cut WindowServer's GPU use from about 15% to 5% with the same memory (M4 Max).
+    - Without tone mapping, both cost the same in a window. In full screen, only `bgr10a2Unorm` is scanned out directly; `rgb10a2Unorm` is still composited on the GPU (about 2% for 1080p24). See [Compositing](../benchmark.md#compositing).
+- **EDR** costs power, so only an HDR source on a display with headroom turns it on. `DisplayTarget.headroom` is the most the display can reach and does not follow brightness; the current value is only in `VSyncTiming.headroom`. The plan records only `dynamicRange`, so moving between EDR displays rebuilds nothing.
+- **HDR metadata** describes the drawable, not the source. The source's comes from `VideoFormat.hdr`: `FlowFFmpeg` reads the container first (MP4 `mdcv` and `clli`, Matroska), then the SEI in HEVC's hvcC. Color adjustment on PQ raises or lowers MaxCLL to the adjusted peak (at least 203 nits, the overlay's white) and makes MaxFALL unknown. HLG carries no static metadata.
+- **What the compositor does**: it follows only the mastering peak, 1000 nits if there is none, and ignores MaxCLL. Highlights above the peak are compressed gradually. A peak above what the display can show darkens the whole picture (macOS 26, M4 Max XDR, headroom 16, measured with ScreenCaptureKit HDR capture).
+- **Applying**: the core calls `Presenter.apply(plan.output)` on the main actor once the new pipeline is built. `MetalLayerPresenter` sets the layer's `drawableSize` (see [How window size affects scaling](#how-window-size-affects-scaling)), color space, pixel format, EDR metadata, and `toneMapMode` (`automatic` for the compositor, else `never`), and `contentsHeadroom` when the plan follows the headroom.
 
-- **色域與轉移函數**：沿用來源的 primaries 與 transfer，由 compositor 轉到螢幕色域，不多一個 pass。presenter 只標記輸出能力中的組合（`OutputCapability.colorSpaces`；`OutputColorSpace.standard` 為下表，其 primaries 皆有 `ColorPrimaries.chromaticities`），其餘由 `DisplayGraph` 近似（見下）。drawable 格式依位元深度選輸出能力中的 10-bit 格式（見下），否則 `bgra8Unorm`。
-- **Tone mapping**：只由一方做，`ToneMapping` 表示 presenter 對 compositor 的要求。`compositor`：compositor 依靜態 HDR metadata 對應到當前 headroom，並跟隨參考模式與省電狀態；只用於 PQ／HLG。`none`：訊號已在範圍內（SDR，或由 Graph 對應），compositor 不得再做。`OutputColor.isValid` 檢查兩者與轉移函數一致。
-- **10-bit 格式**：compositor tone mapping 時用 `rgb10a2Unorm`，其餘用 `bgr10a2Unorm`；輸出能力只有其一時用該格式。compute 寫入的 drawable 沒有無損壓縮（見 [DisplayRuntime](#displayruntime)），compositor 對未壓縮的 `bgr10a2Unorm` 做 tone mapping 時另走昂貴路徑：4K HDR10 60p 於 1280×720 pt 視窗，WindowServer GPU 約 15% → 5%，記憶體不變（M4 Max）。不 tone map 時兩者在視窗中的合成成本相同，但全螢幕時只有 `bgr10a2Unorm`（顯示硬體的 ARGB2101010）由顯示硬體直接疊合，`rgb10a2Unorm` 仍由 WindowServer 以 GPU 合成（1080p24 約 2%）；HDR10 的 `rgb10a2Unorm` 全螢幕時 WindowServer 亦幾乎不用 GPU（見[合成](../benchmark.md#合成)）。
-- **EDR**：只在 HDR 來源且螢幕有 headroom 時開啟，因為 EDR 耗電。`headroom` 是螢幕可達的上限，不隨亮度變動；隨亮度變動的當前 headroom 只在 `VSyncTiming.headroom`。plan 只記 `dynamicRange`，所以在 EDR 螢幕間移動時 plan 不變、不重建 pipeline。
-- **HDR metadata**：描述 drawable，不是來源。來源為 `VideoFormat.hdr`（mastering display、MaxCLL／MaxFALL）：`FlowFFmpeg` 先讀容器（MP4 `mdcv`／`clli`、Matroska），再讀 HEVC hvcC 內的 SEI。PQ 有色彩調整時，MaxCLL 改為來源峰值（同 `toneMap`）經 `ColorAdjust.peak(after:)` 的上限（至少 203 nits，overlay 的白），MaxFALL 改為未知；HLG 不帶靜態 metadata。
-- **compositor 的對應**：只依 mastering 最大亮度，沒有時同 1000 nits；不讀 MaxCLL，故 MaxCLL 只保持 metadata 正確、不改變畫面。超過 mastering 峰值的高光漸壓、不硬切；mastering 峰值高於螢幕可顯示時整體壓暗。`none` 與不帶 metadata 相同，照原值顯示（macOS 26、M4 Max XDR，headroom 16，ScreenCaptureKit HDR 擷取實測）。
-- **套用**：核心在新 plan 的 pipeline 建好後呼叫 `Presenter.apply(plan.output)`；`apply` 在 main actor；`MetalLayerPresenter` 設 `CAMetalLayer` 的 `drawableSize`（見[視窗大小影響縮放的路線](#視窗大小影響縮放的路線)）、`colorspace`（如 `itur_2100_PQ`）、`pixelFormat`、`EDRMetadata`（HDR10 或 HLG）、`toneMapMode`（`compositor` 為 `automatic`，`none` 為 `never`）與 `wantsExtendedDynamicRangeContent`，`followsHeadroom` 時另以 `contentsHeadroom` 標記當前 headroom（其餘為 0，不標記）；`OffscreenPresenter` 只套用 drawable 格式，在此建好新格式的目標，Render 執行緒只換用、不配置。
+`OutputColorSpace.standard`, the combinations CoreGraphics and CoreVideo name:
 
-`OutputColorSpace.standard`（CoreGraphics、CoreVideo 有名稱的組合）：
-
-| primaries | transfer |
+| Primaries | Transfer function |
 | --- | --- |
-| BT.709、BT.2020、Display P3（`smpte432`） | BT.709、sRGB、PQ、HLG |
-| SMPTE C（`smpte170m`）、BT.470BG | BT.709 |
+| BT.709, BT.2020, Display P3 (`smpte432`) | BT.709, sRGB, PQ, HLG |
+| SMPTE C (`smpte170m`), BT.470BG | BT.709 |
 
-其餘由 `DisplayGraph` 近似到輸出能力中最接近的組合：先依下列固定的近似表，不在輸出能力中時改用 BT.709 primaries（HDR 保留轉移函數；SDR 改 BT.709 曲線），再不在時取輸出能力中第一個同為 SDR 或 HDR 的組合。近似表對 `OutputCapability.compositor` 的結果以 golden 鎖定（`Packages/Core/Tests/Kernel/FlowGraphTests/Golden/color-approximation.json`）；`LayerFormat` 只為 `OutputCapability.compositor` 的組合各對應一個色彩空間，以測試對齊：
+`DisplayGraph` approximates the rest by a fixed table. If the presenter lacks the result, it tries BT.709 primaries (HDR) or the BT.709 curve (SDR), then the first color space with the same HDR transfer function, or any SDR one. A golden file (`color-approximation.json`) locks the results for `OutputCapability.compositor`.
 
-- **transfer**：BT.601、BT.2020 與 BT.709 曲線相同；PQ、HLG、sRGB 以外一律為 BT.709。
-- **primaries**：DCI-P3 為 Display P3；SMPTE 240M、BT.470M 為 SMPTE C；EBU 3213 為 BT.470BG；film、SMPTE 428 為 BT.709。
-- **組合**：SMPTE C、BT.470BG 搭 PQ／HLG 時 primaries 改為 BT.709，搭 sRGB 時 transfer 改為 BT.709。
+- **Transfer function**: BT.601 and BT.2020 share the BT.709 curve. Everything except PQ, HLG, and sRGB becomes BT.709.
+- **Primaries**: DCI-P3 becomes Display P3; SMPTE 240M and BT.470M become SMPTE C; EBU 3213 becomes BT.470BG; film and SMPTE 428 become BT.709.
+- **Combinations**: SMPTE C or BT.470BG with PQ or HLG takes BT.709 primaries; with sRGB, the BT.709 curve.
 
-### Hook Points
+### Hook points
 
-模組以 `context.components` 註冊節點，placement 為 `.display(hook)`；`FlowGraph` 編譯時由 `StepBuilder` 依 hook 順序列出內建步驟，在畫面到達的 hook 放標記（只在會命名畫面的 hook，見[紋理表](#紋理表)的命名），並接上 `NodeScheduler` 在該 hook 綁定的節點；順序對齊 mpv（`Hook` 依序為 `plane`、`plane-scaled`（各依 `VideoPlane` 的順序）、`native`、`main`、`linear`、`sigmoid`、`preKernel`、`scale`、`postKernel`、`scaled`、`tonemap`、`output`、`overlay`、`dither`；統計與 log 中寫作 `plane(luma)`、`plane-scaled(chroma)`、`pre-kernel`、`main`）：
+Modules register nodes through `context.components` with the placement `.display(hook)`. At compile time, `FlowGraph` lists the built-in steps in hook order and inserts the nodes that bind at each hook. Order and names follow mpv; statistics and logs write them as below.
 
-| Hook | 位置 | 節點讀的紋理 |
+| Hook | Position | Texture the node reads |
 | --- | --- | --- |
-| `plane(luma)` | 最前，讀解碼的平面 | 解碼的 Y' 平面（`PLANE0`）；輸出為 `LUMA` |
-| `plane(chroma)` | `plane(luma)` 之後 | 解碼的 CbCr 平面（`PLANE1`）；三平面的 Cb、Cr 先合併成一張 `CHROMA`（同 mpv）；輸出為 `CHROMA` |
-| `plane-scaled(chroma)` | chroma 升取樣到 luma 尺寸之後 | `CHROMA_SCALED`：Cb、Cr，luma 尺寸 |
-| `native` | 平面合併之後、`yuvToRGB` 之前 | `NATIVE`：Y'CbCr，luma 尺寸 |
-| `main` | `yuvToRGB`、`colorAdjust` 之後 | `MAIN`：非線性 R'G'B'，來源尺寸（或前一個節點的輸出） |
-| `linear` | `linearize` 之後；縮放光域為 linear 或 sigmoid 時 | `LINEAR`：顯示線性 RGB |
-| `sigmoid` | `sigmoidize` 之後；縮放光域為 sigmoid 時 | `SIGMOID` |
-| `pre-kernel` | 縮放之前，`linear`、`sigmoid` 之後（mpv `PREKERNEL`） | 依縮放光域為 `MAIN`、`LINEAR` 或 `SIGMOID`；可以 `PREKERNEL` 綁定 |
-| `scale`（單選） | 取代 bilinear 縮放 | `MAIN`、`LINEAR` 或 `SIGMOID`（依縮放光域）；輸出 `SCALED` 須為 `NodeContext.scaledSize`（destination，儲存方向），之後 `scale` 步驟只旋轉、置中，1:1；sampler 則為 `scale` 步驟的濾波器（見 Pass） |
-| `post-kernel` | `scale` 步驟之後、`unsigmoidize` 之前（mpv `POSTKERNEL`） | `SCALED`：輸出尺寸，含黑邊，仍在縮放光域；可以 `POSTKERNEL` 綁定 |
-| `scaled` | `scale`（與 `unsigmoidize`）之後 | `SCALED`：輸出尺寸，含黑邊；縮放光域不是 gamma 時為顯示線性 |
-| `tonemap`（單選） | 取代 `toneMap`；只在 Graph tone mapping 時存在 | `SCALED`：顯示線性 RGB；`NodeContext.sourcePeak`、`targetPeak` 為 `toneMap` 的峰值（`targetPeak` 為 `nil` 時依每幀的 headroom） |
-| `output` | `overlay` 之前 | `OUTPUT` |
-| `overlay` | 內建 overlay 之後 | `OVERLAY` |
-| `dither`（單選） | 取代內建 `dither`；只在 `render.dither` 加 dither 時存在，最後，寫 target | `OVERLAY` |
+| `plane(luma)` | First, on the decoded plane | The decoded Y' plane (`PLANE0`); writes `LUMA` |
+| `plane(chroma)` | After `plane(luma)` | The decoded CbCr plane (`PLANE1`); with three planes, Cb and Cr merged into one `CHROMA`, as in mpv; writes `CHROMA` |
+| `plane-scaled(chroma)` | After chroma is upsampled to luma size | `CHROMA_SCALED`: Cb and Cr at luma size |
+| `native` | After the planes are merged, before `yuvToRGB` | `NATIVE`: Y'CbCr at luma size |
+| `main` | After `yuvToRGB` and `colorAdjust` | `MAIN`: non-linear R'G'B' at source size, or the previous node's output |
+| `linear` | After `linearize`, in linear or sigmoid scaling light | `LINEAR`: display-linear RGB |
+| `sigmoid` | After `sigmoidize`, in sigmoid scaling light | `SIGMOID` |
+| `pre-kernel` | Right before scaling (mpv `PREKERNEL`) | `MAIN`, `LINEAR`, or `SIGMOID`, by scaling light; can be bound as `PREKERNEL` |
+| `scale` (exclusive) | Replaces bilinear scaling | `MAIN`, `LINEAR`, or `SIGMOID`. The output, `SCALED`, must be `NodeContext.scaledSize` (the destination in stored orientation); the `scale` step then only rotates and places it 1:1. A sampler becomes the filter of the `scale` step |
+| `post-kernel` | After `scale`, before `unsigmoidize` (mpv `POSTKERNEL`) | `SCALED` at output size with the letterbox, still in the scaling light; can be bound as `POSTKERNEL` |
+| `scaled` | After `scale` and `unsigmoidize` | `SCALED` at output size with the letterbox; display-linear unless the scaling light is gamma |
+| `tonemap` (exclusive) | Replaces `toneMap`; exists only when the graph tone maps | `SCALED`: display-linear RGB. `NodeContext.sourcePeak` and `targetPeak` are those of `toneMap` (`targetPeak` `nil`: follow each frame's headroom) |
+| `output` | Before `overlay` | `OUTPUT` |
+| `overlay` | After the built-in overlay | `OVERLAY` |
+| `dither` (exclusive) | Replaces the built-in `dither`; exists only when `render.dither` asks for one. Last; writes the target | `OVERLAY` |
 
-- **排序**：依 hook，同一 hook 先依偏好順序（模組順序、再依註冊順序）排模組註冊的節點，再依 `render.display-nodes` 的順序排實例的節點（同一實例依 `make` 回傳的順序，如使用者 shader 的 pass）。單選 hook 由第一個綁定成功的節點取代 fallback（`scale` 的 bilinear、`tonemap` 的 BT.2390、`dither` 的 ordered dither），其餘略過；實例的節點掛在單選 hook 時略過（`render.scale chooses the node at scale`）：單選是選單，由 `render.scale` 等在模組註冊的節點中選。
-- **單選**：選擇單選 hook 的 Property（`render.scale`、`render.tonemap`、`render.dither`）各為一個 `ExclusiveHookChoice`，其值給出可取得 hook 的節點（全部、無或指定 id）；`NodeScheduler` 以 `RenderOptions.choice(at:)` 依 hook 查出，其餘節點略過。新增一個選擇只加 `ExclusiveHookChoice` 型別、`RenderOptions` 的欄位與 `choice(at:)` 的一列，`NodeScheduler` 不改。
-- **綁定**：只接受 runtime 為使用中 `DisplayRuntime` 的 `ShaderNode`。`colorSpace` 與 hook 不同的節點略過：`plane`、`plane-scaled`、`native` 為 `yCbCr`，`linear`、`tonemap` 與縮放光域為 linear 時的 `pre-kernel`、`scale`、`post-kernel`、`scaled` 為 `linearRGB`，sigmoid 時的 `sigmoid`、`pre-kernel`、`scale`、`post-kernel` 只接受不指定者，其餘為 `nonlinearRGB`；不在縮放光域的 `linear`、`sigmoid` 不存在，掛在其上的節點略過。略過的節點與原因列在 `Compiled.skipped`。
-- **平面**：`plane`、`plane-scaled` 的節點指定平面（`.display(.plane(.luma))`，`VideoPlane` 同 mpv 的 `LUMA`、`CHROMA`、`ALPHA`、`RGB`、`XYZ`）；runtime 皆直接取樣 `VideoPixelFormat` 的平面，`alpha`、`rgb`、`xyz` 與單平面 luma 的 `chroma` 略過，`plane-scaled` 只有 `chroma`。`yuvToRGB` 為 identity（R'G'B'）時，節點讀的 Y'CbCr 不存在，`plane`、`plane-scaled`、`native` 的節點全部略過。節點讀正規化的 code value：解碼的平面由 runtime 以倍率換算（mpv `HOOKED_mul`，`Metal4NodePass.inputMultiplier`），節點寫出的紋理與合併平面寫的皆為正規化的 code value。
-- **平面的尺寸**：chroma 升取樣以 `plane` 之後的 luma 尺寸為目標，同尺寸則略過（如 KrigBilateral 輸出 luma 尺寸的 chroma）；取樣位置依解碼平面的尺寸與 chroma location 換算，與 luma 紋理的尺寸無關。解碼與合併的 `CHROMA` 的 `TextureTransform` 含 chroma location（`DisplayStep.ChromaUpsample.transform(chromaSize:)`，同 libplacebo；解碼的平面不在紋理表，runtime 依來源算出同一值），轉換與合併依 luma、chroma 紋理各自的 offset 取樣，故節點可移動 chroma（如 `//!OFFSET ALIGN` 輸出對齊來源的 chroma）。`main` 的畫面為 luma（或 `NATIVE`）的尺寸與 offset，`scale` 只處理剩餘倍率（如 luma 預放大 2 倍後降到輸出）。
-- **合併**：有節點掛在，或在該 hook 之後綁定（單選 hook 的節點須為所選者）`CHROMA_SCALED`、`NATIVE`，或三平面時的 `CHROMA`，才加合併平面的 pass（`FusedPass.Fetch.planes`）；沒有時 plan 與現況相同。`CHROMA_SCALED` 已是 luma 尺寸的一張紋理（4:4:4 雙平面、或節點輸出）時不合併。
-- **縮放器**：Property `render.scale` 選 `scale` 的實作：`bilinear`（預設）為內建的 fallback，`auto` 為偏好順序中第一個綁定的 `scale` 節點，其他值為該 id 的節點，不存在或綁定失敗時為 bilinear。唯讀的 `render.scalers` 依偏好順序列出已註冊的 `scale` 節點 id（模組啟用、停用時更新）。不需縮放（輸入已是 `scaledSize` 且 offset 為 0）時 `scale` 節點略過。
-- **規格**：依序呼叫 `configure`，輸入為前一步的 `NodeSpec`（解碼的平面為其尺寸，luma 以 `r16Float`、chroma 以 `rg16Float` 表示），`NodeContext.bindings` 為綁定紋理的 `NodeSpec`，`nativeSize` 為 `NATIVE` 的尺寸：Display Graph 來源的尺寸（Frame Graph 之後），之前的節點在 `plane(luma)` 或 `native` 改變尺寸後為其輸出的；在 plane hook 為 luma 目前的尺寸。只需要它的節點不必綁定 `NATIVE`，省下合併平面的 pass；這些節點之前的尺寸在每幀的 `FlowFrameInfo.size`。`scale` 的 sampler 輸出須沒有 offset（`scale` 步驟直接放置它）。`scale` 之後的節點須維持輸出尺寸、offset 為 0；逐像素節點須維持尺寸與 offset；scratch 紋理須有尺寸，sampler 不得有；取代畫面的輸出，格式的通道數不得少於 hook 的畫面（luma、alpha 平面 1，chroma 2，其餘 3），否則之後的步驟讀到 0；`configure` 拋錯或違反者略過（如 `writes r16Float, but the picture at main has 3 channels`）。
-- **座標**：節點輸出的 `TextureTransform` 登記在紋理表（`DisplayTexture.transform`），由讀它的 `scale` 補償。
-- **Pass**：非 sampler 的 `ShaderNode` 獨占一個 pass；其餘步驟照 [Pass 切分](#pass-切分) 合併。沒有節點時 plan 與 Minimal 相同。
-    - **Sampler**：`NodeDescriptor.isSampler` 的節點不另成 pass，而是一個 pass 的取樣（fetch）：讀 hook 的紋理，之後的步驟併入同一 pass，其輸出不寫成紋理（如 `scaled` 的銳化與其後的步驟同一 pass）。即 fused pass 的 fetch（`FusedPass.Fetch.sampler`）：在 `scale` 為 `scale` 步驟的濾波器，以輸出座標取樣，旋轉、置中一併完成，省下寫出、讀回 `SCALED`（升頻到 4K 每幀約 133 MB）；其他 hook 為 1:1 取樣。sampler 的輸出不寫成紋理；hook 的紋理只在 pass 結束處寫出。
-- **載入**：`DisplayCompiler` 以載入時 `ComponentStore` 的節點編譯，換 plan 時沿用；runtime 拒絕含節點的 plan 時改用不含節點的 plan（見[編譯](#編譯)的候選 plan），原因記在 log。縮圖不套用節點。
-- **節點變更**：播放中模組註冊或 `unregister` 節點（同 runtime 時）或 Display 實例換新不重新載入：`PlayerSession` 把此時的節點交給 `DisplayBinding.setNodes`，以新節點重新編譯；節點與目前的不同（依識別與順序）時即使 plan 相同也建立新的 pipeline，新節點須先準備，期間舊 pipeline 照常繪製。節點相同、只有所屬項目或 bypass 不同時，plan 與其節點都相同就不建 pipeline；參數不同時同下方的參數。plan 略過的節點與原因（含 hook 未觸發；runtime 拒絕含節點的 plan 時為 `pipeline failed: …`）記在 log，並與各節點所在的 pass 一起列在 `PlayerStatistics.nodes`（見[統計](player-api.md#統計)）。
-- **參數**：節點讀的 Property（如模組登記的強度）列在 `NodeDescriptor.properties`，編譯時其值經 `NodeContext.properties`（實例的參數經 `NodeContext.arguments`）交給 `configure`，`configure` 因此只依輸入與 context 決定；`PlayerSession` 以 `observe(property:)` 觀察這些名稱，改變時重新編譯。值不在 plan 中，而在節點每個 plan 的狀態：`configure` 把 `encode` 要讀的放進 `NodeTextures.state`，runtime 隨 pipeline 保存、每次 `encode` 傳入（`Metal4NodePass.state`），GPU 用完該 pipeline 的幀後釋放，所以舊 pipeline 不會讀到新值，節點也不必以 atomic 跨 plan 共用。值改變後的下一次編譯即使 plan 相同也建新 pipeline（PSO 取快取，同色彩調整），新的狀態因此到 `encode`，新 pipeline 不沿用保留的畫面，暫停時當前幀也以新值重畫（PIPE-04）；沒建成 pipeline 的候選（plan 未變、待準備、被拒絕）的狀態立即釋放。
+**Order and choice**
 
-### 編譯
+- Nodes run by hook. Within a hook, nodes that modules register come first, in preference order (module order, then registration order), then those of `render.display-nodes` in list order. One instance's nodes keep the order `make` returned, such as a user shader's passes.
+- At an exclusive hook, the first node that binds replaces the fallback (bilinear, BT.2390, ordered dither), and the others are left out. An exclusive hook is a menu, not a list: `render.scale`, `render.tonemap`, and `render.dither` choose among the nodes modules register, and instance nodes there are left out. Each choice is an `ExclusiveHookChoice`.
+- `render.scale` takes `bilinear` (default), `auto` (the first `scale` node that binds), or a node id, falling back to bilinear if the node does not exist or bind. The read-only `render.scalers` lists the ids. `scale` nodes are left out when there is nothing to scale (already `scaledSize`, no offset).
 
-`DisplayBinding` → `DisplayCompiler.compile` → `DisplayGraph.compile` → `DisplayConnection.makePipeline`。`DisplayGraphInput` 由來源的 `StreamSpec`（`VideoFormat` 加解碼器的排列，`StreamSpec(video:pixelFormat:)`）、`RenderOptions` 與 `DisplayTarget` 組成（`DisplayGraphInput(source:options:target:overlay:)`）；`RenderOptions` 集中 plan 依賴的使用者屬性（`video.rotate`、色彩調整、`render.*`），播放與縮圖共用。`compile(_:nodes:)` 另收模組的節點（`DisplayNodes`），回傳 `Compiled.nodes` 供 `makePipeline`。`compile` 回傳 plan 與 `DisplayCost`（pass 數、紋理峰值、每幀讀寫量）；成本不在 plan 中，runtime 看不到，供 log、統計與測試。只在來源格式（含換用輸出格式不同的解碼器，`DisplayBinding.setSource` 收新的 `StreamSpec`；只有 `frameRate`、`timeGrid` 不同時不重新編譯，只重算 `FrameRateRange` 與 `RenderLoop` 的停頓間隔、名目幀長）、輸出尺寸、螢幕 EDR headroom、`video.rotate`、色彩調整、`render.scale`、`render.scale-light` 或節點讀的 Property 變化，或接上、拆下 overlay 佇列（啟用、關閉字幕軌）時重新編譯；`DisplayPlan` 與上次相同、節點與其讀的值也未變時不重建 pipeline。色彩調整的值在 plan 中，按住鍵時每次都換 pipeline，但 PSO 取快取、不重編 shader（見 [DisplayRuntime](#displayruntime)）。
+**Binding rules.** A node that breaks one is left out, with the reason in `Compiled.skipped`:
 
-**準備**：main actor 不編譯 pipeline state。候選 plan 的 runtime 回報未準備（`isPipelinePrepared`）時，compiler 不建 pipeline、回傳該候選（`needsPreparation`），plan 不變；`DisplayBinding` 以 `@concurrent` 在背景呼叫 `preparePipeline`，完成後依當時的狀態重新編譯，此時 PSO 已在快取。期間舊 pipeline 照常繪製，`Presenter.apply` 與 `OverlayTarget` 也等新 pipeline 建好才換。
+- It is a `ShaderNode` of the active `DisplayRuntime`.
+- Its `colorSpace` matches the hook, or is unspecified:
 
-- **一次一個**：每個 binding 同時只有一個準備；期間的變更（如按住色彩調整鍵）不另開，由完成後的重新編譯取最新狀態，被取代的 plan 不準備也不套用。PSO 與輸出尺寸無關，期間的視窗縮放在完成後直接建立。
-- **不重複**：準備過的 plan 即使 runtime 仍回報未準備（準備失敗）也直接 `makePipeline`，由它拋錯，故每個候選在建好 pipeline 前至多準備一次。
-- **overlay**：回傳 `needsPreparation` 時記下這次是否含 overlay，期間的重新編譯沿用；準備後仍被拒時恢復成準備前的值，同立即被拒（見下）。
-- **載入**：`DisplayBinding.start` 等準備完成再建第一個 pipeline，含 overlay 的 plan 也是；prewarm 完成後 Minimal plan 不需準備，全程同步。等待期間載入被取代或停止時，`start` 不套用任何東西、不接上 loop，拋出 `CancellationError`。
-- **停止**：`unbind` 取消準備，完成後不再重新編譯；runtime 的編譯仍會完成，只填入快取。
-- **Signpost**：`Make` 的 `display pipeline`（main actor 上的編譯與建立）、`prepare display pipeline`（背景準備）與 `pipeline state`（每個 PSO 的編譯）。
+    | Hooks | Color space |
+    | --- | --- |
+    | `plane`, `plane-scaled`, `native` | `yCbCr` |
+    | `linear`, `tonemap`; `scaled` unless the scaling light is gamma; `pre-kernel`, `scale`, and `post-kernel` in linear light | `linearRGB` |
+    | `sigmoid`; `pre-kernel`, `scale`, and `post-kernel` in sigmoid light | Only unspecified |
+    | The rest | `nonlinearRGB` |
+- `configure` does not throw, and its output and scratch textures have a size.
+- A pointwise node keeps the size and offset. After `scale`, every node keeps the output size with no offset.
+- The output format has the channels of the picture at the hook: 1 for luma, 2 for chroma, else 3. Otherwise later steps would read 0 (such as `writes r16Float, but the picture at main has 3 channels`).
+- A sampler runs from `main` on. It has no scratch textures, binds and saves nothing, and at `scale` its output has no offset.
 
-**逾時 bypass**（PIPE-09）：播放中 `PlaybackMonitor` 每次輪詢（`positionInterval`，不另喚醒）時，`DisplayBinding.judgeSlowNodes` 讀 `passTimes(for:)`：節點所在 pass 的 `recentMinimum`（實例為其各 pass 的合計）大於一幀顯示的時間，即最近 8 個量到的幀都超過時，`DisplayCompiler` 不再把它交給 `DisplayGraph`，以不含它的 plan 重建，播放不中斷；之後自動再試。
+**Planes**
 
-- **期限**：刷新間隔（`FrameRateRange.preferred` 的倒數）與幀長除以播放速度兩者取長，如 24p 在 120 Hz 為 41.7 ms：pass 本身就比一幀顯示得久，GPU 已跟不上影片。幀率未知時不 bypass：其幀可能顯示得比刷新間隔久得多。
-- **範圍**：實例的耗時可能分散在多個 pass（如 Anime4K 的 9 個），故以同一實例在 plan 中各 pass 的 `recentMinimum` 合計判斷，為其每幀耗時的下限；任一 pass 未滿 8 個量到的幀時不判斷。各 pass 互相依賴（`//!SAVE`、`//!BIND`），逾時即 bypass 該實例的所有節點；模組註冊的節點逐 pass 判斷，只 bypass 該節點；sampler 的 pass 含內建步驟，以整個 pass 判斷。
-- **原因**：`NodeStatus.bypassReason`（如 `user-shader.x.glsl took at least 52.1 ms of GPU time per frame over its 9 passes, over the 41.7 ms a frame shows; runs again after 30 s of playback`，以實例的類型 id 稱之；模組的節點與單一 pass 的實例為節點 id，如 `x.glsl#0@MAIN took at least 52.1 ms of GPU time per frame, over the 41.7 ms a frame shows; …`），記在 log（第一次為 error，再試與再試失敗為 info）並顯示於「處理」頁面、統計 OSD 與 MCP `statistics`。
-- **自動再試**：慢常是一時的：macOS 因溫度或 CPU 長時間滿載壓低 GPU 時脈時，同樣的工作可慢 4 到 10 倍（M4 Max 上 Anime4K 的 A、HQ 於 1080p 由 6.8 ms 變成 30–66 ms）。bypass 30 秒後再執行該節點，每失敗一次間隔加倍，至多 8 分鐘（`SlowNodes`）；執行滿 8 分鐘沒有超時才從 30 秒重新計算，因此間隔到頂後、重新計算前，不論節點一直太慢或每次撐一陣子才變慢，每 8 分鐘至多換上一次。執行期間沒有 `bypassReason`。
-    - **成本**：再試的節點在 8 個量到的幀內判斷；執行 1 到 10 秒間，每幀平均超過期限兩倍者有兩個量到的幀即 bypass；之後新的 pipeline（如視窗縮放）的頭幾幀較慢不算。GPU 落後時至多 3 幀在途而同時只量一幀，故每次失敗約 1 到 2 秒（每幀超過 250 ms 者更久，1 秒者約 4 秒）、至多約 30 幀比一幀顯示得久，另換兩次 pipeline（節點與 PSO 都已準備，不重編 shader）；pipeline 建立失敗時照樣不含它，略過原因為 `pipeline failed: …`，到下次重新編譯再試。一直太慢的節點在兩小時的 24p 影片中至多再試 18 次，慢的幀不到 0.35%。
-    - **時間**：只計播放中且兩次輪詢間畫了新幀的時間，以輪詢的間隔累加，不另設 timer；暫停、seek、視窗被遮住與等待資料時不計。
-    - **多個節點**：前一個再試的節點執行滿 10 秒或再次被 bypass 後才試下一個，一次只判斷一個；各節點只看自己的耗時、有自己的間隔。使用者關閉的實例不計時，也不擋其他節點。
-- **立即再試**：以下改變清除其記錄，間隔也從 30 秒重新計算，只清除改變者：換新的節點（清單、`//!PARAM` 的 `CONSTANT`／`DEFINE` 重新建立節點）、讀的 Property 改變的節點（如 `render.sharpen`）與參數改變的實例，各連同其實例的其他節點；換片時全部清除。節點改變或剛 bypass 後到新 pipeline 建好前不判斷：目前 plan 的耗時屬於被取代的節點。
+- Plane hooks name a plane (`.display(.plane(.luma))`). Decoded layouts have only luma and chroma, so nodes at `alpha`, `rgb`, or `xyz` are left out, as are chroma nodes on luma-only frames. `plane-scaled` exists only for chroma. When the source is R'G'B' (identity matrix), every node at `plane`, `plane-scaled`, and `native` is left out.
+- Nodes read and write normalized code values. For decoded planes, the runtime gives a multiplier (mpv `HOOKED_mul`, `Metal4NodePass.inputMultiplier`).
+- Chroma is upsampled to the luma size after `plane(luma)`, and not at all if it is already that size (such as after KrigBilateral). Sampling uses the offsets of both textures, and the `TextureTransform` of `CHROMA` includes the chroma location, as in libplacebo. A node may therefore move chroma, as `//!OFFSET ALIGN` does. `main` takes the size and offset of luma or `NATIVE`, so if a node doubled luma, `scale` handles only the rest.
+- Planes are merged in a pass of their own only when a node hooks or binds `CHROMA_SCALED` or `NATIVE`, or `CHROMA` with three planes.
 
-**候選 plan**：`DisplayCompiler`（`FlowEngine`，控制平面）依序嘗試，取第一個 runtime 接受或不需建立 pipeline 者：
+**`configure`**
 
-1. 含 overlay（接上佇列時）與模組的節點。
-2. runtime 拒絕而 plan 有節點時，不含節點。
-3. 尚無 pipeline 時（載入，或載入時 target 尚無尺寸），含 overlay 者都被拒時不含 overlay，同樣先含節點、再不含；已有 pipeline 時保留它。
+- The input is the previous step's `NodeSpec`; `NodeContext.bindings` has the specs of bound textures. Decoded planes appear as `r16Float` (luma) and `rg16Float` (chroma).
+- `NodeContext.nativeSize` gives the size of `NATIVE` without binding it, which saves the merge pass. It is the size of the Display Graph's source, or what an earlier node at `plane(luma)` or `native` resized it to. The original size is in each frame's `FlowFrameInfo.size`.
+- The output's `TextureTransform` goes into the texture table, and the `scale` step that reads the texture compensates for it.
 
-`DisplayGraph.compile` 失敗（如 target 尚無尺寸）或 plan 與目前相同時不建 pipeline，沿用目前的，並記下這次是否含 overlay；全部被拒時拋出最後一個錯誤，plan 與是否含 overlay 不變（準備過者恢復成準備前的值）：載入時使 `load` 失敗，之後只記 log、保留目前的 pipeline。compiler 只在 pipeline 建好後回傳新 plan，`DisplayBinding` 才 `Presenter.apply`、交出 `OverlayTarget` 並交給 Render 執行緒；compiler 不經 Render 執行緒，以 mock runtime 測試。
+**Samplers.** A `ShaderNode` normally runs alone in a pass. One with `NodeDescriptor.isSampler` is instead the fetch of a pass: it reads the texture at its hook, and the steps after it join the same pass, so its output is never written to a texture. At `scale` it samples at output coordinates, with rotation and placement included. This saves writing and reading back `SCALED`, about 133 MB per frame when scaling up to 4K. At other hooks it samples 1:1.
+
+**Changes during playback**
+
+- When nodes are registered, unregistered, or remade, `DisplayBinding.setNodes` recompiles without a reload. Different nodes (by identity and order) get a new pipeline even for an equal plan, after being prepared; the old pipeline keeps drawing. If only their entries or bypass changed and the plan and its nodes are the same, no pipeline is made.
+- A node lists the Properties it reads in `NodeDescriptor.properties`. Their values reach `configure` through `NodeContext.properties`, and a change recompiles. What `encode` reads belongs in `NodeTextures.state`: the runtime keeps it with the pipeline until the GPU has finished its frames, so an old pipeline never sees new values and nodes need no atomics. Changed values make a new pipeline even for an equal plan (pipeline states come from the cache), so a paused frame is redrawn with them too (PIPE-04).
+- If the runtime rejects a plan with nodes, the plan without them is used, and each node's reason is `pipeline failed: ...`. Reasons are logged and listed in `PlayerStatistics.nodes` (see [Statistics](player-api.md#statistics)).
+
+Thumbnails use no nodes.
+
+### Compilation
+
+The path is `DisplayBinding` -> `DisplayCompiler.compile` -> `DisplayGraph.compile` -> `DisplayConnection.makePipeline`. `DisplayGraphInput` combines the source's `StreamSpec`, `RenderOptions` (`video.rotate`, color adjustments, `render.*`; shared with thumbnails), and the `DisplayTarget`. The result has the plan, the nodes and their states, and a `DisplayCost` (passes, peak texture bytes, bytes read and written per frame). The cost stays out of the plan, so runtimes do not see it.
 
 ```mermaid
 flowchart TD
     subgraph Input["DisplayGraphInput"]
-        Src0["StreamSpec<br/>VideoFormat 的 size / color / hdr / geometry<br/>+ VideoDecoder.outputFormat"]
+        Src0["StreamSpec<br/>size / color / hdr / geometry<br/>+ VideoDecoder.outputFormat"]
         Opt["RenderOptions<br/>video.rotate / brightness / contrast /<br/>saturation / gamma / render.*"]
-        Tgt["Presenter.target<br/>size / headroom"]
-        Ovl["overlay<br/>（bind 時的字幕軌、DisplayBinding.setOverlays）"]
+        Tgt["Presenter.target<br/>size / headroom / capability"]
+        Ovl["overlay<br/>(subtitle track at bind, DisplayBinding.setOverlays)"]
     end
 
     Input --> Compile["DisplayGraph.compile"]
-    Compile -->|"throw（如 emptyOutput）<br/>try? → nil"| Nil["不建 pipeline<br/>沿用既有的（載入時則尚無）"]
-    Compile --> Resolve["color.resolved<br/>ColorApproximation（近似）<br/>geometry.rotated<br/>letterbox(displaySize, in: output)<br/>output(color, hdr, headroom)"]
-    Compile --> Steps["StepBuilder<br/>步驟與 hook 標記"]
+    Compile -->|"no size yet (emptyOutput)"| Nil["No pipeline made<br/>the existing one stays, if any"]
+    Compile --> Resolve["Resolve color<br/>approximate<br/>rotate geometry<br/>letterbox<br/>pick the output"]
+    Compile --> Steps["StepBuilder<br/>steps and hook markers"]
     Steps --> Split["PassSplitter.split"]
     Split --> Plan["DisplayPlan<br/>source / output / geometry<br/>passes / textures / writesOutput"]
     Resolve --> Plan
-    Plan --> Cost["DisplayCost<br/>（只在核心）"]
+    Plan --> Cost["DisplayCost<br/>(core only)"]
 
-    Plan -->|"與上次相同則略過"| Ready{"isPipelinePrepared"}
-    Ready -->|"否：needsPreparation"| Prepare["背景 preparePipeline<br/>Metal4Context 背景編譯 PSO<br/>舊 pipeline 照常繪製"]
-    Prepare -->|"完成後依當時狀態重新編譯"| Input
-    Ready -->|"是"| Runtime["Metal4DisplayConnection.makePipeline"]
-    Runtime --> VDP["Metal4DisplayPipeline.init → DisplayEncoder"]
-    VDP --> Program["DisplayProgram<br/>(不能執行的 plan 丟 unsupportedPlan)"]
-    VDP --> PSO["Metal4Context.pipelineState(for:)<br/>快取的 compute PSO（與 drawable 格式無關）"]
-    VDP --> Pool["PassMemoryPool.resources（多 pass）<br/>沿用或重新配置 heap 與 uniforms"]
-    VDP -->|"成功後"| Apply["Presenter.apply(plan.output)<br/>layer colorspace / pixelFormat / EDR"]
-    Apply -->|"renderThread: loop.setPipeline"| RL["RenderLoop"]
+    Plan -->|"skipped if unchanged"| Ready{"isPipelinePrepared"}
+    Ready -->|"no: needsPreparation"| Prepare["preparePipeline in the background<br/>Metal4Context compiles pipeline states<br/>the old pipeline keeps drawing"]
+    Prepare -->|"then compile again from the latest state"| Input
+    Ready -->|"yes"| Runtime["Metal4DisplayConnection.makePipeline"]
+    Runtime --> VDP["Metal4DisplayPipeline, DisplayEncoder"]
+    VDP --> PSO["Cached compute pipeline states<br/>(independent of the drawable format)"]
+    VDP --> Pool["PassMemoryPool (more than one pass)<br/>reuses or makes the heap and uniforms"]
+    VDP -->|"on success"| Apply["Presenter.apply(plan.output)"]
+    Apply -->|"Render thread: loop.setPipeline"| RL["RenderLoop"]
 ```
 
-`makePipeline` 只為 runtime 不能執行的 plan 拋錯，plan 本身滿足 [Plan 不變式](#plan-不變式)，runtime 不再檢查、不自行近似。`FlowMetal` 只拒絕：`OutputColor` 不是 `LayerFormat` 一對一對應的組合（見[輸出色彩](#輸出色彩)）；節點不是本 runtime 的 `Metal4ShaderNode`／`Metal4SamplerNode`，或 `prepare` 失敗。`unsupportedPlan` 使 `makePipeline` 失敗，`DisplayCompiler` 改試下一個候選 plan：載入時全部被拒則 `load` 失敗，重新編譯時只記 log、保留舊 pipeline。違反不變式是核心的錯誤，不經候選 plan 掩蓋：`FlowMetal` 只在解析 pass、紋理與節點時以 `precondition` 停止，其餘不檢查。
-
-**重新編譯觸發點**：
+What recompiles the graph:
 
 ```mermaid
 flowchart LR
-    Resize["視窗大小 / scale / 螢幕（含 EDR headroom）"] --> TC["PresenterClient.displayTargetDidChange"]
+    Resize["Window size / scale / display (EDR headroom)"] --> TC["PresenterClient.displayTargetDidChange"]
     TC -->|"PresenterBridge<br/>Task @MainActor"| Re["DisplayBinding.recompile"]
-    VR["observe(.videoRotate)<br/>observe(.videoBrightness …)"] --> Re
-    Sub["DisplayBinding.setOverlays<br/>（overlay 佇列接上或拆下）"] --> Make
-    Src["DisplayBinding.setSource<br/>（換用輸出格式不同的解碼器）"] --> Make
-    Load["load：pipeline = built 後同步呼叫<br/>（見建立期）"] --> Re
-    Re --> Rate{"FramePacing 依 target.refreshRateRange<br/>算出的 FrameRateRange 與上次不同"}
-    Rate -->|"是"| Pref["Flow.Render：setFrameRateRange"]
+    VR["video.rotate, color adjustments,<br/>render.*, Properties nodes read"] --> Re
+    Sub["DisplayBinding.setOverlays<br/>(overlay queue attached or removed)"] --> Make
+    Src["DisplayBinding.setSource<br/>(frames of another format)"] --> Make
+    Nodes["DisplayBinding.setNodes"] --> Re
+    Load["load: called once the binding is held<br/>(see Setup)"] --> Re
+    Re --> Rate{"FramePacing gives<br/>another FrameRateRange"}
+    Rate -->|"yes"| Pref["Flow.Render: setFrameRateRange"]
     Re --> Make["DisplayCompiler.compile"]
-    Make -->|"新 plan"| Set["setPipeline + requestRedraw<br/>OverlayTarget 交給字幕"]
-    Make -->|"未準備"| Prep["背景 preparePipeline（一次一個）"]
-    Prep -->|"完成後"| Make
-    Make -->|"plan 相同或 compile 失敗"| Skip["不重建"]
+    Make -->|"new plan"| Set["setPipeline + requestRedraw<br/>OverlayTarget to subtitles"]
+    Make -->|"not prepared"| Prep["preparePipeline in the background (one at a time)"]
+    Prep -->|"then"| Make
+    Make -->|"same plan, or no size"| Skip["Nothing rebuilt"]
 ```
 
-只有刷新率變化時 plan 相同，不重建 pipeline，`FrameRateRange` 有變才重設。視窗大小的完整路線見[縮放](#縮放)。
+An equal plan with the same nodes and values makes no pipeline. Color adjustment values are in the plan, so holding an adjustment key replaces the pipeline each time, but never compiles shaders.
 
-### Pass 切分
+**Preparation**: the main actor never compiles pipeline states. If a candidate plan is not prepared, the binding has the runtime prepare it in the background, then compiles again from the latest state. `Presenter.apply` and the new `OverlayTarget` also wait for the new pipeline.
 
-中間紋理的讀寫是主要成本（4K `rgba16Float` 每多一個 pass 約多讀寫 133 MB），故 `PassSplitter` 盡量把步驟併入同一 pass。內建步驟（與 sampler）的 pass 為 `FusedPass`，以固定順序的欄位表示 kernel 依序執行的步驟，每個至多一次：fetch（來源的每個平面經 `chromaUpsample`、`yuvToRGB`、`colorAdjust`，或一張紋理，或以 sampler 節點取樣一張紋理）、`scale`、`linearize`、`sigmoidize`、`unsigmoidize`、`delinearize`、`toneMap`、`encode`、`overlay`、`dither`；不合法的順序無法表示，欄位的值與組合由 `PassSplitter` 與 `DisplayGraph` 保證（見 [Plan 不變式](#plan-不變式)）。`PassSplitter` 依 hook 順序逐步放入欄位：
+- One preparation at a time. Changes meanwhile are picked up by the compile after it; plans they replaced are neither prepared nor applied. Pipeline states do not depend on output size, so a window resize during it needs no other preparation.
+- Each candidate is prepared at most once before a pipeline is built. If the runtime still reports it unprepared, `makePipeline` is called anyway and throws the error.
+- A load waits for the preparation before its first pipeline. After prewarming, the Minimal plan needs none. If the load was replaced or stopped meanwhile, it throws `CancellationError` and applies nothing.
+- `unbind` cancels the preparation. Compiles already running finish and only fill the cache.
+- Signposts under `Make`: `display pipeline`, `prepare display pipeline`, and `pipeline state`.
 
-- 步驟的欄位未佔用，且在已設定的欄位之後時，併入當前 pass，中間值留在暫存器；欄位已佔用或順序倒退時結束當前 pass 並寫出紋理，開新 pass。
-- fetch 只開始 pass：來源的步驟只在第一個 pass；sampler 節點（含以其為濾波器的 `scale`）在其前切開，讀前一個 pass 寫出的紋理，之後的步驟接在同一 pass。sampler 即該 pass 的取樣方式，其後的 bilinear `scale` 另開 pass。
-- `scale`（硬體 bilinear）以輸出座標取樣 fetch（同 libplacebo）；先內插再做非線性的 fetch 步驟，屬可接受的近似。chroma 也是 bilinear 且沒有節點時，整條管線只有一個 pass。縮放光域不是 gamma 時，`scale` 在 `linearize` 之後，順序倒退而另開 pass。
-- `overlay` 在輸出座標取樣自己的紋理，對影像是逐像素，接到最後一個 pass；`dither` 再接在其後，重繪時隨 `overlay` 一起執行。
-- **節點**：非 sampler 的 `ShaderNode` 為 `NodePass`，前後都切開；其後的 `scale` 在下一個 pass 以輸出座標取樣節點的輸出。
-- **平面**：plane hook 的節點讀解碼的平面或之前寫出的平面紋理；合併平面的 pass（`planes`）只做合併、不與其他步驟同一 pass；`source` 的 fetch 讀解碼的平面，`sourceTextures` 讀取代它們的紋理（`FusedPass.SourcePlanes`），之後的步驟照常併入；沒有 plane hook 的節點時 plan 只有 `source`。
-- **綁定**：後面的節點綁定的畫面寫出為紋理，故 pass 在該處切開；沒有綁定時不切。
-- **`DisplayPlan.writesOutput`**（[ADR 25](../architecture.md#架構決策)）：編譯期決定，有 `overlay` 且不只一個 pass 時為 true，含 `overlay` 的 pass（`DisplayPass.overlay`）另寫出 overlay 之前的畫面 `OUTPUT`（不在紋理表，計入 `DisplayCost` 的寫入量），供只有 overlay 改變的重繪重用：`DisplayPlan.redrawPasses` 為該 pass 的 `overlay` 與 `dither`（改讀 `OUTPUT`）與其後的 pass，成本另列於 `Compiled.redrawCost`。單一 pass 時為 false，overlay 改變時從來源重算，比寫出再讀回 `OUTPUT` 省頻寬。
-    - **格式**（`DisplayPlan.keptOutputFormat`）：含 `overlay` 的 pass 寫 `bgra8Unorm` drawable 時為 `rgb10a2Unorm`：該 pass 本來就混合在 clamp 後的畫面上，比 drawable 多 2 bits 足以 dither，重繪與首次繪製相差至多 1 LSB，記憶體與讀寫為 `rgba16Float` 的一半（4K 66 → 33 MB）。其後還有 pass（節點讀未 clamp 的值）、drawable 為 10-bit 或浮點時為 `rgba16Float`。
+**Candidate plans**: `DisplayCompiler` tries these in order and takes the first the runtime accepts, or that needs no new pipeline:
+
+1. With the overlay (if a queue is attached) and the nodes.
+2. If the runtime rejects it and it has nodes, without the nodes.
+3. Only while no pipeline exists: without the overlay, again with nodes first. Later, the existing pipeline stays instead.
+
+If all fail, the last error fails the load; after the load, it is only logged and the current pipeline stays.
+
+`makePipeline` throws only for what the runtime cannot run. `FlowMetal` rejects an `OutputColor` that `LayerFormat` has no color space for, nodes that are not `Metal4ShaderNode` or `Metal4SamplerNode`, and nodes whose `prepare` fails. A plan that breaks an invariant is a bug in the core, so the runtime stops on a `precondition` rather than hiding it behind another candidate.
+
+**Bypassing slow nodes** (PIPE-09): on each playback poll (`positionInterval`, 0.25 s), the core reads `passTimes(for:)`. A node whose `recentMinimum` is over the time a frame shows, meaning each of the latest 8 timed frames was, is left out of the plan. Playback goes on, and the node is retried later.
+
+- **Limit**: the longer of the refresh interval and the frame duration at the playback speed, such as 41.7 ms for 24p at 120 Hz. At an unknown frame rate nothing is bypassed.
+- **Scope**: an instance may spread its time over many passes, so their `recentMinimum`s are summed, and all its nodes are bypassed together, since they depend on each other. Nodes that modules register are judged pass by pass. A sampler is judged by its whole pass, built-in steps included.
+- **Reason**: `NodeStatus.bypassReason`, such as `user-shader.x.glsl took at least 52.1 ms of GPU time per frame over its 9 passes, over the 41.7 ms a frame shows; runs again after 30 s of playback`. It is logged and shown on the Processing page, in the statistics OSD, and in MCP `statistics`.
+- **Retry**: slowness is often temporary. When macOS lowers the GPU clock for heat or sustained CPU load, the same work can take 4 to 10 times as long (Anime4K mode A, HQ, at 1080p on M4 Max went from 6.8 ms to 30-66 ms). A node runs again after 30 s of playback. Each failure doubles the delay, up to 8 minutes; it starts over once the node has run well for 8 minutes.
+    - Only time spent playing and drawing new frames counts, not pauses, seeks, hidden windows, or waiting for data.
+    - Between 1 and 10 seconds into a retry, two timed frames averaging over twice the limit are enough to bypass it again. A failed retry usually lasts 1 to 2 seconds, with at most about 30 slow frames. A node that is always too slow is retried at most 18 times in a two-hour 24p film, under 0.35% of its frames.
+    - Nodes are retried one at a time: the next starts once the previous one has run for 10 seconds or was bypassed again.
+- **Immediate retry**: replacing a node, changing its arguments, or changing a Property it reads clears its record, together with the rest of its instance. A new file clears all records.
+
+### Pass splitting
+
+Reading and writing textures between passes is the main cost: at 4K, each extra `rgba16Float` pass adds about 133 MB of traffic. So `PassSplitter` merges steps into as few passes as it can.
+
+A pass of built-in steps is a `FusedPass`, whose fields the kernel runs in a fixed order, each at most once: fetch, `scale`, `linearize`, `sigmoidize`, `unsigmoidize`, `delinearize`, `toneMap`, `encode`, `overlay`, `dither`. The fetch reads the source planes (with `chromaUpsample`, `yuvToRGB`, `colorAdjust`), a texture, or a texture through a sampler node. An invalid order cannot be expressed.
+
+- A step joins the current pass if its field is free and comes after every field already set; the value stays in a register. Otherwise the pass ends, writes a texture, and a new pass begins.
+- A fetch only starts a pass. A sampler, or a `scale` with one as its filter, starts a pass that reads the previous pass's texture; later steps join it. A bilinear `scale` after a sampler starts another pass.
+- Bilinear `scale` samples the fetch at output coordinates, as libplacebo does. Interpolating before the non-linear fetch steps is an accepted approximation. Without nodes, the whole pipeline is one pass. In a scaling light other than gamma, `scale` comes after `linearize`, so it starts a new pass.
+- A `ShaderNode` that is not a sampler is a `NodePass`, split on both sides.
+- A pass that merges planes does nothing else. The source fetch reads the decoded planes (`source`), or the textures that replaced them (`sourceTextures`).
+- A texture that a later node binds must be written, so the pass ends there. Without bindings there is no split.
 
 ```mermaid
 flowchart TD
-    S["下一個步驟"] --> N{"非 sampler 節點"}
-    N -->|"是"| Own["切 pass<br/>獨占一個 NodePass"]
-    N -->|"否"| F{"當前為 fused pass<br/>且欄位未佔用、在已設定的欄位之後"}
-    F -->|"是"| J["併入當前 pass"]
-    F -->|"否"| Cut["切 pass<br/>新 fused pass 的 fetch 為前一個 pass 的紋理"]
+    S["Next step"] --> N{"Node that is not a sampler"}
+    N -->|"yes"| Own["End the pass<br/>one NodePass of its own"]
+    N -->|"no"| F{"The current pass is fused, and the<br/>field is free and after those set"}
+    F -->|"yes"| J["Join the current pass"]
+    F -->|"no"| Cut["End the pass<br/>the new one fetches its texture"]
 ```
 
-切出的 pass：第一個的 fetch 為來源（`FusedPass.Fetch.source`，讀每個平面）；之後讀前一個 pass 寫出的紋理（`DisplayPass.input`）；最後一個寫 `target`，其餘寫 `rgba16Float` 紋理（見[紋理表](#紋理表)）。內建步驟全部併入同一 pass（4:4:4 沒有 `chromaUpsample`）：
+**`DisplayPlan.writesOutput`** ([ADR 25](../architecture.md#decisions)): with an `overlay` step and more than one pass, the overlay's pass also writes the picture before the overlay to `OUTPUT`. When only the overlay changes, `DisplayPlan.redrawPasses` run instead of the whole plan: that pass's `overlay` and `dither`, reading `OUTPUT`, and the passes after it. With a single pass, drawing again from the source costs less bandwidth than writing and reading `OUTPUT`, so it is false. `OUTPUT` is `rgb10a2Unorm` when the overlay's pass writes a `bgra8Unorm` drawable, which costs half of `rgba16Float` (33 instead of 66 MB at 4K) and differs from a full draw by at most 1 LSB. Otherwise it is `rgba16Float`.
+
+Examples, from `Packages/Core/Tests/Kernel/FlowGraphTests/Golden`:
+
+| Golden plan | Passes |
+| --- | --- |
+| `nv12-down2-3x-r90.json` (below) | 1: everything in one pass |
+| `nv12-scale-up2x-r0.json`: 1080p to 4K with a scale node, sigmoid | 3: source -> `linearize` -> `sigmoidize` writes `SIGMOID`; the node writes `SCALED`; `scale` (1:1) -> `unsigmoidize` -> `delinearize` -> `dither` writes the target |
+| `nv12-sampler-up2x-r0.json`: the same with a sampler | 2: the second fetches through the sampler, then `scale` -> `unsigmoidize` -> `delinearize` -> `dither` |
+| `p010-pq-scale-down2-3x-r0.json`: PQ scaled down | 3, in gamma, without light steps |
+
+`nv12-down2-3x-r90.json` is 1920x1080 NV12, rotated by 90 degrees, into 720x1280 `bgra8Unorm`:
 
 ```mermaid
 flowchart LR
-    subgraph P0["Pass 0 → target"]
-        direction LR
-        a["chromaUpsample"] --> b["yuvToRGB"] --> c["scale"]
-    end
-    plane0[("plane.0")] --> P0
-    plane1[("plane.1")] --> P0
-    P0 --> target[("drawable")]
-```
-
-縮放光域的範例：`Golden/nv12-scale-up2x-r0.json`（1080p 以 scale 節點升到 4K，sigmoid）為 3 個 pass：來源 → `linearize` → `sigmoidize` 寫 `SIGMOID`；節點寫 `SCALED`；`scale`（1:1 置中）→ `unsigmoidize` → `delinearize` 寫 target。節點為 sampler 時（`Golden/nv12-sampler-up2x-r0.json`）為 2 個 pass：第二個 pass 以 sampler 為 fetch，`scale` → `unsigmoidize` → `delinearize` 寫 target。`Golden/p010-pq-scale-down2-3x-r0.json`（PQ 降頻）為 gamma，沒有光域步驟。
-
-**範例 plan**：`Packages/Core/Tests/Kernel/FlowGraphTests/Golden/nv12-down2-3x-r90.json`，1920×1080 NV12、旋轉 90°，輸出 720×1280 `bgra8Unorm`。
-
-```mermaid
-flowchart LR
-    src["source<br/>1920×1080 nv12<br/>bt709 limited, chroma left"] --> p0["pass 0<br/>chromaUpsample → yuvToRGB → scale"]
-    p0 --> out["target 720×1280 bgra8Unorm<br/>destination (0,0,720,1280)"]
+    src["source<br/>1920x1080 nv12<br/>bt709 limited, chroma left"] --> p0["pass 0<br/>chromaUpsample -> yuvToRGB -> scale"]
+    p0 --> out["target 720x1280 bgra8Unorm<br/>destination (0,0,720,1280)"]
     cost["DisplayCost<br/>passCount 1<br/>textureBytesPeak 0<br/>read 3,110,400 B<br/>write 3,686,400 B"]:::note
 
     classDef note fill:#f6f6f6,color:#555
 ```
 
-### 紋理表
+### Texture table
 
-pass 之間的紋理以名稱登記在 `DisplayPlan.textures`（名稱、尺寸、格式），依 hook 以 mpv 的名稱命名（同 mpv `BIND`、`SAVE`）：
+Textures between passes are listed by name in `DisplayPlan.textures` (name, size, format, offset), with mpv's names for the hooks.
 
-- **輸入與輸出**：fused pass 的 fetch 讀來源的每個平面或一張具名紋理，`NodePass` 讀一張具名紋理（皆為 `DisplayPass.input`）；`NodeDescriptor.readsInput` 為 false 的節點只讀綁定，runtime 仍傳入輸入，但其記憶體可能已給其他紋理，節點不得綁定；`PassOutput` 為 `target` 或 `texture(name)`（golden 中為 `texture.MAIN`）。pass 可讀之前任何 pass 寫出的紋理，不限前一個。
-- **命名**：`PassSplitter` 以畫面最後到達的 hook 命名 pass 寫出的紋理（步驟清單中的 hook 標記，不進 plan）：到達 `native`、`main`、`linear`、`sigmoid`、`scaled`、`output`、`overlay` 時為該名稱（`tonemap` 為 `SCALED`），`pre-kernel`、`scale`、`post-kernel`、`dither` 沿用之前的名稱；hook 之後的步驟（節點或內建）寫出該 hook 的名稱，取代 `scale` 者為 `SCALED`、取代 `tonemap` 者為 `OUTPUT`。plane hook 的節點與合併平面的 pass 不改變畫面，寫出 `LUMA`、`CHROMA`、`CHROMA_SCALED`、`NATIVE`。節點因此讀 [Hook Points](#hook-points) 表所列的紋理。每個名稱只寫一次，同一 hook 再次寫出時加上編號（如 `MAIN2`）；`OUTPUT` 保留給 `writesOutput` 的紋理，紋理表從 `OUTPUT2` 起；解碼的平面為 `PLANE0`～`PLANE2`，不在紋理表。
-- **綁定**（mpv `BIND`）：節點以 `NodeDescriptor.bindings` 列出輸入之外要讀的紋理名稱：hook 的名稱（`LUMA`、`CHROMA`、`CHROMA_SCALED`、`NATIVE`、`MAIN`、`LINEAR`、`SIGMOID`、`PREKERNEL`、`POSTKERNEL`、`SCALED`、`OUTPUT`）指該 hook 目前為止最後的畫面，或之前節點存下的名稱；編譯時解析成 plan 中的紋理（`NodePass.bindings`）。存下的名稱（hook 的名稱除外）依範圍解析：實例的節點以其實例、其他節點以註冊它的模組為範圍，綁定先找同範圍最後存下者，再找任何節點最後存下者（相容 mpv 跨檔案的 `//!BIND`），名稱因此不必加前綴；沒有的名稱（尚未到達的 hook、不存在的平面）使該節點略過。綁定的畫面在 fused pass 中間時，pass 在該處切開並寫出（只有被綁定才寫出）；未合併的解碼平面直接綁定，不另加 pass。sampler 不綁定、不存紋理，也不掛在 `main` 之前（其 pass 以 R'G'B' 讀輸入，不換算解碼的平面）。
-- **存下**（mpv `SAVE`）：`NodeDescriptor.savedTexture` 使節點的輸出以該名稱存下，hook 的畫面不變，尺寸不受 hook 限制；單選 hook 的節點不存，以解碼平面的名稱存下者略過。名稱與 hook 相同時同樣不取代畫面，只是之後綁定該名稱取得存下的紋理；mpv 的 `//!SAVE` 為所掛 hook 的名稱時等同取代畫面，前端應改為不存下。沒有節點綁定而它結束 plan 時，另加一個 pass 把畫面寫到 target。
-- **格式**：內建步驟寫 `rgba16Float`，只合併 Cb、Cr 的 pass 寫 `rg16Float`；節點寫 `NodeSpec` 的格式（`TextureFormat`，與 scratch 紋理同一型別），須容納 hook 畫面的通道（見 [Hook Points](#hook-points) 的規格），存下的紋理不限。4K 的 luma 以 `r16Float` 為 16.6 MB，`rgba16Float` 為 66 MB，讀寫頻寬同比例；heap 與 `DisplayCost` 皆依格式計算。
-    - **缺少的通道**：讀取時為 0，alpha 為 1，解碼的平面、合併的 chroma 與節點的 `r16Float`、`rg16Float` 皆同；使用者 shader 的 `NAME_tex` 因此讀到與 libplacebo 單、雙通道紋理相同的值。sampler 只在 `main` 之後，讀的畫面都有 RGB。
-    - **使用者 shader**：輸出固定為 `rgba16Float`：同 libplacebo，後面的 pass 讀得到 `hook()` 寫入的四個通道，包括掛在 `LUMA` 的 pass。
-- **Scratch**：節點在 pass 內的中間紋理（如多次 dispatch 之間）由 `configure` 回傳的 `NodeTextures.scratch` 宣告尺寸與格式（`TextureFormat`），不具名、不在紋理表，記在 `NodePass.scratch`；只在該 pass 存活，內容在 pass 開始時未定義。節點不必依尺寸自行配置或保留每個 plan 的狀態。
-- **生命週期**：從寫出的 pass 到最後一個讀取（含綁定，不含不讀輸入的節點的輸入）的 pass（`DisplayPlan.lifetime(of:)`，核心與 runtime 共用），scratch 紋理為其節點的 pass；`DisplayCost.textureBytesPeak` 為同一個 pass 期間存活的紋理總和，其餘可 aliasing。每幀讀取量依每個讀取的 pass 計算，不含 scratch 紋理。
+- **Input and output**: a fused pass fetches the source planes or one named texture, and a `NodePass` reads one named texture. A pass may read what any earlier pass wrote. A node with `readsInput` false reads only its bindings. The runtime still passes the input, but its memory may already hold another texture, so the node must not bind it.
+- **Names**: a pass's texture is named after the last hook the picture reached. `pre-kernel`, `scale`, `post-kernel`, and `dither` keep the earlier name; at `tonemap` it is `SCALED`. What replaces `scale` writes `SCALED`, and what replaces `tonemap` writes `OUTPUT`. Plane nodes and merges write `LUMA`, `CHROMA`, `CHROMA_SCALED`, and `NATIVE`. Each name is written once; repeats get a number (`MAIN2`). `OUTPUT` is reserved for `writesOutput`, so the table starts at `OUTPUT2`.
+- **Binding** (mpv `BIND`): `NodeDescriptor.bindings` names textures to read besides the input: a hook's latest picture (`LUMA`, `CHROMA`, `CHROMA_SCALED`, `NATIVE`, `MAIN`, `LINEAR`, `SIGMOID`, `PREKERNEL`, `POSTKERNEL`, `SCALED`, `OUTPUT`), or a saved texture. Saved names resolve in the node's own scope first (its instance, or the module that registered it), then to the latest saved by any node, for mpv's `//!BIND` across files. An unavailable name leaves the node out. A decoded plane that was not merged is bound directly, without a pass.
+- **Saving** (mpv `SAVE`): `NodeDescriptor.savedTexture` saves the output under a name and leaves the picture at the hook unchanged; its size and format are free. Nodes at exclusive hooks cannot save, and decoded plane names cannot be used. Even under a hook's name it does not replace the picture. mpv's `//!SAVE` of the hooked texture does, so a frontend must turn that case into a node that does not save. If a saving node ends the plan, one more pass writes the picture to the target.
+- **Formats**: built-in steps write `rgba16Float`; a merge of chroma alone writes `rg16Float`. Nodes write the format of their `NodeSpec`: 4K luma takes 16.6 MB as `r16Float` and 66 MB as `rgba16Float`, with bandwidth in proportion. A missing channel reads as 0 and a missing alpha as 1. User shaders always write `rgba16Float`, because, as in libplacebo, later passes can read all four channels `hook()` returned.
+- **Scratch**: textures a node needs within its pass come from `NodeTextures.scratch`. They have no name, live only for that pass, and are undefined when it starts, so nodes need not allocate by size themselves.
+- **Lifetime**: from the pass that writes a texture to the last that reads it (`DisplayPlan.lifetime(of:)`). Textures whose lifetimes do not overlap may share memory. `DisplayCost.textureBytesPeak` is the largest sum alive during one pass, scratch included. Bytes read per frame count each reading pass, scratch excluded.
 
 ### DisplayRuntime
 
-`Metal4DisplayRuntime`（`FlowMetal`）：
+`Metal4DisplayRuntime` (`FlowMetal`):
 
-1. **配對**：接受 `FlowMetal` 的 presenter。`connect` 建立 `Metal4DisplayConnection`，持有該 presenter 的 `FrameSubmitter`（command queue、frame slot、`MTLSharedEvent`、argument table、uniform ring）與其 `SurfaceResidency`（來源平面與 overlay 各一個 `SurfaceTextureCache`、residency set、各 slot 待移除的紋理、快取統計），並把 presenter 的 destination residency set（`CAMetalLayer.residencySet`，或 offscreen 目標自建的）加入 queue；`MetalLayerPresenter` 在此取得 device。`acceptedPixelFormats` 為所有 `VideoPixelFormat`，`DisplayProgram` 皆能取樣。
-2. **只用 compute**：所有 pass 皆為 compute kernel，不用 render pass（[ADR 17](../architecture.md#架構決策)）。驅動依行程用過的 encoder 種類配置 GPU context（M4 Max：compute 160 MB、render 224 MB、兩者並用約 290 MB），單一種類最省且路徑單純。kernel 直接寫 drawable，所以 `framebufferOnly = false`；代價是 drawable 失去無損壓縮（IOSurface 由 `&BGA` 變為 `BGRA`），WindowServer 合成時多讀頻寬；HDR tone mapping 的慢路徑以 `rgb10a2Unorm` 避開（見[輸出色彩](#輸出色彩)）。blit 不能寫 `framebufferOnly` 的 drawable，公開 API 也建不出 compute 可寫的壓縮 IOSurface，故接受此代價。
-3. **編碼**：`DisplayEncoder` 由 plan 建立（每個 pass 的 `DisplayProgram` 與 pipeline state；`DisplayProgram` 把一個 `FusedPass` 轉成 `KernelVariant` 與 uniforms，primaries 矩陣、PQ 與 BT.2390 參數取自契約的 `ColorPrimaries.conversion(to:)`、`PerceptualQuantizer` 與 `DisplayStep.ToneMap.eetf(targetPeak:)`），把一幀的 uniforms 寫進 uniform 區段、綁定 argument table 並 dispatch；`Metal4DisplayPipeline` 與縮圖的 `Metal4ImageRenderer` 都經它編碼，只差在 command buffer、argument table 與 uniforms 由誰持有。單 pass 與多 pass 共用同一條編碼路徑與 uniform、overlay 的綁定；單 pass 是只有一個 kernel pass、沒有 `DisplayResources` 與 barrier 的特例，uniforms 寫在呼叫端的區段。
-    - **平面**：`FusedPass` 的 fetch 讀解碼的平面，或節點寫出、取代它們的紋理（`FLOW_FC_PLANE_TEXTURES`：luma、合併的 Cb、Cr 各一位，以正規化的 code value 反量化），或 `NATIVE`（`FLOW_INPUT_NATIVE`）；合併平面的 pass 以 `FLOW_FC_MERGE` 寫出正規化的 code value（Y'CbCr，或只有 Cb、Cr；單平面 luma 以中性色度補上）。chroma 的取樣位置依解碼平面的尺寸與 chroma location，加上 luma 紋理、減去 chroma 紋理的 offset；chroma 已在 luma 尺寸時以 luma 座標取樣。
-    - **多 pass**：所有 pass 編進同一個 compute encoder，其間的 `barrier`（含 aliasing 的 `resourceAlias`）在建立 `DisplayEncoder` 時依 plan 決定：pass 讀到上一個 barrier 之後的 pass 寫的記憶體，或寫到它們讀寫的記憶體時，才等之前的 pass，其餘並行。記憶體以紋理在 heap 中的範圍比較，aliasing 共用的也算，target 自成一份；解碼的平面與 overlay 沒有 pass 寫，不計。量各 pass 的幀（見計時）每個 pass 前都等，時間才各自獨立。節點自己的資源由多個 pass 讀寫時（如使用者 shader 的 storage，見 [UserShaders](modules.md#usershaders)），由節點在 dispatch 前自加 barrier。開頭以同樣的 visibility 另等前一幀，因為各幀共用暫存紋理與 `OUTPUT`，換 pipeline 後同一記憶體上是另一種格式與位置的紋理。`FusedPass` 以 `flow_display` 執行，讀來源平面或前一個 pass 的 R'G'B'（`FLOW_FC_INPUT`）；`NodePass` 呼叫 `Metal4ShaderNode.encode(_:pass:)`，`Metal4NodePass` 帶節點此 plan 的狀態（`state`）、輸入輸出（紋理表的 `MTLTexture`、解碼的平面或 target）、輸入的 offset（`DisplayTexture.transform`）與倍率（`inputMultiplier`，解碼的平面換算為正規化的 code value，其餘為 1）、綁定的紋理（`bindings`，每個帶 offset 與倍率，Render 執行緒建立時不配置）、scratch 紋理（`scratch`，private、可讀寫，節點在自己的 dispatch 之間自加 barrier），以及該幀專用的一段 uniforms，節點每幀寫入常數不會改到 GPU 仍在讀的幀。
-    - **節點**：`makePipeline` 只接受 runtime 為 Metal 4 的 `Metal4ShaderNode`，與 sampler 的 `Metal4SamplerNode`，並以 `prepare(device:)` 確認能在該 device 執行；`prepare` 也在背景的 `preparePipeline` 呼叫，可能同時在多個執行緒（Render 除外），節點須以執行緒安全的方式快取自己的狀態。`Metal4Context` 以物件識別（弱參照）記下 `prepare` 成功的節點，節點都已準備且 PSO 都在快取時 plan 才算已準備：同型別與 id 的新實例（如模組重新啟用）仍先在背景準備一次；節點可提供自己的 residency set，每幀加入 command buffer：同一節點可離開 plan 又在之後的 plan 出現，不能像 `PassMemory` 依序移出 queue。測試與 Benchmark 用的 `InvertNode`（1 − R'G'B'）為最小實作。
-    - **Sampler**：`Metal4SamplerNode` 不自行 dispatch：`prepare(device:)` 回傳其函式（任意名稱，簽名同 `FlowShader.h` 的 `[[visible]] flow_sample(input, position, scale, uniforms)`，可以 function constant 特化），每幀以 `encode(uniforms:headroom:state:)` 寫入該 pass 專屬的一段 uniforms（`FLOW_BUFFER_SAMPLER`）。其 pass 的 `flow_display` 以 `FLOW_FC_SAMPLER` 特化，以 static linking（`MTL4StaticLinkingDescriptor.privateFunctionDescriptors`）連入，並以 `specializedName` 改名為 `flow_sample`，所以同一個 library 可有多個 sampler。kernel 每個輸出像素呼叫一次，`position` 為映射到輸入的正規化座標（`scale` 含旋轉與 offset 補償，其他 hook 為 1:1），`scale` 為每個輸出像素對應的輸入 texel 數（依輸入的軸）。pipeline 以節點的 `functionKey` 快取（預設為型別與 id；外部模組的 sampler 為節點 id 加實例的參數），鍵相同時函式須相同，`setQuality` 不得改變它。
-    - **資源**：多 pass 的記憶體為 `PassMemory`：一個 placement `MTLHeap`、每個 pass 每個 in-flight 幀一段的 uniform buffer，與含兩者的 residency set。connection 的 `PassMemoryPool`（只在控制平面）讓其 pipeline 共用：plan 所需不超過現有、且至少為其一半時沿用，否則依所需重新配置，所以視窗縮放（來源尺寸的紋理）與調整色彩不重新配置；只有一個 pass 的 plan 不需要，pool 隨即放掉。`DisplayResources`（每個 pipeline 一份）把紋理表與各節點的 scratch 紋理依[紋理表](#紋理表)的生命週期（寫出到最後一個讀取的 pass，scratch 為其節點的 pass）放進 heap，不同時存活的紋理共用記憶體，scratch 紋理因在 heap 中隨之 resident；節點的 pass 讀寫其 scratch 紋理所在的範圍，barrier 依此排序 aliasing 的前後 pass；`OUTPUT` 也在 heap，存活於所有 pass。uniform 區段依 pass 再依 slot 排列，與 pass 數無關，故 pipeline 可共用。每幀的 slot 持有 `DisplayResources`（含節點）到 GPU 完成，所以 Render 執行緒釋放 pipeline 不會釋放 GPU 仍在讀的記憶體；節點此 plan 的狀態不論 pass 數也由 slot 持有，sampler 的狀態可能擁有其 uniforms 指向的記憶體。
-    - **Residency**：`FrameSubmitter` 在第一個使用某個 `PassMemory` 的幀提交前把它的 residency set 加入 queue，被取代的在最後一個使用它的幀完成後移出（移出前又被使用則留在 queue）。每幀不再 `useResidencySet`，Render 執行緒每幀的配置與單 pass 相同。
-    - **重用**：`writesOutput` 的 plan，含 overlay 的 pass 以 `FLOW_FC_WRITES_OUTPUT` 另把 overlay 之前的畫面寫進 `OUTPUT`（格式取自 `DisplayPlan.keptOutputFormat`，不參與 aliasing）。同一幀（同一個 pixel buffer、PTS 與 generation）只有 overlay 改變時只執行 `redrawPasses`，計入 `DisplayCounters.framesRedrawn`；記住的幀屬於 pipeline，新 pipeline 第一次執行全部 pass；drawable 一律與 `OUTPUT` 同尺寸（見[視窗大小影響縮放的路線](#視窗大小影響縮放的路線)）。單一 pass 時 `writesOutput` 為 false（[Plan 不變式](#plan-不變式)）。
-4. **合併 pass**：每個 `FusedPass` 為單一 kernel `flow_display`，其欄位依序對應 function constant（平面配置 × matrix × range × bitDepth × adjust × overlay × 光域 × toneMap × encode × dither × sampler；`KernelVariant.functionConstants` 依 `ShaderABI.h` 的 `FLOW_FC_*` 逐一設定）特化；平面配置為雙平面、三平面與單平面 luma（沒有 chroma texture，以中性色度代入），不含 `toneMap`、`colorAdjust`、overlay 的各 12 組 pipeline；adjust、overlay、encode 的值同為轉移函數（`FLOW_TRANSFER_*`：無、SDR、PQ、HLG、linear）：`adjust` 為作用的光域，`overlay` 為輸出的編碼，為無時 overlay 的紋理與參數不在 kernel 內，寫定點 drawable 時另以 `FLOW_FC_CLAMPS_UNDER_OVERLAY` 先 clamp overlay 覆蓋處的畫面，`encode` 為 Graph tone mapping 後的輸出編碼（SDR 或 linear）；`dither` 為位元深度（0 為無）；`toneMap` 為 bool，目標峰值依 headroom 時參數由 `render` 收到的 `VSyncTiming.headroom` 每幀算出；光域為 `linearize`、`delinearize` 的轉移函數與 `sigmoidize`、`unsigmoidize` 兩個 bool，只在 scale 節點前後的 pass 出現，`linearize` 另在 Graph tone mapping 之前；色度取樣與色彩調整的值只改變 uniforms（建立 pipeline 時算好），不另特化；可寫入任何 drawable 格式。
-5. **提交**：一幀一個 command buffer（重複使用 command allocator + argument table），最多 3 幀 in-flight，以 `MTLSharedEvent` 控制；slot 用滿時略過該幀，不阻塞。每個 slot 的 command buffer 也重複使用，`PassMemory` 移出 queue 後各 slot 的下一幀改用新的：shader validation 下重複使用的 command buffer 記著用過的 heap 而不持有，heap 釋放後再提交會使 Metal 崩潰。
-    - **閒置釋放**：`releaseIdleResources` 等 GPU 完成（上限 1 秒，逾時只放已完成的），再清空各 slot 持有的幀（`CVPixelBuffer`、紋理、`DisplayResources`）與兩個 `SurfaceTextureCache`，紋理立即移出 residency set，`PassMemory` 移出 queue、pool 一併放掉。快取的紋理保留 IOSurface，解碼器釋放後即為其唯一持有者，故不清時已釋放的 pool 仍佔記憶體（4K 10-bit 8 個約 190 MB，記在 `VTDecoderXPCService`）。
-6. **Overlay**：plan 有 `overlay` 步驟時，encoder 另持有含 overlay 的一組（依 `Overlay.curve`），在 `makePipeline` 時取得；沒有 overlay 的幀用不含 overlay 的那組，與 Minimal 相同。
-7. **Pipeline cache**：`Metal4Context.prewarm` 在模組啟用時於背景同時建立雙平面、不含 `toneMap` 的 12 組 `MTLComputePipelineState` 並快取於記憶體，換 plan 不編 shader；沒有系統 shader 快取時約 60 ms 完成（逐一編譯約 115 ms，M4 Max）。含 `toneMap` 的只用於 SDR 影像，含 `colorAdjust` 的（SDR 12 組、PQ／HLG 只有 BT.2020 10-bit 的 4 組）只在使用者調整時需要，含 overlay 的只在有字幕時需要，單平面 luma 只用於單色影片，三平面只用於軟解，都在 plan 第一次需要時才編譯，以免模組啟用時背景編譯加倍。
-    - **準備**：`isPipelinePrepared` 與 `DisplayEncoder` 共用 `DisplayEncoder.kernels(of:nodes:)` 推得 plan 的各組（含 `redrawPasses` 與 overlay），兩者不會不一致；不能執行的 plan（輸出色彩、非本 runtime 的節點）回報已準備，由 `makePipeline` 在編譯前拋錯。`preparePipeline` 先 `prepare` 節點，再同時編譯缺少的各組。首次每組約 7～40 ms，有系統 shader 快取後約 0.1 ms，之後 `makePipeline` 在 main actor 約 0.1 ms 以內（M4 Max）。
-    - **編譯執行緒**：`Metal4Compile` 在 GCD global queue 以 `MTL4Compiler` 的同步 API 編譯，佔住 GCD 執行緒、不佔 cooperative pool。不用 compiler 的 `completionHandler:` API：經 LaunchServices 啟動時，其請求送出時讀到已返回的堆疊上的 hash key，行程在 `MTLHashKey::getHashTools` 崩潰（macOS 26）。
-    - **共用編譯**：進行中的編譯依 `KernelVariant` 記在快取旁，prewarm 與各次準備等同一組的編譯、不重編；先到的結果留在快取，所有 pipeline 共用同一個 state。prewarm 未完成時載入的準備即等它。同步的 `pipelineState(for:)` 未命中時在呼叫的執行緒編譯：播放時只在準備失敗後的 `makePipeline` 發生，縮圖（`Metal4ImageRenderer`）則在其背景執行緒。
-8. **計時**：GPU 時間與錯誤只能從 commit 的 `MTL4CommitFeedback`（GPU 起訖時間與 `error`）得知，寫入 connection 的 `MetalDisplayStatistics`，經 `DisplayConnection.statistics` 回報。feedback handler 使 Render 執行緒每次 commit 多 5 次配置（改以 `MTL4CounterHeap` 取 timestamp 也不省：encoder 寫入 +2、command buffer 寫入 +5、GPU resolve +5.5），故由 `GPUTimingSampler` 抽樣，不量的幀以不帶 commit options 的 `commit` 提交：
-    - **逐幀**：presenter 以完成通知回報顯示（`MetalPresenter.frameCompletion`，即 `OffscreenPresenter`）；`statistics` 在最近 2 秒內被讀過（大於讀取端的間隔，如統計 OSD 每 1 秒）；上一個量到的幀失敗，直到有一幀成功。
-    - **其餘**：每 16 幀量一幀。`DisplayCounters` 的 GPU 時間與 `gpuErrors` 只含量到的幀：持續的 GPU 錯誤最遲 16 幀內發現、之後逐幀計入，未量到的單一幀錯誤不計。
-    - **各 pass**：只有含節點（`NodePass` 或 sampler）的 plan 由 `DisplayPassTimer` 量，沒有節點的 plan 路徑不變。量的幀在第一個 pass 前與每個 pass 後以 precise 粒度寫 timestamp 到 `MTL4CounterHeap`（relaxed 可能只在 encoder 邊界取樣），改掛帶 resolve 的 feedback handler，在 GPU 完成後於 CPU resolve，不經 command buffer 寫入或 GPU resolve；同時只量一幀，heap 只需一幀的 `pass 數 + 1` 個項目。量的幀：每 16 幀中本來就量的那一幀（沒人讀統計時仍能發現逾時）、`statistics` 在最近 2 秒內被讀過的每一幀，pipeline 的第一幀，以及上一個量到的幀各 pass 合計超過該幀的刷新間隔與幀長（取長）時的每一幀，直到沒有或連續 8 幀都超過，使逾時在數幀內確定，耗時分散在多個 pass 的節點也是；核心的期限另含播放速度，可能較長，故不持續逐幀量它不 bypass 的 plan。`passTimes(for:)` 回報 connection 最後建立的 pipeline 各 pass 的幀數、合計與最近 8 幀中最短的，換 pipeline 時從 0 開始。
-    - **成本**（M4 Max）：量的幀 Render 執行緒多 3 次配置、約 27K 指令（Micro `Metal4DisplayPipeline.render.node.timed` 14 次、98K，對照 `render.node` 11 次、71K）；沒人讀統計時每 16 幀一幀，該幀多約 8 次配置、136K 指令（`render.node` 的 p99 19 次、207K，原為 11 次、77K），p90 不變，每幀平均約 0.5 次、8.5K 指令。1080p 兩個 `InvertNode` 共 4 個 pass，逐幀量與否 GPU 時間均約 0.67 ms，差異在雜訊內。
+- **Pairing**: it accepts `FlowMetal`'s presenters. `connect` makes a `Metal4DisplayConnection`, which owns the `FrameSubmitter` (command queue, frame slots, `MTLSharedEvent`, argument table, uniform ring), the texture caches and their residency set, and the pass memory. It accepts every `VideoPixelFormat` and runs every built-in step.
+- **Compute only** ([ADR 17](../architecture.md#decisions)): the driver allocates GPU context by the encoder kinds a process uses (M4 Max: compute 160 MB, render 224 MB, both about 290 MB). The kernel writes the drawable directly, so `framebufferOnly` is `false`. The cost is that the drawable loses lossless compression (its IOSurface goes from `&BGA` to `BGRA`), so WindowServer reads more. No public API avoids this: a blit cannot write a `framebufferOnly` drawable, and compressed IOSurfaces that compute can write cannot be made. HDR avoids the slow tone mapping path through `rgb10a2Unorm` (see [Output color](#output-color)).
+- **Kernel**: every `FusedPass` runs `flow_display`, specialized by function constants (`FLOW_FC_*` in `ShaderABI.h`, set by `KernelVariant`). Values such as chroma location, adjustment amounts, and the headroom's target peak are uniforms, so they need no variant. A variant can write any drawable format.
+- **Encoding**: drawables and thumbnails (`Metal4ImageRenderer`) both encode through `DisplayEncoder`. A single-pass plan is the same path without barriers and pass memory.
+- **Submission**: one command buffer per frame, with at most 3 frames in flight. When the slots are full the frame is skipped, never waited for. Command allocators and buffers are reused; after `PassMemory` leaves the queue each slot takes a new command buffer, because under shader validation a reused one remembers freed heaps and crashes Metal.
 
-## 建立期
+**Nodes**
+
+- `Metal4ShaderNode`: `prepare(device:)` checks that the node runs on the device. It may be called from several threads at once (never Render), so nodes cache their state thread-safely. `encode(_:pass:)` runs on the Render thread, once per frame, and must not block or allocate.
+- `Metal4NodePass` holds this plan's `state`, the input, output, bindings (each with offset and multiplier), scratch textures, and a uniform region for this frame alone, so writing constants never touches a frame the GPU still reads. A node places barriers between its own dispatches, and before dispatches that share its own resources with other passes (such as storage in [UserShaders](modules.md#usershaders)).
+- `Metal4Context` remembers prepared nodes by identity. A new instance with the same type and id, such as after a module is enabled again, is prepared again.
+- A node's own `residencySet` joins each frame's command buffer.
+- `InvertNode` (1 - R'G'B'), used by tests and benchmarks, is the smallest example.
+- `Metal4SamplerNode` does not dispatch. `prepare` returns its function, which has the signature of `flow_sample` in `FlowShader.h` and any name, and is linked statically into the pass's `flow_display`. The kernel calls it once per output pixel, with the normalized input position (rotation and offset applied at `scale`) and the input texels per output pixel. `encode(uniforms:headroom:state:)` writes its uniforms each frame. Pipelines are cached by `functionKey` (the type and id by default), so equal keys must mean equal functions, and `setQuality` must not change them.
+
+**Several passes**
+
+- **Barriers**: all passes go into one compute encoder. A pass waits only if it reads memory written since the last barrier, or writes memory read or written since then; other passes run in parallel. Memory is compared as heap ranges, so aliased textures count. The encoder also starts with a barrier on the previous frame, because frames share the textures. Timed frames wait before every pass.
+- **Pass memory**: a `PassMemory` is one placement heap for the texture table, scratch textures, and `OUTPUT`, plus a uniform region for each pass and frame in flight. The connection's pipelines share it. A plan reuses it while it fits and is at most twice what the plan needs, so window resizes and adjustments seldom allocate. A single-pass plan releases it.
+- **Releasing**: each frame's slot holds the resources, nodes, and states until the GPU finishes, so releasing a pipeline on the Render thread never frees memory in use. Memory joins the queue's residency before its first frame and leaves after its last, so frames allocate no more than with one pass.
+- **Overlay redraw**: with `writesOutput`, a new overlay on the same frame (same buffer, PTS, and generation) runs only `redrawPasses`, counted in `DisplayCounters.framesRedrawn`. A new pipeline always runs every pass first.
+
+**Releasing when idle**: `releaseIdleResources` waits up to 1 second for the GPU, then drops the held frames, both texture caches, and the pass memory. Cached textures retain their IOSurfaces, so without this a released decoder's pool would stay in memory (eight 4K 10-bit surfaces, about 190 MB, attributed to `VTDecoderXPCService`).
+
+**Pipeline cache**
+
+- `Metal4Context.prewarm` compiles 12 pipeline states in the background when the module activates: two planes x three matrices x two ranges x 8 or 10 bits. That covers what the Minimal plan needs for two-plane video. It takes about 60 ms without a system shader cache (115 ms one by one, M4 Max). Everything else (tone mapping, adjustments, overlays, other plane layouts, the identity matrix, 12 and 16 bits) is compiled when a plan first needs it, to keep activation cheap.
+- `isPipelinePrepared` and the encoder derive the variants from the same function, so they cannot disagree. A plan the runtime cannot run counts as prepared, so that `makePipeline` throws at once.
+- A variant's first compile takes about 7-40 ms, then about 0.1 ms from the system shader cache. `makePipeline` on the main actor then takes under about 0.1 ms (M4 Max).
+- Compiles run on GCD threads through `Metal4Compile` with the synchronous `MTL4Compiler` API, not on the cooperative pool. The `completionHandler:` API crashes in `MTLHashKey::getHashTools` when the app is launched through LaunchServices (macOS 26). Concurrent requests for one variant share a compile.
+
+**Timing**
+
+- GPU time and errors come only from the `MTL4CommitFeedback` of a commit. A handler costs the Render thread 5 allocations per commit, so `GPUTimingSampler` measures one frame in 16. It measures every frame when the presenter reports display from completions (`OffscreenPresenter`), for 2 seconds after `statistics` was read, and after a failed frame until one succeeds.
+- `DisplayCounters` GPU time and `gpuErrors` therefore cover measured frames only. A persistent error shows within 16 frames; a single failed frame may be missed.
+- Plans with nodes also time each pass, through timestamps in a `MTL4CounterHeap` resolved on the CPU, one frame at a time. That covers one frame in 16, every frame for 2 seconds after `statistics` was read, a pipeline's first frame, and the frames after one whose passes together took longer than it shows, until one does not or 8 in a row did. A slow node is thus known within a few frames.
+- Timing the passes costs the Render thread 3 allocations and about 27K instructions per timed frame (M4 Max, Micro `Metal4DisplayPipeline.render.node.timed` against `render.node`), and averages about 0.5 allocations and 8.5K instructions per frame while nobody reads statistics. GPU time does not change measurably.
+
+## Setup
 
 ```mermaid
 sequenceDiagram
     participant App as FlowMac (Main)
     participant S as PlayerSession (Main)
-    participant D as DisplayOutput／DisplayBinding (Main)
+    participant D as DisplayOutput, DisplayBinding (Main)
     participant P as MetalLayerPresenter
     participant R as Flow.Render
-    participant B as MediaPipelineBuilder.build (背景)
+    participant B as MediaPipelineBuilder.build (background)
 
-    App->>App: FlowApp.init：AppModel.activateModules → FlowPlayer（模組啟用，背景預熱 VideoToolbox、音訊）
-    App->>App: AppModel.init：FlowPlayer.makeVideoView → MetalVideoView (CAMetalLayer)
-    App->>S: attach(view)（視窗建立前，Task.immediate）
+    App->>App: FlowApp.init: AppModel.activateModules -> FlowPlayer<br/>(modules activate and prewarm in the background)
+    App->>App: AppModel.init: FlowPlayer.makeVideoView -> MetalVideoView (CAMetalLayer)
+    App->>S: attach(view) (before the window exists, Task.immediate)
     S->>D: DisplayOutput.attach
     D->>R: RenderThread.start()
-    D->>P: MetalLayerPresenterFactory.make<br/>layer: bgra8、framebufferOnly = false、BT.709
-    D->>D: Metal4DisplayRuntime.accepts → connect<br/>Metal4DisplayConnection：layer.device、FrameSubmitter
-    App->>App: VideoSurface.makeNSView 把 view 放進視窗
-    P->>P: view 進入視窗 → geometryDidChange → target.size
-    App->>S: load(LoadRequest(url))（Task.immediate）
-    S->>D: DisplayOutput.prepare → DisplayRoute（元件改變時重新配對）
-    S->>B: MediaSource → Demuxer → VTVideoDecoder（outputFormat ∈ acceptedPixelFormats）∥ AudioOutput、AudioDecoder<br/>(IOSurface + Metal-compatible CVPixelBuffer)
-    B->>B: SyncController.hold(at: 0)、start()：Demux／VideoDecode／AudioDecode threads
-    S->>D: DisplayOutput.bind(route) → DisplayBinding：RenderLoop<br/>DisplayCompiler.compile（有預設字幕軌時含 overlay）→ DisplayGraph.compile
-    opt plan 未準備（如含 overlay、prewarm 未涵蓋或未完成）
-        D->>D: await 背景 DisplayRuntime.preparePipeline，再 compile
+    D->>P: MetalLayerPresenterFactory.make<br/>layer: bgra8, framebufferOnly = false, BT.709
+    D->>D: Metal4DisplayRuntime.accepts -> connect<br/>Metal4DisplayConnection: layer.device, FrameSubmitter
+    App->>App: VideoSurface.makeNSView puts the view in the window
+    P->>P: view enters the window -> geometryDidChange -> target.size
+    App->>S: load(LoadRequest(url)) (Task.immediate)
+    S->>D: DisplayOutput.prepare -> DisplayRoute (pairs again if components changed)
+    S->>B: MediaSource -> Demuxer -> VTVideoDecoder (outputFormat in acceptedPixelFormats), AudioOutput, AudioDecoder
+    B->>B: holds the clock at the start position, starts the demux and decode threads
+    S->>D: DisplayOutput.bind(route) -> DisplayBinding, RenderLoop<br/>DisplayCompiler.compile (with the overlay if a subtitle track plays)
+    opt plan not prepared (such as with an overlay, or prewarm not finished)
+        D->>D: await preparePipeline in the background, then compile again
     end
     D->>D: DisplayConnection.makePipeline
-    D->>P: makePipeline 成功後 Presenter.apply(plan.output)：drawable 尺寸與 pixelFormat、colorspace、EDR
-    D->>R: bridge.loop = loop、setPipeline、setOverlays、setFrameRateRange、activate → startVSync
-    S->>D: pipeline、binding 設定後 recompileDisplay()
+    D->>P: Presenter.apply(plan.output): drawable size, pixel format, color space, EDR
+    D->>R: bridge.loop = loop, setPipeline, setOverlays, setFrameRateRange, activate -> startVSync
+    S->>D: recompileDisplay() once the binding is held
     S->>S: publish video.display-size<br/>= VideoFormat.geometry + video.rotate
-    S-->>App: observe video.display-size → window.fit(video:)
+    S-->>App: observe video.display-size -> window.fit(video:)
     S-->>App: fileLoaded
-    S->>S: playback.paused 為 false 時 play()（音訊輸出在 Flow.AudioControl 啟動）
+    S->>S: play() unless playback.paused
 ```
 
-- attach 進行中開始的 `load` 先等它完成，以免在沒有 presenter 時載入而略過影像；App 不需自己排隊，只須在 load 之前開始 attach（`Task.immediate`）。
-- `target.size` 為 0（尚未 layout）時 `compile` 丟 `emptyOutput`，`DisplayCompiler` 回傳 `unchanged`，先不建 pipeline，等第一次 layout 觸發重新編譯。
-- plan 未準備時 `bind` 等背景的準備，main actor 期間可處理其他工作（如建立視窗）；prewarm 完成後 Minimal plan 不需等待（PERF-02）。
-- `Presenter.apply` 由 `DisplayBinding` 在 `makePipeline` 成功後呼叫，plan 相同時不重建也不再套用；在 main thread 設定 layer，不改 `target`，所以不會再觸發重新編譯。
-- `DisplayOutput.bind` 期間的 target 變更（如 layout）由 `PresenterBridge` 排入的 `recompileDisplay` 處理時，`binding` 尚未設定而略過；因此 `load` 設定 `binding` 後同步呼叫 `recompileDisplay()` 補上，plan 相同時不重建。
-- 視窗尺寸取自 `video.display-size`，不經 `DisplayPlan`：target 尚未 layout、plan 為 `nil` 時也已知道影片尺寸。
+- A `load` that starts during an attach waits for it, so video is not lost for want of a presenter. The app only has to start the attach before the load (`Task.immediate`).
+- While `target.size` is 0 (before layout), no pipeline is made; the first layout recompiles.
+- While `bind` waits for a preparation, the main actor stays free, for example to make the window.
+- Target changes during `bind` find no binding yet, so `load` calls `recompileDisplay()` once it holds the binding. An equal plan rebuilds nothing.
+- `Presenter.apply` does not change `target`, so it never triggers another compile.
+- The window size comes from `video.display-size`, not the plan, so it is known before the first layout.
 
-## 每幀資料流
+## Per-frame data flow
 
-預設值見 `EngineConfiguration`：`FrameQueue` 32 格（見[幀數預算](engine.md#幀數預算)）、`videoFrameHighWater` 5（低水位 2）、`PacketQueue` 每軌 1024 格、`packetReadahead` 64（低水位 32）、音訊高水位 0.5 s（低水位 0.25 s）。到高水位後等降到低水位才一次補滿（見[批次喚醒](engine.md#批次喚醒)）。
+Defaults are in `EngineConfiguration`: `videoFrameHighWater` 5 (low water 2), `packetReadahead` 64 (low water 32) of 1024 `PacketQueue` slots per track, and 0.5 s of audio (low water 0.25 s). The `FrameQueue` has 64 slots with the defaults (see [Frame budget](engine.md#frame-budget)). After reaching a high water, a thread waits for the low water and refills in one batch (see [Batched wakeups](engine.md#batched-wakeups)).
 
 ```mermaid
 flowchart TD
     subgraph Demux["Flow.Demux"]
-        D1["FFmpegDemuxer 讀 packet"] --> D2["PacketQueue (SPSC)<br/>補到 readahead (64)"]
+        D1["FFmpegDemuxer reads packets"] --> D2["PacketQueue (SPSC)<br/>filled to the read-ahead (64)"]
     end
     subgraph Decode["Flow.VideoDecode"]
-        V1["pop packet<br/>(FrameQueue 為空，或補充中且 queued + inFlight < highWater (5)；<br/>queued ≤ lowWater (2) 才開始補充)"] --> V2["VTDecompressionSessionDecodeFrame<br/>(非同步)"]
-        V3["EOF：drain → FrameReorder.finish<br/>剩餘幀在此執行緒 push"]
+        V1["pop a packet<br/>(refilling from low water (2)<br/>until queued + in flight reach high water (5))"] --> V2["VTDecompressionSessionDecodeFrame<br/>(asynchronous)"]
+        V3["EOF: drain -> FrameReorder.finish<br/>pushes the rest on this thread"]
     end
     subgraph VT["VideoToolbox callback"]
-        C1["CVPixelBuffer (IOSurface)<br/>nv12 / p010"] --> C2["FrameReorder：依 POC 排序"]
-        C2 --> C3["VideoFrameSink.push<br/>濾掉舊 generation<br/>SeekLandingFilter：exact seek 與逐幀留 candidate"]
-        C3 --> C4["FrameQueueWriter → FrameQueue.push (SPSC，32 格)<br/>首幀發布 videoReady"]
+        C1["CVPixelBuffer (IOSurface)"] --> C2["FrameReorder: orders by POC"]
+        C2 --> C3["VideoFrameSink.push<br/>drops old generations<br/>SeekLandingFilter holds a candidate"]
+        C3 --> C4["FrameQueueWriter -> FrameQueue.push (SPSC)<br/>the first frame publishes videoReady"]
     end
-    subgraph Render["Flow.Render（每個 vsync）"]
-        R1["CAMetalDisplayLink.Update<br/>取得 drawable"] --> R2["PresenterBridge → RenderLoop.vsync<br/>DisplayTimebase：t = clock(presentationTime + latency)，讀一次時鐘"]
-        R2 --> R3["FrameScheduler → FrameSelector.select<br/>pts ≤ t 的最新幀，margin = interval / 4"]
-        R3 -->|"幀、overlay 或 plan 有變"| R4["Metal4DisplayPipeline.render"]
-        R3 -->|"沒變"| R9["不畫，畫面維持"]
+    subgraph Render["Flow.Render (each vsync)"]
+        R1["CAMetalDisplayLink.Update<br/>gives the drawable"] --> R2["PresenterBridge -> RenderLoop.vsync<br/>DisplayTimebase: t = clock(presentationTime + latency)"]
+        R2 --> R3["FrameScheduler -> FrameSelector.select<br/>newest frame due at t, margin = interval / 4"]
+        R3 -->|"frame, overlay, or plan changed"| R4["Metal4DisplayPipeline.render"]
+        R3 -->|"unchanged"| R9["draws nothing, the picture stays"]
     end
     D2 --> V1
     V2 --> C1
     V3 --> C3
     C4 --> R3
-    R3 -.->|"FrameQueue.pop／dropStale 後 count ≤ lowWater：喚醒 decode"| V1
-    C2 -.->|"framesInFlightDidDecrease（count ≤ lowWater）、舊 generation 丟棄：喚醒 decode"| V1
-    V1 -.->|"PacketQueue.pop 後 count ≤ packetLowWater (32) 或原本已滿：喚醒 demux"| D1
-    D2 -.->|"ring 由空轉非空：喚醒 decode"| V1
-    R4 --> G["GPU：Display.metal"]
-    G --> Comp["系統 compositor"]
-    Comp -->|"presentedHandler"| L["PresentationLog → PresenterBridge.frameDidPresent<br/>（只在 presentedTime > 0）<br/>PresentationLatencyEstimator 指數平均（1/8）<br/>PlaybackStatistics 只讀取"]
-    L -.->|"回饋到下一個 t"| R2
+    R3 -.->|"queue at low water: wakes decode"| V1
+    C2 -.->|"fewer frames in flight, or old generation dropped: wakes decode"| V1
+    V1 -.->|"packets at low water: wakes demux"| D1
+    D2 -.->|"queue no longer empty: wakes decode"| V1
+    R4 --> G["GPU: Display.metal"]
+    G --> Comp["System compositor"]
+    Comp -->|"presentedHandler"| L["PresentationLog -> PresenterBridge.frameDidPresent<br/>(only if presentedTime > 0)<br/>PresentationLatencyEstimator: exponential average (1/8)"]
+    L -.->|"feeds the next t"| R2
 ```
 
 ### `Metal4DisplayPipeline.render`
 
-每個 skip 都計入 `MetalDisplayStatistics.recordSkip`，並回傳 `RenderResult`：畫不了這一幀（下方 3 的來源問題）為 `rejected`，其餘 skip 為 `deferred`，由 `RenderLoop` 在下個 vsync 重畫：
+Every skipped frame is counted. A source the pipeline cannot draw returns `rejected`; every other skip returns `deferred`, and `RenderLoop` draws again at the next vsync.
 
-1. `surface.currentDestination()`：這個 vsync 的 drawable；沒有則 skip。尺寸或 pixelFormat 與 `plan.output` 不同（`Presenter.apply` 已套用下一個 plan，pipeline 還沒換上）也 skip（見[視窗大小影響縮放的路線](#視窗大小影響縮放的路線)）。
-2. `submitter.acquireSlot()`：最多 3 幀在 GPU 上；滿了就 skip，不阻塞。
-3. `submitter.textures(for:slot:)`：`SurfaceTextureCache<SourceTextures>` 以 IOSurfaceID 查表（LRU，與 overlay 共用同一個泛型實作），且同時檢查 `entry.surface === surface`；未命中時由 `SourceTextures.make` 依格式的平面配置把 IOSurface 的每個 plane 包成 `MTLTexture`（每平面的分量數與樣本位元組決定格式，如 8-bit 雙平面為 `r8`／`rg8`、10-bit 為 `r16`／`rg16`，三平面各為 `r8` 或 `r16`；單平面 luma 的 `CVPixelBuffer` 不是 planar，取整張為 plane 0），zero-copy；新 texture 加入 residency set，淘汰的在使用它的幀完成後移出（皆由 `SurfaceResidency` 處理）。`SourceTextures` 為固定容量（3 個平面）的值型別，不配置，每幀以暫存器回傳。`SurfaceResidency` 逐幀檢查各紋理是否為該幀 IOSurface 的 view，不是時計入 `DisplayCounters.surfaceMismatches`（見 [Zero-copy](../benchmark.md#zero-copy)）。Metal 4 不 retain 資源，slot 持有 `CVPixelBuffer` 到該幀 GPU 完成。回傳 `nil`（非 IOSurface-backed、不支援的格式）或格式與 `program.pixelFormat` 不符時 `abandon(slot)` 後 skip。
-4. 有 overlay 且 plan 有 `overlay` 步驟時，`submitter.overlayTexture` 由 `SurfaceTextureCache<OverlayTexture>` 以 IOSurfaceID 查表，把 BGRA IOSurface 包成 `bgra8Unorm` texture（zero-copy），slot 持有 `CVPixelBuffer` 到該幀 GPU 完成。沒有 overlay 時，快取中 256 幀未用的紋理釋放，字幕關閉後 surface 回到 renderer 的 pool。
-5. `submitter.begin(slot)` 取得 command buffer，`DisplayEncoder.encode` 寫入 slot 的 uniform 區段、設定 argument table 並編碼；建不出 compute encoder 時 `abandon(slot)` 後 skip。多 pass 時 slot 另持有 `DisplayResources`，同一幀只有 overlay 改變時只編碼 `redrawPasses`，由 `DisplayEncoder` 依它記住的 `OUTPUT` 之幀（`FrameKey`）判斷（見 [DisplayRuntime](#displayruntime)）。以下為單一 pass：
-    - `program.uniforms(...)`：內容為 drawable 中的 destination、反轉 rotation／mirror 的 luma 座標仿射、chroma 尺寸比與 chroma location 偏移，以及 code scale（正規化樣本 → code value，由位元深度與對齊推得：8-bit 為 255，高位對齊的 10-bit 為 65535/64，低位對齊為 65535）；除 destination 外皆為正規化座標。仿射、tone mapping 與色彩調整的常數在建立 `DisplayProgram` 時算好，每幀只複製。co-sited 時偏移 `0.5 − 0.5/取樣比例` 個 chroma texel，4:4:4 為 0；4:2:2 只取 chroma location 的水平部分。
-    - argument table：uniforms、各平面（plane `i` 綁在 `FLOW_TEXTURE_PLANE0 + i`）、drawable。有 overlay 時另寫 `OverlayUniforms`（`rect` 依 drawable 縮放、BT.709 → `Overlay.primaries` 的矩陣、`Overlay.hdrWhite`）並綁定紋理，改用含 overlay 的 pipeline。
-    - compute pass：每個 drawable 像素一個 thread，destination 內取樣來源，外面寫黑色（即黑邊）；有 overlay 時再 blend。
-6. `surface.willCommit`：`PresentationLog.record` 記錄 drawable 與 frame 的對應，掛 presented handler。
-7. `submitter.commit(slot, drawable:, passes:, redraw:)`：commit residency（`PassMemory` 換了時加入 queue）→ `waitForDrawable` → commit → `signalDrawable` → `signalEvent` → `present()`。
+1. **Drawable**: skipped if there is none, or if its size or format is not that of `plan.output`, because the next plan was already applied but its pipeline has not arrived (see [How window size affects scaling](#how-window-size-affects-scaling)).
+2. **Slot**: skipped if all 3 are in flight.
+3. **Source textures**: `SurfaceTextureCache` looks up the IOSurface by ID (least recently used first out) and checks that it is the same surface. A miss wraps each plane in an `MTLTexture`, without copying. Metal 4 does not retain resources, so the slot holds the `CVPixelBuffer` until the GPU finishes. A buffer without an IOSurface, or in another format, is `rejected`. Textures that are not views of the frame's surface count in `DisplayCounters.surfaceMismatches` (see [Zero-copy](../benchmark.md#zero-copy)).
+4. **Overlay**: if the plan has an `overlay` step, its BGRA IOSurface is wrapped the same way. On frames without an overlay, cached overlay textures unused for 256 frames are released, so the surfaces go back to the subtitle renderer once subtitles are off.
+5. **Encoding**: `DisplayEncoder` writes the slot's uniforms, sets the argument table, and dispatches one thread per output pixel; pixels outside the destination become black. Coordinates other than the destination are normalized, and most constants are computed when the pipeline is made.
+6. **Presentation record**: `PresentationLog` maps the drawable to the frame, and a presented handler is added.
+7. **Commit**: residency -> `waitForDrawable` -> commit -> `signalDrawable` -> `signalEvent` -> `present()`.
 
 ### Shader
 
-融合後的 kernel（`Modules/Metal/Shaders/Display.metal`），依 `FusedPass` 的欄位順序執行：
+The fused kernel (`Modules/Metal/Shaders/Display.metal`) runs the fields of a `FusedPass` in order:
 
 ```mermaid
 flowchart LR
-    U["DisplayUniforms<br/>destination：輸出中的位置<br/>lumaX / lumaY：反轉 rotation、mirror<br/>chroma：尺寸比與 chroma location 偏移<br/>toneMap：BT.2390 常數<br/>adjust：彩度、對比、亮度、1/γ<br/>sample：code scale<br/>sigmoid：中心、斜率、offset、scale"] --> F["flow_display（kernel）<br/>算 luma / chroma 座標，destination 外寫黑色"]
-    F --> S1["依 PLANES bilinear 取樣<br/>雙平面：plane0.r、plane1.rg<br/>三平面：plane0.r、plane1.r、plane2.r<br/>單平面 luma：plane0.r，CbCr 為中性<br/>= chromaUpsample + scale"]
+    U["DisplayUniforms<br/>destination, coordinate transforms,<br/>constants of the steps"] --> F["flow_display (kernel)<br/>luma and chroma coordinates<br/>black outside the destination"]
+    F --> S1["Bilinear sampling by PLANES<br/>two planes: plane0.r, plane1.rg<br/>three planes: plane0.r, plane1.r, plane2.r<br/>luma alone: plane0.r, neutral CbCr<br/>= chromaUpsample + scale"]
     S1 --> S2["dequantize(code scale, bitDepth, range)<br/>ycbcrToRGB(matrix)<br/>= yuvToRGB"]
-    S2 --> A["adjustColor／adjustHDRColor（只在 ADJUST）<br/>= colorAdjust"]
-    A --> LI["linearize／sigmoidize／unsigmoidize／delinearize<br/>（只在 LINEARIZE 等）= 縮放光域"]
-    LI --> T["toneMap → encode（只在 TONE_MAP、ENCODE）<br/>= toneMap、encode"]
-    T --> B["blendOverlay（只在 OVERLAY）<br/>OverlayUniforms：rect、primaries、HDR 白<br/>= overlay"]
-    B --> DI["orderedDither（只在 DITHER）<br/>= dither"]
-    DI --> O["target.write(float4 RGB)"]
-    FC["function constants<br/>PLANES / MATRIX / FULL_RANGE / BIT_DEPTH / TONE_MAP / ADJUST / OVERLAY /<br/>LINEARIZE / SIGMOIDIZE / UNSIGMOIDIZE / DELINEARIZE / ENCODE / DITHER"] -.-> F
+    S2 --> A["adjustColor, adjustHDRColor (ADJUST)<br/>= colorAdjust"]
+    A --> LI["linearize, sigmoidize, unsigmoidize, delinearize<br/>= scaling light"]
+    LI --> T["toneMap -> encode (TONE_MAP, ENCODE)"]
+    T --> B["blendOverlay (OVERLAY)<br/>OverlayUniforms: rect, primaries, HDR white<br/>= overlay"]
+    B --> DI["orderedDither (DITHER)<br/>= dither"]
+    DI --> O["target.write"]
+    FC["function constants FLOW_FC_*"] -.-> F
 ```
 
-### 閒置與停頓
+A pass after the first reads one texture instead of the planes (`FLOW_FC_INPUT`), or calls the sampler node's `flow_sample` (`FLOW_FC_SAMPLER`). A merge pass writes the sampled code values without converting them (`FLOW_FC_MERGE`).
 
-- `VSyncControl` 啟停 vsync 與備援 timer。`render` 回傳 `deferred` 時留下 redraw，暫停中也在下個 vsync 重畫。每個 vsync 結尾，沒有待處理的 redraw、重試中的時鐘寫入與等待中的往前逐幀（見[逐幀](engine.md#逐幀)），且畫面已無事可做（當前 generation 已上屏、或影片已全部入列且 `FrameQueue` 為空、或尚無 pipeline 但已選出當前 generation 的幀）時：暫停中即 `stopVSync`；播放中只有 video drained（影片已全部入列、佇列已空、最後一幀已顯示滿 duration）才停，即 EOF。
-- 暫停中 Subtitle 執行緒寫入已到期的 overlay 時，經 `RunLoopWakeup` 重新啟動 vsync 畫單幀（見[字幕](subtitles.md#overlay-佇列)）。
-- vsync 停住（例如視窗被遮住）時，`VSyncControl` 的備援 timer 呼叫 `RenderLoop.catchUp` 依時鐘消耗到期的幀，避免 decoder 卡在 `highWater`；這些幀未繪製，計為隱藏幀（`framesHidden`），不計入丟幀（`framesDropped`）；暫停且已選出當前 generation 的幀、沒有等待中的往前逐幀，或 video drained 時停用 timer。
+### Idle and stalls
 
-## 縮放
+- **Stopping vsync**: at the end of each vsync, the loop checks that nothing is pending (a redraw, a clock write to retry, a frame step) and nothing is left to draw. While paused it then stops vsync. While playing it stops only once the video has drained: every frame was queued, the queue is empty, and the last frame was shown for its duration. A `deferred` render leaves a redraw pending, so it is retried also while paused.
+- **Overlays while paused**: when the Subtitle thread writes a due overlay, `RunLoopWakeup` restarts vsync for one frame (see [Overlay queue](subtitles.md#overlay-queue)).
+- **Stalled vsync**, such as when the window is covered: a fallback timer calls `RenderLoop.catchUp`, which takes due frames by the clock without drawing them, so the decoder does not get stuck at its high water. These frames count as hidden (`framesHidden`), not dropped (`framesDropped`). The timer is off while paused with a frame already chosen and no step pending, and once the video has drained.
 
-程式碼裡沒有任何縮放倍率。`scale` 步驟由兩件事實現：
+## Scaling
 
-1. **`DisplayUniforms.destination` = `plan.geometry.destination`**：drawable 一律是 `plan.output.size`；kernel 以像素中心換算 destination 內的 (u, v)，範圍外寫黑色。
-2. **硬體 bilinear 取樣**：kernel 依 uniforms 算出每個像素對應的來源正規化座標，用 `filter::linear` 取樣各平面。
+No scale factor appears in the code. The size of `destination` alone decides the scaling:
 
-因此「來源多大 → 輸出多大」完全由 destination 大小決定；除 destination 外，uniforms 不隨視窗改變。destination 外的區域塗黑（letterbox）。
+- The drawable always has the size `plan.output.size`. The kernel maps each pixel center to (u, v) inside `plan.geometry.destination` and writes black outside it (the letterbox).
+- It samples the source at the matching normalized coordinates with a linear filter.
 
-`destination` 的算法（`DisplayGraph.compile`）：
+`DisplayGraph.compile` computes the destination:
 
 ```text
 displaySize = geometry.rotated(by: video.rotate).displaySize(for: source.size)  // geometry = StreamSpec.geometry
-destination = letterbox(displaySize, in: outputSize)   // 保持比例、置中；尺寸四捨五入、原點捨去
-outputSize  = Presenter.target.size                    // view 的實體像素；drawable 隨 plan 改為此尺寸
+destination = letterbox(displaySize, in: outputSize)   // keeps the ratio, centered; size rounded, origin truncated
+outputSize  = Presenter.target.size                    // the view's pixels; the drawable takes this size with the plan
 ```
 
-### 視窗大小影響縮放的路線
+### How window size affects scaling
 
-drawable 尺寸只跟 plan 走（[ADR 18](../architecture.md#架構決策)）：view 改變大小只更新 `target`，`layer.drawableSize` 由 `Presenter.apply` 隨新 plan 設定，pipeline 只畫進尺寸與格式都符合 `plan.output` 的 drawable。
+The drawable's size follows the plan only ([ADR 18](../architecture.md#decisions)). Resizing the view updates just `target`. `Presenter.apply` sets `layer.drawableSize` with the new plan, and a pipeline draws only into a drawable of its plan's size and format.
 
 ```mermaid
 sequenceDiagram
@@ -734,51 +837,50 @@ sequenceDiagram
     participant R as RenderLoop (Flow.Render)
     participant G as GPU
 
-    W->>V: 視窗縮放／fit(video:)／全螢幕<br/>VideoHostView autoresizing → setFrameSize、layout
-    Note over V: 也會因 backing scale、換螢幕觸發
-    V->>V: geometryDidChange<br/>pixels = convertToBacking(bounds).rounded
+    W->>V: window resize, fit(video:), full screen<br/>-> setFrameSize, layout
+    Note over V: Also on a new backing scale or display
+    V->>V: geometryDidChange<br/>pixels = convertToBacking(bounds), rounded
     V->>P: viewGeometryDidChange(pixelSize, scale, screen)
-    P->>P: layer.contentsScale = scale<br/>update { target.size、refreshRateRange、headroom }（Mutex）
-    Note over V: 新 drawable 畫好前，Core Animation 以 resizeAspect 顯示上一幀
-    alt target 有變
+    P->>P: layer.contentsScale = scale<br/>updates target (size, refreshRateRange, headroom)
+    Note over V: Until a new drawable is drawn, Core Animation shows the last frame scaled to fit
+    alt target changed
         P->>B: displayTargetDidChange()
-        B->>S: Task @MainActor { recompile() }
-        opt FramePacing 算出的 FrameRateRange 與上次不同
-            S->>R: perform { setFrameRateRange(range) }
+        B->>S: Task @MainActor { recompile }
+        opt FramePacing gives another FrameRateRange
+            S->>R: setFrameRateRange(range)
         end
-        S->>S: DisplayCompiler.compile<br/>DisplayGraphInput.outputSize = target.size
-        S->>S: DisplayGraph.compile → letterbox → 新 destination
-        alt plan 與上次相同（例如只有刷新率變了）
-            S->>S: 不重建
-        else plan 不同
-            S->>S: Metal4DisplayConnection.makePipeline<br/>新 DisplayProgram(destination)，PSO 取快取
-            S->>P: apply(plan.output)：layer.drawableSize = output.size
-            S->>R: perform { setPipeline(new), requestRedraw() }
+        S->>S: DisplayGraph.compile -> letterbox -> new destination
+        alt same plan (such as only another refresh rate)
+            S->>S: rebuilds nothing
+        else another plan
+            S->>S: Metal4DisplayConnection.makePipeline<br/>pipeline states from the cache
+            S->>P: apply(plan.output): layer.drawableSize = output.size
+            S->>R: setPipeline(new), requestRedraw()
         end
     end
-    R->>R: 下一個 vsync（暫停中 requestRedraw 會重啟 vsync 並重畫當前幀）
-    R->>G: render：drawable 與 plan.output 相符才畫，否則 deferred、下個 vsync 再畫
+    R->>R: next vsync (requestRedraw restarts it while paused)
+    R->>G: render: draws only if the drawable matches plan.output, else deferred to the next vsync
 ```
 
-- **不拉伸**：`apply` 在 main thread、新 pipeline 經 `renderThread.perform` 交給 Render 執行緒，兩者之間舊 pipeline 可能拿到新尺寸或新格式的 drawable；它 skip 並回傳 `deferred`，不以舊 destination 畫入，多 pass plan 亦然。
-- **空檔**：視窗已改變大小、新 drawable 還沒上屏的一兩幀，Core Animation 把上一個 drawable 放進新的 bounds。`MetalVideoView` 設 `layerContentsPlacement = .scaleProportionallyToFit`（`contentsGravity` 為 `resizeAspect`），等比縮放、不變形：比例不變的縮放（`window.keep-aspect` 開啟時）結果正確；改變比例時最多差一兩幀的大小。
-- **暫停時**：vsync 已停，由 `requestRedraw` 重啟並以新 plan 重畫當前幀；`deferred` 留下 redraw，直到畫出為止。
-- **沒有 plan 時**（`target.size` 為 0）：`drawableSize` 維持上一個 plan 的，第一個 plan 之前為 0。
+- **No stretching**: `apply` runs on the main thread, and the new pipeline reaches the Render thread separately. In between, the old pipeline may get a drawable of the new size or format; it skips it and returns `deferred`.
+- **The gap**: for the frame or two before the new drawable is on screen, Core Animation fits the old one into the new bounds (`layerContentsPlacement = .scaleProportionallyToFit`). The picture is never distorted; if the ratio changed, its size is off for those frames.
+- **Paused**: `requestRedraw` restarts vsync and draws the current frame with the new plan.
+- **Before the first plan**, `drawableSize` is 0 or the view size that priming set (see [Threads and components](#threads-and-components)).
 
-`window.keep-aspect` 開啟時 `PlayerWindowController` 設 `contentAspectRatio` 鎖住比例；關閉（預設）或沒有影像（`video.display-size` 為 `nil`）時不鎖比例，視窗可為任意大小，影片置中並補黑邊。
+With `window.keep-aspect` on, `PlayerWindowController` locks the window to the video's ratio through `contentAspectRatio`. With it off (the default), or without video, the window can have any size, and the picture is centered with black bars.
 
-### 範例
+### Examples
 
-1920×1080 影片：
+A 1920x1080 video:
 
-| 情境 | drawable（`target.size`） | `destination` | 縮放 |
+| Case | Drawable (`target.size`) | `destination` | Scaling |
 | --- | --- | --- | --- |
-| 1280×720 pt 視窗，Retina 2x | 2560×1440 | (0, 0, 2560, 1440) | 放大 1.33x |
-| 3024×1964 全螢幕 | 3024×1964 | (0, 131, 3024, 1701) | 放大 1.575x，黑邊上 131、下 132 px |
-| 同上再 `video.rotate = 90` | 3024×1964 | (959, 0, 1105, 1964) | displaySize 變 1080×1920，放大 1.02x，黑邊左 959、右 960 px |
+| 1280x720 pt window, Retina 2x | 2560x1440 | (0, 0, 2560, 1440) | Up 1.33x |
+| 3024x1964 full screen | 3024x1964 | (0, 131, 3024, 1701) | Up 1.575x, black bars of 131 px above and 132 px below |
+| The same with `video.rotate = 90` | 3024x1964 | (959, 0, 1105, 1964) | `displaySize` becomes 1080x1920; up 1.02x, black bars of 959 px left and 960 px right |
 
-`video.rotate` 改變時重新發布 `video.display-size` 並 `recompileDisplay`；App 觀察 `video.display-size` 呼叫 `fit(video:)`：`window.keep-aspect` 開啟時視窗以動畫改為旋轉後的比例（全螢幕時只改鎖定的比例），關閉時視窗不變、只重算黑邊。
+Changing `video.rotate` publishes `video.display-size` again and recompiles. With `window.keep-aspect` on, the window animates to the rotated ratio (in full screen, only the locked ratio changes). With it off, the window stays and only the black bars change.
 
-### 不會影響縮放的變化
+### Changes that do not affect scaling
 
-- 只有刷新率改變（換螢幕）：`DisplayGraphInput` 不含刷新率，plan 相同，不重建 pipeline；`refreshRateRange` 變化只重新計算 `FrameRateRange`，有變才在 Flow.Render 重設。
+- **Refresh rate alone** (another display): it is not in `DisplayGraphInput`, so the plan is equal and no pipeline is rebuilt. Only the `FrameRateRange` is computed again, and set on `Flow.Render` if it changed.

@@ -4,7 +4,7 @@ import FlowMedia
 import FlowModuleAPI
 import libass
 
-/// libass glyph bitmaps → one premultiplied BGRA `OverlayFrame` (docs/architecture/subtitles.md#渲染).
+/// libass glyph bitmaps → one premultiplied BGRA `OverlayFrame` (docs/architecture/subtitles.md#rendering).
 ///
 /// The image spans the target's width and the images' rows, rounded up to an eighth of the target height, so a few
 /// sizes recur and each comes from its own `CVPixelBufferPool`; the overlay queue then holds bands instead of whole

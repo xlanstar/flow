@@ -1,110 +1,110 @@
-# Conformance 規格
+# Conformance spec
 
-各語言的標準範例模組：`Modules/External/TestModules` 的 `SyntheticModule.c`（節點在 `SyntheticNode.m`）、`SDKModule.swift`（節點在 `SDKNodes.swift`）、`Packages/ModuleSDK/Tests/FlowModuleSDKTests/SampleModule.swift`（節點在 `SampleNodes.swift`），與 `SDK/rust/example`（Rust SDK，節點在 `nodes.rs`）。以下定義的輸入，各範例的行為只因 capability（建置時的 `uses` 與 Flow 提供的）而異；範例可另做此處未定義的事（其他 URL、codec、packet 首位元組、編譯選項、會被拒的註冊）以測 ABI 邊界，但不改變此處定義的結果。`scenarios/` 中標 `"spec": true` 的情境以 `flow-module test --spec` 經 Flow 的載入器檢查 dylib 範例；其餘為任何模組皆應通過的通用情境。
+The standard example module of each language: `SyntheticModule.c` (its nodes in `SyntheticNode.m`) and `SDKModule.swift` (nodes in `SDKNodes.swift`) in `Modules/External/TestModules`, `Packages/ModuleSDK/Tests/FlowModuleSDKTests/SampleModule.swift` (nodes in `SampleNodes.swift`), and `SDK/rust/example` (the Rust SDK; nodes in `nodes.rs`). For the inputs defined below, the examples may differ only by capability: the `uses` they are built with, and what Flow offers. An example may also do things not defined here (other URLs, codecs, first packet bytes, build options, registrations that are refused) to test the edges of the ABI, but must not change a result defined here. `flow-module test --spec` runs the scenarios in `scenarios/` marked `"spec": true` against the dylib examples through Flow's loader; the others are general scenarios that every module must pass.
 
-## 模組
+## Modules
 
-| 項目 | 值 |
+| Item | Value |
 | --- | --- |
-| id | 各範例自訂（`com.example.synthetic`、`com.example.sdk`、`com.example.sample`、`com.example.rust`）；元件 id 與 Property 名稱為此字面值加 `.<名稱>`，不取自 `module_id`，故改 manifest 的 id 即測前綴規則 |
-| `uses` | 建置時的元件與 Property 的 capability，及 `x-unknown-to-flow` |
-| 入口 | Flow 缺 `media.demuxer` 時回 `FLOW_ERROR_INCOMPATIBLE`「Flow lacks media.demuxer」 |
-| `activate` | log「synthetic module activated」（default），依序註冊下表的元件、Property 與節點類型；被拒的 factory、節點類型與節點由模組保留並釋放 |
+| id | Each example's own (`com.example.synthetic`, `com.example.sdk`, `com.example.sample`, `com.example.rust`). Component ids and Property names are this literal plus `.<name>`, not taken from `module_id`, so changing the manifest's id tests the prefix rule |
+| `uses` | The capabilities of the components and Property it is built with, and `x-unknown-to-flow` |
+| Entry point | Returns `FLOW_ERROR_INCOMPATIBLE`, "Flow lacks media.demuxer", where Flow lacks `media.demuxer` |
+| `activate` | Logs "synthetic module activated" (default level), then registers the components, Property, and node types below in order. The module keeps and releases each factory, node type, and node that is refused |
 
-| 名稱 | 元件 |
+| Name | Component |
 | --- | --- |
-| `source` | media source，scheme `test`、`TEST2` |
-| `demuxer` | demuxer |
-| `video`、`audio`、`subtitle` | 影像、音訊、字幕 decoder |
-| `strength` | Property（`vocabulary.property`）：double，預設 40，0–100，可保存，summary「Strength of the example's nodes, 0 ... 100 (clamped).」 |
-| `inversion` | 節點類型（`node.type`），見[節點](#節點) |
-| `frame-inversion` | Frame Graph 的節點類型（`node.type`、`frame.node`），見[節點](#節點) |
-| `invert`、`probe`、`sampler`、`broken` | Display Graph 節點（`metal4`；`sampler` 為 sampler，`display.sampler.metal4`） |
+| `source` | Media source, schemes `test` and `TEST2` |
+| `demuxer` | Demuxer |
+| `video`, `audio`, `subtitle` | Video, audio, and subtitle decoders |
+| `strength` | Property (`vocabulary.property`): double, default 40, 0 to 100, savable, summary "Strength of the example's nodes, 0 ... 100 (clamped)." |
+| `inversion` | Node type (`node.type`), see [Nodes](#nodes) |
+| `frame-inversion` | Frame Graph node type (`node.type`, `frame.node`), see [Nodes](#nodes) |
+| `invert`, `probe`, `sampler`, `broken` | Display Graph nodes (`metal4`; `sampler` is a sampler, `display.sampler.metal4`) |
 
-## 媒體
+## Media
 
-| URL | 內容 |
+| URL | Content |
 | --- | --- |
-| `test://media` | `FLOWTEST` 加每軌 packet 數 4，共 9 bytes |
-| `test://long` | 每軌 25 個 packet |
-| `test://static` | 每軌 255 個 packet，共用同一 buffer 與 `FlowRef`；只定義 demux，不定義解碼結果 |
-| `test://broken` | 第 3 次讀 packet 失敗「broken stream」 |
-| `test://opener` | demuxer 經 opener 開 `test://media`（讀到 header 計 `opened`）與 `test://fail`（計 `open_failed`，訊息存 `open_failure`） |
-| `test://fail` | 開啟失敗「cannot open test://fail」 |
-| `test://other` | `NOTFLOW!` 加 4：probe 為 unsupported，make 失敗「not synthetic media」 |
+| `test://media` | `FLOWTEST` and the number of packets per track, 4: 9 bytes in all |
+| `test://long` | 25 packets per track |
+| `test://static` | 255 packets per track, which share one buffer and `FlowRef`. Only demuxing is defined, not what decoding gives |
+| `test://broken` | The 3rd packet read fails with "broken stream" |
+| `test://opener` | The demuxer opens `test://media` (counts `opened` once it read the header) and `test://fail` (counts `open_failed`, keeps the message as `open_failure`) through the opener |
+| `test://fail` | Opening fails with "cannot open test://fail" |
+| `test://other` | `NOTFLOW!` and 4: `probe` returns unsupported, `make` fails with "not synthetic media" |
 
-- **來源**：可 seek，長 9；取消後讀取失敗「cancelled」，負的 offset 失敗「negative offset」。
-- **軌**：皆長 1 秒；附件 `font.ttf`（`font/ttf`，`ttf`）。ASS header 為 `[Script Info]\nScriptType: v4.00+\n`。
+- **Source**: seekable, length 9. After a cancel, reading fails with "cancelled"; a negative offset fails with "negative offset".
+- **Tracks**: each 1 second long. The attachment is `font.ttf` (`font/ttf`, content `ttf`). The ASS header is `[Script Info]\nScriptType: v4.00+\n`.
 
-| 軌 | 格式 |
+| Track | Format |
 | --- | --- |
-| 0 | `flowtest`，tag `ftst`，profile 1，8-bit 4:2:0，64×48，H.273 9／16／9，full range，色度位置 2，HDR（primaries 0.708 0.292、0.170 0.797、0.131 0.046、0.3127 0.3290，0.005–1000 nits，MaxCLL 1000，MaxFALL 400），旋轉 90、鏡像、PAR 4:3，25 fps，reorder 1，extradata `1 2 3 4`；預設軌，`en`，「Synthetic」 |
-| 1 | `flowtest-pcm`，48 kHz，2 聲道，mask 3，block align 8，extradata `1 2 3 4` |
-| 2 | `flowtest-ass`，640×480，extradata 為 ASS header |
+| 0 | `flowtest`, tag `ftst`, profile 1, 8-bit 4:2:0, 64x48, H.273 9/16/9, full range, chroma location 2, HDR (primaries 0.708 0.292, 0.170 0.797, 0.131 0.046, 0.3127 0.3290; 0.005 to 1000 nits; MaxCLL 1000; MaxFALL 400), rotation 90, mirrored, PAR 4:3, 25 fps, reorder depth 1, extradata `1 2 3 4`; default track, `en`, "Synthetic" |
+| 1 | `flowtest-pcm`, 48 kHz, 2 channels, mask 3, block align 8, extradata `1 2 3 4` |
+| 2 | `flowtest-ass`, 640x480, extradata is the ASS header |
 
-- **Packet**：依序輪流 0、1、2 軌，略過未啟用者；某軌第 i 個為 `i track 0 0` 加 8 bytes padding，pts＝dts＝i／25 秒，長 1／25 秒，keyframe，音訊第一個 trim 2；owner 釋放計 `packet_release`。seek 到各軌第 ⌊t × 25⌋ 個，超過 packet 數失敗「seek past the end」。
-- **Decoder**：packet 首位元組 `E` 皆失敗「corrupt packet」；`N`、`P` 保留給延伸。
+- **Packets**: in turn from tracks 0, 1, and 2, skipping tracks not enabled. Packet `i` of a track is `i track 0 0` and 8 bytes of padding, pts = dts = i/25 s, duration 1/25 s, a keyframe; the first audio packet has a start trim of 2. Releasing the owner counts `packet_release`. Seeking to `t` goes to packet floor(t * 25) of each track, and fails with "seek past the end" if that exceeds the number of packets.
+- **Decoders**: a packet whose first byte is `E` fails with "corrupt packet" in each. For the video decoder, `N`, `P`, `F`, `W`, and `M` are reserved for extensions.
 
-| Decoder | 行為 |
+| Decoder | Behavior |
 | --- | --- |
-| `video` | 支援 `flowtest`、`flowtest-bad`，否則「only flowtest」；`accepting` 無 NV12 時不支援、make 失敗，皆「NV12 is not accepted」。輸出 NV12（`flowtest-bad` 為 BGRA，Flow 拒絕），native，delay 1。`R` 失敗 `FLOW_ERROR_RESET_REQUIRED`「lost the session」；discardable 不輸出；`N`、`P` 以外為格式大小的 IOSurface NV12，plane 0 首位元組為 packet 的首位元組，保留到下一個 packet 或 drain 才推出（期間 retain owner），帶 packet 的 pts、長度與 generation，H.273 9／16／9、full range、色度位置 2、旋轉 90、鏡像、PAR 4:3；flush 丟棄 |
-| `audio` | 支援 `flowtest-pcm`，否則「only flowtest-pcm」；輸出 1–8 聲道，否則「1 to 8 channels」；每 packet（4 − trim）幀、值為首位元組／255，帶 pts；drain 寫一幀 0、無 pts；passthrough：`eac3` 為 192 kHz 2 聲道 `eac3`，其餘無 |
-| `subtitle` | 支援 `flowtest-ass`（ASS，附 header）與 `flowtest-bitmap`（點陣），否則「only flowtest-ass and flowtest-bitmap」；ASS 事件帶 pts、長度，行為「0,0,Default,,0,0,0,,Synthetic」；點陣事件帶 pts、無長度，畫布 640×480，一個 (10, 20) 2×2、stride 8 的矩形，像素 `255 255 255 255 0 0 0 255` 與 `0 0 0 255 255 255 255 255` |
+| `video` | Supports `flowtest` and `flowtest-bad`, else "only flowtest". Without NV12 in `accepting`, it supports nothing and `make` fails, both with "NV12 is not accepted". Outputs NV12 (BGRA for `flowtest-bad`, which Flow refuses), native, delay 1. `R` fails with `FLOW_ERROR_RESET_REQUIRED`, "lost the session". A discardable packet gives no output. Any other packet, except the reserved first bytes, gives an IOSurface-backed NV12 frame of the format's size, whose plane 0 starts with the packet's first byte. The decoder holds the frame until the next packet or drain, and retains the packet's owner meanwhile. The frame has the packet's pts, duration, and generation, H.273 9/16/9, full range, chroma location 2, rotation 90, mirrored, and PAR 4:3. A flush drops it |
+| `audio` | Supports `flowtest-pcm`, else "only flowtest-pcm". Outputs 1 to 8 channels, else "1 to 8 channels". Each packet gives (4 - trim) frames of the value first byte / 255, with its pts. Drain writes one frame of 0 without a pts. Passthrough: 192 kHz, 2 channels, `eac3` for `eac3`; none for others |
+| `subtitle` | Supports `flowtest-ass` (ASS, with the header) and `flowtest-bitmap` (bitmap), else "only flowtest-ass and flowtest-bitmap". An ASS event has the pts and duration, and the line "0,0,Default,,0,0,0,,Synthetic". A bitmap event has the pts and no duration, a 640x480 canvas, and one 2x2 rectangle at (10, 20) with stride 8 and the pixels `255 255 255 255 0 0 0 255` and `0 0 0 255 255 255 255 255` |
 
-## 節點
+## Nodes
 
-| 節點 | descriptor | 行為 |
+| Node | Descriptor | Behavior |
 | --- | --- | --- |
-| `invert` | `{"hook": "main", "isPointwise": true}` | configure：resources 沒有 `Invert.metallib` 時失敗「no Invert.metallib」，否則輸出同輸入；prepare：以其 `flow_invert`（同 `Modules/Metal/Shaders/Invert.metal`）建 pipeline，之後換 device 失敗「made for another device」；encode：一次 dispatch，dylib 範例不配置 |
-| `probe` | `{"hook": "scaled", "readsInput": false, "colorSpace": "linearRGB", "qualityLevels": 2, "properties": ["com.example.strength"], "bindings": ["MAIN", "NATIVE"], "savedTexture": "PROBE"}` | configure：輸出 2W×H、`rgba16Float`、offset (0.25, −0.5)，scratch 為 W/4×H/4 `r16Float` 與 W×H `rgba32Float`；prepare：建 residency set；encode：把 `FlowFrameInfo` 寫進 uniforms，記錄 pass，不呼叫 Metal，dylib 範例不配置 |
-| `sampler` | `{"hook": "scaled", "isSampler": true}` | configure 同 `invert`；prepare：交出 `Invert.metallib` 的 `flow_invert_sample`（同 `Modules/External/TestModules/InvertSample.metal`），之後換 device 失敗「made for another device」；encode：uniforms 開頭寫 float4 (1, 1, 1, 1)，dylib 範例不配置 |
-| `broken` | `{"hook": "main"}` | configure：輸出同輸入；prepare 失敗「broken on purpose」 |
+| `invert` | `{"hook": "main", "isPointwise": true}` | configure: fails with "no Invert.metallib" if the resources lack `Invert.metallib`, else the output equals the input. prepare: builds a pipeline of its `flow_invert` (as in `Modules/Metal/Shaders/Invert.metal`); another device afterwards fails with "made for another device". encode: one dispatch; the dylib examples do not allocate |
+| `probe` | `{"hook": "scaled", "readsInput": false, "colorSpace": "linearRGB", "qualityLevels": 2, "properties": ["com.example.strength"], "bindings": ["MAIN", "NATIVE"], "savedTexture": "PROBE"}` | configure: the output is 2W x H, `rgba16Float`, offset (0.25, -0.5); the scratch textures are W/4 x H/4 `r16Float` and W x H `rgba32Float`. prepare: makes a residency set. encode: writes `FlowFrameInfo` into the uniforms and records the pass, without calling Metal; the dylib examples do not allocate |
+| `sampler` | `{"hook": "scaled", "isSampler": true}` | configure: as `invert`. prepare: returns `flow_invert_sample` of `Invert.metallib` (as in `Modules/External/TestModules/InvertSample.metal`); another device afterwards fails with "made for another device". encode: writes float4 (1, 1, 1, 1) at the start of the uniforms; the dylib examples do not allocate |
+| `broken` | `{"hook": "main"}` | configure: the output equals the input. prepare: fails with "broken on purpose" |
 
-`configure` 失敗表示節點不在這個 plan 內，不是錯誤：通用情境 `nodes` 仍 `prepare` 它，`encode` 不執行它；回傳 ABI 以外的值，或 Flow 會因而略過節點的輸出（通道，或 `scale` 起的尺寸與 offset）才不通過。`nodes` 給 `configure` 的 `bindings` 皆與輸入同規格，並以節點類型的每種選項（choice 與布林參數的組合）`make`，預設值以外的組合可失敗。
+A failing `configure` means the node is not in this plan; it is not an error. The general scenario `nodes` still prepares such a node, and `encode` does not run it. A scenario fails only if `configure` returns a value outside the ABI, or an output for which Flow would leave the node out (its channels, or from `scale` on its size or offset). `nodes` gives `configure` bindings that all have the input's spec, and runs `make` with every option of a Display Graph node type (the combinations of its choice and boolean parameters; over 64, each value once); combinations other than the defaults may fail.
 
-節點類型 `inversion`：title「Inversion」，Display，參數 `passes`（integer，1–3，預設 1）與 `label`（choice `a`、`b`，預設 `a`）；`make` 交出 `passes` 個同 `invert` 的節點（id `<id>.inversion`），`update` 在節點數等於新的 `passes` 時沿用。
+Node type `inversion`: title "Inversion", Display, parameters `passes` (integer, 1 to 3, default 1) and `label` (choice of `a` and `b`, default `a`). `make` adds `passes` nodes like `invert` (id `<id>.inversion`). `update` keeps the nodes if their number equals the new `passes`.
 
-節點類型 `frame-inversion`：title「Frame Inversion」，Frame，無參數；`make` 交出一個 Frame Graph 節點 `<id>.frame-invert`（`frame.node.metal4`）：排列依序為 NV12、P010；prepare：以 `flow_invert` 建 pipeline（同 `invert`，換 device 失敗），輸出同輸入；encode：每個平面一次 dispatch。
+Node type `frame-inversion`: title "Frame Inversion", Frame, no parameters. `make` adds one Frame Graph node `<id>.frame-invert` (`frame.node.metal4`), which reads the layouts NV12 and P010, in that order. prepare: builds a pipeline of `flow_invert` (as `invert`, failing for another device); the output equals the input. encode: one dispatch per plane.
 
-## 觀測
+## Observations
 
-dylib 範例匯出下列 C 函式；`SampleModule` 在 `TestHost` 內執行，改以 info log 記錄測試所需者（計數為名稱，值與文字為「名稱 值」）。
+The dylib examples export the C functions below. `SampleModule` runs inside `TestHost` and instead logs at the info level what the tests need: a count as its name, a value or text as "name value".
 
-| 函式 | 回傳 |
+| Function | Returns |
 | --- | --- |
-| `int64_t flow_test_counter(const char *name)` | 計數或值，未記錄者為 0 |
-| `const char *flow_test_text(const char *name)` | 文字，未記錄者為空字串 |
-| `int32_t flow_test_register_again(void)` | 經最後一次 activate 的 registry 註冊 demuxer `<id>.late` 的結果 |
-| `int32_t flow_test_register_node_again(void)` | 同上，註冊 probe 為 `<id>.late` |
+| `int64_t flow_test_counter(const char *name)` | A count or value; 0 if not recorded |
+| `const char *flow_test_text(const char *name)` | A text; empty if not recorded |
+| `int32_t flow_test_register_again(void)` | The result of registering the demuxer `<id>.late` through the registry of the last activation |
+| `int32_t flow_test_register_node_again(void)` | The same for registering the probe as `<id>.late` |
 
-| 計數 | 意義 |
+| Counter | Meaning |
 | --- | --- |
-| `entry`、`activate`、`deactivate` | 呼叫次數 |
-| `host_capabilities` | Flow 的 capability 數 |
-| `register_<名稱>` | 該元件、Property 或節點類型註冊的結果（`FLOW_OK` 或錯誤碼） |
-| `factory_destroy`、`source_destroy`、`demuxer_destroy`、`video_destroy`、`audio_destroy`、`subtitle_destroy`、`node_destroy`（含 Frame Graph 節點）、`inversion_destroy`、`frame_inversion_destroy`、`module_destroy` | destroy 次數 |
-| `node_destroy_off_main` | 不在主執行緒的節點 destroy |
-| `used_after_destroy` | `FlowModule.destroy` 之後的呼叫（含再次 destroy） |
-| `packet_release`、`source_cancel`、`demuxer_cancel`、`enabled_tracks`、`video_flush`、`background` | 次數（`background` 為背景 make） |
-| `held_frames` | 最後一次 video make 的 `held_frames` |
-| `opened`、`open_failed` | 見 `test://opener` |
-| `invert_prepare`、`invert_encode`、`sampler_prepare`、`sampler_encode`、`broken_prepare`、`probe_configure`、`probe_prepare`、`probe_encode`、`inversion_make`、`inversion_update`、`frame_inversion_make`、`frame_invert_prepare`、`frame_invert_encode` | 呼叫次數 |
-| `inversion_passes` | 最後一次 `make` 的 `passes` |
-| `probe_quality` | 最後的 `set_quality` |
-| `probe_spec_width`、`probe_spec_height`、`probe_spec_format`、`probe_spec_offset_y` | 最後一次 configure 的輸入（format 為 `FLOW_TEXTURE_FORMAT_*`） |
-| `probe_textures` | 最後一次 encode 的紋理皆非 NULL 為 1 |
-| `probe_bindings`、`probe_binding_offset_y`、`probe_binding_multiplier` | binding 數，第 2 個 binding 的 offset y 與 multiplier |
-| `probe_input_offset_x`、`probe_input_multiplier`、`probe_headroom` | 輸入的 offset x、multiplier 與 headroom |
-| `probe_uniforms`、`probe_frame_info_length` | uniforms 與 `FlowFrameInfo` 的長度 |
-| `probe_frame` | 寫進 uniforms 的 `FlowFrameInfo.frame` |
-| `probe_scratch` | scratch 數 × 1000 加最後一個的寬 |
+| `entry`, `activate`, `deactivate` | Calls |
+| `host_capabilities` | Number of Flow's capabilities |
+| `register_<name>` | The result of registering that component, Property, or node type (`FLOW_OK` or an error code), with `-` in the name written as `_` |
+| `factory_destroy`, `source_destroy`, `demuxer_destroy`, `video_destroy`, `audio_destroy`, `subtitle_destroy`, `node_destroy` (Frame Graph nodes too), `inversion_destroy`, `frame_inversion_destroy`, `module_destroy` | Destroys |
+| `node_destroy_off_main` | Node destroys off the main thread |
+| `used_after_destroy` | Calls after `FlowModule.destroy`, including a second destroy |
+| `packet_release`, `source_cancel`, `demuxer_cancel`, `enabled_tracks`, `video_flush`, `background` | Times each happened (`background`: a background `make`) |
+| `held_frames` | `held_frames` of the last video `make` |
+| `opened`, `open_failed` | See `test://opener` |
+| `invert_prepare`, `invert_encode`, `sampler_prepare`, `sampler_encode`, `broken_prepare`, `probe_configure`, `probe_prepare`, `probe_encode`, `inversion_make`, `inversion_update`, `frame_inversion_make`, `frame_invert_prepare`, `frame_invert_encode` | Calls |
+| `inversion_passes` | `passes` of the last `make` |
+| `probe_quality` | The last `set_quality` |
+| `probe_spec_width`, `probe_spec_height`, `probe_spec_format`, `probe_spec_offset_y` | The input of the last configure (the format as `FLOW_TEXTURE_FORMAT_*`) |
+| `probe_textures` | 1 if no texture of the last encode was NULL |
+| `probe_bindings`, `probe_binding_offset_y`, `probe_binding_multiplier` | Number of bindings; offset y and multiplier of the 2nd |
+| `probe_input_offset_x`, `probe_input_multiplier`, `probe_headroom` | Offset x and multiplier of the input, and the headroom |
+| `probe_uniforms`, `probe_frame_info_length` | Lengths of the uniforms and of `FlowFrameInfo` |
+| `probe_frame` | `FlowFrameInfo.frame` as written into the uniforms |
+| `probe_scratch` | Number of scratch textures * 1000 plus the width of the last |
 
-小數 × 1000 四捨五入。
+Fractions are multiplied by 1000 and rounded.
 
-| 文字 | 意義 |
+| Text | Meaning |
 | --- | --- |
 | `module_id` | `FlowHost.module_id` |
-| `storage`、`library` | `storage_directory`、`resources_directory` 下的 `Invert.metallib`；失敗時為空 |
-| `register_failure` | 最後一次失敗的註冊的訊息 |
-| `open_failure` | 見 `test://opener` |
-| `probe_context` | 最後一次 configure 的 context：不解析 JSON 的範例為原文，其餘為讀出的值 |
+| `storage`, `library` | `storage_directory`, and `Invert.metallib` in `resources_directory`; empty if that failed |
+| `register_failure` | The message of the last registration that failed |
+| `open_failure` | See `test://opener` |
+| `probe_context` | The context of the last configure: as received in examples that do not parse JSON, else the values read |

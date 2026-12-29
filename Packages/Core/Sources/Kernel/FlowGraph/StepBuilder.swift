@@ -5,7 +5,7 @@ import FlowModuleAPI
 /// marker at each hook the picture reaches that names it (`Hook.namesPicture`), and after each hook the nodes
 /// `scheduler` binds there, each reading `spec`.
 struct StepBuilder {
-    /// A picture of the texture namespace (docs/architecture/rendering.md#紋理表): a plane, or the picture as a hook or a
+    /// A picture of the texture namespace (docs/architecture/rendering.md#texture-table): a plane, or the picture as a hook or a
     /// saving node left it.
     typealias Picture = NodeScheduler.BindableTexture
 

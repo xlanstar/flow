@@ -2,7 +2,7 @@
 import FlowMedia
 import Testing
 
-/// docs/architecture/subtitles.md#軌道選擇: the track a load plays by the preferred languages, then the default flag.
+/// docs/architecture/subtitles.md#track-selection: the track a load plays by the preferred languages, then the default flag.
 struct SubtitleLanguageTests {
     static func tracks(_ languages: [String?], default flagged: Int? = nil, titles: [String?] = []) -> [Track] {
         languages.enumerated().map { index, language in

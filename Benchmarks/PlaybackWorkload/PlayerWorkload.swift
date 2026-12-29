@@ -46,7 +46,7 @@ struct StartupTimes {
     var restarted: UInt64
 }
 
-/// The shipped player (`FlowComposition`) presenting offscreen through `OffscreenPresenter` (docs/benchmark.md#原則, docs/benchmark.md#基礎設施).
+/// The shipped player (`FlowComposition`) presenting offscreen through `OffscreenPresenter` (docs/benchmark.md#principles, docs/benchmark.md#infrastructure).
 ///
 /// Call order per run: `prepare()`, `run(for:)` for warmup, operations, the measured window, `finish()`; consecutive
 /// calls continue the same session. The main actor runs the player's control plane.

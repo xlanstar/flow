@@ -5,66 +5,75 @@ description: Flow's release policy and workflow, covering SemVer, main and relea
 
 # Release
 
-需求見 `docs/requirements.md` PLAT-05；決策見 `docs/architecture.md#架構決策` ADR 14；授權履行見 `THIRD_PARTY_NOTICES.md`。
+Requirement: PLAT-05 in `docs/requirements.md`. Decision: ADR 14 in `docs/architecture.md#decisions`. License obligations: `THIRD_PARTY_NOTICES.md`.
 
-- GitHub Release 附 `Flow-<version>.dmg` 與模組作者的工具 `flow-module-<version>.zip`（同版本）；Homebrew Cask `flow` 與 formula `flow-module` 在 [`xlanstar/homebrew-tap`](https://github.com/xlanstar/homebrew-tap)（`brew install --cask xlanstar/tap/flow`、`brew install xlanstar/tap/flow-module`）。不上架 Mac App Store、不啟用 App Sandbox。
-- 模組 SDK（`Packages/ModuleSDK`）不隨 Flow 發行：`main` 上變更時由 CI 同步到 [`xlanstar/flow-module-sdk`](https://github.com/xlanstar/flow-module-sdk)，以 `VERSION` 打 tag（[`references/ci.md`](references/ci.md) §4）。Rust SDK（`SDK/rust`）亦然：`main` 上變更時由 CI 以 `SDK/rust/VERSION` 發布到 crates.io（§5）。
-- 本機只打版本 tag；建置、簽章、notarization、上傳與網站部署由 CI 執行。
+- A GitHub Release carries `Flow-<version>.dmg` and the module authors' tools `flow-module-<version>.zip`, both with the same version. The Homebrew Cask `flow` and the formula `flow-module` are in [`xlanstar/homebrew-tap`](https://github.com/xlanstar/homebrew-tap) (`brew install --cask xlanstar/tap/flow`, `brew install xlanstar/tap/flow-module`). No Mac App Store, no App Sandbox.
+- The module SDKs are released apart from Flow, by CI, when they change on `main`:
+  - Swift (`Packages/ModuleSDK`): mirrored to [`xlanstar/flow-module-sdk`](https://github.com/xlanstar/flow-module-sdk) and tagged with its `VERSION` ([`references/ci.md`](references/ci.md) §4)
+  - Rust (`SDK/rust`): published to crates.io at `SDK/rust/VERSION` (§5)
+- Locally you only create the version tag. CI builds, signs, notarizes, uploads, and deploys the website.
 
-參考文件：
+References:
 
-- [`references/ci.md`](references/ci.md)：CI 流程、secrets、Homebrew Cask 與 formula、模組 SDK 同步、網站部署
-- [`references/signing.md`](references/signing.md)：簽章、本機建置與產物
+- [`references/ci.md`](references/ci.md): CI steps, secrets, Homebrew Cask and formula, module SDKs, website deploy
+- [`references/signing.md`](references/signing.md): signing, local build, and its output
 
-## 1. 版本
+## 1. Versions
 
-SemVer `MAJOR.MINOR.PATCH`，tag 為 `v<version>`：
+SemVer `MAJOR.MINOR.PATCH`, tagged `v<version>`:
 
-- **major**：不相容變更，如移除功能、設定或資料無法沿用、提高最低系統版本
-- **minor**：新功能；1.0 前可含不相容變更
-- **patch**：只含修正，不加功能
+- **major**: incompatible changes, such as a removed feature, settings or data that no longer carry over, or a higher minimum macOS
+- **minor**: new features; before 1.0 it may include incompatible changes
+- **patch**: fixes only, no features
 
-分支：
+Branches:
 
-- **`main`**：開發；發 major、minor
-- **`release/X.Y`**：維護 X.Y 系列；發 patch。首次需要 patch 時才從 `vX.Y.0` 建立
+- **`main`**: development; major and minor releases
+- **`release/X.Y`**: maintains X.Y; patch releases. Create it from `vX.Y.0` when the first patch is needed
 
-- 版本號只存在 `project.yml` 的 `MARKETING_VERSION`，代表此分支最近一次發行的版本，只由 `scripts/release.sh` 修改。
-- `CFBundleVersion` 等於版本號，build 號依 SemVer 排序，backport 的 `1.2.1` 小於 `1.3.0`。
-- Patch 不從 `main` 發，因為 `main` 可能含未發行的功能。最新系列的修正也走 `release/X.Y`。
-- 修正先合進 `main`，再以 `cherry-pick -x` 帶到各 `release/X.Y`。`main` 已無對應程式碼時，才直接 commit 到 release 分支。
+Rules:
 
-## 2. 發行
+- The version is only in `MARKETING_VERSION` in `project.yml`: the last release on that branch. Only `scripts/release.sh` changes it.
+- `CFBundleVersion` equals the version, so builds sort by SemVer: a backported `1.2.1` stays below `1.3.0`.
+- Never cut a patch from `main`, which may hold unreleased features. Fixes to the latest series also go through `release/X.Y`.
+- Merge a fix to `main` first, then `cherry-pick -x` it to each `release/X.Y`. Commit directly to a release branch only when `main` no longer has the code.
+
+## 2. Release
+
+Before every release, on the gate machine:
+
+1. Major and minor only: run `scripts/bench.sh compete --record`, and commit `Benchmarks/History/Compete/` and `docs/compete.md` on their own (`docs/benchmark.md#comparison-with-other-players`).
+2. Record this version with `scripts/bench.sh baseline` and commit `History/` on its own, so the latest `History/` record at each tag is that version.
+3. Review how `totalBytes` changed since the previous version (`docs/benchmark.md#abstraction-tax`). `git log` must list only `History/` and release commits; otherwise the previous record is older than its tag and the difference includes earlier changes:
 
 ```sh
-# major／minor
+git show v<previous>:Benchmarks/History/m4-max.jsonl | jq -sc 'max_by(.date)' > tmp/previous-release.json
+git log --oneline "$(jq -r .commit tmp/previous-release.json)..v<previous>"
+scripts/bench.sh size
+scripts/bench.sh compare --against tmp/previous-release.json size
+```
+
+Then cut the release:
+
+```sh
+# major or minor
 git switch main
-scripts/release.sh minor          # 或 major；無參數時印出目前版本
+scripts/release.sh minor          # or major; without an argument it prints the current version
 git push origin main v<version>
 
-# patch（含 backport 到舊系列）
+# patch, including backports to an older series
 git switch release/1.2 2>/dev/null || git switch -c release/1.2 v1.2.0
 git cherry-pick -x <commit>...
 scripts/release.sh patch
 git push origin release/1.2 v<version>
 ```
 
-Major、minor 執行 `scripts/release.sh` 前，先在 gate 機器跑 `scripts/bench.sh compete --record`，把 `Benchmarks/History/Compete/` 與 `docs/compete.md` 獨立 commit（`docs/benchmark.md#競品比較`）。
-
-每次發行前在 gate 機器以 `scripts/bench.sh baseline` 記錄此版，`History/` 獨立 commit，使每個 tag 上最新的 `History/` 紀錄即該版。再 review `totalBytes` 與前一版的差異（`docs/benchmark.md#抽象化稅`）；`git log` 須只列出 `History/` 與 release 的 commit，否則前一版的紀錄較舊，差異含更早的變更：
-
-```sh
-git show v<前一版>:Benchmarks/History/m4-max.jsonl | jq -sc 'max_by(.date)' > tmp/previous-release.json
-git log --oneline "$(jq -r .commit tmp/previous-release.json)..v<前一版>"
-scripts/bench.sh size
-scripts/bench.sh compare --against tmp/previous-release.json size
-```
-
-`scripts/release.sh` 檢查分支與工作區、修改 `MARKETING_VERSION`、更新 `CHANGELOG.md`、commit `chore(release): v<version>`、建立 tag；不會 push。Push 前先向使用者確認。
+`scripts/release.sh` checks the branch and that the working tree is clean, sets `MARKETING_VERSION`, updates `CHANGELOG.md`, commits `chore(release): v<version>`, and creates the annotated tag. It does not push. Ask the user before pushing: the tag starts the release.
 
 ## 3. CHANGELOG
 
-- 使用者可見的變更與程式碼在同一個 commit 記到 `CHANGELOG.md` 的 `## [Unreleased]`，放在對應的 `###` 段落。
-- `scripts/release.sh` 把條目搬到 `## [<version>] - <date>` 並省略空段落；`[Unreleased]` 保留空的 `###` 標題。沒有條目時拒絕發行。
-- 該版本段落即 GitHub Release 的內容。
-- Backport 時條目隨 cherry-pick 帶到 release 分支的 `[Unreleased]`；衝突時保留條目。`main` 不含舊系列的 patch 段落，該修正列在 `main` 的下一版。
+- Changelog entries are written in English.
+- Record a user-visible change in the same commit as the code, under `## [Unreleased]` in `CHANGELOG.md`, in the matching section: `### Added`, `### Improvement`, or `### Fixed`.
+- `scripts/release.sh` moves the entries to `## [<version>] - <date>`, leaves out empty sections, and keeps the empty `###` headings under `[Unreleased]`. It refuses to release without entries.
+- `scripts/release.sh` and `release.yml` parse these headings, so keep their exact form. The version's section becomes the text of the GitHub Release.
+- In a backport, the entry comes with the cherry-pick into `[Unreleased]` of the release branch; keep it when resolving conflicts. `main` has no sections for patches of older series: the fix is listed in `main`'s next version.

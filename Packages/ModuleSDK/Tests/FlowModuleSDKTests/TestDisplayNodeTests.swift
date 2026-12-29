@@ -4,7 +4,7 @@ import Metal
 import Synchronization
 import Testing
 
-/// What `TestDisplayNode` gives a node at its hook, and what it refuses (docs/module-sdk.md#測試).
+/// What `TestDisplayNode` gives a node at its hook, and what it refuses (docs/module-sdk.md#testing).
 @MainActor
 struct TestDisplayNodeTests {
     let host: TestHost

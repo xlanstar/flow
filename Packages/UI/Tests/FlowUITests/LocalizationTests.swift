@@ -12,10 +12,10 @@ enum Localization {
 }
 
 struct LocalizationTests {
-    /// The languages besides English (docs/architecture/player-api.md#本地化).
+    /// The languages besides English (docs/architecture/player-api.md#localization).
     static let languages = ["de", "es", "fr", "ja", "ko", "zh-Hans", "zh-Hant"]
 
-    /// Every string in FlowUI's catalog is translated into every language (docs/architecture/player-api.md#本地化).
+    /// Every string in FlowUI's catalog is translated into every language (docs/architecture/player-api.md#localization).
     @Test(arguments: languages) func catalogIsTranslated(language: String) throws {
         let url = URL(filePath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Sources/FlowUI/Localizable.xcstrings").standardized

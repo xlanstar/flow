@@ -1,7 +1,7 @@
 import FlowMedia
 public import FlowModuleAPI
 
-/// Holds back the frames before the seek's landing (`SeekLanding`: exact seek and docs/architecture/engine.md#逐幀) and
+/// Holds back the frames before the seek's landing (`SeekLanding`: exact seek and docs/architecture/engine.md#frame-stepping) and
 /// writes the rest to `writer` (now `FrameQueueWriter`).
 // @unchecked: `candidate` belongs to the producer side (decode thread or the decoder callback, or with a Frame Graph its
 // pull task; never concurrent).

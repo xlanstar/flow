@@ -69,6 +69,6 @@ describe("catalogMarkdown", () => {
     });
 
     test("says when there is none", () => {
-        expect(catalogMarkdown(parse([]))).toContain("目前沒有模組。");
+        expect(catalogMarkdown(parse([]))).toContain("No modules.");
     });
 });

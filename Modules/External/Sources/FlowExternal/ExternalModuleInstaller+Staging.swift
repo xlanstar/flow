@@ -3,7 +3,7 @@ import Darwin
 import FlowModuleFormat
 import Foundation
 
-/// Extracting and checking a `.flowmodule` into `.staging/` (docs/architecture/modules.md#安裝).
+/// Extracting and checking a `.flowmodule` into `.staging/` (docs/architecture/modules.md#installation).
 extension ExternalModuleInstaller {
     /// Extracts `file` to `destination` and checks it, off the main actor: ditto, reading binaries, and checking
     /// signatures take a while. Returns the bundle and the file's SHA-256, which must be `expected` if given.

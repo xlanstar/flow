@@ -11,7 +11,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/ordo-one/benchmark", from: "1.38.1"),
         .package(path: "../Packages/Core", traits: ["Metrics"]),
-        // Playback builds its player from the app's composition root (docs/benchmark.md#原則), with counters on.
+        // Playback builds its player from the app's composition root (docs/benchmark.md#principles), with counters on.
         .package(path: "../Packages/Composition", traits: ["Metrics"]),
         .package(path: "../Modules/Metal", traits: ["Metrics"]),
         .package(path: "../Modules/VideoToolbox", traits: ["Metrics"]),
@@ -28,7 +28,7 @@ let package = Package(
             path: "Support",
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreAudio")]
         ),
-        // Per-thread allocation counts for Playback, which cannot use malloc-interposer (docs/benchmark.md#基礎設施).
+        // Per-thread allocation counts for Playback, which cannot use malloc-interposer (docs/benchmark.md#infrastructure).
         .target(name: "MallocCounter", path: "MallocCounter"),
         // Hot path micro benchmarks; gated against Thresholds/ and the baseline.
         .executableTarget(
@@ -84,7 +84,7 @@ let package = Package(
         // The playback metrics computed from recorded samples; run by scripts/test.sh.
         .testTarget(name: "PlaybackWorkloadTests", dependencies: ["PlaybackWorkload"], path: "Tests/PlaybackWorkloadTests"),
         .executableTarget(name: "Size", dependencies: benchmark, path: "Size", plugins: plugins),
-        // Flow.app against other players on screen (docs/benchmark.md#競品比較); report only.
+        // Flow.app against other players on screen (docs/benchmark.md#comparison-with-other-players); report only.
         .executableTarget(
             name: "Compete",
             dependencies: benchmark + ["BenchmarkSupport", .product(name: "FlowSampling", package: "Core")],
@@ -105,7 +105,7 @@ let package = Package(
             linkerSettings: [.linkedFramework("IOKit")]
         ),
         // One frame of every codec, pixel format, and color space through the shipped player offscreen, as a contact
-        // sheet against the reference (docs/architecture.md#測試策略); report only.
+        // sheet against the reference (docs/architecture.md#testing); report only.
         .executableTarget(
             name: "FormatMatrix",
             dependencies: [

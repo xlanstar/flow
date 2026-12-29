@@ -122,7 +122,7 @@ struct SubtitleTests {
 
     /// Turning subtitles on with an overlay plan the runtime has not prepared: the current pipeline keeps drawing while
     /// the runtime prepares it off the main actor, then the overlay plan is applied once
-    /// (docs/architecture/rendering.md#編譯).
+    /// (docs/architecture/rendering.md#compilation).
     @Test func overlayPlanAppliesOnceAfterPreparation() async throws {
         let gate = MockAsyncGate()
         let runtime = MockDisplayRuntime(requiresPreparation: { Self.blendsOverlays($0) }, preparationGate: gate)
@@ -175,7 +175,7 @@ struct SubtitleTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/rendering.md#runtime-介面: a runtime without the `overlay` step draws no subtitles, so they
+    /// docs/architecture/rendering.md#runtime-interface: a runtime without the `overlay` step draws no subtitles, so they
     /// are off as without a renderer, and choosing the track finds none.
     @Test func runtimeWithoutOverlayLeavesSubtitlesOff() async throws {
         let runtime = MockDisplayRuntime(supportedSteps: Set(DisplayStep.Kind.allCases).subtracting([.overlay]))
@@ -231,7 +231,7 @@ struct SubtitleTests {
         #expect(harness.subtitleDecoders[0].counters.live.load(ordering: .relaxed) == 0)
     }
 
-    /// docs/architecture/subtitles.md#調整: `sub.delay` set before loading shows each cue that much later.
+    /// docs/architecture/subtitles.md#adjustments: `sub.delay` set before loading shows each cue that much later.
     @Test func delayShiftsOverlaysByDisplayTime() async throws {
         let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first]), hostClock: ManualHostClock())
         let delay = 0.3
@@ -305,7 +305,7 @@ struct SubtitleTests {
         await session.shutdown()
     }
 
-    /// docs/architecture/subtitles.md#subtitle-執行緒: a frame step's clock starts at the frame it lands on, not at its
+    /// docs/architecture/subtitles.md#subtitle-thread: a frame step's clock starts at the frame it lands on, not at its
     /// target (the frame on screen), so the overlay is the one at that frame: none just before cue B, B on its frame.
     @Test func frameStepsDrawTheCueAtTheFrame() async throws {
         let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first]))
@@ -327,7 +327,7 @@ struct SubtitleTests {
         await session.shutdown()
     }
 
-    /// docs/architecture/subtitles.md#overlay-佇列: forward steps take queued frames and hold the clock at each, so the
+    /// docs/architecture/subtitles.md#overlay-queue: forward steps take queued frames and hold the clock at each, so the
     /// overlay follows them, also past what was rendered ahead (`overlayLookahead`) when they paused: passing `refillAt`
     /// wakes the Subtitle thread.
     @Test func forwardStepsPastTheLookaheadDrawTheCueAtEachFrame() async throws {
@@ -502,7 +502,7 @@ struct SubtitleTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: a renderer that fails falls back to the next, as decoders do.
+    /// docs/architecture/engine.md#decoding: a renderer that fails falls back to the next, as decoders do.
     @Test func fallsBackToTheNextRenderer() async throws {
         let harness = Harness(
             media: MockMedia(duration: 2, subtitles: [Self.first]),

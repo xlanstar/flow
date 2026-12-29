@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that each SDK's VERSION is SemVer whose major is FLOW_MODULE_ABI_MAJOR of SDK/abi/flow_module.h
-# (docs/architecture/modules.md#外部模組), that the templates in SDK/, flow-module, and the Rust SDK's crates depend on or
+# (docs/architecture/modules.md#external-modules), that the templates in SDK/, flow-module, and the Rust SDK's crates depend on or
 # carry that version, and that each copy in SDK/copies.txt equals its source (docs/architecture/modules.md#sdk). Run by prek.
 set -euo pipefail
 

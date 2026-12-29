@@ -4,7 +4,7 @@ import Foundation
 import os
 
 /// `Installed Modules/.launches/<pid>`: one per run from launch until it has run `window` or quits, holding how many
-/// runs in a row before it crashed that soon (docs/architecture/modules.md#復原).
+/// runs in a row before it crashed that soon (docs/architecture/modules.md#recovery).
 struct LaunchRecord: Sendable {
     /// How long after launch a crash counts.
     static let window = Duration.seconds(10)

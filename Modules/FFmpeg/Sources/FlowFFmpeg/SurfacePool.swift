@@ -8,7 +8,7 @@ import libavutil
 import Synchronization
 
 /// IOSurface-backed buffers libavcodec decodes into through `get_buffer2`, so frames reach the display without a copy
-/// (docs/architecture/engine.md#解碼策略).
+/// (docs/architecture/engine.md#decoding).
 ///
 /// Buffers have the track's picture size; extended pixels on the right and bottom give the room
 /// `avcodec_align_dimensions2` asks for (coded size, edge overreads). A buffer stays locked while libavcodec references

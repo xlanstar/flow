@@ -90,7 +90,7 @@ final class SyntheticModuleBundle {
     }
 }
 
-/// A third-party module loaded over the C ABI (docs/architecture/modules.md#外部模組) plays as built-in ones do.
+/// A third-party module loaded over the C ABI (docs/architecture/modules.md#external-modules) plays as built-in ones do.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct ExternalModuleTests {

@@ -41,7 +41,7 @@ public import Synchronization
     /// Control plane (requested) and Render thread (done). Forward frame steps served from the `FrameQueue`.
     let frameSteps = FrameSteps()
     /// `SyncController`, Render thread. Where the clock holds after the generation's last forward frame step: playback,
-    /// audio, and subtitles resume there (docs/architecture/engine.md#逐幀).
+    /// audio, and subtitles resume there (docs/architecture/engine.md#frame-stepping).
     let resumePoint = AtomicFrameTime()
     /// Render thread. The last frame of the generation has been shown for its duration.
     let videoDrained = GenerationFlag()
@@ -213,7 +213,7 @@ public import Synchronization
     }
 }
 
-/// The Render thread's display-resample state in one atomic (docs/architecture/engine.md#時鐘與-av-同步). `isArmed`: the
+/// The Render thread's display-resample state in one atomic (docs/architecture/engine.md#clock-and-av-sync). `isArmed`: the
 /// display has a cadence, so the Audio render thread keeps its resampler's history; `isLocked`: the display drives the
 /// clock of `generation`, the lock numbered `serial`.
 @_spi(Benchmark) public struct DisplayLock: Equatable {

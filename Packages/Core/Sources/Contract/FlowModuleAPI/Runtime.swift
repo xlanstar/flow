@@ -30,17 +30,17 @@ public enum Acceptance: Sendable, Equatable {
 }
 
 /// Runs the Display Graph and provides its built-in steps. The core pairs each presenter with a runtime that accepts it
-/// (docs/architecture/rendering.md#runtime-介面).
+/// (docs/architecture/rendering.md#runtime-interface).
 public protocol DisplayRuntime: NodeRuntime {
     /// Frame layouts this runtime samples directly (zero-copy); the core passes them to video decoders as `accepting`
-    /// (docs/architecture/engine.md#解碼策略).
+    /// (docs/architecture/engine.md#decoding).
     var acceptedPixelFormats: Set<VideoPixelFormat> { get }
     /// Built-in steps it runs; `FlowGraph` compiles plans of only these: without a required one (`chromaUpsample`,
     /// `yuvToRGB`, `scale`) it rejects the plan, without an optional one it leaves the step out or takes another path
-    /// (docs/architecture/rendering.md#runtime-介面).
+    /// (docs/architecture/rendering.md#runtime-interface).
     var supportedSteps: Set<DisplayStep.Kind> { get }
     /// Most frames a pipeline keeps after `render` returns (GPU work in flight); the core counts them toward the frames
-    /// it holds (docs/architecture/engine.md#幀數預算).
+    /// it holds (docs/architecture/engine.md#frame-budget).
     var maxFramesInFlight: Int { get }
     /// Control plane. Whether this runtime can draw into `presenter`, and why not.
     func accepts(_ presenter: any Presenter) -> Acceptance
@@ -49,7 +49,7 @@ public protocol DisplayRuntime: NodeRuntime {
     func connect(_ presenter: any Presenter) throws -> any DisplayConnection
     /// Control plane; must not block. Whether `DisplayConnection.makePipeline(plan, nodes:states:)` would return without
     /// building expensive state (pipeline states); the core prepares the plan first when it would not
-    /// (docs/architecture/rendering.md#編譯).
+    /// (docs/architecture/rendering.md#compilation).
     func isPipelinePrepared(for plan: DisplayPlan, nodes: [any ShaderNode]) -> Bool
     /// Off the main actor and the Render thread, possibly alongside `makePipeline` for other plans. Builds and keeps
     /// what `makePipeline(plan, nodes:states:)` would build, so that call does not; leaves failures to `makePipeline`, which
@@ -66,14 +66,14 @@ extension DisplayRuntime {
 /// A `DisplayRuntime` paired with one presenter; owns the per-presenter resources.
 ///
 /// The core releases it on the control plane, after every pipeline made from it, so its `deinit` may wait for the GPU
-/// while a pipeline's must not (docs/architecture/engine.md#核心協定).
+/// while a pipeline's must not (docs/architecture/engine.md#core-protocols).
 public protocol DisplayConnection: AnyObject {
     /// Control plane. Builds a pipeline for `plan`, whose `NodePass`es and sampler fetches run `nodes` (this runtime's
     /// `ShaderNode`s, by `DisplayStep.Node.index`), each `encode` with the node's `NodeTextures.state` at the same index
     /// of `states`, which the pipeline holds until the GPU finished its frames; the core then applies `plan.output` to
     /// the presenter (`Presenter.apply`). Called again whenever the plan or those states change, so cache expensive
     /// state (pipeline states) in the runtime; for a plan `DisplayRuntime.isPipelinePrepared` reports prepared, build
-    /// none. `plan` meets the plan invariants (docs/architecture/rendering.md#plan-不變式), so throw only for what this
+    /// none. `plan` meets the plan invariants (docs/architecture/rendering.md#plan-invariants), so throw only for what this
     /// runtime cannot run.
     func makePipeline(_ plan: DisplayPlan, nodes: [any ShaderNode], states: [(any NodeState)?]) throws -> any DisplayPipeline
     /// Control plane, after the core released every pipeline made from this connection (the last media drawing into
@@ -82,7 +82,7 @@ public protocol DisplayConnection: AnyObject {
     /// flight.
     func releaseIdleResources()
     /// Any thread. Counters of every pipeline made from this connection, read on demand
-    /// (docs/architecture/rendering.md#runtime-介面); record them lock-free, without allocating, on the Render thread
+    /// (docs/architecture/rendering.md#runtime-interface); record them lock-free, without allocating, on the Render thread
     /// and GPU completion threads. Reads show that someone watches: a runtime may measure GPU time only for a sample of
     /// frames otherwise.
     var statistics: DisplayCounters { get }
@@ -125,7 +125,7 @@ public protocol DisplayPipeline: AnyObject {
     /// display at `vsync.headroom`, with `overlay` (subtitles) on top when the plan composites overlays. The core calls
     /// it only when the frame, the overlay, the plan, or for a plan that follows it (`DisplayPlan.followsHeadroom`) the
     /// headroom changed; otherwise the previous image stays on screen. Draws only into a drawable of the plan's
-    /// `DisplayPlan.Output` (docs/architecture/rendering.md#視窗大小影響縮放的路線).
+    /// `DisplayPlan.Output` (docs/architecture/rendering.md#how-window-size-affects-scaling).
     @discardableResult
     func render(_ frame: VideoFrame, overlay: OverlayFrame?, for vsync: VSyncTiming) -> RenderResult
 }
@@ -141,7 +141,7 @@ public enum RenderResult: Sendable {
     case rejected
 }
 
-/// Draws single frames into new images, apart from any presenter (seek bar thumbnails, docs/architecture/engine.md#縮圖).
+/// Draws single frames into new images, apart from any presenter (seek bar thumbnails, docs/architecture/engine.md#thumbnails).
 public protocol ImageRuntime: NodeRuntime {
     /// Frame layouts its renderers sample directly; the core passes them to the thumbnail decoder as `accepting`.
     var acceptedPixelFormats: Set<VideoPixelFormat> { get }
@@ -153,7 +153,7 @@ public protocol ImageRuntime: NodeRuntime {
 public protocol ImageRenderer: AnyObject {
     /// One call at a time, off the data plane; blocks until the GPU finishes. Draws `frame` per `plan` into a new image
     /// of `plan.output`'s size, format, and color. `plan` meets the plan invariants
-    /// (docs/architecture/rendering.md#plan-不變式), so throw only for what this runtime cannot run.
+    /// (docs/architecture/rendering.md#plan-invariants), so throw only for what this runtime cannot run.
     func render(_ frame: VideoFrame, plan: DisplayPlan) throws -> RenderedImage
 }
 

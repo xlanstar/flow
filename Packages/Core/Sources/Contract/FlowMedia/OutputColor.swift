@@ -1,4 +1,4 @@
-/// How the drawable is encoded and shown (docs/architecture/rendering.md#輸出色彩).
+/// How the drawable is encoded and shown (docs/architecture/rendering.md#output-color).
 // Encodable only, for MCP, like `PlayerTrack`.
 public struct OutputColor: Sendable, Equatable, Encodable {
     public var primaries: ColorPrimaries
@@ -19,7 +19,7 @@ public struct OutputColor: Sendable, Equatable, Encodable {
     }
 
     /// Whether `toneMapping` fits the signal: the compositor maps only PQ or HLG, and HLG carries no static metadata
-    /// (docs/architecture/rendering.md#輸出色彩).
+    /// (docs/architecture/rendering.md#output-color).
     public var isValid: Bool {
         switch toneMapping {
         case .none: true

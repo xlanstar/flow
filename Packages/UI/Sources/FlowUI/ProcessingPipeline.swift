@@ -2,7 +2,7 @@ import FlowMedia
 import FlowPlayerAPI
 
 /// What runs on the current video, from a read of `PlayerAPI.statistics`: the Processing page's Pipeline section and
-/// what the rows of the node lists show (docs/settings.md#設定視窗). Equatable, so an unchanged read redraws nothing.
+/// what the rows of the node lists show (docs/settings.md#settings-window). Equatable, so an unchanged read redraws nothing.
 struct ProcessingPipeline: Equatable {
     /// A Frame Graph segment.
     struct Segment: Equatable {

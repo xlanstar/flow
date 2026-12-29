@@ -58,7 +58,7 @@ public final class PlayerModel {
 
     // MARK: Properties
 
-    /// Media is loading or loaded: `playback.path` is set (docs/properties.md#播放).
+    /// Media is loading or loaded: `playback.path` is set (docs/properties.md#playback).
     public var hasMedia: Bool { player.value(of: .playbackPath) != nil }
     /// Alert binding for `errorMessage`.
     public var isShowingError: Bool {
@@ -186,7 +186,7 @@ public final class PlayerModel {
     }
 
     /// What the error alert says: the code's sentence, then the reason in the system's words if one is known (e.g. a
-    /// server not found). The English detail is only logged (docs/architecture/player-api.md#錯誤).
+    /// server not found). The English detail is only logged (docs/architecture/player-api.md#errors).
     static func alertMessage(for error: any Error) -> String {
         let reason = (error as? any LocalizedError)?.failureReason
         return [error.localizedDescription, reason].compactMap(\.self).joined(separator: "\n")

@@ -3,7 +3,7 @@ public import FlowMedia
 import FlowModuleAPI
 public import FlowPlayerAPI
 
-/// The user's properties the Display Graph depends on (docs/architecture/rendering.md#編譯), apart from the media and
+/// The user's properties the Display Graph depends on (docs/architecture/rendering.md#compilation), apart from the media and
 /// the target; the player's and thumbnails' are the same type.
 public struct RenderOptions: Sendable, Hashable {
     /// `video.rotate`.

@@ -4,7 +4,7 @@ public import Metal
 
 /// A Display Graph node `Metal4DisplayRuntime` runs (docs/architecture/rendering.md#displayruntime): its `runtime` is
 /// `Metal4DisplayRuntime.runtimeID`, and it dispatches compute work alone in its pass (ADR 17,
-/// docs/architecture.md#架構決策).
+/// docs/architecture.md#decisions).
 public protocol Metal4ShaderNode: ShaderNode {
     /// Any thread but Render, possibly concurrently: on the control plane before a pipeline that runs the node is used,
     /// again for each new pipeline, and in the background when the runtime prepares a plan
@@ -142,7 +142,7 @@ public struct Metal4NodePass {
     }
 }
 
-/// A texture a node binds (`NodeDescriptor.bindings`, docs/architecture/rendering.md#紋理表).
+/// A texture a node binds (`NodeDescriptor.bindings`, docs/architecture/rendering.md#texture-table).
 public struct Metal4NodeTexture {
     public let texture: any MTLTexture
     /// Where its samples sit relative to the source's (`DisplayTexture.transform`).

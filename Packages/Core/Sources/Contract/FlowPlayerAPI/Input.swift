@@ -1,6 +1,6 @@
 import FlowMedia
 
-// Key bindings as data (mpv input.conf): a key and a command line (docs/architecture/player-api.md#按鍵綁定).
+// Key bindings as data (mpv input.conf): a key and a command line (docs/architecture/player-api.md#key-bindings).
 
 /// A key with modifiers, written as in mpv's input.conf: `SPACE`, `m`, `Ctrl+Shift+LEFT`, `Meta+o`.
 public struct KeyChord: Sendable, Hashable {
@@ -95,7 +95,7 @@ public struct InputCommand: Sendable, Equatable, CustomStringConvertible {
     public var description: String { ([name] + arguments).map(Self.quoted).joined(separator: " ") }
 
     /// The words of a command line with where each is in `text`, up to a word starting with `#`, which begins a comment
-    /// (mpv; docs/architecture/player-api.md#按鍵綁定). A word in double quotes may hold spaces and `#`, and takes the
+    /// (mpv; docs/architecture/player-api.md#key-bindings). A word in double quotes may hold spaces and `#`, and takes the
     /// escapes `\"`, `\\`, `\n`, `\r`, and `\t`; one in single quotes is read as written. `nil` if a quote is not closed, an
     /// escape is unknown, or a closing quote is followed by more than whitespace.
     public static func words(in text: Substring) -> [InputWord]? {
@@ -247,7 +247,7 @@ public struct CommandDescriptor: Sendable {
 }
 
 extension CommandDescriptor {
-    /// Built-in commands with a text form (docs/architecture/player-api.md#按鍵綁定).
+    /// Built-in commands with a text form (docs/architecture/player-api.md#key-bindings).
     public static let builtins: [CommandDescriptor] = [
         CommandDescriptor(
             .seek,

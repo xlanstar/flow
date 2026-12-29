@@ -1,4 +1,4 @@
-// Compositing probe (docs/benchmark.md#合成): whether WindowServer composites video on the GPU or scans it out directly.
+// Compositing probe (docs/benchmark.md#compositing): whether WindowServer composites video on the GPU or scans it out directly.
 //
 //   swift run -c release --package-path Benchmarks Compositing [mode] [options]
 //

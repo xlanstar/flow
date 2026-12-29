@@ -5,7 +5,7 @@ import FlowShaderABI
 import Foundation
 import Testing
 
-/// Color adjustment in double precision (docs/architecture/rendering.md#內建步驟).
+/// Color adjustment in double precision (docs/architecture/rendering.md#built-in-steps).
 enum AdjustReference {
     /// mpv's order: saturation around the matrix's luma, contrast, brightness, gamma.
     static func adjust(_ rgb: SIMD3<Double>, matrix: MatrixCoefficients, _ value: DisplayStep.ColorAdjust) -> SIMD3<Double> {

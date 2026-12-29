@@ -251,7 +251,7 @@ struct VTVideoDecoderTests {
         #expect(resumed.map(\.pts) == (30..<60).map { MediaTime(value: $0, timescale: 30) })
     }
 
-    /// The thumbnail cycle (docs/architecture/engine.md#縮圖): a background decoder gives exactly the keyframe for each
+    /// The thumbnail cycle (docs/architecture/engine.md#thumbnails): a background decoder gives exactly the keyframe for each
     /// keyframe packet, decoded alone and drained, and decodes the next one after `flush`.
     @Test(arguments: ["h264-video-only.mp4", "hevc10-hdr10.mp4"])
     func backgroundDecoderDecodesLoneKeyframes(_ fixture: String) async throws {

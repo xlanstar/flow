@@ -2,7 +2,7 @@ public import Benchmark
 import FlowDiagnostics
 import Foundation
 
-/// Custom metrics (docs/benchmark.md#指標). Values are `Int`, so fractional ones carry an `X100` suffix.
+/// Custom metrics (docs/benchmark.md#metrics). Values are `Int`, so fractional ones carry an `X100` suffix.
 public enum PlaybackMetrics {
     // CPU
     static let cpuPercentX100 = metric("cpuPercentX100")
@@ -25,17 +25,17 @@ public enum PlaybackMetrics {
     static let engineThreadsCPUMicroseconds = metric("engineThreadsCPUMicroseconds")
 
     /// Heap allocations on `Scenario.engineThreads` in the `Allocations` window after the measured one, or 0 if they
-    /// did not run in the measured one (docs/benchmark.md#記憶體).
+    /// did not run in the measured one (docs/benchmark.md#memory).
     static let engineThreadsMallocs = metric("engineThreadsMallocs")
     /// `engineThreadsMallocs` per frame presented in the `Allocations` window; 0 while paused or ended.
     static let engineThreadsMallocsPerFrame = metric("engineThreadsMallocsPerFrame")
 
-    // Memory: the GPU driver's per-process memory is tagged graphics, so gate the rest (docs/benchmark.md#記憶體).
+    // Memory: the GPU driver's per-process memory is tagged graphics, so gate the rest (docs/benchmark.md#memory).
     static let physFootprintBytes = metric("physFootprintBytes")
     static let physFootprintPeakBytes = metric("physFootprintPeakBytes")
     static let graphicsFootprintBytes = metric("graphicsFootprintBytes")
     static let nonGraphicsFootprintBytes = metric("nonGraphicsFootprintBytes")
-    /// Counts each decoded surface once per plane texture, so about twice its decoded surfaces (docs/benchmark.md#記憶體).
+    /// Counts each decoded surface once per plane texture, so about twice its decoded surfaces (docs/benchmark.md#memory).
     static let metalAllocatedBytes = metric("metalAllocatedBytes")
     /// Decoded surfaces the presenter's texture cache holds at the end of the window: the decoder pool's working set.
     static let decodedSurfaces = metric("decodedSurfaces")
@@ -44,7 +44,7 @@ public enum PlaybackMetrics {
     /// Highest `decodedSurfaces` since the player started, including startup.
     static let decodedSurfacesPeak = metric("decodedSurfacesPeak")
 
-    // GPU and structure (docs/benchmark.md#結構指標)
+    // GPU and structure (docs/benchmark.md#structural-metrics)
     static let gpuTimeNanosecondsP50 = metric("gpuTimeNanosecondsP50")
     static let gpuTimeNanosecondsP95 = metric("gpuTimeNanosecondsP95")
     /// Passes per frame the runtime encoded.
@@ -93,7 +93,7 @@ public enum PlaybackMetrics {
     static let reselectFirstFrameP90 = metric("reselect.firstFrameMicrosecondsP90")
     static let reselectStallP90 = metric("reselect.stallMicrosecondsP90")
 
-    // Environment, recorded but not gated (docs/benchmark.md#baseline-與-gate); 1 = true.
+    // Environment, recorded but not gated (docs/benchmark.md#baseline-and-gates); 1 = true.
     static let displayAsleep = metric("environment.displayAsleep")
     static let screenLocked = metric("environment.screenLocked")
     /// Measured window start since the worker started.
@@ -143,7 +143,7 @@ public enum PlaybackMetrics {
         [processCPU(name), processFootprint(name), processInstructions(name), processPerformanceCores(name), processPower(name)]
     }
 
-    /// Default median regression gate against the baseline, percent (docs/benchmark.md#baseline-與-gate).
+    /// Default median regression gate against the baseline, percent (docs/benchmark.md#baseline-and-gates).
     /// CPU% is not compared: the same work reads 2× apart depending on P/E core placement (docs/benchmark.md#cpu). Nor is
     /// GPU time: the same work reads 20–45% apart with the GPU's frequency state (docs/benchmark.md#gpu).
     static let gated: [BenchmarkMetric: Double] = [

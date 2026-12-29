@@ -93,7 +93,7 @@ struct GenerationTests {
     }
 }
 
-/// docs/architecture/engine.md#逐幀: forward frame steps requested and done, per generation.
+/// docs/architecture/engine.md#frame-stepping: forward frame steps requested and done, per generation.
 struct FrameStepsTests {
     let shared = PlaybackAtomics(statistics: PlaybackStatistics())
 
@@ -173,7 +173,7 @@ struct FrameQueueTests {
     }
 }
 
-/// Queues wake the other side only on the transitions it can wait for (docs/architecture/engine.md#批次喚醒).
+/// Queues wake the other side only on the transitions it can wait for (docs/architecture/engine.md#batched-wakeups).
 @Suite(.timeLimit(.minutes(1)))
 struct QueueWakeupTests {
     @Test func packetPushWakesConsumerWhenRingWasEmpty() async throws {

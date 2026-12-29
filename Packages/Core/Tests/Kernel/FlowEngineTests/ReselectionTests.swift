@@ -9,7 +9,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// docs/architecture/modules.md#啟用與停用: registrations, revocations, and preference changes reach the media playing at
+/// docs/architecture/modules.md#enabling-and-disabling: registrations, revocations, and preference changes reach the media playing at
 /// once, each kind through its path, with mock modules.
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
@@ -109,7 +109,7 @@ struct ReselectionTests {
         await harness.session.shutdown()
     }
 
-    /// docs/codecs.md#播放規則: when no output remaining opens, audio stops and video plays on.
+    /// docs/codecs.md#playback-rules: when no output remaining opens, audio stops and video plays on.
     @Test func lastAudioOutputGoneDropsAudio() async throws {
         let harness = Harness(media: MockMedia(duration: 20), audioOutputFails: true)
         let owner = try add(harness, "output") { try $0.register(MockAudioOutputFactory(id: "only-output")) }
@@ -227,7 +227,7 @@ struct ReselectionTests {
         await harness.session.shutdown()
     }
 
-    /// The re-pairing path with docs/architecture/rendering.md#runtime-介面: paired with a runtime without the
+    /// The re-pairing path with docs/architecture/rendering.md#runtime-interface: paired with a runtime without the
     /// `overlay` step, subtitles go off as without a renderer; paired again with one that has it, the track plays when
     /// chosen.
     @Test func subtitlesFollowTheRuntimeOverlayStep() async throws {

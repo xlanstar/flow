@@ -1,12 +1,12 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// For targets off the data plane: Release optimizes for size (docs/architecture/packages.md#最佳化等級).
+// For targets off the data plane: Release optimizes for size (docs/architecture/packages.md#optimization-levels).
 let optimizeForSize: [SwiftSetting] = [.unsafeFlags(["-Osize"], .when(configuration: .release))]
 
 let package = Package(
     name: "Core",
-    // `PlayerError` and settings messages (docs/architecture/player-api.md#本地化).
+    // `PlayerError` and settings messages (docs/architecture/player-api.md#localization).
     defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [
@@ -16,7 +16,7 @@ let package = Package(
         .library(name: "FlowPlayerAPI", targets: ["FlowPlayerAPI"]),
         .library(name: "FlowSettingsAPI", targets: ["FlowSettingsAPI"]),
         .library(name: "FlowModuleAPI", targets: ["FlowModuleAPI"]),
-        // Kernel: only Composition, IntegrationTests, and Benchmarks link them (docs/architecture/packages.md#分層).
+        // Kernel: only Composition, IntegrationTests, and Benchmarks link them (docs/architecture/packages.md#layers).
         .library(name: "FlowComponents", targets: ["FlowComponents"]),
         .library(name: "FlowGraph", targets: ["FlowGraph"]),
         .library(name: "FlowController", targets: ["FlowController"]),
@@ -34,7 +34,7 @@ let package = Package(
         ),
     ],
     targets: [
-        // Dependencies only point down (docs/architecture/packages.md#依賴方向); each layer lives under Sources/<layer>/.
+        // Dependencies only point down (docs/architecture/packages.md#dependency-direction); each layer lives under Sources/<layer>/.
         // Contract: {FlowModuleAPI, FlowSettingsAPI} → FlowPlayerAPI → {FlowMedia, FlowDiagnostics}.
         .target(name: "FlowMedia", path: "Sources/Contract/FlowMedia"),
         .target(name: "FlowDiagnostics", path: "Sources/Contract/FlowDiagnostics"),
@@ -45,7 +45,7 @@ let package = Package(
             path: "Sources/Contract/FlowPlayerAPI",
             resources: [.process("Localizable.xcstrings")]
         ),
-        // The user's settings files, for frontends only: modules never see them (docs/architecture/player-api.md#設定).
+        // The user's settings files, for frontends only: modules never see them (docs/architecture/player-api.md#settings).
         .target(
             name: "FlowSettingsAPI",
             dependencies: ["FlowPlayerAPI"],

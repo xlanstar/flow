@@ -6,7 +6,7 @@ import FlowModuleAPI
 import FlowTestSupport
 import Testing
 
-/// The adapters add no allocation per packet or frame to what the module makes (docs/benchmark.md#抽象化稅): the module
+/// The adapters add no allocation per packet or frame to what the module makes (docs/benchmark.md#abstraction-tax): the module
 /// here reuses its packet buffer, reference, and pixel buffer, the sinks keep nothing, and the node only records.
 @MainActor
 struct DataPlaneAllocationTests {

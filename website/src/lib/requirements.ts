@@ -4,11 +4,11 @@ export interface Requirement {
     /** The rest of the line without the unplanned marker, Markdown inline code kept as backticks. */
     text: string;
     done: boolean;
-    /** Marked 「— 待規劃」: roadmap/ has no plan or design for it yet. */
+    /** Marked `— unplanned`: roadmap/ has no plan or design for it yet. */
     unplanned: boolean;
 }
 
-const unplannedMarker = /\s+—\s+待規劃$/;
+const unplannedMarker = /\s+—\s+unplanned$/;
 
 export interface RequirementGroup {
     code: string;

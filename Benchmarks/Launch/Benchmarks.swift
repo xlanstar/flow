@@ -4,7 +4,7 @@ import BenchmarkSupport
 import Darwin
 import Foundation
 
-/// Opening a clip in Flow.app from Finder, until its first frame is on screen (PERF-02, docs/benchmark.md#暫停首幀pacing).
+/// Opening a clip in Flow.app from Finder, until its first frame is on screen (PERF-02, docs/benchmark.md#pause-first-frame-and-pacing).
 struct Scenario: Sendable {
     var name: String
     /// Purges the file cache before each launch; dyld's shared cache stays resident.
@@ -26,7 +26,7 @@ let benchmarks: @Sendable () -> Void = {
             configuration: .init(
                 metrics: LaunchMetrics.all,
                 // Also cold: the first launch in the empty home creates the playback history, on the path to the first
-                // frame (docs/benchmark.md#baseline-與-gate); `purge` still runs before every launch.
+                // frame (docs/benchmark.md#baseline-and-gates); `purge` still runs before every launch.
                 warmupIterations: 1,
                 maxDuration: .seconds(3600),
                 maxIterations: Scenario.runs,

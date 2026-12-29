@@ -2,7 +2,7 @@ import FlowModuleAPI
 import Synchronization
 
 /// Cancels the media sources, openers, and demuxers of one load or thumbnail worker, also ones still being opened: added
-/// after `cancel()`, they are cancelled at once (docs/architecture/engine.md#中斷).
+/// after `cancel()`, they are cancelled at once (docs/architecture/engine.md#interruption).
 final class MediaCancellation: Sendable {
     /// Only `cancel()` is called through it, which `MediaSource`, `MediaOpener`, and `Demuxer` allow from any thread.
     private struct Target: @unchecked Sendable {

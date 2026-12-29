@@ -3,7 +3,7 @@ import Synchronization
 
 /// Releases objects on the main thread, whichever thread lets go of them: the Render thread may drop the last reference
 /// to a module's display node, but must neither run the module's `destroy` nor use GCD
-/// (docs/architecture/engine.md#執行緒分級). `push` allocates nothing and takes no lock in Flow code: a lock-free stack,
+/// (docs/architecture/engine.md#thread-classes). `push` allocates nothing and takes no lock in Flow code: a lock-free stack,
 /// which a run loop source on the main thread empties. Never freed, like the `NativeHost` that holds it.
 // @unchecked Sendable: `stack` is atomic, and CFRunLoopSourceSignal and CFRunLoopWakeUp are thread-safe.
 final class MainThreadRelease: @unchecked Sendable {

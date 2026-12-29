@@ -18,7 +18,7 @@ final class AudioRenderParameters: Sendable {
 ///
 /// Only calls `source` (lock- and allocation-free by contract) and the stretcher, loads atomics, and does arithmetic: no
 /// locks, allocation, logging, or reference counting. `timeline` stamps every pull from `source`; `stretch` decides
-/// whether a buffer is pulled straight or through the time-stretcher (docs/architecture/audio.md#倍速).
+/// whether a buffer is pulled straight or through the time-stretcher (docs/architecture/audio.md#playback-speed).
 // @unchecked: `source`, `channelCount`, `slot`, `stretch`, and `parameters` are immutable references or values; the
 // control plane touches only atomics; everything else, including the state `stretch` refers to, belongs to the render
 // thread.
@@ -141,7 +141,7 @@ final class AudioRenderState: @unchecked Sendable {
     }
 }
 
-/// The time-stretch state machine of one render state (docs/architecture/audio.md#倍速). Render thread only.
+/// The time-stretch state machine of one render state (docs/architecture/audio.md#playback-speed). Render thread only.
 ///
 /// At rate 1 the render state pulls the source straight into the output (`isDirect`). Otherwise it renders through the
 /// stretcher: entering resets it and pre-rolls its delay at rate 1, so output continues at the next frame; back at rate 1,

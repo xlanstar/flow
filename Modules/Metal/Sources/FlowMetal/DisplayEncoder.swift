@@ -48,7 +48,7 @@ struct DisplayEncoder {
 
     /// What `encode` encoded.
     struct Encoded {
-        /// Passes (docs/benchmark.md#pass-數).
+        /// Passes (docs/benchmark.md#pass-count).
         let passes: Int
         /// Only `DisplayPlan.redrawPasses`: a new overlay on the frame the kept `OUTPUT` holds.
         let redraw: Bool
@@ -173,7 +173,7 @@ struct DisplayEncoder {
     /// `NodeTextures.state` of the plan's nodes; each frame holds them (`FrameSlot.states`) until the GPU finishes, as a
     /// sampler's may own memory its uniforms point at.
     let states: [(any NodeState)?]
-    /// Passes encoded per frame, and per redraw (docs/benchmark.md#pass-數).
+    /// Passes encoded per frame, and per redraw (docs/benchmark.md#pass-count).
     let passCount: Int
     let redrawPassCount: Int
     /// Whether `encode` blends an overlay it is given.
@@ -189,7 +189,7 @@ struct DisplayEncoder {
     /// `NodeTextures.state` (empty for none); `pool`: the memory a multi-pass plan draws with, shared with the caller's
     /// other encoders.
     init(_ plan: DisplayPlan, context: Metal4Context, nodes: [any ShaderNode] = [], states: [(any NodeState)?] = [], pool: PassMemoryPool) throws(MetalError) {
-        // The plan invariants (docs/architecture/rendering.md#plan-不變式) hold; only what this runtime cannot run throws.
+        // The plan invariants (docs/architecture/rendering.md#plan-invariants) hold; only what this runtime cannot run throws.
         precondition(plan.passes.last?.output == .target, "The last pass writes the target")
         precondition(plan.passes.count > 1 || !plan.writesOutput, "Only a plan of more than one pass writes OUTPUT")
         // Every presenter of this runtime must be able to show the output.

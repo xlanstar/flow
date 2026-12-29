@@ -3,7 +3,7 @@ public import FlowSettingsAPI
 public import Foundation
 import Observation
 
-/// The Modules page's installs, updates, and uninstalls through `ModuleInstaller` (docs/architecture/modules.md#安裝),
+/// The Modules page's installs, updates, and uninstalls through `ModuleInstaller` (docs/architecture/modules.md#installation),
 /// and Community Modules: `prepare(_:)` checks a module, which installs once the user confirms. The app makes it, so a
 /// `.flowmodule` opened in Finder reaches it before the settings window opens:
 ///

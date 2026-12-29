@@ -14,7 +14,7 @@ public struct DisplayGraphInput: Sendable, Equatable {
     public var headroom: Double
     /// `DisplayTarget.capability`, or `OutputCapability.sdr` for an image.
     public var capability: OutputCapability
-    /// Overlays are composited: an `OverlayQueue` is attached (docs/architecture/rendering.md#內建步驟).
+    /// Overlays are composited: an `OverlayQueue` is attached (docs/architecture/rendering.md#built-in-steps).
     public var overlay: Bool
 
     public init(
@@ -46,10 +46,10 @@ public struct DisplayGraphInput: Sendable, Equatable {
     }
 }
 
-/// Deterministic cost of a `DisplayPlan` (docs/benchmark.md#pass-數); kept out of the plan, which runtimes see.
+/// Deterministic cost of a `DisplayPlan` (docs/benchmark.md#pass-count); kept out of the plan, which runtimes see.
 public struct DisplayCost: Sendable, Hashable {
     public var passCount: Int
-    /// Peak bytes of `DisplayPlan.textures` and scratch textures alive at once (docs/architecture/rendering.md#紋理表).
+    /// Peak bytes of `DisplayPlan.textures` and scratch textures alive at once (docs/architecture/rendering.md#texture-table).
     public var textureBytesPeak: Int
     /// Texture bytes read per frame, counted for each pass that reads them.
     public var bytesReadPerFrame: Int
@@ -112,7 +112,7 @@ public enum DisplayGraph {
     static let chromaFormat = TextureFormat.rg16Float
 
     /// `nodes`: modules' nodes for the runtime that will run the plan; without them the plan has built-in steps only.
-    /// `supportedSteps`: that runtime's, which the plan stays within (docs/architecture/rendering.md#runtime-介面).
+    /// `supportedSteps`: that runtime's, which the plan stays within (docs/architecture/rendering.md#runtime-interface).
     // swiftlint:disable:next function_body_length - Stages stay inline: one apart that took `input` copied it, +2.7% Micro `DisplayGraph.compile` instructions.
     public static func compile(
         _ input: DisplayGraphInput,
@@ -128,7 +128,7 @@ public enum DisplayGraph {
         let displaySize = geometry.displaySize(for: input.source.size)
         let destination = letterbox(displaySize, in: input.outputSize)
         // Omitted at neutral, so the plan and kernel stay those of an unadjusted picture. A runtime without `colorAdjust`
-        // gets that plan, and without `overlay` that of no subtitle renderer (docs/architecture/rendering.md#runtime-介面).
+        // gets that plan, and without `overlay` that of no subtitle renderer (docs/architecture/rendering.md#runtime-interface).
         let adjustment = options.adjustment == .neutral || !supportedSteps.contains(.colorAdjust) ? nil : options.adjustment.operation(transfer: color.transfer)
         let overlay = input.overlay && supportedSteps.contains(.overlay)
         let preferred = toneMapRoute(color.transfer, choice: options.toneMapper, headroom: input.headroom, capability: input.capability)
@@ -198,7 +198,7 @@ public enum DisplayGraph {
         )
     }
 
-    /// Deterministic estimates for `plan` (docs/benchmark.md#pass-數); overlays are left out, as their size is known
+    /// Deterministic estimates for `plan` (docs/benchmark.md#pass-count); overlays are left out, as their size is known
     /// only per frame.
     public static func cost(of plan: DisplayPlan) -> DisplayCost {
         var read = 0
@@ -282,7 +282,7 @@ public enum DisplayGraph {
         plan.output.size.area * plan.keptOutputFormat.bytesPerPixel
     }
 
-    /// Built-in steps in hook order (docs/architecture/rendering.md#內建步驟), with the nodes `builder` binds at their
+    /// Built-in steps in hook order (docs/architecture/rendering.md#built-in-steps), with the nodes `builder` binds at their
     /// hooks; with `adjustment`, the `colorAdjust` step; with `overlay`, the `overlay` step; with `toneMap`, the graph
     /// tone maps in display-linear light and encodes for `output`; optional steps not in `supportedSteps` left out.
     /// Returns what tone maps: a `tonemap` node's id, or `bt2390` for the fallback.
@@ -357,7 +357,7 @@ public enum DisplayGraph {
         builder.append(LogicalStep(operation: .dither(.init(bitDepth: bitDepth)), size: input.outputSize))
     }
 
-    /// Bits per channel to dither to, or `nil` for none (docs/architecture/rendering.md#內建步驟): never into a
+    /// Bits per channel to dither to, or `nil` for none (docs/architecture/rendering.md#built-in-steps): never into a
     /// floating-point drawable; with `auto` only where the picture has more precision than the drawable, which
     /// Minimal's steps keep at the source's.
     static func ditherDepth(_ choice: DitherChoice, sourceBitDepth: Int, drawable: DisplayPixelFormat, entries: [StepEntry]) -> Int? {
@@ -381,7 +381,7 @@ public enum DisplayGraph {
         }
     }
 
-    /// ADR 25 (docs/architecture.md#架構決策): with one pass, redrawing from the source reads less than writing and
+    /// ADR 25 (docs/architecture.md#decisions): with one pass, redrawing from the source reads less than writing and
     /// reading `output` would; with more, a new overlay on the same frame redoes only the last steps.
     static func writesOutput(overlay: Bool, passCount: Int) -> Bool {
         overlay && passCount > 1

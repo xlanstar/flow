@@ -16,7 +16,7 @@ final class RecordingNowPlayingCenter: NowPlayingCenter {
     }
 }
 
-/// docs/architecture/player-api.md#平台整合: Now Playing follows the properties, remote commands become Commands.
+/// docs/architecture/player-api.md#platform-integration: Now Playing follows the properties, remote commands become Commands.
 @MainActor
 struct NowPlayingTests {
     @Test func followsPlaybackWithoutPositionUpdates() async throws {

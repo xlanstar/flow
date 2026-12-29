@@ -2,7 +2,7 @@
 ///
 /// Each high water has a low water below it: a thread that filled its queue sleeps until the level drops to the low
 /// water, then refills in one burst. Bursts wake each thread and the decoder service less often than one item per wakeup
-/// (docs/architecture/engine.md#批次喚醒).
+/// (docs/architecture/engine.md#batched-wakeups).
 public struct EngineConfiguration: Sendable, Hashable {
     /// Decoded frames queued plus frames inside the decoder (`VideoDecoder.framesInFlight`) before `decode` calls
     /// pause; the `FrameQueue` holds it plus a decoder's `outputDelay` (`VideoFrameBudget`).
@@ -24,14 +24,14 @@ public struct EngineConfiguration: Sendable, Hashable {
     public var audioHeadroom = 0.5
     /// Packet ring slots of the subtitle track; subtitle packets are decoded as soon as they arrive.
     public var subtitlePacketCapacity = 256
-    /// Overlays the Subtitle thread renders ahead of the Render thread (docs/architecture/subtitles.md#overlay-佇列).
+    /// Overlays the Subtitle thread renders ahead of the Render thread (docs/architecture/subtitles.md#overlay-queue).
     public var overlayCapacity = 8
     /// Overlays left at or below which taking one wakes the Subtitle thread; must be below `overlayCapacity`.
     public var overlayLowWater = 2
     /// How far past the clock the Subtitle thread renders, in seconds.
     public var overlayLookahead = 0.5
     /// Languages (canonical BCP 47, as `Locale.preferredLanguages`), most preferred first, that pick the subtitle track a load plays
-    /// (docs/architecture/subtitles.md#軌道選擇); empty picks by the default flag only.
+    /// (docs/architecture/subtitles.md#track-selection); empty picks by the default flag only.
     public var subtitleLanguages: [String] = []
     /// `playback.position` refresh while playing, in seconds.
     public var positionInterval = 0.25
@@ -39,7 +39,7 @@ public struct EngineConfiguration: Sendable, Hashable {
     public var startupPollInterval = 0.005
     /// Longest wait for the display to draw the first frame of a load or seek before it completes anyway, in seconds.
     public var displayWaitLimit = 0.1
-    /// Memory seek bar thumbnails keep, in bytes (docs/architecture/engine.md#縮圖).
+    /// Memory seek bar thumbnails keep, in bytes (docs/architecture/engine.md#thumbnails).
     public var thumbnailCacheBytes = 16 << 20
     /// Seconds without a thumbnail request before the thumbnail decoder and its media are released.
     public var thumbnailIdleTimeout = 10.0

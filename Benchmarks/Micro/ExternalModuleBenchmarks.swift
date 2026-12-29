@@ -7,7 +7,7 @@ import FlowTestSupport
 import Foundation
 
 func externalModuleBenchmarks() {
-    // The abstraction tax of a third-party module (docs/benchmark.md#抽象化稅): one decoder per packet, registered
+    // The abstraction tax of a third-party module (docs/benchmark.md#abstraction-tax): one decoder per packet, registered
     // directly as a Swift module does, and the same decoder in C behind the C ABI (`flow_module.h`), loaded from a
     // .flowmodule as Flow loads one. Each pushes a pixel buffer it reuses, so the difference is the adapters: the packet
     // as a FlowPacket, the call through the vtable, and the FlowVideoFrame back as a VideoFrame.

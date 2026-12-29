@@ -4,7 +4,7 @@ import FlowMedia
 import FlowPlayerAPI
 import VideoToolbox
 
-/// One Playback benchmark (docs/benchmark.md#情境與語料): one usage state of the shipped player, offscreen. Each
+/// One Playback benchmark (docs/benchmark.md#scenarios-and-corpus): one usage state of the shipped player, offscreen. Each
 /// iteration is one run in its own process (`Iteration`): fresh player, warmup, operations, measured window.
 public struct Scenario: Sendable {
     /// Player control between warmup and the measured window, or after it.
@@ -41,10 +41,10 @@ public struct Scenario: Sendable {
     var modules = Scenario.minimal
     /// Property values set before loading, e.g. a color adjustment.
     var properties: [String: PropertyValue] = [:]
-    /// `InvertNode`s at `main`, registered after the modules (docs/benchmark.md#情境與語料).
+    /// `InvertNode`s at `main`, registered after the modules (docs/benchmark.md#scenarios-and-corpus).
     var invertNodes = 0
     /// `render.frame-nodes` holds one node of a Frame Graph runtime whose segment forwards its input frames
-    /// (`MockFrameRuntime`), registered after the modules (docs/benchmark.md#情境與語料).
+    /// (`MockFrameRuntime`), registered after the modules (docs/benchmark.md#scenarios-and-corpus).
     var passthroughSegment = false
     /// The offscreen display's size.
     var outputSize = PixelSize(width: 1920, height: 1080)
@@ -59,7 +59,7 @@ public struct Scenario: Sendable {
     var operations: [Operation] = []
     /// Run after the measured window; not measured.
     var operationsAfter: [Operation] = []
-    /// Must equal the baseline exactly (docs/benchmark.md#指標).
+    /// Must equal the baseline exactly (docs/benchmark.md#metrics).
     var deterministic: [BenchmarkMetric] = []
     /// Allowed median regression against the baseline, percent; overrides `PlaybackMetrics.gated`.
     var relativeRegression: [BenchmarkMetric: Double] = [:]
@@ -77,11 +77,11 @@ public struct Scenario: Sendable {
 }
 
 extension Scenario {
-    /// Every module of the Minimal player (docs/benchmark.md#抽象化稅).
+    /// Every module of the Minimal player (docs/benchmark.md#abstraction-tax).
     static let minimal = ["file", "ffmpeg", "videotoolbox", "avaudio", "metal"].map { "dev.lanstar.flow." + $0 }
     /// Minimal decoding in software.
     static let withoutVideoToolbox = minimal.filter { $0 != "dev.lanstar.flow.videotoolbox" }
-    /// Data-plane threads (docs/architecture/engine.md#執行緒模型), reported on their own; the rest sum into
+    /// Data-plane threads (docs/architecture/engine.md#thread-model), reported on their own; the rest sum into
     /// `threads.other`. Audio render is Core Audio's IO thread.
     static let engineThreads = [
         "Flow.Demux", "Flow.VideoDecode", "Flow.AudioDecode", "Flow.Subtitle", "Flow.Render", "com.apple.audio.IOThread.client",
@@ -112,7 +112,7 @@ extension Scenario {
 
     typealias Metric = PlaybackMetrics
 
-    /// Zero-copy counters and pass-count consistency while playing (docs/benchmark.md#結構指標).
+    /// Zero-copy counters and pass-count consistency while playing (docs/benchmark.md#structural-metrics).
     static let playingDeterministic: [BenchmarkMetric] =
         [FlowMetrics.Counter.cpuPixelAccess, .gpuCopy, .surfaceAlloc, .poolMiss].map(Metric.counter)
             + [Metric.passCount, Metric.passCountMismatch, Metric.surfaceMismatches]
@@ -123,16 +123,16 @@ extension Scenario {
     static let idleCPU = [Metric.cpuPercentX100, Metric.totalCPUPercentX100]
 
     /// One scenario per usage state, for measured metrics only; structural invariants belong in
-    /// `FlowCompositionTests.StructureTests` (docs/benchmark.md#結構指標).
+    /// `FlowCompositionTests.StructureTests` (docs/benchmark.md#structural-metrics).
     public static let all: [Scenario] = [
         // PERF-02 engine part on the heaviest clip: module activation to the first frame, in process (no app launch).
         Scenario(name: "open-2160p60-hevc-hdr10", corpus: hdr, warmup: .zero, measure: .open, runs: 10),
-        // Minimal: only the modules playback needs; measures the abstraction tax (docs/benchmark.md#抽象化稅).
+        // Minimal: only the modules playback needs; measures the abstraction tax (docs/benchmark.md#abstraction-tax).
         playing("play-1080p24-h264", film, relativeRegression: [Metric.instructionsPerFrame: 2]),
         // Minimal with the audio clock choosing frames instead of display-resample (video.sync): the control for its cost
-        // (docs/benchmark.md#功能成本).
+        // (docs/benchmark.md#feature-cost).
         playing("play-1080p24-h264-sync-audio", film, properties: ["video.sync": .string("audio")]),
-        // display-resample on 120 Hz (docs/architecture/engine.md#時鐘與-av-同步): 5 refreshes per frame, the link at
+        // display-resample on 120 Hz (docs/architecture/engine.md#clock-and-av-sync): 5 refreshes per frame, the link at
         // 24 Hz. The warmup covers the 1 s hold before locking; 20 s windows so `cadenceBreaks` sees what the audio clock
         // would repeat.
         playing("play-1080p24-h264-120hz", film, refreshRate: 120, duration: .seconds(20)),
@@ -206,8 +206,8 @@ extension Scenario {
             operations: [.pause, .settle(.milliseconds(1500))],
             operationsAfter: [.play, .expectFrames(within: .seconds(1))]
         ),
-        // At the end the last frame stays (docs/architecture/engine.md#時鐘與-av-同步) and every engine thread sleeps
-        // (docs/benchmark.md#暫停首幀pacing).
+        // At the end the last frame stays (docs/architecture/engine.md#clock-and-av-sync) and every engine thread sleeps
+        // (docs/benchmark.md#pause-first-frame-and-pacing).
         idling(
             "ended-1080p24-h264", film,
             warmup: .seconds(1),
@@ -225,7 +225,7 @@ extension Scenario {
                 + [Metric.passCountMismatch, Metric.surfaceMismatches],
             relativeRegression: [Metric.totalInstructionsPerFrame: 6]
         ),
-        // Module reselection while playing (docs/architecture/modules.md#啟用與停用): VideoToolbox off and on, so the
+        // Module reselection while playing (docs/architecture/modules.md#enabling-and-disabling): VideoToolbox off and on, so the
         // video decoder switches to libavcodec and back, each decoding from the previous keyframe to the position. Switches
         // at 5.5–12.5 s, up to 0.25 s later as `playback.position` is published every 0.25 s, stay over 1 s from the
         // keyframes at 4.2 and 14.1 s, so each decodes a fixed span. Software decode writes on the CPU and the pools

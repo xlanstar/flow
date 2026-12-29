@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Atop the Modules page while a module waits for a restart: removed or updated modules take a fresh process
-/// (docs/architecture/modules.md#外部模組).
+/// (docs/architecture/modules.md#external-modules).
 struct RestartSection: View {
     let restart: @MainActor () -> Void
 

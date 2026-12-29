@@ -1,6 +1,6 @@
 import FlowMedia
 
-/// When a file resumes where it stopped (docs/settings.md#播放紀錄): without asking, as mpv and IINA do; not after only
+/// When a file resumes where it stopped (docs/settings.md#playback-history): without asking, as mpv and IINA do; not after only
 /// a few seconds, nor near the end (credits), where it starts over instead.
 enum ResumePolicy {
     /// Positions before this start from the beginning.

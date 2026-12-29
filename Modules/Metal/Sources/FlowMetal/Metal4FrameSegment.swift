@@ -185,7 +185,7 @@ final class Metal4FrameSegment: FrameSource, @unchecked Sendable {
         commandBuffer.endCommandBuffer()
     }
 
-    /// Commits the encoded frame and awaits the GPU, without blocking a thread (docs/architecture/engine.md#執行緒分級).
+    /// Commits the encoded frame and awaits the GPU, without blocking a thread (docs/architecture/engine.md#thread-classes).
     private func commit() async throws(MetalError) {
         if residencyChanged {
             residency.commit()

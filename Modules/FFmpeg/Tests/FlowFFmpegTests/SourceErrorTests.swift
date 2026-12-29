@@ -5,7 +5,7 @@ import FlowTestSupport
 import Foundation
 import Testing
 
-/// docs/architecture/player-api.md#錯誤: a read failing mid-stream keeps the source's description in the app's language,
+/// docs/architecture/player-api.md#errors: a read failing mid-stream keeps the source's description in the app's language,
 /// as a dropped network connection's.
 struct SourceErrorTests {
     @Test func sourceErrorsKeepTheirLocalizedDescription() throws {

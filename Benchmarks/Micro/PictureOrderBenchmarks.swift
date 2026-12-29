@@ -7,7 +7,7 @@ func pictureOrderBenchmarks() {
     // 64 KB packets, of which only the slice head is copied and parsed. HEVC allocates nothing once the parser's buffers
     // have grown; FFmpeg's H.264 parser allocates a buffer on every call. Thresholds/ holds the exact counts.
     // Allocations and frees cost a few hundred instructions more or less from process to process, as libmalloc's lookup
-    // of a pointer's zone and region depends on the heap's layout (docs/benchmark.md#baseline-與-gate).
+    // of a pointer's zone and region depends on the heap's layout (docs/benchmark.md#baseline-and-gates).
     for codec in [CodecID.hevc, .h264] {
         let configuration = exactAllocationConfiguration(.one, instructionsPercent: codec == .h264 ? 15 : 4)
         Benchmark("PictureOrder.parse.\(codec)", configuration: configuration) { benchmark in

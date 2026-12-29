@@ -1,7 +1,7 @@
 import Foundation
 import IOKit
 
-/// Per-process GPU time and device utilization from the IORegistry; no root needed (docs/benchmark.md#競品比較).
+/// Per-process GPU time and device utilization from the IORegistry; no root needed (docs/benchmark.md#comparison-with-other-players).
 ///
 /// Each Metal client is an `AGXDeviceUserClient` under the `IOAccelerator`, with its creator (`pid N, name`) and
 /// `AppUsage` entries whose `accumulatedGPUTime` (ns) Activity Monitor's GPU column also reads.

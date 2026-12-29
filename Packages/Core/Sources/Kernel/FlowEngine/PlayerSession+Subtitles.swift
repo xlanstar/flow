@@ -3,7 +3,7 @@ import FlowModuleAPI
 import FlowPlayerAPI
 
 extension PlayerSession {
-    /// `sub.track` changed: switches the subtitle track (docs/architecture/subtitles.md#軌道選擇), then publishes the track
+    /// `sub.track` changed: switches the subtitle track (docs/architecture/subtitles.md#track-selection), then publishes the track
     /// actually playing, `playback.tracks`, and `trackSwitched`.
     func switchSubtitle(to number: Int?) {
         // Compared in the queue: a switch queued or running may change the track playing before this runs.
@@ -21,7 +21,7 @@ extension PlayerSession {
         }
     }
 
-    /// docs/architecture/modules.md#啟用與停用: plays the subtitle track again if a switch to it would choose
+    /// docs/architecture/modules.md#enabling-and-disabling: plays the subtitle track again if a switch to it would choose
     /// another decoder or renderer now; turns subtitles off if none takes it. Run in `PipelineCommandQueue`.
     func reselectSubtitles(_ pipeline: MediaPipeline) async {
         let factories = SubtitleFactories(store, display: display.runtime)
@@ -50,7 +50,7 @@ extension PlayerSession {
         )
     }
 
-    /// docs/architecture/subtitles.md#調整: the Subtitle thread renders again from the clock.
+    /// docs/architecture/subtitles.md#adjustments: the Subtitle thread renders again from the clock.
     func applySubtitleAdjustment() {
         pipeline?.subtitles.setAdjustment(subtitleAdjustment)
     }

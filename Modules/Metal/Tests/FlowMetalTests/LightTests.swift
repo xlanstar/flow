@@ -5,7 +5,7 @@ import FlowShaderABI
 import Testing
 
 extension Metal4Tests {
-    /// Linearization and sigmoidization around a scale node (docs/architecture/rendering.md#內建步驟).
+    /// Linearization and sigmoidization around a scale node (docs/architecture/rendering.md#built-in-steps).
     @Suite("Scaling light")
     struct LightTests {
         /// `plan` split as `FlowGraph` does in `light` without a scale node that binds: the source to the light in one

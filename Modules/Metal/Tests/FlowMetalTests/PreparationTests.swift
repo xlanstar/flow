@@ -4,7 +4,7 @@ import FlowModuleAPI
 import Synchronization
 import Testing
 
-/// `Metal4DisplayRuntime.isPipelinePrepared` and `preparePipeline` (docs/architecture/rendering.md#編譯), each on a
+/// `Metal4DisplayRuntime.isPipelinePrepared` and `preparePipeline` (docs/architecture/rendering.md#compilation), each on a
 /// context of its own: no prewarm, nothing cached, its own count of compiled states.
 @Suite(.timeLimit(.minutes(1)), .requiresMetal4)
 struct PreparationTests {

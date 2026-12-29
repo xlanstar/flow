@@ -2,7 +2,7 @@ import FlowPlayerAPI
 
 /// Built-in key bindings, parsed with `InputBinding.list(parsing:)`.
 enum InputConf {
-    /// docs/getting-started.md#快捷鍵; mostly without modifiers, as in mpv and QuickTime Player.
+    /// docs/getting-started.md#keyboard-shortcuts; mostly without modifiers, as in mpv and QuickTime Player.
     static let defaults = """
     SPACE cycle playback.paused
     LEFT  seek -5

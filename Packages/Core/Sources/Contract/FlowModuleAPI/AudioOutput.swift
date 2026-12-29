@@ -15,17 +15,17 @@ extension AudioOutputFactory {
     public func supportsPassthrough(_ format: PCMFormat) -> Bool { false }
 }
 
-/// Plays PCM pulled from the core and reports when it is heard (docs/architecture/engine.md#時鐘與-av-同步).
+/// Plays PCM pulled from the core and reports when it is heard (docs/architecture/engine.md#clock-and-av-sync).
 ///
 /// Lifecycle methods (`updateFormat`, `start`, `stop`) may block on the device; the core calls them one at a time, off the
-/// main actor (docs/architecture/engine.md#執行緒模型). `setRate` and `flush` may run concurrently with them and must not
+/// main actor (docs/architecture/engine.md#thread-model). `setRate` and `flush` may run concurrently with them and must not
 /// wait for them; `format` likewise, from any thread.
 /// While stopped, the output must not call `source` or wake any thread (PERF-04).
 public protocol AudioOutput: AnyObject {
     /// Format `source` delivers and decoders resample to; changes only in `updateFormat()`.
     var format: PCMFormat { get }
     /// Lifecycle, while stopped. Adopts the format closest to `make`'s `preferred` that the current device takes, so
-    /// decoders resample to it and the core resamples only to follow the display (docs/architecture/audio.md#音訊圖);
+    /// decoders resample to it and the core resamples only to follow the display (docs/architecture/audio.md#audio-graph);
     /// returns the new `format`.
     func updateFormat() -> PCMFormat
     /// Lifecycle. Starts pulling `source`.

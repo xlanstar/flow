@@ -1,5 +1,5 @@
 /// How a picture is shown: whole, or as two interlaced fields one after the other
-/// (docs/architecture/engine.md#核心協定).
+/// (docs/architecture/engine.md#core-protocols).
 public enum FieldOrder: UInt8, Sendable, Hashable {
     case progressive
     /// Two fields; the one holding the top line is shown first.
@@ -7,7 +7,7 @@ public enum FieldOrder: UInt8, Sendable, Hashable {
     case bottomFieldFirst
 }
 
-/// A decoded frame's fields as the bitstream signals them (docs/architecture/engine.md#核心協定).
+/// A decoded frame's fields as the bitstream signals them (docs/architecture/engine.md#core-protocols).
 public struct FrameFields: Sendable, Hashable {
     public var order: FieldOrder
     /// Fields shown beyond the frame's two (FFmpeg's `repeat_pict`): 1 repeats the first field (soft telecine: MPEG-2

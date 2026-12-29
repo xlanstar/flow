@@ -1,4 +1,4 @@
-# History/ record (docs/benchmark.md#baseline-與-gate) from `scripts/bench.sh` summarize.
+# History/ record (docs/benchmark.md#baseline-and-gates) from `scripts/bench.sh` summarize.
 # Input (-R): "<target>\t<test>\t<metric>\t<percentile>\t<value>\t<samples>" lines from BenchmarkTool's influx export.
 # $baseline: baseline name; $environment: environment object; $scales: {"<target>\t<test>": scalingFactor}.
 # Values are per scaled iteration in base units (ns for Time metrics, otherwise counts).

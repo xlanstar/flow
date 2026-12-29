@@ -1,6 +1,6 @@
 public import os
 
-/// Shared signpost logs and interval names, so Instruments shows one lane per pipeline stage (docs/architecture.md#可觀測性).
+/// Shared signpost logs and interval names, so Instruments shows one lane per pipeline stage (docs/architecture.md#observability).
 ///
 /// Never use on the Audio render thread.
 ///

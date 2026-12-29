@@ -80,7 +80,7 @@ public struct VideoFormat: Sendable, Equatable {
     /// Nominal frame rate, the average of the frames decoded; `nil` if unknown or variable.
     public var frameRate: FrameRate?
     /// The grid frames' times fall on where it is not `frameRate`'s: the field rate of soft telecine (60000/1001 for
-    /// NTSC film at 24000/1001); `nil` otherwise. Display pacing follows it (docs/architecture/engine.md#核心協定).
+    /// NTSC film at 24000/1001); `nil` otherwise. Display pacing follows it (docs/architecture/engine.md#core-protocols).
     public var timeGrid: FrameRate?
     /// As the container or the sequence header declares it; each frame's is `VideoFrame.fields`. `nil` if neither does
     /// or the order may change per frame.

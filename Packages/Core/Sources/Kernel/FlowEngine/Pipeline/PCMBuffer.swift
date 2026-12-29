@@ -5,7 +5,7 @@ public import FlowModuleAPI
 /// Samples go to a `SampleRing`; a side ring of marks records the media time and generation where a run of samples
 /// starts, so the consumer maps any read position to media time and skips stale generations without locks.
 /// Taking samples down to `lowWaterFrames`, or freeing marks it waits for, wakes the Audio decode thread
-/// (docs/architecture/engine.md#批次喚醒).
+/// (docs/architecture/engine.md#batched-wakeups).
 // @unchecked: producer fields belong to the Audio decode thread, consumer fields to the Audio render thread.
 @_spi(Benchmark) public final class PCMBuffer: @unchecked Sendable {
     struct Mark {

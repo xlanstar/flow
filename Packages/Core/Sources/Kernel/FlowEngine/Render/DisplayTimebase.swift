@@ -1,7 +1,7 @@
 import FlowMedia
 import FlowModuleAPI
 
-/// The media time a vsync shows (docs/architecture/engine.md#時鐘與-av-同步), from one clock read: the clock at the time
+/// The media time a vsync shows (docs/architecture/engine.md#clock-and-av-sync), from one clock read: the clock at the time
 /// its image is presented. A stopped clock goes to the `SyncController`, which may start it. Render thread only.
 final class DisplayTimebase {
     /// Media time (nanoseconds) and whether the clock runs, from the same read.

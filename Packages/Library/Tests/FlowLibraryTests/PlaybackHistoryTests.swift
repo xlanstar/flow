@@ -5,7 +5,7 @@ import FlowPlayerAPI
 import Foundation
 import Testing
 
-/// docs/settings.md#播放紀錄.
+/// docs/settings.md#playback-history.
 @MainActor
 struct PlaybackHistoryTests {
     let engine = StubEngine()

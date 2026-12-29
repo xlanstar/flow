@@ -15,7 +15,7 @@ let benchmarks: @Sendable () -> Void = {
     // (History/ records it); the archive was measured before this process started.
     let values = report.values
     var thresholds = Dictionary(uniqueKeysWithValues: values.keys.map { ($0, BenchmarkThresholds()) })
-    // docs/benchmark.md#抽象化稅: binary ≤ +50 KB, and no dylib loaded at launch beyond AppKit's (PERF-02);
+    // docs/benchmark.md#abstraction-tax: binary ≤ +50 KB, and no dylib loaded at launch beyond AppKit's (PERF-02);
     // `executable.dylibCount` also counts dylibs AppKit loads anyway, so it is only recorded.
     thresholds[SizeReport.metric("totalBytes")] = BenchmarkThresholds(absolute: [.p50: 51_200])
     thresholds[SizeReport.metric("executable.extraDylibCount")] = BenchmarkThresholds(absolute: BenchmarkThresholds.Absolute.strict)

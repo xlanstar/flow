@@ -94,7 +94,7 @@ private final class PropertyCatalog {
 }
 
 /// Where a value comes from; the effective value is that of the highest layer set, else the descriptor's default
-/// (docs/architecture/player-api.md#commandproperty-系統).
+/// (docs/architecture/player-api.md#commands-and-properties).
 // Separate layers let settings and per-file overrides change without discarding what was set at runtime.
 enum PropertyLayer: CaseIterable {
     /// settings.json; savable properties only.

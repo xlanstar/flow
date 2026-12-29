@@ -1,7 +1,7 @@
 import FlowPlayerAPI
 import FlowSettingsAPI
 
-// `modules.disabled` in settings.json, for the Modules page and the crash alerts (docs/architecture/modules.md#啟用與停用).
+// `modules.disabled` in settings.json, for the Modules page and the crash alerts (docs/architecture/modules.md#enabling-and-disabling).
 extension UserSettings {
     var disabledModules: [String] {
         value(ofSetting: PropertyKey<[String]>.modulesDisabled.name).flatMap([String].init(propertyValue:)) ?? []

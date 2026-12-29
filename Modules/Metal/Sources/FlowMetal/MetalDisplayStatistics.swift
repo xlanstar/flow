@@ -2,7 +2,7 @@ import FlowDiagnostics
 import Synchronization
 
 /// One connection's counters behind `DisplayConnection.statistics`: submissions, skips, GPU time, pass-count
-/// consistency (docs/benchmark.md#pass-數), and zero-copy (docs/benchmark.md#zero-copy).
+/// consistency (docs/benchmark.md#pass-count), and zero-copy (docs/benchmark.md#zero-copy).
 ///
 /// Lock-free; written on the Render thread and Metal feedback threads, readable from any thread.
 final class MetalDisplayStatistics: Sendable {

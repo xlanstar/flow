@@ -7,7 +7,7 @@ import Foundation
 import os
 
 /// A module from a `.flowmodule` bundle, called through the C ABI of `flow_module.h`
-/// (docs/architecture/modules.md#外部模組). Loads nothing until `activate`; a loaded image stays loaded.
+/// (docs/architecture/modules.md#external-modules). Loads nothing until `activate`; a loaded image stays loaded.
 package final class NativeModule: FlowModuleAPI.FlowModule {
     /// Not the module's: its `ExternalModule` carries the id and name from the manifest.
     package static let id = "dev.lanstar.flow.external"

@@ -51,7 +51,7 @@ struct FailingFactory: VideoDecoderFactory {
     }
 }
 
-/// libavcodec software decoding (docs/architecture/engine.md#解碼策略) through the real modules.
+/// libavcodec software decoding (docs/architecture/engine.md#decoding) through the real modules.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct SoftwareDecodingTests {

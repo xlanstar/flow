@@ -23,15 +23,15 @@ export function competeSection(compete: ReadonlyMap<string, readonly CompeteRun[
         if (!run || !summary) continue;
         const ran = summary.players.filter((p) => p.version !== undefined);
         const versions = summary.players.map((p) =>
-            p.version === undefined ? `${p.label} 未安裝` : `${p.label} ${p.version || "版本不明"}`,
+            p.version === undefined ? `${p.label} not installed` : `${p.label} ${p.version || "(unknown version)"}`,
         );
         out.push(
             `## ${baseline}`,
             "",
-            `- ${run.chip}（${run.model}）、macOS ${run.macOS}`,
-            `- ${versions.join("、")}`,
-            `- 螢幕：${run.display}`,
-            `- ${isoDate.format(new Date(run.date))}、commit [\`${run.commit.slice(0, 7)}\`](${repoUrl}/commit/${run.commit})${run.dirty ? "（dirty）" : ""}、[原始紀錄](../Benchmarks/History/Compete/${baseline}.jsonl)`,
+            `- ${run.chip} (${run.model}), macOS ${run.macOS}`,
+            `- ${versions.join(", ")}`,
+            `- Display: ${run.display}`,
+            `- ${isoDate.format(new Date(run.date))}, commit [\`${run.commit.slice(0, 7)}\`](${repoUrl}/commit/${run.commit})${run.dirty ? " (dirty)" : ""}, [raw records](../Benchmarks/History/Compete/${baseline}.jsonl)`,
             "",
         );
         const ref = ran.find((p) => p.id === "flow");
@@ -48,12 +48,12 @@ export function competeSection(compete: ReadonlyMap<string, readonly CompeteRun[
                 "",
                 `<!-- chart bar scale=row sort=asc${ref ? ` ref=${ref.label}` : ""} -->`,
                 "",
-                markdownTable(["指標", ...ran.map((p) => (p.reference ? `${p.label}（參考）` : p.label))], rows),
+                markdownTable(["Metric", ...ran.map((p) => (p.reference ? `${p.label} (reference)` : p.label))], rows),
                 "",
             );
         }
     }
-    return out.length > 0 ? out.join("\n").trimEnd() : "尚無紀錄。";
+    return out.length > 0 ? out.join("\n").trimEnd() : "No records.";
 }
 
 /** `doc` with `section` between its markers. */

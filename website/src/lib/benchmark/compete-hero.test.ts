@@ -62,8 +62,8 @@ test("heaviest clip, ratio against IINA", () => {
     expect(hero?.references).toEqual(["QuickTime Player"]);
     // Memory has no IINA, so no card; instructions per frame stays in docs/compete.md.
     expect(hero?.cards.map((c) => [c.label, c.ratio, c.rival, c.better])).toEqual([
-        ["CPU 能耗", "4.6×", "IINA", true],
-        ["GPU（含 WindowServer）", "1.3×", "IINA", false],
+        ["CPU power", "4.6×", "IINA", true],
+        ["GPU (including WindowServer)", "1.3×", "IINA", false],
     ]);
     expect(hero?.cards[0]!.bars.map((b) => [b.player, b.flow, b.reference, b.text])).toEqual([
         ["QuickTime Player", false, true, "12 mW"],

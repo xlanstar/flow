@@ -3,7 +3,7 @@ import FlowModuleFormat
 import Foundation
 import Testing
 
-/// The GitHub URLs `ExternalModuleInstaller` installs from (docs/architecture/modules.md#安裝).
+/// The GitHub URLs `ExternalModuleInstaller` installs from (docs/architecture/modules.md#installation).
 struct GitHubReleaseTests {
     struct URLCase: Sendable, CustomTestStringConvertible {
         var url: String
@@ -25,7 +25,7 @@ struct GitHubReleaseTests {
         URLCase(url: download, reference: URL(string: download).map { .asset($0) }),
         URLCase(url: "https://github.com/Example/Synthetic/tree/main/Modules/AV1", reference: .folder(ref: "main", path: "Modules/AV1")),
         URLCase(url: "https://github.com/Example/Synthetic/tree/v1.0.0", reference: .folder(ref: "v1.0.0", path: "")),
-        // A ref is one segment: a branch with `/` reads as the start of the path (docs/module-sdk.md#發布).
+        // A ref is one segment: a branch with `/` reads as the start of the path (docs/module-sdk.md#publish).
         URLCase(url: "https://github.com/Example/Synthetic/tree/feature/x/Modules/AV1", reference: .folder(ref: "feature", path: "x/Modules/AV1")),
         URLCase(url: "http://github.com/Example/Synthetic"),
         URLCase(url: "https://example.com/Example/Synthetic"),

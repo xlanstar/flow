@@ -183,7 +183,7 @@ import Synchronization
     var hasWork: Bool { false }
 
     // Cold: keeps the error path out of the per-packet loop.
-    /// docs/architecture/engine.md#解碼策略: a reset keeps the decoder; any other error switches to the next one.
+    /// docs/architecture/engine.md#decoding: a reset keeps the decoder; any other error switches to the next one.
     @inline(never)
     func recover(from error: any Error) -> Bool {
         guard let error = error as? VideoDecoderError, error == .resetRequired else { return false }

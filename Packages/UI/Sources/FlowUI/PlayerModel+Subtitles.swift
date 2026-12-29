@@ -1,6 +1,6 @@
 public import FlowPlayerAPI
 
-// The subtitle track menus (docs/architecture/player-api.md#平台整合).
+// The subtitle track menus (docs/architecture/player-api.md#platform-integration).
 extension PlayerModel {
     /// `sub.track`, `nil` for off: the menus' selection.
     public var subtitleTrack: Int? {

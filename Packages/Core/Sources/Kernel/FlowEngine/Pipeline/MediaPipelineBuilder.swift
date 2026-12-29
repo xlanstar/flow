@@ -17,7 +17,7 @@ struct OpenedMedia {
 }
 
 /// IDs of the factories that could open a URL, in preference order: while they stay the same, opening it again would
-/// choose the same (docs/architecture/modules.md#啟用與停用).
+/// choose the same (docs/architecture/modules.md#enabling-and-disabling).
 struct OpenCandidates: Sendable, Equatable {
     /// For the URL's scheme, up to the one that opened it: they are tried in order, so later ones cannot change the choice.
     var mediaSources: [String]
@@ -32,7 +32,7 @@ struct OpenCandidates: Sendable, Equatable {
 }
 
 /// Builds a `MediaPipeline` off the main actor: opens the media, chooses its tracks, and makes their queues and
-/// components (selection and fallback, docs/architecture/engine.md#解碼策略). Thumbnails open and choose the video track
+/// components (selection and fallback, docs/architecture/engine.md#decoding). Thumbnails open and choose the video track
 /// the same way.
 // A class: as a struct its value witnesses would cost binary size.
 final class MediaPipelineBuilder: Sendable {
@@ -72,7 +72,7 @@ final class MediaPipelineBuilder: Sendable {
         async let videoParts = request.acceptedPixelFormats.isEmpty ? nil : builder.makeVideo(tracks)
         let audioTrack = await offPool { builder.makeAudio(tracks) }
 
-        // Why a track plays without a decoder: logged, and reported if neither plays (docs/architecture/engine.md#解碼策略).
+        // Why a track plays without a decoder: logged, and reported if neither plays (docs/architecture/engine.md#decoding).
         var dropped: [String] = []
         var audio: AudioTrackPlayback?
         switch audioTrack {
@@ -86,7 +86,7 @@ final class MediaPipelineBuilder: Sendable {
         case .failure(let error): dropped += error.listedReasons
         case nil: break
         }
-        // A track without a decoder is dropped; the other plays alone (docs/codecs.md#播放規則).
+        // A track without a decoder is dropped; the other plays alone (docs/codecs.md#playback-rules).
         guard video != nil || audio != nil else { throw EngineError.noPlayableTrack(reasons: dropped) }
         if !dropped.isEmpty {
             let list = dropped.joined(separator: "; ")
@@ -206,7 +206,7 @@ final class MediaPipelineBuilder: Sendable {
         }
     }
 
-    // Default track first, then the first of its kind (docs/codecs.md#播放規則).
+    // Default track first, then the first of its kind (docs/codecs.md#playback-rules).
     static func videoTrack(in tracks: [Track]) -> (Track, VideoFormat)? {
         let candidates = tracks.compactMap { track -> (Track, VideoFormat)? in
             if case .video(let format) = track.format { return (track, format) }
@@ -259,7 +259,7 @@ final class MediaPipelineBuilder: Sendable {
     // MARK: Open
 
     /// Opens the media source and the demuxer off the main actor, so `load` can keep the current media if they fail
-    /// (docs/architecture/player-api.md#commandproperty-系統).
+    /// (docs/architecture/player-api.md#commands-and-properties).
     @concurrent
     static func open(
         _ url: URL,
@@ -301,7 +301,7 @@ final class MediaPipelineBuilder: Sendable {
             }
         } catch {
             // A demuxer that failed on a source's error (a network failure, also of a URL it opened) could not read the
-            // media, whatever its format (docs/architecture/player-api.md#錯誤).
+            // media, whatever its format (docs/architecture/player-api.md#errors).
             guard case .allCandidatesFailed(_, let reasons) = error, let failureReason else { throw error }
             throw EngineError.cannotOpen(url, reasons: reasons, failureReason: failureReason)
         }

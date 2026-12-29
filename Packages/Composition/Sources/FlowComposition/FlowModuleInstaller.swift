@@ -5,7 +5,7 @@ import FlowSettingsAPI
 import Foundation
 
 /// `ExternalModuleInstaller` as the app's `ModuleInstaller`: modules do not see `FlowSettingsAPI`
-/// (docs/architecture/packages.md#分層).
+/// (docs/architecture/packages.md#layers).
 @MainActor
 final class FlowModuleInstaller: ModuleInstaller {
     private let installer: ExternalModuleInstaller

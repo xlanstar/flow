@@ -7,7 +7,7 @@ import Metal
 ///
 /// What a committed frame reads is owned by the connection's `FrameSubmitter`, or by the encoder's `DisplayResources`,
 /// which the frame's slot holds until the GPU finishes. The core releases pipelines before their connection
-/// (docs/architecture/engine.md#核心協定), so releasing one on the Render thread never waits for the GPU.
+/// (docs/architecture/engine.md#core-protocols), so releasing one on the Render thread never waits for the GPU.
 // @unchecked Sendable: built on the control plane, then used only on the Render thread.
 final class Metal4DisplayPipeline: DisplayPipeline, @unchecked Sendable {
     // Unchecked: only `render` mutates it, on the Render thread, so a dynamic check per frame would buy nothing.
@@ -25,7 +25,7 @@ final class Metal4DisplayPipeline: DisplayPipeline, @unchecked Sendable {
     /// The handler of a frame `passTimer` times: the frame's GPU time, then each pass's.
     private let timedFeedback: MTL4CommitFeedbackHandler?
 
-    /// Passes encoded for the latest frame (docs/benchmark.md#pass-數).
+    /// Passes encoded for the latest frame (docs/benchmark.md#pass-count).
     private(set) var lastEncodedPassCount = 0
 
     init(

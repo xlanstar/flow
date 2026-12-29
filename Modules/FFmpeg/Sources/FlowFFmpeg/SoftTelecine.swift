@@ -3,7 +3,7 @@ import FlowModuleAPI
 import libavformat
 import libavutil
 
-/// 3:2 soft telecine told from the first frames' durations (docs/architecture/engine.md#核心協定): film at 2/5 of the
+/// 3:2 soft telecine told from the first frames' durations (docs/architecture/engine.md#core-protocols): film at 2/5 of the
 /// field rate, its frames lasting 3 and 2 fields in turn.
 enum SoftTelecine {
     /// Frames to tell it from interlaced or progressive video, whose frames all last two fields.

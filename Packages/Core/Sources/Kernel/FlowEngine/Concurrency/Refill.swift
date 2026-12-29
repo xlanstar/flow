@@ -1,4 +1,4 @@
-/// Hysteresis of a producer that refills a queue in bursts (docs/architecture/engine.md#批次喚醒): after the level
+/// Hysteresis of a producer that refills a queue in bursts (docs/architecture/engine.md#batched-wakeups): after the level
 /// reaches `high` the producer waits until it falls to `low`, then refills to `high` at once.
 ///
 /// Not synchronized: only the producer thread owns it.

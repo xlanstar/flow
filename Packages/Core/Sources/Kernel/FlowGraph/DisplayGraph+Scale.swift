@@ -3,7 +3,7 @@ import FlowModuleAPI
 import FlowPlayerAPI
 
 extension DisplayGraph {
-    /// Steps from the `main` picture through the `scaled` hook (docs/architecture/rendering.md#內建步驟): a `scale`
+    /// Steps from the `main` picture through the `scaled` hook (docs/architecture/rendering.md#built-in-steps): a `scale`
     /// node replaces the bilinear resampling, in the light `render.scale-light` picks, with the `linear`, `sigmoid`, and
     /// `pre-kernel` hooks before it and `post-kernel` after; the `scale` step then only rotates and places its output,
     /// 1:1, or, for a sampler, runs it as its filter. Returns the light the `scaled` nodes see, which the caller undoes before the output.
@@ -50,7 +50,7 @@ extension DisplayGraph {
         builder.hook(.preKernel, space: lightSpace)
         builder.hook(.scale, space: lightSpace)
         // Bilinear joins the first pass's fetch only in the source's light, before any light step; a sampler starts a
-        // pass that reads the picture at its hook (docs/architecture/rendering.md#pass-切分).
+        // pass that reads the picture at its hook (docs/architecture/rendering.md#pass-splitting).
         builder.append(LogicalStep(operation: .scale(sampler: builder.scaleSampler), size: input.outputSize))
         builder.spec = NodeSpec(texture: TextureSpec(size: input.outputSize, pixelFormat: intermediateFormat))
         builder.hook(.postKernel, space: lightSpace)
@@ -70,7 +70,7 @@ extension DisplayGraph {
         }
     }
 
-    /// The light a `scale` node resamples `from` → `to` in (docs/architecture/rendering.md#內建步驟): `auto` as mpv,
+    /// The light a `scale` node resamples `from` → `to` in (docs/architecture/rendering.md#built-in-steps): `auto` as mpv,
     /// sigmoid up and linear down; PQ and HLG in gamma, as libplacebo, since linear light rings on their highlights and
     /// sigmoid holds only [0, 1]; explicit sigmoid there is linear.
     static func scaleLight(_ setting: ScaleLight, from: PixelSize, to: PixelSize, transfer: TransferCharacteristics) -> ScaleLight {

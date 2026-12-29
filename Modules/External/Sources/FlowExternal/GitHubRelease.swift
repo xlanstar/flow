@@ -2,7 +2,7 @@ import FlowModuleFormat
 import FlowPlayerAPI
 import Foundation
 
-/// A GitHub URL whose `.flowmodule` asset `ExternalModuleInstaller` installs (docs/architecture/modules.md#安裝).
+/// A GitHub URL whose `.flowmodule` asset `ExternalModuleInstaller` installs (docs/architecture/modules.md#installation).
 struct GitHubRelease: Sendable {
     enum Reference: Sendable, Equatable {
         /// The latest version of the repository's one module.

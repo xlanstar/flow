@@ -4,7 +4,7 @@ import FlowPlayerAPI
 import Foundation
 
 /// Sections of labeled values in the statistics OSD, from reads of `PlayerAPI.statistics`
-/// (docs/architecture/player-api.md#統計).
+/// (docs/architecture/player-api.md#statistics).
 struct StatisticsReport: Equatable {
     /// A section's labels and values as lines that match: the OSD shows each as one text.
     struct Section: Equatable {

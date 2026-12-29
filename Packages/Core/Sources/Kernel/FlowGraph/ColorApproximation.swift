@@ -1,8 +1,8 @@
 import FlowMedia
 import FlowModuleAPI
 
-/// The nearest color the runtime and presenters can express (docs/architecture/rendering.md#內建步驟,
-/// docs/architecture/rendering.md#輸出色彩).
+/// The nearest color the runtime and presenters can express (docs/architecture/rendering.md#built-in-steps,
+/// docs/architecture/rendering.md#output-color).
 ///
 /// What they express is in the contract (`DisplayStep.YUVMatrix`, `OutputCapability.colorSpaces`); the
 /// approximations are decided here, so every runtime and presenter approximates the same way and the table is

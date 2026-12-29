@@ -45,7 +45,7 @@ import Synchronization
     }
 }
 
-/// Per-vsync work on the Render thread (docs/architecture/rendering.md#執行緒與元件): reads the display time from
+/// Per-vsync work on the Render thread (docs/architecture/rendering.md#threads-and-components): reads the display time from
 /// `DisplayTimebase`, or from `DisplaySync` while display-resample is locked, takes the due frame from `FrameScheduler`,
 /// or the next one for a frame step from `FrameStepper`, and the due overlays from `OverlayLayers`, renders if anything
 /// changed, publishes `VideoProgress`, and stops vsync through `VSyncControl` once idle.
@@ -159,7 +159,7 @@ import Synchronization
     }
 
     /// Before the loop is released: stops vsync, removes the fallback timer from the run loop, and releases the
-    /// pipeline here, before the binding releases its `DisplayConnection` (docs/architecture/engine.md#核心協定).
+    /// pipeline here, before the binding releases its `DisplayConnection` (docs/architecture/engine.md#core-protocols).
     public func detach() {
         vsyncs.invalidate()
         pipeline = nil
@@ -246,7 +246,7 @@ import Synchronization
         return (time, frames.advance(generation: generation, time: time, margin: timing.interval / 4))
     }
 
-    /// The clock is stopped: takes the next queued frame for a forward frame step waiting (docs/architecture/engine.md#逐幀);
+    /// The clock is stopped: takes the next queued frame for a forward frame step waiting (docs/architecture/engine.md#frame-stepping);
     /// `time` then holds at it, as the clock does, so overlays follow, and `changed` is set. Returns whether a step still
     /// waits, which keeps vsync and the fallback on.
     private func takeFrameStep(_ time: inout DisplayTimebase.Time, generation: Generation, catchingUp: Bool, changed: inout Bool) -> Bool {

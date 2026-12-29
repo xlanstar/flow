@@ -1,6 +1,6 @@
 public import FlowMedia
 
-/// How a decoder factory handles a format; `.hardware` is preferred over `.software` (docs/architecture/engine.md#解碼策略).
+/// How a decoder factory handles a format; `.hardware` is preferred over `.software` (docs/architecture/engine.md#decoding).
 public enum DecoderSupport: Sendable, Equatable {
     /// `reason`: a short English phrase for logs and `PlayerError.detail`, e.g. `"12-bit is not supported"`.
     case none(reason: String)
@@ -10,7 +10,7 @@ public enum DecoderSupport: Sendable, Equatable {
 
 // MARK: Video
 
-/// Negotiates the frame layout like FFmpeg's `get_format` (docs/architecture/engine.md#解碼策略): `accepting` is what
+/// Negotiates the frame layout like FFmpeg's `get_format` (docs/architecture/engine.md#decoding): `accepting` is what
 /// the display samples (`DisplayRuntime.acceptedPixelFormats`), and the decoder outputs one of them.
 public protocol VideoDecoderFactory: Sendable {
     var id: String { get }
@@ -20,9 +20,9 @@ public protocol VideoDecoderFactory: Sendable {
     /// Control plane. Frames go to `sink`; the queue behind it belongs to the core. The decoder's `outputFormat` is its
     /// preferred layout in `accepting` (its native one where accepted). Throw to fall back to the next factory.
     /// - Parameter heldFrames: Most pushed frames the core holds at once (queue, display, exact seek); a decoder with a
-    ///   bounded buffer pool needs them plus its own references (docs/architecture/engine.md#幀數預算).
+    ///   bounded buffer pool needs them plus its own references (docs/architecture/engine.md#frame-budget).
     func make(_ format: VideoFormat, accepting: Set<VideoPixelFormat>, heldFrames: Int, sink: any FrameSink) throws -> any VideoDecoder
-    /// Like `make`, for frames nobody waits on in real time (thumbnails, docs/architecture/engine.md#縮圖): decode at a
+    /// Like `make`, for frames nobody waits on in real time (thumbnails, docs/architecture/engine.md#thumbnails): decode at a
     /// lower priority than playback where the decoder can. Defaults to `make`.
     func makeBackground(_ format: VideoFormat, accepting: Set<VideoPixelFormat>, heldFrames: Int, sink: any FrameSink) throws -> any VideoDecoder
 }
@@ -33,7 +33,7 @@ extension VideoDecoderFactory {
     }
 }
 
-/// Bounds of the video decoder contract, which the core sizes its frame queue for (docs/architecture/engine.md#幀數預算).
+/// Bounds of the video decoder contract, which the core sizes its frame queue for (docs/architecture/engine.md#frame-budget).
 public enum VideoDecoderLimits {
     /// Largest `VideoDecoder.outputDelay`: H.264 / HEVC reordering (16) plus 8 for frame threads. The core rejects a
     /// decoder that delays more.
@@ -48,7 +48,7 @@ public enum VideoDecoderLimits {
 public protocol VideoDecoder: AnyObject {
     /// Pixel layout of every frame; stable after `make`, so the Display Graph can compile before the first frame.
     var outputFormat: VideoPixelFormat { get }
-    /// `false` if the decoder converts its native layout to `outputFormat` (docs/architecture/engine.md#解碼策略); stable
+    /// `false` if the decoder converts its native layout to `outputFormat` (docs/architecture/engine.md#decoding); stable
     /// after `make`. Reported in `PlayerStatistics.video`.
     var outputIsNative: Bool { get }
     /// Packets an asynchronous decoder accepted and has not returned a frame, drop, or error for; the core counts them
@@ -57,11 +57,11 @@ public protocol VideoDecoder: AnyObject {
     var framesInFlight: Int { get }
     /// Most frames the decoder keeps after a call returns besides `framesInFlight` (reordering, frame threads), all of
     /// which one later `decode` or `drain` may push at once; stable after `make`, at most
-    /// `VideoDecoderLimits.maxOutputDelay`. The core's queue has room for them (docs/architecture/engine.md#幀數預算).
+    /// `VideoDecoderLimits.maxOutputDelay`. The core's queue has room for them (docs/architecture/engine.md#frame-budget).
     var outputDelay: Int { get }
     /// Whether the decoder bounds its buffer pool by `make`'s `heldFrames`; stable after `make`. `false` for one whose
     /// pool grows as needed (VideoToolbox), which the core then keeps when it holds more frames
-    /// (docs/architecture/engine.md#幀數預算). Defaults to `true`.
+    /// (docs/architecture/engine.md#frame-budget). Defaults to `true`.
     var usesHeldFrames: Bool { get }
     /// May return before the frame is out (asynchronous decoders push from their callback).
     /// Throw only when decoding cannot go on (skip corrupt packets instead); the core then switches to the next factory,
@@ -76,7 +76,7 @@ public protocol VideoDecoder: AnyObject {
 /// Errors after which a video decoder can go on, unlike any other error from `decode` or `drain`.
 public enum VideoDecoderError: Error, Sendable, Equatable {
     /// The decoder recovered (e.g. rebuilt its session after sleep or a GPU change) but lost its reference frames. The
-    /// core keeps it, flushes it, and decodes again from the keyframe before the current position (docs/architecture/engine.md#解碼策略).
+    /// core keeps it, flushes it, and decodes again from the keyframe before the current position (docs/architecture/engine.md#decoding).
     case resetRequired
 }
 

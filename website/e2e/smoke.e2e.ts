@@ -92,11 +92,11 @@ test("Size shows the composition and sortable tables", async ({ page }) => {
     expect(errors).toEqual([]);
 });
 
-test("search finds Chinese and English terms", async ({ page }) => {
+test("search finds identifiers and words", async ({ page }) => {
     await page.goto("/docs");
     await page.getByRole("button", { name: /搜尋文件/ }).click();
     const input = page.getByRole("combobox", { name: "搜尋文件" });
-    for (const term of ["IOSurface", "解碼"]) {
+    for (const term of ["IOSurface", "decoder"]) {
         await input.fill(term);
         await expect(page.getByRole("option").first()).toBeVisible({ timeout: 15_000 });
     }

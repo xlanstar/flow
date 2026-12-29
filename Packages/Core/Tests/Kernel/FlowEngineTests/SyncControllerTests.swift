@@ -8,7 +8,7 @@ import Testing
 
 private func ms(_ value: Double) -> Int64 { Int64(value * 1_000_000) }
 
-/// docs/architecture/engine.md#時鐘與-av-同步: `SyncController` is the clock's only writer; on a virtual host clock.
+/// docs/architecture/engine.md#clock-and-av-sync: `SyncController` is the clock's only writer; on a virtual host clock.
 struct SyncControllerTests {
     let host = ManualHostClock()
     let shared = PlaybackAtomics(statistics: PlaybackStatistics())
@@ -283,7 +283,7 @@ struct SyncControllerTests {
         #expect(clock.media(at: host.now()) == ms(433))
     }
 
-    /// docs/architecture/engine.md#逐幀: a forward step holds the clock at its frame, which becomes where playback starts.
+    /// docs/architecture/engine.md#frame-stepping: a forward step holds the clock at its frame, which becomes where playback starts.
     @Test func aStepHoldsTheClockAndSetsTheResumePoint() throws {
         shared.setTracks(video: true, audio: true)
         let generation = seek(to: 400)
@@ -439,7 +439,7 @@ struct FrameQueueWriterTests {
         (0..<queue.count).compactMap { queue.peek($0)?.pts.nanoseconds }
     }
 
-    /// `frame-step -1` (docs/architecture/engine.md#逐幀): the frame before the one shown, with the clock at its PTS.
+    /// `frame-step -1` (docs/architecture/engine.md#frame-stepping): the frame before the one shown, with the clock at its PTS.
     @Test func frameBeforeShowsTheFrameBeforeTheTarget() throws {
         let generation = shared.beginGeneration(seekingTo: time(10), landing: .frameBefore)
         for index in Int64(7)...11 { try sink.push(frame(index, generation: generation)) }

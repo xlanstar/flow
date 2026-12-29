@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloaded corpus: real videos for benchmarks, checked against the SHA-256 in corpus.json (docs/benchmark.md#情境與語料).
+# Downloaded corpus: real videos for benchmarks, checked against the SHA-256 in corpus.json (docs/benchmark.md#scenarios-and-corpus).
 set -euo pipefail
 
 usage() {

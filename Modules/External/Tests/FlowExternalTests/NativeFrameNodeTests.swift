@@ -258,7 +258,7 @@ struct NativeFrameNodeTests {
         }
     }
 
-    /// The adapter's `encode` allocates nothing per frame (docs/benchmark.md#抽象化稅): the pass and its planes are on the
+    /// The adapter's `encode` allocates nothing per frame (docs/benchmark.md#abstraction-tax): the pass and its planes are on the
     /// stack.
     @Test(.requiresMetal4) func encodeAllocatesNothing() throws {
         _ = register()

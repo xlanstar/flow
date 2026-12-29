@@ -6,7 +6,7 @@ import SwiftData
 /// The SwiftData store of `PlaybackEntry`s, one record per path; its context runs off the main actor.
 @ModelActor
 actor LibraryStore {
-    /// `~/Library/Application Support/dev.lanstar.flow/Library.store` (docs/settings.md#保存位置): not Caches, which the
+    /// `~/Library/Application Support/dev.lanstar.flow/Library.store` (docs/settings.md#locations): not Caches, which the
     /// system may purge, nor the settings folder, which is for hand-written files. SwiftData's default would be the
     /// `default.store` every unsandboxed app shares.
     static let defaultURL = URL.applicationSupportDirectory.appending(path: "dev.lanstar.flow/Library.store")

@@ -1,6 +1,6 @@
 public import FlowMedia
 
-/// Typed name of a registered property; metadata lives in its `PropertyDescriptor` (docs/properties.md#設計).
+/// Typed name of a registered property; metadata lives in its `PropertyDescriptor` (docs/properties.md#design).
 public struct PropertyKey<Value: PropertyValueConvertible>: Sendable, Hashable {
     public let name: String
 
@@ -15,7 +15,7 @@ public struct PropertyDescriptor: Sendable {
     public let type: PropertyType
     /// Only the engine writes read-only properties.
     public let isReadOnly: Bool
-    /// Settings and per-file overrides may hold it (docs/properties.md#設計); never read-only.
+    /// Settings and per-file overrides may hold it (docs/properties.md#design); never read-only.
     public let isSavable: Bool
     /// One English sentence for automation, e.g. MCP tool descriptions.
     public let summary: String

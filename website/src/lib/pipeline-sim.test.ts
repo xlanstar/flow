@@ -26,7 +26,7 @@ test("keeps every queue within its limits and never copies or drops", () => {
     for (let t = 0; t <= 30; t += 0.002) {
         sim.advance(t);
         // Frames FrameReorder held are not in flight, so they may push the queue past the high water once released:
-        // why the queue also has room for the decoder's `outputDelay` (docs/architecture/engine.md#幀數預算).
+        // why the queue also has room for the decoder's `outputDelay` (docs/architecture/engine.md#frame-budget).
         expect(sim.queue.length + sim.decoding.length).toBeLessThanOrEqual(
             engine.frameHighWater + timing.reorderDepth + 1,
         );

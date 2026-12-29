@@ -159,7 +159,7 @@ struct HTTPSourceTests {
         #expect(error?.errorDescription == failure.localizedDescription)
     }
 
-    /// docs/architecture/engine.md#中斷: a cancel from another thread ends a connect the server never answers.
+    /// docs/architecture/engine.md#interruption: a cancel from another thread ends a connect the server never answers.
     @Test func cancelEndsAStalledConnect() throws {
         let server = try LoopbackHTTPServer(body: Self.body)
         defer { server.stop() }
@@ -172,7 +172,7 @@ struct HTTPSourceTests {
         })
     }
 
-    /// docs/architecture/engine.md#中斷: a cancel ends a read waiting on a stalled body, and every later read throws.
+    /// docs/architecture/engine.md#interruption: a cancel ends a read waiting on a stalled body, and every later read throws.
     @Test func cancelEndsAStalledRead() throws {
         let server = try LoopbackHTTPServer(body: Self.body)
         defer { server.stop() }

@@ -1,6 +1,6 @@
 import FlowModuleAPI
 
-/// The Audio render thread's half of display-resample (docs/architecture/engine.md#時鐘與-av-同步): while the display
+/// The Audio render thread's half of display-resample (docs/architecture/engine.md#clock-and-av-sync): while the display
 /// drives the clock, audio follows it through `PCMResampler` at the clock's speed over the playback rate, corrected for
 /// the output device's drift, and never writes the clock unless it faults.
 ///

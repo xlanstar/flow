@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// App-layer SwiftUI (docs/architecture/packages.md#依賴方向): talks to the player only through Commands and Properties (FlowPlayerAPI).
+// App-layer SwiftUI (docs/architecture/packages.md#dependency-direction): talks to the player only through Commands and Properties (FlowPlayerAPI).
 // Never depends on FlowEngine or Modules/*; video arrives through a generic view slot.
 let package = Package(
     name: "UI",
@@ -25,7 +25,7 @@ let package = Package(
                 .product(name: "FlowSettingsAPI", package: "Core"),
             ],
             resources: [.process("Localizable.xcstrings")],
-            // Off the data plane: Release optimizes for size (docs/architecture/packages.md#最佳化等級).
+            // Off the data plane: Release optimizes for size (docs/architecture/packages.md#optimization-levels).
             swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))]
         ),
         .testTarget(

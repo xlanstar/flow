@@ -3,7 +3,7 @@ import FlowPlayerAPI
 import FlowSettingsAPI
 import Foundation
 
-/// The settings window's search (docs/settings.md#設定視窗): finds pages by their titles and their settings' titles, in
+/// The settings window's search (docs/settings.md#settings-window): finds pages by their titles and their settings' titles, in
 /// the app's language or English, or by settings.json key; shortcuts also by their key, typed whole.
 @MainActor
 struct SettingsSearch {

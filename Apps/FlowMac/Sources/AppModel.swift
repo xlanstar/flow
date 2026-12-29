@@ -49,7 +49,7 @@ final class AppModel {
     /// `flow --command` (docs/cli.md#command).
     @ObservationIgnored private var commandServer: CommandServer?
     @ObservationIgnored private var nowPlaying: NowPlaying?
-    /// Resume points and per-file adjustments (docs/settings.md#播放紀錄); its store opens on the first file, or when the
+    /// Resume points and per-file adjustments (docs/settings.md#playback-history); its store opens on the first file, or when the
     /// welcome window reads one already made.
     @ObservationIgnored private var history: PlaybackHistory?
 
@@ -73,7 +73,7 @@ final class AppModel {
     }
 
     /// ⇧ held at launch or `--safe-mode`: no external modules, to recover from one that crashes at launch
-    /// (docs/architecture/modules.md#外部模組).
+    /// (docs/architecture/modules.md#external-modules).
     private static var isSafeMode: Bool {
         NSEvent.modifierFlags.contains(.shift) || ProcessInfo.processInfo.arguments.contains("--safe-mode")
     }
@@ -179,7 +179,7 @@ final class AppModel {
 
     /// Opens a `flow://open` link (docs/cli.md#url-scheme) or else the first file URL, or URL the player opens (a link
     /// dropped from a browser); for drops, Finder, and `flow`. A `.flowmodule` file is installed once confirmed in the
-    /// settings window instead (docs/architecture/modules.md#安裝).
+    /// settings window instead (docs/architecture/modules.md#installation).
     @discardableResult
     func open(_ urls: [URL]) -> Bool {
         if let moduleInstall, let module = urls.first(where: ModuleInstallModel.isModuleFile) {
@@ -298,7 +298,7 @@ final class AppModel {
         settingsAlert = issues.isEmpty ? nil : issues
     }
 
-    /// Follows `mcp.enabled` and `mcp.port` (docs/mcp.md#啟用): starts, stops, or moves the server.
+    /// Follows `mcp.enabled` and `mcp.port` (docs/mcp.md#enable): starts, stops, or moves the server.
     private func updateMCPServer() {
         guard let api = player?.api else { return }
         let enabled = api.value(of: .mcpEnabled)
@@ -321,12 +321,12 @@ final class AppModel {
     }
 
     /// Quits, then opens Flow again once this process has exited: modules removed or updated while it runs take a fresh
-    /// process (docs/architecture/modules.md#外部模組).
+    /// process (docs/architecture/modules.md#external-modules).
     func restart() {
         relaunch(arguments: [])
     }
 
-    /// `restart()` without external modules, after crashes soon after launch (docs/architecture/modules.md#復原).
+    /// `restart()` without external modules, after crashes soon after launch (docs/architecture/modules.md#recovery).
     func restartInSafeMode() {
         relaunch(arguments: ["--safe-mode"])
     }

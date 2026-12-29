@@ -1,6 +1,6 @@
 public import Foundation
 
-/// The Flow.app that on-screen targets launch: the shipped app (docs/benchmark.md#原則).
+/// The Flow.app that on-screen targets launch: the shipped app (docs/benchmark.md#principles).
 public enum FlowApp {
     /// `FLOW_BENCH_APP`, else `scripts/build.sh` output; `nil` if missing.
     public static let url: URL? = {

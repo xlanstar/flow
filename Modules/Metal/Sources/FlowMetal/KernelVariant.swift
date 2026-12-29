@@ -193,12 +193,12 @@ struct KernelVariant: Hashable, Sendable, CustomStringConvertible {
     /// With `overlay`: the target is fixed-point (`FLOW_FC_CLAMPS_UNDER_OVERLAY`).
     var clampsUnderOverlay = false
     var writesOutput = false
-    /// Around a scale node (docs/architecture/rendering.md#內建步驟).
+    /// Around a scale node (docs/architecture/rendering.md#built-in-steps).
     var linearize = KernelTransfer.none
     var sigmoidize = false
     var unsigmoidize = false
     var delinearize = KernelTransfer.none
-    /// The graph's tone mapping, and the encoding after it (docs/architecture/rendering.md#內建步驟).
+    /// The graph's tone mapping, and the encoding after it (docs/architecture/rendering.md#built-in-steps).
     var toneMap = false
     var encode = KernelTransfer.none
     /// Bits per channel of the ordered dither; 0 for none.

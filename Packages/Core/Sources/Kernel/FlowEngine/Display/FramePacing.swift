@@ -30,7 +30,7 @@ import FlowPlayerAPI
     }
 }
 
-/// Refresh cadence for content on a display (docs/architecture/engine.md#時鐘與-av-同步); the presenter only applies it.
+/// Refresh cadence for content on a display (docs/architecture/engine.md#clock-and-av-sync); the presenter only applies it.
 enum FramePacing {
     struct Plan: Equatable, Sendable {
         let range: FrameRateRange

@@ -1,6 +1,6 @@
 import Benchmark
 
-/// Custom metrics (docs/benchmark.md#競品比較); report only. Per-frame values divide by the content's frames in the window.
+/// Custom metrics (docs/benchmark.md#comparison-with-other-players); report only. Per-frame values divide by the content's frames in the window.
 enum CompeteMetrics {
     /// Player, decoder service, and their sum.
     enum Group: String, CaseIterable {

@@ -1,7 +1,7 @@
 import FlowMedia
 public import Synchronization
 
-/// A seek generation (docs/architecture/engine.md#狀態機與-seek), or another counter that only grows (the overlay
+/// A seek generation (docs/architecture/engine.md#state-machine-and-seeking), or another counter that only grows (the overlay
 /// queue's serial). It wraps around, so only generations within 2³¹ of each other are ordered.
 @_spi(Benchmark) public struct Generation: Hashable, Sendable, ExpressibleByIntegerLiteral {
     /// As carried by `Packet.generation` and `VideoFrame.generation`.
@@ -52,7 +52,7 @@ public import Synchronization
     }
 }
 
-/// Which frame a seek shows first, and where its clock starts (docs/architecture/engine.md#逐幀).
+/// Which frame a seek shows first, and where its clock starts (docs/architecture/engine.md#frame-stepping).
 enum SeekLanding: UInt8, Sendable {
     /// The demuxer's keyframe; the clock starts at it.
     case keyframe

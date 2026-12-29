@@ -5,7 +5,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// `AudioPCMSink` keeps what it writes into the PCM ring within full scale (docs/architecture/audio.md#音訊圖).
+/// `AudioPCMSink` keeps what it writes into the PCM ring within full scale (docs/architecture/audio.md#audio-graph).
 struct AudioPCMSinkTests {
     static let format = PCMFormat(sampleRate: 48_000, channelCount: 2)
     let shared = PlaybackAtomics(statistics: PlaybackStatistics())

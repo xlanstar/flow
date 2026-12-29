@@ -5,7 +5,7 @@ import Foundation
 import Observation
 import os
 
-/// The files behind the types of a node list, e.g. user shaders (docs/settings.md#設定視窗): imported and deleted only
+/// The files behind the types of a node list, e.g. user shaders (docs/settings.md#settings-window): imported and deleted only
 /// through the module's `ModuleFileList`, with their entries in the list.
 @MainActor
 @Observable

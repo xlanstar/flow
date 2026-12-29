@@ -1,4 +1,4 @@
-/// A crash of a past run for the app to tell the user about, once (docs/architecture/modules.md#復原).
+/// A crash of a past run for the app to tell the user about, once (docs/architecture/modules.md#recovery).
 public enum CrashNotice: Sendable, Equatable {
     /// The module crashed Flow while loading, and is now in `modules.disabled`.
     case moduleDisabled(id: String, name: String)

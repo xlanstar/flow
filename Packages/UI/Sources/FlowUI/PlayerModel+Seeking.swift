@@ -1,7 +1,7 @@
 public import FlowMedia
 public import FlowPlayerAPI
 
-// Seek bar semantics (docs/architecture/engine.md#狀態機與-seek): `.keyframe` previews while dragging, one `.exact` seek on release.
+// Seek bar semantics (docs/architecture/engine.md#state-machine-and-seeking): `.keyframe` previews while dragging, one `.exact` seek on release.
 extension PlayerModel {
     /// Seek bar range in seconds; never empty, so the slider stays valid without media.
     public var seekBarRange: ClosedRange<Double> {
@@ -27,7 +27,7 @@ extension PlayerModel {
     public var showsThumbnails: Bool { player.value(of: .windowThumbnails) }
 
     /// The seek bar thumbnail at `time`, at most `PlayerDesign.thumbnailSize` points on a display of `scale`; `nil` when
-    /// off, without video, or when a newer request replaced it (docs/architecture/engine.md#縮圖).
+    /// off, without video, or when a newer request replaced it (docs/architecture/engine.md#thumbnails).
     public func thumbnail(at time: MediaTime, scale: Double) async -> VideoThumbnail? {
         guard showsThumbnails else { return nil }
         let side = Int((PlayerDesign.thumbnailSize * scale).rounded())

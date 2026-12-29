@@ -2,7 +2,7 @@ import Darwin
 import Synchronization
 
 /// A one-shot event a thread can `poll` for together with sockets: once `fire()`d, `descriptor` stays readable.
-/// `SMBSource.cancel()` fires one to end any wait on the network (docs/architecture/engine.md#中斷).
+/// `SMBSource.cancel()` fires one to end any wait on the network (docs/architecture/engine.md#interruption).
 final class PollLatch: Sendable {
     /// The pipe's read end, readable once fired.
     let descriptor: Int32

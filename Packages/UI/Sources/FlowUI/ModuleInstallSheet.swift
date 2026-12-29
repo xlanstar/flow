@@ -1,7 +1,7 @@
 import FlowSettingsAPI
 import SwiftUI
 
-/// Confirms an install (docs/architecture/modules.md#安裝): what the module is, where it came from, what it needs and
+/// Confirms an install (docs/architecture/modules.md#installation): what the module is, where it came from, what it needs and
 /// provides, and that it runs unchecked with Flow's permissions; a progress view while it is prepared, with the bytes
 /// downloaded once the download reports them. Cancel and Escape stop the preparation or discard the module.
 struct ModuleInstallSheet: View {

@@ -9,7 +9,7 @@ public enum RegistrationError: Error, Sendable, Equatable {
 }
 
 /// Adds properties, commands, and default key bindings to the player for one owner, a module or the frontend; revoking
-/// the owner removes them all (docs/architecture/player-api.md#commandproperty-系統).
+/// the owner removes them all (docs/architecture/player-api.md#commands-and-properties).
 ///
 /// ```swift
 /// let deband = PropertyKey<Bool>("render.deband")

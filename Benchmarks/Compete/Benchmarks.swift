@@ -2,7 +2,7 @@ import Benchmark
 import BenchmarkSupport
 import Foundation
 
-/// One player playing one clip on screen (docs/benchmark.md#競品比較).
+/// One player playing one clip on screen (docs/benchmark.md#comparison-with-other-players).
 struct Scenario: Sendable {
     var player: Player
     var corpus: String

@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Release drops reflection metadata, which C struct fields drag in (docs/architecture/packages.md#最佳化等級).
+// Release drops reflection metadata, which C struct fields drag in (docs/architecture/packages.md#optimization-levels).
 let noReflection: [SwiftSetting] = [.unsafeFlags(["-Xfrontend", "-disable-reflection-metadata"], .when(configuration: .release))]
 
 let package = Package(
@@ -25,7 +25,7 @@ let package = Package(
                 .product(name: "FlowDiagnostics", package: "Core"),
                 .product(name: "FlowModuleAPI", package: "Core"),
                 .product(name: "FlowPlayerAPI", package: "Core"),
-                // The runtime of the nodes modules register (docs/architecture/packages.md#依賴方向).
+                // The runtime of the nodes modules register (docs/architecture/packages.md#dependency-direction).
                 .product(name: "FlowMetal", package: "Metal"),
                 .product(name: "FlowModuleABI", package: "ModuleSDK"),
                 .product(name: "FlowModuleFormat", package: "ModuleTools"),

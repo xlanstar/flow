@@ -1,4 +1,4 @@
-// Format matrix (docs/architecture.md#測試策略): one frame of every case in `Case.all` (codec, pixel format, color space,
+// Format matrix (docs/architecture.md#testing): one frame of every case in `Case.all` (codec, pixel format, color space,
 // range, chroma siting, container) through the shipped player on an offscreen display, against the reference the clip
 // was made from, as one contact sheet. Report only.
 //

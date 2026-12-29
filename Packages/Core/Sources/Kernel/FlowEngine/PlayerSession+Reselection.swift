@@ -7,7 +7,7 @@ import FlowPlayerAPI
 import Foundation
 import os
 
-// docs/architecture/modules.md#啟用與停用: the loaded media follows the registered components.
+// docs/architecture/modules.md#enabling-and-disabling: the loaded media follows the registered components.
 extension PlayerSession {
     /// A registration, revocation, or preference change: queues a reselection in the loaded pipeline's
     /// `PipelineCommandQueue`, one for the changes made until it runs. A load in progress checks the store when it ends.
@@ -110,7 +110,7 @@ extension PlayerSession {
 
     // MARK: Display
 
-    /// docs/architecture/rendering.md#runtime-介面: if a load now would make another presenter or pair another runtime,
+    /// docs/architecture/rendering.md#runtime-interface: if a load now would make another presenter or pair another runtime,
     /// unbinds the video and prepares that route, and has the video track fit its runtime. Returns the route to bind the
     /// video to; `nil` if the display stays or there is no video.
     /// - Throws: `displayFailed` if no presenter and runtime pair.

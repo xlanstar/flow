@@ -8,7 +8,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// `DisplayCompiler`: candidate plans in order, without the Render thread (docs/architecture/rendering.md#編譯).
+/// `DisplayCompiler`: candidate plans in order, without the Render thread (docs/architecture/rendering.md#compilation).
 @MainActor
 struct DisplayCompilerTests {
     final class Client: PresenterClient {
@@ -69,7 +69,7 @@ struct DisplayCompilerTests {
         #expect(Self.pipelinesMade(runtime) == 2)
     }
 
-    /// docs/architecture/rendering.md#編譯: a decoder with another layout changes plans; a frame rate alone does not.
+    /// docs/architecture/rendering.md#compilation: a decoder with another layout changes plans; a frame rate alone does not.
     @Test func sourceChangesPlansUnlessOnlyItsFrameRateChanged() throws {
         let runtime = MockDisplayRuntime()
         let compiler = try Self.compiler(runtime)
@@ -101,7 +101,7 @@ struct DisplayCompilerTests {
         #expect(Self.pipelinesMade(runtime) == 0)
     }
 
-    /// docs/architecture/rendering.md#runtime-介面: a plan that needs a step the runtime lacks is rejected with why,
+    /// docs/architecture/rendering.md#runtime-interface: a plan that needs a step the runtime lacks is rejected with why,
     /// with or without overlays, also before the target has a size, and makes no pipeline.
     @Test(arguments: [PixelSize(width: 1280, height: 720), PixelSize(width: 0, height: 0)])
     func missingRequiredStepRejectsThePlan(size: PixelSize) throws {

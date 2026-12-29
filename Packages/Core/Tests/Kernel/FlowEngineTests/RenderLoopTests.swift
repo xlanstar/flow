@@ -268,7 +268,7 @@ struct RenderLoopTests {
         #expect(stats.framesHidden == 5 && stats.framesDropped == 0)
     }
 
-    /// docs/architecture/engine.md#逐幀: the frame chosen, with its generation, for a frame step to start from.
+    /// docs/architecture/engine.md#frame-stepping: the frame chosen, with its generation, for a frame step to start from.
     @Test func vsyncAndCatchUpPublishTheFrameChosen() {
         defer { loop.detach() }
         #expect(shared.shownFrame.load().generation == 0, "Nothing chosen yet")
@@ -318,7 +318,7 @@ struct RenderLoopTests {
     }
 }
 
-/// docs/architecture/engine.md#逐幀: forward steps on the Render thread, paused on a virtual host clock. The loop starts
+/// docs/architecture/engine.md#frame-stepping: forward steps on the Render thread, paused on a virtual host clock. The loop starts
 /// with frames 0...2 queued and frame 0 on screen.
 struct RenderLoopStepTests {
     let host = ManualHostClock()

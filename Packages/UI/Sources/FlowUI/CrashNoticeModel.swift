@@ -4,7 +4,7 @@ public import FlowSettingsAPI
 public import Observation
 import os
 
-/// Tells the user about crashes of past runs (docs/architecture/modules.md#復原), one alert at a time, each once:
+/// Tells the user about crashes of past runs (docs/architecture/modules.md#recovery), one alert at a time, each once:
 ///
 /// ```swift
 /// let crashes = CrashNoticeModel(notices: player.crashNotices, settings: settings, player: player.api)

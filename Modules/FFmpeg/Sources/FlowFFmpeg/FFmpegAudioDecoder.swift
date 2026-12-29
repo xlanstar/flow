@@ -6,7 +6,7 @@ import libswresample
 import os
 
 /// libavcodec audio decoding, resampled by libswresample to the output's interleaved Float32.
-/// Codecs are the decoders `scripts/build-ffmpeg.sh` enables (docs/codecs.md#音訊). For a passthrough output, packs
+/// Codecs are the decoders `scripts/build-ffmpeg.sh` enables (docs/codecs.md#audio). For a passthrough output, packs
 /// AC-3, E-AC-3, DTS, and TrueHD into IEC 61937 bursts instead (`FFmpegPassthroughPacker`).
 @_spi(Benchmark) public struct FFmpegAudioDecoderFactory: AudioDecoderFactory {
     public var id: String { "ffmpeg-audio" }

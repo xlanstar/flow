@@ -13,7 +13,7 @@ let package = Package(
         .package(path: "../../Packages/ModuleUI"),
     ],
     targets: [
-        // Modules depend only on the contract and FlowModuleUI (docs/architecture/packages.md#依賴方向).
+        // Modules depend only on the contract and FlowModuleUI (docs/architecture/packages.md#dependency-direction).
         .target(
             name: "FlowVapourSynth",
             dependencies: [
@@ -24,7 +24,7 @@ let package = Package(
                 .product(name: "FlowModuleUI", package: "ModuleUI"),
                 "CVapourSynth",
             ],
-            // Keeps reflection metadata, unlike the other C-bridging modules (docs/architecture/packages.md#最佳化等級):
+            // Keeps reflection metadata, unlike the other C-bridging modules (docs/architecture/packages.md#optimization-levels):
             // SwiftUI finds the settings page's `@State` and `@Environment` through it.
             resources: [.process("Localizable.xcstrings")]
         ),

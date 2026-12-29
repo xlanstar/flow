@@ -4,7 +4,7 @@ public import FlowModuleAPI
 import IOSurface
 import Metal
 
-/// Draws single frames into new IOSurfaces for seek bar thumbnails (docs/architecture/engine.md#縮圖).
+/// Draws single frames into new IOSurfaces for seek bar thumbnails (docs/architecture/engine.md#thumbnails).
 ///
 /// Apart from every presenter: its own queue, residency set, uniforms, and pass memory; it shares the pipeline states,
 /// and encodes through `DisplayEncoder` as presenters do. Not counted in `FlowMetrics`, which measures playback. Blocks
@@ -66,7 +66,7 @@ final class Metal4ImageRenderer: ImageRenderer, @unchecked Sendable {
         }
         let size = plan.output.size
         let output = try SurfaceTexture.makeSurface(size: size, pixelFormat: plan.output.pixelFormat, counted: false)
-        // The compositor reads the color space from the surface, as it does a layer's (docs/architecture/rendering.md#輸出色彩).
+        // The compositor reads the color space from the surface, as it does a layer's (docs/architecture/rendering.md#output-color).
         if let colorSpace = try LayerFormat(plan.output.color).colorSpace, let properties = colorSpace.copyPropertyList() {
             IOSurfaceSetValue(output, kIOSurfaceColorSpace, properties)
         }

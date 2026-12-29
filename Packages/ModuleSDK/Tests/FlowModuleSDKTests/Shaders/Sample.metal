@@ -1,5 +1,5 @@
 // SampleModule's `invert` kernel and `sampler` function, as FlowMetal's Invert.metal and the test modules'
-// InvertSample.metal, compiled by FlowMetalLibrary as authors do (docs/module-sdk.md#display-graph-節點).
+// InvertSample.metal, compiled by FlowMetalLibrary as authors do (docs/module-sdk.md#display-graph-nodes).
 #include <metal_stdlib>
 
 #include "Flow/FlowShader.h"

@@ -1,34 +1,47 @@
-# 簽章與本機建置
+# Signing and local build
 
-## 1. 簽章
+## 1. Signing
 
-| 建置 | 簽章 | Hardened Runtime | Gatekeeper |
+| Build | Signature | Hardened Runtime | Gatekeeper |
 | --- | --- | --- | --- |
-| 本機 | ad hoc（`CODE_SIGN_IDENTITY: "-"`） | 關閉：archive 不含 `get-task-allow`，開啟時 Instruments 無法 attach | 需在「隱私權與安全性」手動允許 |
-| 發行 | Developer ID + notarization | 開啟：由 `scripts/sign.sh` 重新簽章時啟用 | 直接通過 |
+| Local | Ad hoc (`CODE_SIGN_IDENTITY: "-"`) | Off: the archive has no `get-task-allow`, so Instruments could not attach with it on | Must be allowed under System Settings > Privacy & Security |
+| Release | Developer ID and notarization | On: `scripts/sign.sh` enables it when signing again | Passes |
 
-- Entitlements 只有 `com.apple.security.cs.disable-library-validation`（`Apps/FlowMac/FlowMac.entitlements`，`project.yml` 的 `CODE_SIGN_ENTITLEMENTS`）：在行程內載入使用者以 Homebrew 安裝、非 Flow 簽章的 dylib（`docs/architecture/modules.md#模組模型`）。ad hoc 建置即帶入，`scripts/sign.sh` 以 `--preserve-metadata=entitlements` 保留，並與該檔比對，不同即失敗。不加 `allow-jit`。
-- Bundle ID：`dev.lanstar.flow`。
-- `scripts/build.sh` 只建置，產出 ad hoc 簽章的 app，可直接以 Instruments 剖析。`scripts/sign.sh` 由內而外以 Developer ID 重新簽章該 app 的複本，不經 Xcode export，因此 Xcode 不需 Team 設定。
-- `flow-module` 與 `flow-module-conformance`：`scripts/build.sh` 以 SwiftPM 建置（arm64、Release），`scripts/sign.sh` 以 Developer ID 與 Hardened Runtime 簽章（identifier `dev.lanstar.flow-module`，無 entitlements；`dev.lanstar.flow-module-conformance`，同 Flow.app 載入 ad hoc 簽章的模組，以 `packaging/flow-module-conformance.entitlements` 關閉 library validation）並一起打包為 `flow-module-<version>.zip`。zip 與單一執行檔無法 staple，notarization 的 ticket 由 Gatekeeper 線上查詢。
+- **Build and signing are separate.** `scripts/build.sh` only builds, with ad hoc signatures, so Instruments can profile the app directly. `scripts/sign.sh` signs a copy with Developer ID, from the inside out. It does not use an Xcode export, so Xcode needs no Team setting.
+- **Entitlements**: only `com.apple.security.cs.disable-library-validation` (`Apps/FlowMac/FlowMac.entitlements`, set by `CODE_SIGN_ENTITLEMENTS` in `project.yml`). It lets Flow load dylibs in-process that Flow did not sign, such as those the user installs with Homebrew (`docs/architecture/modules.md#module-model`). The ad hoc build already has it. `scripts/sign.sh` keeps it with `--preserve-metadata=entitlements` and fails if the result differs from that file. Do not add `allow-jit`.
+- **Bundle ID**: `dev.lanstar.flow`.
+- **`flow-module` and `flow-module-conformance`**: `scripts/build.sh` builds them with SwiftPM (arm64, Release). `scripts/sign.sh` signs them with Developer ID and Hardened Runtime and packages both in `flow-module-<version>.zip`:
+  - `flow-module`: identifier `dev.lanstar.flow-module`, no entitlements
+  - `flow-module-conformance`: identifier `dev.lanstar.flow-module-conformance`. `packaging/flow-module-conformance.entitlements` turns off library validation, because it loads ad hoc signed modules as Flow.app does
+- The DMG is stapled. A zip or a bare executable cannot be, so Gatekeeper looks up its notarization ticket online.
 
-## 2. 本機建置
+## 2. Local build
 
-CI 失敗時可在本機重現：
+To reproduce a CI failure locally:
 
 ```sh
 scripts/build-ffmpeg.sh
 scripts/build-libass.sh
 scripts/build-dav1d.sh
+scripts/build-libsmb2.sh
 scripts/build-glslang.sh
-scripts/build.sh                  # 重新產生專案並建置 Flow.xcarchive、Flow.app、flow-module、flow-module-conformance（ad hoc）
-scripts/sign.sh                   # 簽章並打包 DMG 與 zip；--no-notarize 不做 notarization
+scripts/build.sh                  # regenerates the project; builds the app and both tools, ad hoc signed
+scripts/sign.sh                   # signs and packages the DMG and the zip; --no-notarize skips notarization
 ```
 
-產物在 `build/release/`：`Flow.xcarchive`（含 dSYM）、`Flow.app`、`flow-module`、`flow-module-conformance`（ad hoc）、`signed/Flow.app`、`signed/tools/`（兩者，Developer ID）、`Flow-<version>.dmg`、`flow-module-<version>.zip`。Team ID 預設取鑰匙圈中唯一的 Developer ID Application 憑證，notarytool profile 預設為 `notary`；可用 `TEAM_ID`、`NOTARY_PROFILE` 覆寫。
+Output in `build/release/`:
 
-App 內含：
+| Path | Content |
+| --- | --- |
+| `Flow.xcarchive` | Archive with dSYMs |
+| `Flow.app`, `flow-module`, `flow-module-conformance` | Ad hoc signed |
+| `signed/Flow.app`, `signed/tools/` | The same app and tools, signed with Developer ID |
+| `Flow-<version>.dmg`, `flow-module-<version>.zip` | Release packages |
 
-- `Contents/Frameworks/`：FFmpeg、FriBidi 動態 framework（LGPL）
-- `Contents/Helpers/flow`：命令列工具（`docs/cli.md`），`scripts/sign.sh` 與 framework 一起以 Hardened Runtime 簽章
-- `Contents/Resources/Licenses/`：`LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`、`Vendor/Licenses/` 的各函式庫；`scripts/build.sh` 以 `scripts/check-licenses.sh` 比對來源，缺檔或內容不同即失敗。`Vendor/Licenses/` 新增函式庫時須在 `project.yml` 加對應的 folder reference
+`scripts/sign.sh` uses the only Developer ID Application identity in the keychain and the notarytool profile `notary`. Override them with `TEAM_ID` and `NOTARY_PROFILE`.
+
+The app contains:
+
+- `Contents/Frameworks/`: FFmpeg, FriBidi, and libsmb2 as dynamic frameworks (LGPL)
+- `Contents/Helpers/flow`: the command line tool (`docs/cli.md`), signed with Hardened Runtime by `scripts/sign.sh`, like the frameworks
+- `Contents/Resources/Licenses/`: `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, and the texts in `Vendor/Licenses/`. `scripts/build.sh` compares them with their sources through `scripts/check-licenses.sh` and fails on a missing or different file. A new library in `Vendor/Licenses/` needs its own folder reference in `project.yml`

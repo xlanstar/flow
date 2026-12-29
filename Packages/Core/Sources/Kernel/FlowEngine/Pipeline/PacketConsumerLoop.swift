@@ -25,7 +25,7 @@ protocol PacketStage: AnyObject {
     func didFail(_ error: any Error)
 }
 
-/// The loop of a packet-consuming thread (docs/architecture/engine.md#批次喚醒): halt and stop, waiting on the packet
+/// The loop of a packet-consuming thread (docs/architecture/engine.md#batched-wakeups): halt and stop, waiting on the packet
 /// ring's consumer wakeup, generation sync, dropping stale packets, and reporting a failure once. After a failure,
 /// packets the stage admits are taken and dropped, so a stalled ring cannot stop the Demux thread.
 // @unchecked: `generation`, `started`, and `failed` belong to the consumer thread while it runs; the control plane sets

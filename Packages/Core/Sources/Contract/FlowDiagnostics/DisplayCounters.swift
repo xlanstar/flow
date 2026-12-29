@@ -1,5 +1,5 @@
 /// Counters a display runtime keeps for its connection to a presenter (`DisplayConnection.statistics`), read through
-/// `PlayerStatistics.display` (docs/architecture/player-api.md#統計).
+/// `PlayerStatistics.display` (docs/architecture/player-api.md#statistics).
 public struct DisplayCounters: Sendable, Equatable {
     /// Frames handed to the GPU.
     public var framesSubmitted: UInt64
@@ -10,7 +10,7 @@ public struct DisplayCounters: Sendable, Equatable {
     /// Frames of `framesSubmitted` that only redrew a new overlay over the kept output (`DisplayPlan.redrawPasses`).
     public var framesRedrawn: UInt64
     /// Passes encoded for the latest frame; equals `PlayerStatistics.planPassCount`, or `planRedrawPassCount` after a
-    /// redraw (docs/benchmark.md#pass-數).
+    /// redraw (docs/benchmark.md#pass-count).
     public var lastPassCount: Int
     /// Highest number of frames in flight on the GPU.
     public var maxInFlight: Int
@@ -19,11 +19,11 @@ public struct DisplayCounters: Sendable, Equatable {
     /// Sum of GPU time over the `gpuFrames` measured frames, in nanoseconds.
     public var totalGPUTime: UInt64
     /// Completed frames whose GPU time the runtime measured. Unlike `framesSubmitted`, possibly a sample: a runtime may
-    /// measure every frame only while `DisplayConnection.statistics` is being read (docs/architecture/player-api.md#統計).
+    /// measure every frame only while `DisplayConnection.statistics` is being read (docs/architecture/player-api.md#statistics).
     public var gpuFrames: UInt64
     /// Measured frames the GPU reported an error for; frames not measured report none.
     public var gpuErrors: UInt64
-    /// Decoded surfaces the runtime holds GPU views of (docs/benchmark.md#記憶體).
+    /// Decoded surfaces the runtime holds GPU views of (docs/benchmark.md#memory).
     public var decodedSurfaces: Int
     /// Allocation size of `decodedSurfaces`, each surface once.
     public var decodedSurfaceBytes: Int

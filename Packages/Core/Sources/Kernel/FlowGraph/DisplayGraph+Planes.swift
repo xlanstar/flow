@@ -10,7 +10,7 @@ extension DisplayGraph {
         into builder: inout StepBuilder
     ) {
         let format = input.source.pixelFormat
-        // Chroma at luma size, or none (luma only), needs no upsampling (docs/architecture/rendering.md#內建步驟).
+        // Chroma at luma size, or none (luma only), needs no upsampling (docs/architecture/rendering.md#built-in-steps).
         let subsampling = format.chromaSubsampling.flatMap { $0 == .yuv444 ? nil : $0 }
         var steps = FusedPass.SourceSteps(
             chromaUpsample: subsampling.map { .init(subsampling: $0, location: color.chromaLocation) },

@@ -2,7 +2,7 @@ public import FlowModuleAPI
 public import Metal
 
 /// 1 − R'G'B' at its hook, in a pass of its own: a cheap `Metal4ShaderNode` for multi-pass benchmarks and tests
-/// (docs/benchmark.md#情境與語料). Twice is the identity.
+/// (docs/benchmark.md#scenarios-and-corpus). Twice is the identity.
 @_spi(Benchmark) public final class InvertNode: Metal4ShaderNode, Sendable {
     public let descriptor: NodeDescriptor
     private let kernel: InvertKernel

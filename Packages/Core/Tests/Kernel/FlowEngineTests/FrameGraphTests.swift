@@ -119,7 +119,7 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#逐幀: forward steps take the segment's queued outputs; a back step lands on the output
+    /// docs/architecture/engine.md#frame-stepping: forward steps take the segment's queued outputs; a back step lands on the output
     /// before the one on screen, not on a decoded frame.
     @Test func framesStepOverTheLastSegmentsOutputs() async throws {
         let runtime = MockFrameRuntime(segment: .init(retiming: .frameRate(FrameRate(60))))
@@ -137,7 +137,7 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#時鐘與-av-同步: the display syncs to the last segment's frame rate, and retimed
+    /// docs/architecture/engine.md#clock-and-av-sync: the display syncs to the last segment's frame rate, and retimed
     /// outputs keep pace with audio to the end, up and down.
     @Test(arguments: [(24, 60), (60, 24)])
     func retimingSegmentsSetTheOutputRate(rates: (Int32, Int32)) async throws {
@@ -161,7 +161,7 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#解碼策略: a decoder fallback mid-play writes into the same root; the segments start
+    /// docs/architecture/engine.md#decoding: a decoder fallback mid-play writes into the same root; the segments start
     /// over in its generation.
     @Test func decoderFallbackKeepsTheSegment() async throws {
         let runtime = MockFrameRuntime()
@@ -360,7 +360,7 @@ struct FrameGraphTests {
         }
     }
 
-    /// docs/architecture/engine.md#解碼策略: a decoder reset decodes again from the keyframe; the segment starts over in
+    /// docs/architecture/engine.md#decoding: a decoder reset decodes again from the keyframe; the segment starts over in
     /// the new generation and plays to the end.
     @Test func decoderResetKeepsTheSegment() async throws {
         let runtime = MockFrameRuntime()
@@ -611,7 +611,7 @@ struct FrameGraphTests {
 
     // MARK: Format negotiation and budget
 
-    /// docs/architecture/engine.md#幀數預算: a plan whose segments hold more frames takes a decoder made for them only if
+    /// docs/architecture/engine.md#frame-budget: a plan whose segments hold more frames takes a decoder made for them only if
     /// the decoder bounds its pool by `heldFrames`; one that grows its own (VideoToolbox) is kept with the stage.
     @Test(arguments: [false, true])
     func largerBudgetReplacesOnlyAFixedPoolDecoder(usesHeldFrames: Bool) async throws {
@@ -684,7 +684,7 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/modules.md#啟用與停用: paired with another display runtime, the chain is built again for it, its
+    /// docs/architecture/modules.md#enabling-and-disabling: paired with another display runtime, the chain is built again for it, its
     /// segments budgeted for its frames in flight; the decoder stays when it holds them.
     @Test func displayRuntimeChangeBuildsTheChainAgain() async throws {
         let runtime = MockFrameRuntime()
@@ -891,7 +891,7 @@ struct FrameChainDeadlineTests {
         return (SegmentInput(1, upstream: made, input: input, state: state), state)
     }
 
-    /// docs/architecture/engine.md#核心協定: a segment that keeps the frame rate keeps the root's time grid, one that
+    /// docs/architecture/engine.md#core-protocols: a segment that keeps the frame rate keeps the root's time grid, one that
     /// retimes leaves it, whatever its own spec says.
     @Test func timeGridFollowsTheFrameRate() throws {
         var spec = MockRootSource.defaultSpec

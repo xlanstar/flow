@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// What third-party module authors build against (docs/architecture/packages.md#分層): depends on nothing else in Flow
+// What third-party module authors build against (docs/architecture/packages.md#layers): depends on nothing else in Flow
 // and uses no unsafeFlags, which SwiftPM rejects in a dependency referenced by version.
 let package = Package(
     name: "ModuleSDK",

@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Composition root (docs/architecture/modules.md#模組模型): the only place that assembles `Modules/*`.
+// Composition root (docs/architecture/modules.md#module-model): the only place that assembles `Modules/*`.
 // FlowMac and Benchmarks/Playback both build their player from it, so what is measured is what ships.
 let package = Package(
     name: "Composition",
@@ -40,7 +40,7 @@ let package = Package(
         .target(
             name: "FlowComposition",
             // -O targets before -Osize ones: the link keeps the first copy of a shared specialization
-            // (docs/architecture/packages.md#最佳化等級). FlowEngine is last among -O: it brings in FlowController.
+            // (docs/architecture/packages.md#optimization-levels). FlowEngine is last among -O: it brings in FlowController.
             dependencies: [
                 .product(name: "FlowMedia", package: "Core"),
                 .product(name: "FlowDiagnostics", package: "Core"),
@@ -69,7 +69,7 @@ let package = Package(
                 .product(name: "FlowModuleHost", package: "Core"),
             ]
         ),
-        // Structural invariants of the shipped player (docs/benchmark.md#結構指標); needs `--traits Metrics`.
+        // Structural invariants of the shipped player (docs/benchmark.md#structural-metrics); needs `--traits Metrics`.
         // Its own package, so no other test moves the process-wide counters.
         .testTarget(
             name: "FlowCompositionTests",

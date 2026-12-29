@@ -2,7 +2,7 @@ import CoreFoundation
 import Foundation
 import Synchronization
 
-/// The Render thread (docs/architecture/engine.md#執行緒模型): a run loop the presenter's display link attaches to.
+/// The Render thread (docs/architecture/engine.md#thread-model): a run loop the presenter's display link attaches to.
 final class RenderThread: Sendable {
     // CFRunLoop is not marked Sendable; CFRunLoopPerformBlock and CFRunLoopWakeUp are thread-safe.
     private struct RunLoopRef: @unchecked Sendable {

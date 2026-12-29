@@ -20,7 +20,7 @@ public struct Registration<Value> {
 
 extension Registration: Sendable where Value: Sendable {}
 
-/// All registered implementations, ordered by owner preference (docs/architecture/engine.md#解碼策略).
+/// All registered implementations, ordered by owner preference (docs/architecture/engine.md#decoding).
 ///
 /// Read by `FlowEngine` when choosing components; written through owner-scoped `ComponentRegistrar`s so a module's
 /// registrations can be revoked together, including what it registered elsewhere (`ComponentRegistrar.onRevoke`).
@@ -152,7 +152,7 @@ public final class ComponentStore {
     public var audioOutputFactories: [any AudioOutputFactory] { components((any AudioOutputFactory).self) }
     public var presenterFactories: [any PresenterFactory] { components((any PresenterFactory).self) }
     public var nodeRuntimes: [any NodeRuntime] { components((any NodeRuntime).self) }
-    /// Modules' nodes, in preference order (docs/architecture/rendering.md#runtime-介面).
+    /// Modules' nodes, in preference order (docs/architecture/rendering.md#runtime-interface).
     public var renderNodes: [any RenderNode] { components((any RenderNode).self) }
     /// Node types for `render.frame-nodes` and `render.display-nodes`, in preference order.
     public var nodeTypes: [any NodeType] { components((any NodeType).self) }

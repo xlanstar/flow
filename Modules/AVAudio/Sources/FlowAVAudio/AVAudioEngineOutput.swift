@@ -115,7 +115,7 @@ final class AVAudioEngineOutput: AudioOutput, @unchecked Sendable {
     }
 
     /// The format closest to `preferred` that `device` takes: its rate, stereo at most (the decoder downmixes,
-    /// docs/codecs.md#音訊), and no more channels than it has. Without a device, `preferred` capped at stereo.
+    /// docs/codecs.md#audio), and no more channels than it has. Without a device, `preferred` capped at stereo.
     static func format(preferred: PCMFormat, device: AVAudioFormat?) -> PCMFormat {
         var rate = preferred.sampleRate
         var channels = min(preferred.channelCount, 2)
@@ -250,7 +250,7 @@ final class AVAudioEngineOutput: AudioOutput, @unchecked Sendable {
     }
 
     /// Under `control`, engine prepared. Device, stream, safety offset, and IO buffer; the render state adds time-stretch
-    /// (docs/architecture/engine.md#時鐘與-av-同步).
+    /// (docs/architecture/engine.md#clock-and-av-sync).
     private func updateLatency() {
         var seconds = 0.0
         if !manual {

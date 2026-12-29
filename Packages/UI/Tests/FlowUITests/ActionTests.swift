@@ -8,7 +8,7 @@ import Testing
 /// Key bindings come from the player (`PlayerAPI.bindings`); FlowUI turns them into menu items.
 @MainActor
 struct ActionTests {
-    /// docs/getting-started.md#快捷鍵.
+    /// docs/getting-started.md#keyboard-shortcuts.
     @Test(arguments: [
         ("cycle playback.paused", KeyboardShortcut(.space, modifiers: [])),
         ("seek -5", KeyboardShortcut(.leftArrow, modifiers: [])),

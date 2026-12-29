@@ -2,7 +2,7 @@ import FlowMedia
 import Foundation
 
 extension PropertyValue {
-    /// The value as a `JSONSerialization` object, as MCP shows it (docs/mcp.md#播放狀態): times in seconds to the
+    /// The value as a `JSONSerialization` object, as MCP shows it (docs/mcp.md#playback-state): times in seconds to the
     /// millisecond, sizes as `{width, height}`, errors, tracks, modules, and node types as objects.
     public var jsonObject: Any {
         switch self {

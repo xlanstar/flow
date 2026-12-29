@@ -206,7 +206,7 @@ struct HLSTests {
         #expect(opener.opened.withLock(\.self).isEmpty)
     }
 
-    /// docs/architecture/engine.md#中斷: `cancel()` interrupts a segment whose server never answers.
+    /// docs/architecture/engine.md#interruption: `cancel()` interrupts a segment whose server never answers.
     @Test func cancelInterruptsASegmentOpen() async throws {
         let opener = FixtureOpener(blocked: "ts2.ts")
         let demuxer = try Self.playlist("ts.m3u8", opener: opener)

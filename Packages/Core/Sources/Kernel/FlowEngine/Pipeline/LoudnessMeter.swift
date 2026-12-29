@@ -2,7 +2,7 @@ import Accelerate
 public import FlowModuleAPI
 
 /// Gated loudness blocks and the sample peak of one media, kept across output formats
-/// (docs/architecture/audio.md#響度正規化).
+/// (docs/architecture/audio.md#loudness-normalization).
 ///
 /// Audio decode thread; a new meter takes it on the control plane while that thread is halted.
 // @unchecked: one thread at a time, ordered by the Audio decode thread's halt and join.
@@ -65,9 +65,9 @@ public import FlowModuleAPI
 }
 
 /// Measures the PCM the Audio decode thread writes and derives the gain that brings it to the loudness target
-/// (docs/architecture/audio.md#響度正規化). Allocation-free after `init`.
+/// (docs/architecture/audio.md#loudness-normalization). Allocation-free after `init`.
 ///
-/// Every channel weighs 1: the output has at most two (docs/architecture/audio.md#音訊圖).
+/// Every channel weighs 1: the output has at most two (docs/architecture/audio.md#audio-graph).
 // @unchecked: the Audio decode thread's, like the sink that owns it.
 @_spi(Benchmark) public final class LoudnessMeter: @unchecked Sendable {
     /// ReplayGain 2.0's reference; EBU R128's −23 LUFS is for broadcast and too quiet for most video.

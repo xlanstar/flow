@@ -4,7 +4,7 @@ import os
 
 /// The Display Graph nodes bypassed for their GPU time, by identity and alike for the nodes of an instance. Slowness may
 /// pass, as when macOS throttled the GPU, or not: a node runs again after a delay that doubles each time it is bypassed
-/// again (docs/architecture/rendering.md#編譯). Seconds are of playing time, counted by the caller.
+/// again (docs/architecture/rendering.md#compilation). Seconds are of playing time, counted by the caller.
 struct SlowNodes {
     /// Before the first retry.
     static let firstDelay = 30.0

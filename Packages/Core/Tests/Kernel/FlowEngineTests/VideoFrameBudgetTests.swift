@@ -3,7 +3,7 @@ import FlowMedia
 import FlowModuleAPI
 import Testing
 
-/// docs/architecture/engine.md#幀數預算: without a Frame Graph the two parts give the queue and the decoders what one
+/// docs/architecture/engine.md#frame-budget: without a Frame Graph the two parts give the queue and the decoders what one
 /// budget did.
 struct VideoFrameBudgetTests {
     @Test(arguments: 1...12, 0...4)

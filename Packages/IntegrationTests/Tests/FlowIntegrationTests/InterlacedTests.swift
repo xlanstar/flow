@@ -8,11 +8,11 @@ import Synchronization
 import Testing
 
 /// Interlaced and soft-telecined clips through the real modules: frames reach the display with their fields
-/// (docs/architecture/engine.md#核心協定).
+/// (docs/architecture/engine.md#core-protocols).
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct InterlacedTests {
-    /// VideoToolbox's `make` fails for interlaced H.264, so loading falls back to libavcodec (docs/codecs.md#影像), which
+    /// VideoToolbox's `make` fails for interlaced H.264, so loading falls back to libavcodec (docs/codecs.md#video), which
     /// plays it to the end.
     @Test(.lacksHardwareInterlacedH264, arguments: [("h264-1080i-tff.mp4", 30), ("h264-1080i-tff.ts", 12)])
     func interlacedH264FallsBackToSoftware(_ fixture: String, _ frames: Int) async throws {

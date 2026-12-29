@@ -32,7 +32,7 @@ private final class LumaSink: FrameSink {
     func framesInFlightDidDecrease() {}
 }
 
-/// AV1 through libavformat, VideoToolbox on chips with an AV1 decoder, and dav1d (docs/architecture/engine.md#解碼策略).
+/// AV1 through libavformat, VideoToolbox on chips with an AV1 decoder, and dav1d (docs/architecture/engine.md#decoding).
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct AV1Tests {

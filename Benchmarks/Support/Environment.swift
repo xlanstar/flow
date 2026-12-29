@@ -12,7 +12,7 @@ public struct BenchmarkFailure: Error, CustomStringConvertible {
     }
 }
 
-/// Conditions that make results comparable (docs/benchmark.md#baseline-與-gate).
+/// Conditions that make results comparable (docs/benchmark.md#baseline-and-gates).
 public enum Environment {
     /// Reasons results must not be compared; empty when valid. Offscreen targets record the display's state
     /// (`displayAsleep`, `screenLocked`) without failing; on-screen targets pass `display: true`. Targets that start

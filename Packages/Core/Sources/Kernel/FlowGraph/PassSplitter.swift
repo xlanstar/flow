@@ -2,7 +2,7 @@ import FlowMedia
 import FlowModuleAPI
 
 /// A picture a step reads by reference rather than as the picture before it: a plane, or a texture a node binds
-/// (docs/architecture/rendering.md#紋理表).
+/// (docs/architecture/rendering.md#texture-table).
 enum PictureRef: Hashable {
     /// A decoded plane of the frame (`DisplayTextureName.plane(_:)`).
     case decoded(Int)
@@ -122,7 +122,7 @@ final class StepReferences {
 }
 
 /// An entry of the step list `StepBuilder` builds: a step, or a hook the picture reaches that names it
-/// (`Hook.namesPicture`), which names the texture of a pass that ends after it (docs/architecture/rendering.md#紋理表).
+/// (`Hook.namesPicture`), which names the texture of a pass that ends after it (docs/architecture/rendering.md#texture-table).
 enum StepEntry: Equatable {
     case step(LogicalStep)
     case hook(Hook)
@@ -142,7 +142,7 @@ enum FusedField: Comparable, CaseIterable {
     case dither
 }
 
-/// Assigns steps to passes (docs/architecture/rendering.md#pass-切分): a step joins the fused pass before it when its
+/// Assigns steps to passes (docs/architecture/rendering.md#pass-splitting): a step joins the fused pass before it when its
 /// field is free and comes after every field set; a node runs alone.
 enum PassSplitter {
     struct Layout {
@@ -405,7 +405,7 @@ extension Hook {
         }
     }
 
-    /// The name later nodes bind its picture by (docs/architecture/rendering.md#紋理表); `nil` where none.
+    /// The name later nodes bind its picture by (docs/architecture/rendering.md#texture-table); `nil` where none.
     var boundTexture: DisplayTextureName? {
         switch self {
         case .plane(.luma): .luma

@@ -4,7 +4,7 @@ public import FlowPlayerAPI
 import os
 
 /// Shows the player in Now Playing and takes media keys and remote commands, only through `PlayerAPI`
-/// (docs/architecture/player-api.md#平台整合).
+/// (docs/architecture/player-api.md#platform-integration).
 ///
 /// ```swift
 /// let nowPlaying = NowPlaying(player: api)   // keep it for the app's lifetime

@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 
 /// A plan whose `scale` the module's sampler replaces, prepared off the main actor
-/// (docs/architecture/rendering.md#編譯).
+/// (docs/architecture/rendering.md#compilation).
 @Suite(.timeLimit(.minutes(1)), .requiresMetal4)
 struct PreparationTests {
     static let source = PixelSize(width: 16, height: 16)

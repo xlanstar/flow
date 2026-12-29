@@ -2,9 +2,9 @@ import FlowComponents
 import FlowDiagnostics
 import os
 
-/// What a data-plane event does to the loaded pipeline (docs/architecture/engine.md#解碼策略): a demuxer error fails the
-/// playback (docs/architecture/engine.md#狀態機與-seek); a decoder error switches to the next decoder and a reset keeps
-/// it; an audio output format change renews the audio decoder's output (docs/architecture/audio.md#音訊圖), and with a
+/// What a data-plane event does to the loaded pipeline (docs/architecture/engine.md#decoding): a demuxer error fails the
+/// playback (docs/architecture/engine.md#state-machine-and-seeking); a decoder error switches to the next decoder and a reset keeps
+/// it; an audio output format change renews the audio decoder's output (docs/architecture/audio.md#audio-graph), and with a
 /// passthrough change may replace the output (docs/architecture/audio.md#passthrough); a Frame Graph built again (a
 /// bypass) has frames to start over, unless a seek since starts on it, or takes another decoder for its first segment.
 /// Each but the demuxer error then decodes again from the position. Also replaces decoders and the audio output when
@@ -86,7 +86,7 @@ final class PipelineEventPolicy {
         resetGeneration = keepsVideoDecoder ? pipeline.generation : nil
     }
 
-    /// docs/architecture/modules.md#啟用與停用: the registered components changed; replaces the video decoder,
+    /// docs/architecture/modules.md#enabling-and-disabling: the registered components changed; replaces the video decoder,
     /// and the audio output or decoder, where a load now would choose others, then decodes again from the position if
     /// any was replaced or `restarting`. Run in the pipeline's `PipelineCommandQueue`.
     /// - Throws: What fails the playback.
@@ -128,7 +128,7 @@ final class PipelineEventPolicy {
     }
 
     /// Runs `renew` (a new audio decoder); if it throws and video can play alone, drops the audio track instead
-    /// (docs/codecs.md#播放規則) and returns `false`.
+    /// (docs/codecs.md#playback-rules) and returns `false`.
     private func renewAudio(_ pipeline: MediaPipeline, _ renew: () async throws -> Bool) async throws -> Bool {
         do {
             return try await renew()

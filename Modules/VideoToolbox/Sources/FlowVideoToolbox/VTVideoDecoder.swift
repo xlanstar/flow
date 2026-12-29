@@ -5,7 +5,7 @@ import FlowModuleAPI
 import Synchronization
 import VideoToolbox
 
-/// Hardware H.264 / HEVC / VP9 / AV1 decoding, and ProRes (docs/architecture/engine.md#解碼策略).
+/// Hardware H.264 / HEVC / VP9 / AV1 decoding, and ProRes (docs/architecture/engine.md#decoding).
 struct VTVideoDecoderFactory: VideoDecoderFactory {
     var id: String { "videotoolbox" }
 
@@ -14,7 +14,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
     /// 8 or 10 bits), and AV1 (Main: 4:2:0 or 4:0:0 at 8 or 10 bits) when the machine has the decoder; ProRes 422 and 4444
     /// also without a ProRes engine, as
     /// `.software`. `.none` with the reason otherwise, or when `accepting` lacks the layout, so the engine tries the next
-    /// factory. Listed for users in docs/codecs.md#影像.
+    /// factory. Listed for users in docs/codecs.md#video.
     func support(for format: VideoFormat, accepting: Set<VideoPixelFormat>) -> DecoderSupport {
         do {
             _ = try Self.outputFormat(for: format, accepting: accepting)
@@ -35,7 +35,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
     }
 
     /// `outputFormat(for:)` if `accepting` has it. No second choice: any other layout costs VideoToolbox a conversion
-    /// (docs/architecture/engine.md#解碼策略).
+    /// (docs/architecture/engine.md#decoding).
     static func outputFormat(for format: VideoFormat, accepting: Set<VideoPixelFormat>) throws(Unsupported) -> VideoPixelFormat {
         let layout = try outputFormat(for: format)
         guard accepting.contains(layout) else {
@@ -46,7 +46,7 @@ struct VTVideoDecoderFactory: VideoDecoderFactory {
     }
 
     /// The layout VideoToolbox is asked for: the uncompressed form of its native output, except where the Display Graph
-    /// lacks it (docs/architecture/engine.md#解碼策略). Whether this chip decodes a format range extension in hardware
+    /// lacks it (docs/architecture/engine.md#decoding). Whether this chip decodes a format range extension in hardware
     /// shows only when the session is made, so `make` fails then and the engine falls back.
     static func outputFormat(for format: VideoFormat) throws(Unsupported) -> VideoPixelFormat {
         try checkProfile(format)
@@ -220,7 +220,7 @@ final class VTVideoDecoder: VideoDecoder {
         requiresHardware = VTVideoDecoderFactory.decodesInHardware(format.codec)
         description = try Self.formatDescription(format, codecType: codecType, atom: atom)
         // Zero-copy: IOSurface-backed and Metal-compatible. Native layout except 10-bit 4:2:0 to 4:4:4, which VideoToolbox
-        // converts (docs/architecture/engine.md#解碼策略).
+        // converts (docs/architecture/engine.md#decoding).
         imageAttributes = [
             kCVPixelBufferPixelFormatTypeKey: outputFormat.cvPixelFormat(range: format.color.range),
             kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
@@ -239,7 +239,7 @@ final class VTVideoDecoder: VideoDecoder {
 
     var framesInFlight: Int { max(reorder.inFlight.load(ordering: .acquiring), 0) }
 
-    /// VideoToolbox sizes its own pool (docs/architecture/engine.md#幀數預算).
+    /// VideoToolbox sizes its own pool (docs/architecture/engine.md#frame-budget).
     var usesHeldFrames: Bool { false }
 
     /// The DPB's upper bound, also taken when the format has no reorder depth.
@@ -252,7 +252,7 @@ final class VTVideoDecoder: VideoDecoder {
         return min(format.reorderDepth ?? maxReorderDepth, maxReorderDepth)
     }
 
-    /// Measured on an M4 Max (docs/architecture/engine.md#解碼策略): monochrome is natively `L008` / `L010`, ProRes the
+    /// Measured on an M4 Max (docs/architecture/engine.md#decoding): monochrome is natively `L008` / `L010`, ProRes the
     /// 16-bit `sv22` / `sv44`; 10-bit otherwise the packed `p420` / `p422` / `p444`, which VideoToolbox converts. ProRes
     /// 4444 with alpha is natively `y416`, which the format does not tell, so 4444 counts as converted.
     static func outputIsNative(_ format: VideoFormat) -> Bool {
@@ -272,7 +272,7 @@ final class VTVideoDecoder: VideoDecoder {
         try checkFailure()
         guard !packet.bytes.isEmpty else { return }
         // Before anything can fail: the parser derives each POC from the previous packets'. `FrameReorder` orders by it
-        // and repairs PTS (docs/architecture/engine.md#解碼策略).
+        // and repairs PTS (docs/architecture/engine.md#decoding).
         let (order, fields) = pictureParser?.picture(of: packet.bytes)
             ?? (nextFrameOrder(), isProRes ? ProResFrameHeader.fields(of: packet.bytes) : .progressive)
         let sample = try packet.sampleBuffer(pts: packet.pts ?? packet.dts, description: description)
@@ -398,7 +398,7 @@ final class VTVideoDecoder: VideoDecoder {
         if let atom {
             extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [atom: Data(format.extradata)] as CFDictionary
         }
-        // Color travels in `VideoFrame.color`, not attachments (docs/architecture/engine.md#核心協定). Given primaries and a
+        // Color travels in `VideoFrame.color`, not attachments (docs/architecture/engine.md#core-protocols). Given primaries and a
         // transfer function, VideoToolbox builds a CGColorSpace per frame (about 12% of 4K HDR decode CPU, M4 Max); only
         // BT.709 is passed, since VideoToolbox fills it in anyway and passing it is cheaper. Primaries and the matrix stay:
         // leaving out non-BT.709 ones costs 4K HDR about 10% more instructions per frame in both processes.

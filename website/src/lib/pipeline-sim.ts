@@ -8,7 +8,7 @@ import type { EngineDefaults } from "./engine";
  */
 export const timing = {
     fps: 24000 / 1001,
-    /** The display's maximum; `FramePacing` runs it at 5 refreshes a frame (docs/architecture/engine.md#時鐘與-av-同步). */
+    /** The display's maximum; `FramePacing` runs it at 5 refreshes a frame (docs/architecture/engine.md#clock-and-av-sync). */
     refresh: 120,
     refreshesPerFrame: 5,
     /** Simulation step, in seconds. */
@@ -70,7 +70,7 @@ export type PipelineEvent = { seq: number } & (
 );
 
 /**
- * The video path of docs/architecture/engine.md#批次喚醒 and #時鐘與-av-同步: Demux fills `PacketQueue` to the readahead
+ * The video path of docs/architecture/engine.md#batched-wakeups and #clock-and-av-sync: Demux fills `PacketQueue` to the readahead
  * and sleeps until it drains to the low water; Video decode does the same for `FrameQueue`, counting frames inside
  * VideoToolbox; Render wakes once per frame (24p on 120 Hz is 5:5 pacing), takes the latest frame due, and holds it on
  * a GPU slot. Surfaces return to the pool when the next frame replaces them, never copied.
@@ -80,7 +80,7 @@ export type PipelineEvent = { seq: number } & (
  * decode order.
  *
  * Packets come in decode order, as x264 writes two B frames: I0 P3 B1 B2 P6 B4 B5. VideoToolbox outputs in decode order, so
- * `FrameReorder` (docs/architecture/engine.md#解碼策略, `FlowVideoToolbox`) holds frames in display order and pushes the
+ * `FrameReorder` (docs/architecture/engine.md#decoding, `FlowVideoToolbox`) holds frames in display order and pushes the
  * first once it is decoded and either of an earlier epoch or more than `reorderDepth` frames wait (the DPB's bumping).
  * Held frames are not in flight: the decoder may take more packets meanwhile.
  */

@@ -7,7 +7,7 @@ import Observation
 import os
 import SwiftUI
 
-/// A list of the Processing page, `render.frame-nodes` or `render.display-nodes` (docs/settings.md#設定視窗): entries
+/// A list of the Processing page, `render.frame-nodes` or `render.display-nodes` (docs/settings.md#settings-window): entries
 /// added from `render.node-types`, removed, reordered, turned off, and their parameters edited, each written to
 /// settings.json at once, leaving the rest of the list as it is in the file; a slider once it settles, as on other pages.
 /// Rows are entries by position: entries carry no identity of their own, so an edit of a row does nothing once the file

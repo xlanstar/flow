@@ -46,25 +46,25 @@ describe("competeSection", () => {
             [
                 "## m4-max",
                 "",
-                "- Apple M4 Max（Mac16,6）、macOS 27.2",
-                "- Flow 1.0.0、IINA 未安裝、mpv 0.41.0、VLC 未安裝、QuickTime Player 未安裝",
-                "- 螢幕：Color LCD",
-                "- 2026-11-03、commit [`0123456`](https://github.com/xlanstar/flow/commit/0123456789abcdef)、[原始紀錄](../Benchmarks/History/Compete/m4-max.jsonl)",
+                "- Apple M4 Max (Mac16,6), macOS 27.2",
+                "- Flow 1.0.0, IINA not installed, mpv 0.41.0, VLC not installed, QuickTime Player not installed",
+                "- Display: Color LCD",
+                "- 2026-11-03, commit [`0123456`](https://github.com/xlanstar/flow/commit/0123456789abcdef), [raw records](../Benchmarks/History/Compete/m4-max.jsonl)",
                 "",
                 "### 1080p H.264 30p",
                 "",
                 "<!-- chart bar scale=row sort=asc ref=Flow -->",
                 "",
-                "| 指標                   |  Flow | mpv |",
-                "| ---------------------- | ----: | --: |",
-                "| CPU                    | 9.36% | 18% |",
-                "| GPU（含 WindowServer） | 15.6% |   — |",
+                "| Metric                       |  Flow | mpv |",
+                "| ---------------------------- | ----: | --: |",
+                "| CPU                          | 9.36% | 18% |",
+                "| GPU (including WindowServer) | 15.6% |   — |",
             ].join("\n"),
         );
     });
 
     test("no records", () => {
-        expect(competeSection(new Map())).toBe("尚無紀錄。");
+        expect(competeSection(new Map())).toBe("No records.");
     });
 });
 

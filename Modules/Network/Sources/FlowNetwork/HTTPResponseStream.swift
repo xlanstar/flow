@@ -4,7 +4,7 @@ import Synchronization
 
 /// One HTTP response on its way from URLSession to the thread reading an `HTTPSource` (docs/architecture/modules.md#network).
 ///
-/// The task's delegate queue produces, the reader consumes, without locks (docs/architecture/engine.md#執行緒分級): data
+/// The task's delegate queue produces, the reader consumes, without locks (docs/architecture/engine.md#thread-classes): data
 /// chunks go through an `SPSCRing`; the response and the end are published once through `phase`. Past `highWater`
 /// bytes or three quarters of the ring waiting, the task is suspended until the reader takes them down to `lowWater` and
 /// half the ring, so a paused playback does not download the whole file, and a slow link's small chunks do not fill the

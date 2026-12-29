@@ -28,7 +28,7 @@ private final class MockDecoderModule: FlowModule {
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct ModuleTests {
-    /// Audio is not required (docs/architecture/modules.md#模組模型): without an audio output, video plays alone and audio
+    /// Audio is not required (docs/architecture/modules.md#module-model): without an audio output, video plays alone and audio
     /// alone has no playable track.
     @Test func videoPlaysWithoutAudioModules() async throws {
         let harness = Harness(audio: false)
@@ -49,7 +49,7 @@ struct ModuleTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/modules.md#啟用與停用: disabling switches the decoder of the media playing at once; enabling
+    /// docs/architecture/modules.md#enabling-and-disabling: disabling switches the decoder of the media playing at once; enabling
     /// again switches back, its place in preference order restored. Paused, the frame at the position shows again.
     @Test func disablingModuleSwitchesDecoderAtOnce() async throws {
         let harness = Harness(modules: [ModuleEntry(MockDecoderModule.self)])

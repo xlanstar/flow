@@ -81,7 +81,7 @@ public enum ScalerChoice: Sendable, Hashable, ExclusiveHookChoice {
     }
 }
 
-/// `render.tonemap`: who tone maps HDR (docs/architecture/rendering.md#內建步驟).
+/// `render.tonemap`: who tone maps HDR (docs/architecture/rendering.md#built-in-steps).
 public enum ToneMapChoice: Sendable, Hashable, ExclusiveHookChoice {
     /// The compositor where it tone maps the source, else the graph with the first `tonemap` node that binds, else
     /// BT.2390.
@@ -119,7 +119,7 @@ public enum ToneMapChoice: Sendable, Hashable, ExclusiveHookChoice {
     }
 }
 
-/// `render.dither`: what dithers into the drawable (docs/architecture/rendering.md#內建步驟).
+/// `render.dither`: what dithers into the drawable (docs/architecture/rendering.md#built-in-steps).
 public enum DitherChoice: Sendable, Hashable, ExclusiveHookChoice {
     /// Where the drawable has less precision than the picture: the first `dither` node that binds, else ordered.
     case auto

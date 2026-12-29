@@ -1,6 +1,6 @@
 import Foundation
 
-/// A part of a `MediaPipeline` with its own data-plane thread (docs/architecture/engine.md#執行緒模型): Demux and each
+/// A part of a `MediaPipeline` with its own data-plane thread (docs/architecture/engine.md#thread-model): Demux and each
 /// track's decoding; the Frame Graph is to be another. Control plane: `MediaPipeline` starts every stage once built and
 /// stops them together.
 protocol PipelineStage: AnyObject {
@@ -43,7 +43,7 @@ final class DemuxStage: PipelineStage {
         worker.requestSeek(seek)
     }
 
-    /// docs/architecture/subtitles.md#軌道選擇.
+    /// docs/architecture/subtitles.md#track-selection.
     func requestRoute(_ route: DemuxWorker.SubtitleRoute) {
         worker.requestRoute(route)
     }

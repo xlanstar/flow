@@ -21,7 +21,7 @@ public protocol FlowModule: AnyObject, SendableMetatype {
 public struct ModuleContext {
     /// The module's components.
     public let components: any ComponentRegistry
-    /// The module's properties, commands, and default key bindings (docs/architecture/player-api.md#commandproperty-系統).
+    /// The module's properties, commands, and default key bindings (docs/architecture/player-api.md#commands-and-properties).
     public let vocabulary: any VocabularyRegistry
     /// Command / Property / Event (docs/architecture/player-api.md).
     public let player: any PlayerAPI

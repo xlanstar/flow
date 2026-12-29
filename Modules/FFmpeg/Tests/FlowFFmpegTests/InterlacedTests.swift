@@ -51,7 +51,7 @@ final class FieldCodeSink: FrameSink {
 }
 
 /// Interlaced clips decode to whole frames, two fields each, flagged with their field order; soft telecine to
-/// progressive frames that repeat a field (docs/architecture/engine.md#核心協定).
+/// progressive frames that repeat a field (docs/architecture/engine.md#core-protocols).
 extension VideoDecoderTests {
     func decodeFields(_ fixture: Fixture) throws -> (VideoFormat, [FieldCodeSink.Frame]) {
         let clip = try open(fixture)

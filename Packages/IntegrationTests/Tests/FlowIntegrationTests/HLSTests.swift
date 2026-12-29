@@ -113,7 +113,7 @@ struct HLSTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: a stop interrupts a segment or playlist request whose server never answers.
+    /// docs/architecture/engine.md#interruption: a stop interrupts a segment or playlist request whose server never answers.
     @Test func stopCancelsAStalledRequest() async throws {
         let server = try serving()
         defer { server.stop() }
@@ -133,7 +133,7 @@ struct HLSTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/engine.md#中斷: a stop cancels a load whose demuxer waits for a variant playlist (a connect in
+    /// docs/architecture/engine.md#interruption: a stop cancels a load whose demuxer waits for a variant playlist (a connect in
     /// the opener) or reads a segment (a source the opener returned) while it is made.
     @Test(arguments: [false, true])
     func stopCancelsALoadStalledInTheDemuxer(readingSegment: Bool) async throws {
@@ -163,7 +163,7 @@ struct HLSTests {
         await harness.session.shutdown()
     }
 
-    /// docs/architecture/player-api.md#錯誤: a playlist whose only segment the server refuses fails with the server's
+    /// docs/architecture/player-api.md#errors: a playlist whose only segment the server refuses fails with the server's
     /// answer.
     @Test func missingSegmentFailsWithTheServersAnswer() async throws {
         let server = try serving()

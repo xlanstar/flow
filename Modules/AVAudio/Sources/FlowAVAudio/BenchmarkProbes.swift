@@ -1,4 +1,4 @@
-// Only with the `Metrics` trait, so the app does not ship them (docs/benchmark.md#基礎設施).
+// Only with the `Metrics` trait, so the app does not ship them (docs/benchmark.md#infrastructure).
 #if Metrics
 public import AudioToolbox
 public import AVFAudio
@@ -6,7 +6,7 @@ public import FlowModuleAPI
 import Synchronization
 
 // Audio render work of internal types for Micro benchmarks, reached through contract types only, so the types stay
-// internal (docs/architecture/packages.md#邊界規則).
+// internal (docs/architecture/packages.md#boundary-rules).
 
 /// A render state for `source`, bound to a slot as `AVAudioEngineOutput` binds one, rendered as its source
 /// node's block renders it, without an engine.

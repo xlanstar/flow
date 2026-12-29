@@ -2,7 +2,7 @@ import FlowMedia
 import Foundation
 
 extension SubtitleSetup {
-    /// The track a load plays (docs/architecture/subtitles.md#軌道選擇): one in the first of `languages` (canonical BCP 47,
+    /// The track a load plays (docs/architecture/subtitles.md#track-selection): one in the first of `languages` (canonical BCP 47,
     /// as `Locale.preferredLanguages`) any track is in, else the first track flagged default; subtitles are off otherwise.
     static func defaultNumber(in tracks: [Track], languages: [String]) -> Int? {
         var best = (rank: Int.max, number: tracks.firstIndex { $0.isDefault }.map { $0 + 1 })

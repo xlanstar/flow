@@ -5,7 +5,7 @@ import libavutil
 import os
 
 /// libavcodec text subtitles to ASS events (docs/architecture/subtitles.md); codecs are the decoders
-/// `scripts/build-ffmpeg.sh` enables (docs/codecs.md#字幕). Bitmap subtitles are not decoded.
+/// `scripts/build-ffmpeg.sh` enables (docs/codecs.md#subtitles). Bitmap subtitles are not decoded.
 struct FFmpegSubtitleDecoderFactory: SubtitleDecoderFactory {
     var id: String { "ffmpeg-subtitle" }
 

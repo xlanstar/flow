@@ -1,7 +1,7 @@
 public import FlowMedia
 public import FlowPlayerAPI
 
-/// A module's image processing step (docs/architecture/rendering.md#runtime-介面).
+/// A module's image processing step (docs/architecture/rendering.md#runtime-interface).
 public protocol RenderNode: AnyObject, Sendable {
     /// What it is and where it runs; constant.
     var descriptor: NodeDescriptor { get }
@@ -154,15 +154,15 @@ public struct NodeDescriptor: Sendable, Equatable {
     /// Unique among a module's nodes, e.g. `"sharpen"`; names the node in logs and plans.
     public var id: String
     public var placement: NodePlacement
-    /// Each output pixel depends only on the same input pixel, at the same size (docs/architecture/rendering.md#pass-切分).
+    /// Each output pixel depends only on the same input pixel, at the same size (docs/architecture/rendering.md#pass-splitting).
     public var isPointwise: Bool
     /// Runs as the fetch of a pass of the runtime's steps, sampling its input where the pass asks, instead of alone in a
-    /// pass: the steps after it join that pass (docs/architecture/rendering.md#pass-切分). At `scale`, the `scale` step's
+    /// pass: the steps after it join that pass (docs/architecture/rendering.md#pass-splitting). At `scale`, the `scale` step's
     /// filter.
     public var isSampler: Bool
     /// Reads its input; `false` for a node that reads only `bindings` (mpv's pass that binds neither `HOOKED` nor its
     /// hook), whose input then counts as no read, so its texture may be freed before the node runs
-    /// (docs/architecture/rendering.md#紋理表). A sampler reads it whatever this says.
+    /// (docs/architecture/rendering.md#texture-table). A sampler reads it whatever this says.
     public var readsInput: Bool
     /// The color space it needs; `nil` takes whatever its hook has. A hook in another space leaves the node out.
     public var colorSpace: NodeColorSpace?
@@ -173,7 +173,7 @@ public struct NodeDescriptor: Sendable, Equatable {
     public var properties: [String]
     /// Textures it reads besides its input (mpv `BIND`): a hook's, by `DisplayTextureName`, or one an earlier node saved
     /// (`savedTexture`); the plan leaves the node out when one is not available
-    /// (docs/architecture/rendering.md#紋理表). Not for a sampler.
+    /// (docs/architecture/rendering.md#texture-table). Not for a sampler.
     public var bindings: [DisplayTextureName]
     /// Writes its output under this name for later nodes to bind (mpv `SAVE`), leaving the picture at its hook as it
     /// was; `nil` replaces it. Not for a sampler.
@@ -245,7 +245,7 @@ public struct TextureSpec: Sendable, Equatable {
 }
 
 /// Where a picture's samples sit relative to the source's (mpv `NAME_off`); the scaler compensates
-/// (docs/architecture/rendering.md#runtime-介面).
+/// (docs/architecture/rendering.md#runtime-interface).
 public struct TextureTransform: Sendable, Equatable {
     /// Texture coordinate `t` shows the source at `t + offset`, both normalized to the picture; mpv's is in texels.
     public var offset: SIMD2<Double>
@@ -257,7 +257,7 @@ public struct TextureTransform: Sendable, Equatable {
     public static let identity = Self()
 }
 
-/// A node's input or output (docs/architecture/rendering.md#runtime-介面).
+/// A node's input or output (docs/architecture/rendering.md#runtime-interface).
 public struct NodeSpec: Sendable, Equatable {
     public var texture: TextureSpec
     public var transform: TextureTransform
@@ -295,7 +295,7 @@ public struct NodeTextures: Sendable, Equatable {
 /// A node's state for one plan (`NodeTextures.state`); an object, so `encode` reads it without copying.
 public typealias NodeState = AnyObject & Sendable
 
-/// A texture the runtime makes for a node's pass alone (docs/architecture/rendering.md#紋理表): its memory may hold other
+/// A texture the runtime makes for a node's pass alone (docs/architecture/rendering.md#texture-table): its memory may hold other
 /// textures outside the pass, so its contents are undefined when the pass starts.
 public struct ScratchTexture: Sendable, Equatable {
     public var size: PixelSize
@@ -321,7 +321,7 @@ public struct NodeContext: Sendable, Equatable {
     public var scaledSize: PixelSize
     /// Values of `NodeDescriptor.properties` when the graph compiles; a property not registered is missing.
     public var properties: [String: PropertyValue]
-    /// At `tonemap`: the brightest light of the picture in cd/m² (docs/architecture/rendering.md#內建步驟), which the node
+    /// At `tonemap`: the brightest light of the picture in cd/m² (docs/architecture/rendering.md#built-in-steps), which the node
     /// maps to the target peak; `nil` at other hooks.
     public var sourcePeak: Double?
     /// At `tonemap`: the target peak in cd/m²; `nil` for the display's current headroom times SDR white, given each frame

@@ -1,4 +1,4 @@
-// `scripts/bench.sh compete --record` (docs/benchmark.md#競品比較): the latest record, by clip, metric and player.
+// `scripts/bench.sh compete --record` (docs/benchmark.md#comparison-with-other-players): the latest record, by clip, metric and player.
 // Rendered into docs/compete.md by compete-doc.ts.
 import type { CompeteRun } from "./schema";
 
@@ -30,19 +30,23 @@ const clipLabels: Record<string, string> = {
 export interface CompeteKeyMetric {
     /** Summed by p50; the first names the unit. */
     metrics: readonly string[];
+    /** In docs/compete.md; the home page translates it by the first metric. */
     label: string;
 }
 
 /**
- * Charted in docs/compete.md, in the reading order of docs/benchmark.md#競品比較: workload and energy first, then rates
- * that vary with scheduling. GPU adds `WindowServer` (docs/benchmark.md#競品比較).
+ * Charted in docs/compete.md, in the reading order of docs/benchmark.md#comparison-with-other-players: workload and energy first, then rates
+ * that vary with scheduling. GPU adds `WindowServer` (docs/benchmark.md#comparison-with-other-players).
  */
 export const competeKeyMetrics: readonly CompeteKeyMetric[] = [
-    { metrics: ["total.instructionsPerFrame"], label: "每幀指令數" },
-    { metrics: ["total.powerMilliwatts"], label: "CPU 能耗" },
+    { metrics: ["total.instructionsPerFrame"], label: "Instructions per frame" },
+    { metrics: ["total.powerMilliwatts"], label: "CPU power" },
     { metrics: ["total.cpuPercentX100"], label: "CPU" },
-    { metrics: ["total.gpuPercentX100", "windowServer.gpuPercentX100"], label: "GPU（含 WindowServer）" },
-    { metrics: ["player.physFootprintBytes"], label: "記憶體" },
+    {
+        metrics: ["total.gpuPercentX100", "windowServer.gpuPercentX100"],
+        label: "GPU (including WindowServer)",
+    },
+    { metrics: ["player.physFootprintBytes"], label: "Memory" },
 ];
 
 /** The p50 of `key` for `player` in `clip`; `undefined` unless every metric has the player. */

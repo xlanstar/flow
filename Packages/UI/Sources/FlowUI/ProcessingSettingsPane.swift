@@ -3,7 +3,7 @@ import FlowPlayerAPI
 import SwiftUI
 
 /// The Processing page: the node lists of the Frame Graph (`render.frame-nodes`) and the Display Graph
-/// (`render.display-nodes`), written to settings.json, and what runs on the current video (docs/settings.md#設定視窗).
+/// (`render.display-nodes`), written to settings.json, and what runs on the current video (docs/settings.md#settings-window).
 struct ProcessingSettingsPane: View {
     let model: SettingsModel
     let catalog: (any ModuleViewCatalog)?

@@ -1,6 +1,6 @@
 import Benchmark
 
-/// Custom metrics (docs/benchmark.md#暫停首幀pacing); microseconds from the Flow process's creation unless noted.
+/// Custom metrics (docs/benchmark.md#pause-first-frame-and-pacing); microseconds from the Flow process's creation unless noted.
 /// Boundaries are `FlowSignpost` names.
 enum LaunchMetrics {
     /// From `NSWorkspace.open` to process creation: LaunchServices.
@@ -26,7 +26,7 @@ enum LaunchMetrics {
 
     static let all = [open, activate, activateEnd, openFile, window, history, load, firstRender, firstFrame, restart]
 
-    /// Only budgets in `Thresholds/` are checked, at p90 (docs/benchmark.md#baseline-與-gate); unlisted metrics would
+    /// Only budgets in `Thresholds/` are checked, at p90 (docs/benchmark.md#baseline-and-gates); unlisted metrics would
     /// get ±5% by default.
     static var thresholds: [BenchmarkMetric: BenchmarkThresholds] {
         Dictionary(uniqueKeysWithValues: all.map { ($0, BenchmarkThresholds(absolute: [.p90: 0])) })

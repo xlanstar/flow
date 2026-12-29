@@ -1,5 +1,5 @@
 /// Chroma format of a source stream as signaled; the frame layout a decoder writes is `FlowModuleAPI`'s
-/// `ChromaSubsampling` (docs/architecture/engine.md#核心協定).
+/// `ChromaSubsampling` (docs/architecture/engine.md#core-protocols).
 public enum ChromaFormat: Sendable, Equatable, CustomStringConvertible {
     /// 4:0:0; luma only.
     case monochrome

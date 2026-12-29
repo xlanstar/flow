@@ -2,7 +2,7 @@
 import PackageDescription
 
 // The modules' UI contract (docs/architecture/modules.md#module-ui): SwiftUI views modules register and frontends show.
-// Outside Core, which never imports SwiftUI (docs/architecture/packages.md#匯入).
+// Outside Core, which never imports SwiftUI (docs/architecture/packages.md#imports).
 let package = Package(
     name: "ModuleUI",
     platforms: [.macOS(.v26)],

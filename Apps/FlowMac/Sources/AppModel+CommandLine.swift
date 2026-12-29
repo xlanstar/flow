@@ -9,7 +9,7 @@ import os
 // flow (docs/cli.md): `flow://open` links and command lines.
 extension AppModel {
     func open(_ request: OpenRequest) {
-        // Web pages can open `flow://` links, so they never install a module (docs/architecture/modules.md#安裝).
+        // Web pages can open `flow://` links, so they never install a module (docs/architecture/modules.md#installation).
         if ModuleInstallModel.isModuleFile(request.media) {
             playerModel?.errorMessage = String(localized: "To install a module, open the .flowmodule file in Finder or in Settings › Modules.")
             return

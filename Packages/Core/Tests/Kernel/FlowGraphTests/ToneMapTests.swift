@@ -4,7 +4,7 @@ import FlowModuleAPI
 import Synchronization
 import Testing
 
-/// Who tone maps HDR (`render.tonemap`, docs/architecture/rendering.md#內建步驟).
+/// Who tone maps HDR (`render.tonemap`, docs/architecture/rendering.md#built-in-steps).
 struct ToneMapTests {
     static let size = PixelSize(width: 1920, height: 1080)
     static let hdr = HDRMetadata(displayLuminance: 0.0001...4000, maxCLL: 1000)

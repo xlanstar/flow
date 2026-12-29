@@ -1,7 +1,7 @@
 public import FlowModuleAPI
 
 /// `DisplayRuntime.supportedSteps` for `DisplayGraph.compile`, one bit per kind: compiling reads no set
-/// (docs/architecture/rendering.md#runtime-介面).
+/// (docs/architecture/rendering.md#runtime-interface).
 public struct SupportedSteps: Sendable, Equatable {
     /// Every step, as `Metal4DisplayRuntime` runs.
     public static let all = SupportedSteps(mask: .max)

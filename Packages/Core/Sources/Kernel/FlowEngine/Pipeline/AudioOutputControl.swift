@@ -5,7 +5,7 @@ import os
 import Synchronization
 
 /// Runs an `AudioOutput`'s lifecycle (`start`, `stop`, `updateFormat`) on `Flow.AudioControl`, never on the main actor:
-/// they block on device IPC, and a Bluetooth `start` takes 150–310 ms (docs/architecture/engine.md#執行緒模型).
+/// they block on device IPC, and a Bluetooth `start` takes 150–310 ms (docs/architecture/engine.md#thread-model).
 ///
 /// The control plane sets only the desired state and returns; each job brings the device to the latest one, so presses
 /// made during a slow start collapse into at most one more transition. `setRate` and `flush` go to `output` directly.

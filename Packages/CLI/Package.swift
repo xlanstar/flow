@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "FlowCLI", targets: ["FlowCLI"]),
     ],
     targets: [
-        // Off the data plane: Release optimizes for size (docs/architecture/packages.md#最佳化等級).
+        // Off the data plane: Release optimizes for size (docs/architecture/packages.md#optimization-levels).
         .target(name: "FlowCLI", swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))]),
         .executableTarget(name: "FlowCLITool", dependencies: ["FlowCLI"]),
         .testTarget(name: "FlowCLITests", dependencies: ["FlowCLI", "FlowCLITool"]),

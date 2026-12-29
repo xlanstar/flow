@@ -125,7 +125,7 @@ struct DisplayGraphTests {
         var toneMapping: ToneMapping
     }
 
-    /// docs/architecture/rendering.md#輸出色彩
+    /// docs/architecture/rendering.md#output-color
     @Test(arguments: [
         // SDR keeps 8 bits unless the source has more, in BGR order for direct scan-out; no EDR, nothing to tone map.
         OutputCase(color: .bt709, bitDepth: 8, headroom: 4, pixelFormat: .bgra8Unorm, dynamicRange: .standard, toneMapping: .none),
@@ -147,7 +147,7 @@ struct DisplayGraphTests {
         #expect(output.color.toneMapping == testCase.toneMapping)
     }
 
-    /// docs/architecture/rendering.md#輸出色彩: either 10-bit order where the capability has only one.
+    /// docs/architecture/rendering.md#output-color: either 10-bit order where the capability has only one.
     @Test(arguments: [
         (false, DisplayPixelFormat.rgb10a2Unorm, DisplayPixelFormat.rgb10a2Unorm),
         (true, .bgr10a2Unorm, .bgr10a2Unorm),
@@ -391,7 +391,7 @@ struct DisplayGraphTests {
     }
 }
 
-/// docs/architecture/rendering.md#pass-切分 split rules on hypothetical step lists.
+/// docs/architecture/rendering.md#pass-splitting split rules on hypothetical step lists.
 struct PassSplitterTests {
     static let size = PixelSize(width: 100, height: 100)
     static let source = LogicalStep(
@@ -484,7 +484,7 @@ struct PassSplitterTests {
         var textures: [String]
     }
 
-    /// docs/architecture/rendering.md#紋理表: one rule, whatever the steps between the hooks.
+    /// docs/architecture/rendering.md#texture-table: one rule, whatever the steps between the hooks.
     static let namingCases = [
         NamingCase(
             testDescription: "scale names nothing: the picture keeps the name of the hook before",

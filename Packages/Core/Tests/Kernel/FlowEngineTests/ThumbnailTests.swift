@@ -9,7 +9,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Seek bar thumbnails with mock modules (docs/architecture/engine.md#縮圖): a pipeline of their own, made on the first
+/// Seek bar thumbnails with mock modules (docs/architecture/engine.md#thumbnails): a pipeline of their own, made on the first
 /// request and released on unload, when idle, or when turned off.
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
@@ -140,7 +140,7 @@ struct ThumbnailTests {
         await harness.session.shutdown()
     }
 
-    @Test("Unloading cancels a thumbnail source stalled connecting (docs/architecture/engine.md#中斷)")
+    @Test("Unloading cancels a thumbnail source stalled connecting (docs/architecture/engine.md#interruption)")
     func unloadCancelsAStalledConnect() async throws {
         let stalling = StallingSource(url: URL(filePath: "/stalling.mock"), stall: .connect)
         let harness = Harness(media: MockMedia(duration: 2), mediaSources: [StallingAfterFirstSourceFactory(stalling: stalling)])

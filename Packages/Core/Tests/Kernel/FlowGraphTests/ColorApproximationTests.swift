@@ -4,7 +4,7 @@ import FlowModuleAPI
 import Foundation
 import Testing
 
-/// The approximation table (docs/architecture/rendering.md#輸出色彩); update with the command in
+/// The approximation table (docs/architecture/rendering.md#output-color); update with the command in
 /// `DisplayPlanSnapshotTests.swift`.
 struct ColorApproximationTests {
     struct Table: Encodable {

@@ -8,7 +8,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// docs/architecture/engine.md#逐幀 with mock modules, real threads, and real time (`MockMedia`: 30 fps, a keyframe every
+/// docs/architecture/engine.md#frame-stepping with mock modules, real threads, and real time (`MockMedia`: 30 fps, a keyframe every
 /// 10 frames). Forward steps take queued frames on the Render thread; backward steps, and forward without a display, seek.
 @MainActor
 @Suite(.timeLimit(.minutes(1)))

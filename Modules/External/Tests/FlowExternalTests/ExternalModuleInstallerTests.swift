@@ -15,7 +15,7 @@ final class InstallRecord {
     var uninstalled: [String] = []
 }
 
-/// Installing `.flowmodule` files into `Installed Modules/` (docs/architecture/modules.md#安裝).
+/// Installing `.flowmodule` files into `Installed Modules/` (docs/architecture/modules.md#installation).
 @MainActor
 final class ExternalModuleInstallerTests {
     let root = FileManager.default.temporaryDirectory.appending(path: "ModuleInstaller-\(UUID().uuidString)", directoryHint: .isDirectory)

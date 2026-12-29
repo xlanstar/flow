@@ -33,7 +33,7 @@ export interface MachineSummary {
     highlights: Highlight[];
 }
 
-/** The gate machine (docs/benchmark.md#baseline-與-gate). */
+/** The gate machine (docs/benchmark.md#baseline-and-gates). */
 const defaultBaseline = "m4-max";
 
 /** The machine of `baseline`, else the gate machine, else the first. */

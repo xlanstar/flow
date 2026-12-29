@@ -1,99 +1,104 @@
-# 命令列
+# Command line
 
-> 以 `flow` 從終端機開啟影片、對執行中的 Flow 下 Command，以及 `flow://open` 連結。
+> Open videos from the terminal with `flow`, send Commands to a running Flow, and use `flow://open` links.
 
 ```sh
-flow movie.mkv                      # 開啟並播放，從上次停止的位置繼續
-flow --start=1:30 movie.mkv         # 從 1 分 30 秒開始
-flow --pause --fullscreen movie.mkv # 全螢幕，停在第一幀
-flow https://example.com/movie.mp4  # 開啟網址
-flow -c seek -10                    # 後退 10 秒
+flow movie.mkv                      # play, from where it last stopped
+flow --start=1:30 movie.mkv         # start at 1 min 30 s
+flow --pause --fullscreen movie.mkv # full screen, stopped at the first frame
+flow https://example.com/movie.mp4  # open a URL
+flow -c seek -10                    # back 10 seconds
 ```
 
-`flow` 把檔案交給 Flow 後立即結束：Flow 未開啟時先啟動，已開啟時取代正在播放的影片，與從 Finder 開啟相同。
+`flow` hands the file to Flow and exits. It launches Flow if needed; a running Flow replaces the video it plays, as when a file is opened from Finder.
 
-## 安裝
+## Installation
 
-- Homebrew：[安裝 Cask](installation.md#homebrew) 時一併連結到 `PATH`。
-- DMG：工具位於 App 內，自行連結：
+- Homebrew: [the Cask](installation.md#homebrew) links it into `PATH`.
+- DMG: the tool is inside the app; link it yourself:
 
   ```sh
   sudo mkdir -p /usr/local/bin
   sudo ln -sf /Applications/Flow.app/Contents/Helpers/flow /usr/local/bin/flow
   ```
 
-homebrew/core 的 `flow` formula 也提供 `flow` 指令，兩者不能同時連結到 `PATH`。
+The `flow` formula in homebrew/core also installs a `flow` command, so only one of the two can be linked into `PATH`.
 
-## 選項
+## Options
 
 ```
 flow [options] <file|url>
 flow --command <command> [<argument>...]
 ```
 
-| 選項 | 說明 |
+| Option | Description |
 | --- | --- |
-| `--start=<time>` | 起始位置，格式 `[[hh:]mm:]ss[.ms]`（同 mpv），超過長度時停在結尾；不給時依[播放紀錄](settings.md#播放紀錄)繼續 |
-| `--pause` | 停在第一幀 |
-| `--fullscreen` | 進入全螢幕 |
-| `-c`、`--command` | 執行 Command，見 [Command](#command) |
-| `-h`、`--help` | 顯示說明 |
+| `--start=<time>` | Start position as `[[hh:]mm:]ss[.ms]` (as in mpv); past the end, playback stops at the end. Without it, Flow resumes from the [playback history](settings.md#playback-history) |
+| `--pause` | Stop at the first frame |
+| `--fullscreen` | Enter full screen |
+| `-c`, `--command` | Run a Command; see [Command](#command) |
+| `-h`, `--help` | Show help |
 
-- 一次開啟一個檔案或 URL；相對路徑以目前目錄解析，含 `://` 的引數視為 URL（scheme 須在 [`playback.schemes`](properties.md#播放) 內）。
-- 選項可放在檔案之後；`--` 之後的引數都視為檔案。
-- 開檔的結束碼：`0` 已交給 Flow、`64` 引數錯誤、`66` 檔案不存在或是資料夾、`69` 找不到或無法開啟 Flow.app。檔案無法播放時由 Flow 顯示錯誤，不反映在結束碼。
+- One file or URL at a time. Relative paths resolve against the current directory. An argument with `://` is a URL, whose scheme must be in [`playback.schemes`](properties.md#playback).
+- Options may follow the file; everything after `--` is a file.
+- Exit status: `0` handed to Flow, `64` invalid arguments, `66` no such file or a directory, `69` Flow.app not found or not opened. If the file cannot be played, Flow shows the error; the exit status does not tell.
 
-`flow` 優先開啟它所在的 Flow.app（`Contents/Helpers/` 的上兩層），不在 App 內時開啟系統登記的 Flow。
+`flow` opens the Flow.app it is in (`Contents/Helpers/`), else the one registered with the system.
 
 ## Command
 
-`--command`（`-c`）之後的引數合成一行指令，格式同 [`input.conf`](settings.md#inputconf) 的指令，交給執行中的 Flow 執行，執行完才結束：
+The arguments after `--command` (`-c`) form one command line, written as in [`input.conf`](settings.md#inputconf). `flow` sends it to the running Flow and exits once it has run:
 
 ```sh
-flow -c pause                       # 暫停
-flow -c cycle playback.paused       # 播放／暫停
-flow -c seek 90 absolute            # 跳到 1 分 30 秒
-flow -c add audio.volume -5         # 音量 −5
-flow -c set video.sync audio        # 設定 Property
-flow -c set sub.track no            # 關閉字幕
-flow -c cycle sub.track             # 下一個字幕軌
-flow -c "cycle window.fullscreen"   # 也可整行加引號
+flow -c pause                       # pause
+flow -c cycle playback.paused       # play or pause
+flow -c seek 90 absolute            # go to 1 min 30 s
+flow -c add audio.volume -5         # volume down by 5
+flow -c set video.sync audio        # set a Property
+flow -c set sub.track no            # turn subtitles off
+flow -c cycle sub.track             # next subtitle track
+flow -c "cycle window.fullscreen"   # the whole line may be quoted
 ```
 
-- 可用的 Command 與參數見[按鍵綁定](architecture/player-api.md#按鍵綁定)：`seek`、`set`、`add`、`cycle`、`play`、`pause`、`stop`、`frame-step`、`playlist-prev`、`playlist-next`，及模組登記的 Command。
-- `--command` 須是第一個引數，不與檔案或其他選項並用；它之後的引數都屬於指令，可以 `-` 開頭（`seek -10`）。引數以空白合成一行後依 `input.conf` 的寫法解析，含空白的值須在該行內加引號：`flow -c 'set <property> "a b"'`。
-- 指令須為一行、不含換行等控制字元，且不超過 4096 bytes（UTF-8），否則為引數錯誤。
-- Flow 未開啟時不會啟動 Flow。
-- 結束碼：`0` 已執行、`1` 指令無效或執行失敗（錯誤印到 stderr，同 [MCP](mcp.md#tools) 的訊息）、`64` 引數錯誤、`69` Flow 未開啟、`74` 與 Flow 通訊失敗。
+- Commands are `seek`, `set`, `add`, `cycle`, `play`, `pause`, `stop`, `frame-step`, `playlist-prev`, `playlist-next`, and those modules register. For their arguments see [Key bindings](architecture/player-api.md#key-bindings).
+- `--command` must come first and takes no file or other option. All that follows belongs to the command, so arguments may start with `-` (`seek -10`).
+- The arguments are joined with spaces, then parsed as in `input.conf`, so quote a value with spaces inside the line: `flow -c 'set <property> "a b"'`.
+- The command must be one line without control characters and at most 4096 bytes of UTF-8; anything else is an invalid argument.
+- It does not launch Flow.
+- Exit status: `0` done, `1` invalid or failed command (the error goes to stderr, with the same text as in [MCP](mcp.md#tools)), `64` invalid arguments, `69` Flow is not running, `74` communication with Flow failed.
 
-Flow 啟動時在使用者的暫存資料夾（`getconf DARWIN_USER_TEMP_DIR`，僅該使用者可存取）建立 Unix socket `dev.lanstar.flow.sock`，結束時移除，並只接受同一使用者的連線。每個連線送一行指令，Flow 執行後回一行 `ok` 或 `error: <訊息>`；超過 4096 bytes 的行回 `error: command too long`，連線後 2 秒內未送完一行則關閉連線。同時開著兩個 Flow 時，由後啟動的接收 Command；它結束時移除 socket，先啟動的不會接手，`flow -c` 回報 Flow 未開啟，結束並重新開啟 Flow 後恢復。
+At launch, Flow makes the Unix socket `dev.lanstar.flow.sock` in the user's temporary directory (`getconf DARWIN_USER_TEMP_DIR`, which only that user can access), and removes it on quit. It accepts connections from the same user only.
 
-## Flow.app 的啟動參數
+- A connection sends one line; Flow runs it and answers `ok` or `error: <message>`.
+- A line over 4096 bytes gets `error: command too long`. A connection that has not sent its line within 2 seconds is closed.
+- With two Flows open, the one launched last receives Commands. When it quits, the socket goes with it and the first does not take over: `flow -c` reports that Flow is not running until you restart Flow.
 
-直接啟動 Flow.app 時可加的參數，`flow` 不轉交；Flow 已開啟時須先結束：
+## Flow.app launch arguments
+
+These go to Flow.app itself, not to `flow`. Quit Flow first:
 
 ```sh
 open -a Flow --args --module ~/Developer/Example.flowmodule
 ```
 
-| 參數 | 說明 |
+| Argument | Description |
 | --- | --- |
-| `--module <目錄>` | 載入未安裝的第三方模組（解開的 `.flowmodule` bundle），可重複；只在該次執行，取代同 id 的已安裝模組。相對路徑以工作目錄解析（`open` 為 `/`），見[外部模組](architecture/modules.md#外部模組) |
-| `--safe-mode` | 不載入任何外部模組；啟動時按住 ⇧ 亦同 |
+| `--module <directory>` | Load an uninstalled third-party module (an extracted `.flowmodule` bundle) for this run only, in place of an installed one with the same id. May be repeated. Relative paths resolve against the working directory, which is `/` with `open`. See [External modules](architecture/modules.md#external-modules) |
+| `--safe-mode` | Load no external modules; holding ⇧ at launch does the same |
 
 ## URL scheme
 
-`flow` 經 `flow://open` 連結把檔案與選項交給 Flow；其他程式與網頁也可使用：
+`flow` passes the file and options to Flow as a `flow://open` link, which other programs and web pages can use too:
 
 ```
-flow://open?url=<URL>&start=<秒>&pause=1&fullscreen=1
+flow://open?url=<URL>&start=<seconds>&pause=1&fullscreen=1
 ```
 
-| 參數 | 說明 |
+| Parameter | Description |
 | --- | --- |
-| `url` | 必填，percent-encoded 的絕對 URL；本機檔案為 `file:///…` |
-| `start` | 起始秒數，≥ 0 |
-| `pause` | `1`、`true` 或 `yes` 時停在第一幀 |
-| `fullscreen` | `1`、`true` 或 `yes` 時進入全螢幕 |
+| `url` | Required. A percent-encoded absolute URL; `file:///...` for a local file |
+| `start` | Start position in seconds, >= 0 |
+| `pause` | `1`, `true`, or `yes` stops at the first frame |
+| `fullscreen` | `1`, `true`, or `yes` enters full screen |
 
-只接受上述參數；無效或未知的參數忽略，沒有 `url` 時不動作。連結不能執行 Command 或修改其他 Property，因為網頁也能開啟連結；Command 只經上述 socket。
+Invalid and unknown parameters are ignored; a link without `url` does nothing. Because web pages can open links, a link cannot run Commands, change other Properties, or install a `.flowmodule`. Commands go only through the socket above.

@@ -3,7 +3,7 @@ import FlowModuleAPI
 import Foundation
 import Testing
 
-/// BS.1770-4 measurement and the normalization gain (docs/architecture/audio.md#響度正規化).
+/// BS.1770-4 measurement and the normalization gain (docs/architecture/audio.md#loudness-normalization).
 struct LoudnessMeterTests {
     /// Interleaved sine of `seconds` at `dBFS` peak on every channel.
     static func sine(_ dBFS: Double, seconds: Double, rate: Int = 48_000, channels: Int = 2, frequency: Double = 997) -> [Float] {

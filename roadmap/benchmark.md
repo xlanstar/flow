@@ -1,45 +1,47 @@
-# Flow Benchmark：未實作
+# Benchmark: not implemented
 
-> 尚未實作的 Benchmark 設計。章節標題與 [`docs/benchmark.md`](../docs/benchmark.md) 一致；完成時把段落搬過去，改寫成現況。
+> Benchmark design that is not implemented. Section titles match [`docs/benchmark.md`](../docs/benchmark.md); when an item is done, move it there and describe it as it is.
 
-## 結構指標
+## Structural metrics
 
 ### Zero-copy
 
-- **穩態**：必要的 CPU 存取與拷貝（軟解寫入 pool、VapourSynth 邊界）由 plan 登記為跨 runtime 邊界成本，數量須完全相等。
+- **Steady state**: the plan registers necessary CPU access and copies (software decoders writing into the pool, the VapourSynth boundary) as costs of crossing a runtime boundary, and their count must match exactly. The `sw` scenarios leave `cpuPixelAccess` ungated.
 
-## 量測
+## Measurement
 
 ### CPU
 
-- **跨行程成本**：以 `powermetrics` 取得整機能耗與 `WindowServer` 的 CPU（需 sudo）；`WindowServer` 的 GPU 已免 root 讀取（見[合成](../docs/benchmark.md#合成)）。
+- **Other processes**: `powermetrics` for the energy of the whole machine and the CPU of `WindowServer` (needs sudo). The GPU of `WindowServer` is already read without root (see [Compositing](../docs/benchmark.md#compositing)).
 
 ### Binary size
 
-- **量測對象**：納入 `scripts/sign.sh` 產生的 DMG。
-- **FFmpeg**：configure 啟用的元件清單做 snapshot。
+- **Subject**: include the DMG made by `scripts/sign.sh`.
+- **FFmpeg**: a snapshot of the components enabled by configure.
 
-## 情境與語料
+## Scenarios and corpus
 
-- **情境**：PERF-03（8K HEVC／AV1）、4K VP9 10-bit。
-- **語料來源**：解碼成本依內容而異，情境改以下載的真實影片為主（見[語料](../docs/benchmark.md#情境與語料)）；邊界案例（VFR、超長 GOP）以 ffmpeg 生成。
-- **覆蓋**：
-    - 8K HEVC：PERF-03
-    - 4K AV1：dav1d、PERF-03
-    - 4K VP9 10-bit：VideoToolbox VP9 硬解
-    - VFR、超長 GOP：邊界案例
+- **Corpus**: decoding cost depends on content, so scenarios move to downloaded real videos (see [Corpus](../docs/benchmark.md#scenarios-and-corpus)). Edge cases (VFR, very long GOPs) are generated with ffmpeg.
+- **Scenarios to add**:
 
-## 基礎設施
+    | Content | Covers |
+    | --- | --- |
+    | 8K HEVC | PERF-03 |
+    | 4K AV1 | PERF-03, dav1d at 4K |
+    | 4K VP9 10-bit | VP9 hardware decoding in VideoToolbox |
+    | VFR, very long GOPs | Edge cases |
 
-- **`OffscreenPresenter`**：gate 的 Playback 情境加螢幕顯示模式，量測 `CAMetalLayer` drawable 與合成成本（螢幕上只有 `launch`（只比預算）、`compete` 與合成探針量測）。
+## Infrastructure
 
-## 抽象化稅
+- **`OffscreenPresenter`**: an on-screen mode for the gated Playback scenarios, to measure `CAMetalLayer` drawables and compositing. Only `launch` (budgets only), `compete`, and the compositing probe measure on screen.
 
-- 已註冊但停用的模組，熱路徑指標等於 Minimal。
-- 抽象化稅預算套用到 Minimal 以外的情境。
-- **外部模組**：解碼器經 C ABI 與直接註冊的比較見[抽象化稅](../docs/benchmark.md#抽象化稅)；另量 frame runtime 每幀的 continuation；`launch` 另加已安裝 N 個測試模組的情境（見[外部模組](architecture.md#外部模組)）。
+## Abstraction tax
+
+- Modules that are registered but disabled leave the hot path metrics equal to Minimal.
+- The abstraction tax budget applies to scenarios other than Minimal.
+- **External modules** (see [External modules](architecture.md#external-modules)): decoders and Display Graph nodes are already compared with direct registration (see [Abstraction tax](../docs/benchmark.md#abstraction-tax)). Also measure the continuation per frame of a frame runtime, and add a `launch` scenario with N test modules installed.
 
 ## Shader
 
-- **逐 pass 計時**：以 `MTL4CounterHeap` 在每個 pass 前後寫 timestamp（`Metrics` trait 才編譯），直接量節點成本，不靠案例相減。
-- **Gate**：經 `scripts/bench.sh shader` 在 gate 機器對 baseline 比較，並做環境檢查（`Environment.setUp()`、`check()`）。
+- **Time per pass**: `ShaderBench` reads each pass's time from an `MTL4CounterHeap`, as `DisplayPassTimer` does for statistics, so node cost no longer comes from subtracting cases.
+- **Gate**: `scripts/bench.sh shader` compares with the baseline on the gate machine and checks the environment (`Environment.setUp()`, `check()`).

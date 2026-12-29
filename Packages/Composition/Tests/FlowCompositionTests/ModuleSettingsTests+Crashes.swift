@@ -5,7 +5,7 @@ import FlowSettingsAPI
 import Foundation
 import Testing
 
-/// What `FlowPlayer.crashNotices` tells the app (docs/architecture/modules.md#復原).
+/// What `FlowPlayer.crashNotices` tells the app (docs/architecture/modules.md#recovery).
 extension ModuleSettingsTests {
     /// What the app is told, collected once `shutdown()` ends the stream.
     func notices(_ player: FlowPlayer) async -> [CrashNotice] {

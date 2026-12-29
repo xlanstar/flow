@@ -50,7 +50,7 @@ final class Made {
     var total = 0
 }
 
-/// `modules.disabled` from the settings files and `PlayerAPI` (docs/architecture/modules.md#啟用與停用): read before the
+/// `modules.disabled` from the settings files and `PlayerAPI` (docs/architecture/modules.md#enabling-and-disabling): read before the
 /// modules start, applied as it changes, and shown in `modules.list`.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))

@@ -45,7 +45,7 @@ public import Synchronization
     public var version: ClockVersion
 }
 
-/// Playback clock (docs/architecture/engine.md#時鐘與-av-同步): an anchor published as an atomic snapshot, read lock-free from any thread.
+/// Playback clock (docs/architecture/engine.md#clock-and-av-sync): an anchor published as an atomic snapshot, read lock-free from any thread.
 ///
 /// `SyncController` is its only writer. Readers never wait on a writer. The control plane writes with `set` and
 /// `update`, which wait, yielding, only for an in-progress real-time write, and always take effect. A data-plane write

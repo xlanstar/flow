@@ -268,7 +268,7 @@ extension Metal4Tests {
             #expect(submitter.residency.cachedSurfaceCount == 0)
         }
 
-        @Test("Encoded passes equal the plan's pass count (docs/benchmark.md#pass-數)")
+        @Test("Encoded passes equal the plan's pass count (docs/benchmark.md#pass-count)")
         func passCountMatchesPlan() throws {
             let plan = Self.plan()
             let harness = try Harness(plan)
@@ -284,7 +284,7 @@ extension Metal4Tests {
             #expect(after.passesEncoded - before.passesEncoded == UInt64(5 * plan.passes.count))
         }
 
-        /// docs/architecture/rendering.md#視窗大小影響縮放的路線
+        /// docs/architecture/rendering.md#how-window-size-affects-scaling
         @Test("A drawable of another size or format than the plan's output is skipped, to be drawn again")
         @MainActor
         func skipsDrawablesOfAnotherPlan() throws {
@@ -371,7 +371,7 @@ extension Metal4Tests.SubmissionTests {
     func rejectsPlansItCannotRun() throws {
         let runtime = try Metal4DisplayRuntime(context: requireContext())
         let connection = try connect(runtime, OffscreenPresenter(size: Self.plan().output.size))
-        // FlowGraph approximates DCI-P3 (docs/architecture/rendering.md#輸出色彩); no layer color space names it.
+        // FlowGraph approximates DCI-P3 (docs/architecture/rendering.md#output-color); no layer color space names it.
         var dciP3 = Self.plan()
         dciP3.output.color = OutputColor(primaries: .smpte431, transfer: .bt709)
         #expect(throws: MetalError.self) { try connection.makePipeline(dciP3, nodes: []) }

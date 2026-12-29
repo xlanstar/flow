@@ -8,7 +8,7 @@ func frameReorderBenchmarks() {
     // VideoToolbox's callback per frame for HEVC 60p with a B-pyramid: output arrives in decode order and leaves in POC
     // order. The Video decode thread announces each packet `lead` packets ahead, as it submits ahead of the callbacks;
     // that ring push is measured too. With the container's PTS; and with PTS = DTS, where every frame looks ahead for
-    // an out-of-order PTS and takes its DTS instead (docs/architecture/engine.md#解碼策略).
+    // an out-of-order PTS and takes its DTS instead (docs/architecture/engine.md#decoding).
     for (name, timestamps) in [("FrameReorder.receive", Timestamps.container), ("FrameReorder.receive.ptsEqualsDTS", .ptsEqualsDTS)] {
         Benchmark(name, configuration: hotPathConfiguration(.kilo)) { benchmark in
             let pixelBuffer = makePixelBuffer()

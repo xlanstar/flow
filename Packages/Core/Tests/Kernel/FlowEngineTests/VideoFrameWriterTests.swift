@@ -40,7 +40,7 @@ struct VideoFrameWriterTests {
         ], "The stale frame only wakes the decoder; the landing is left to the writer")
     }
 
-    /// docs/architecture/engine.md#批次喚醒: a held frame left the decoder without reaching the queue, so it wakes the
+    /// docs/architecture/engine.md#batched-wakeups: a held frame left the decoder without reaching the queue, so it wakes the
     /// Video decode thread.
     @Test func landingFilterWakesTheProducerForAHeldFrame() throws {
         let filter = SeekLandingFilter(writer: recorder)

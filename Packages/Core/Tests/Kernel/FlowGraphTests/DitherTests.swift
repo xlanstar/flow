@@ -4,7 +4,7 @@ import FlowModuleAPI
 import FlowPlayerAPI
 import Testing
 
-/// `render.dither` (docs/architecture/rendering.md#內建步驟).
+/// `render.dither` (docs/architecture/rendering.md#built-in-steps).
 struct DitherTests {
     static func input(
         _ format: VideoPixelFormat = .nv12,

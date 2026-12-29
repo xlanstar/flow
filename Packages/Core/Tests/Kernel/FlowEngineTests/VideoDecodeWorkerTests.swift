@@ -63,7 +63,7 @@ struct VideoDecodeWorkerTests {
         await harness.stop()
     }
 
-    /// docs/architecture/engine.md#幀數預算: a decoder holding back the most frames the contract allows pushes them all at
+    /// docs/architecture/engine.md#frame-budget: a decoder holding back the most frames the contract allows pushes them all at
     /// once on `drain`, and the queue the budget sizes takes them.
     @Test func queueTakesTheLongestOutputDelay() async throws {
         let budget = VideoFrameBudget(highWater: Self.highWater, displayFramesInFlight: 0)
@@ -121,7 +121,7 @@ struct VideoDecodeWorkerTests {
         await harness.stop()
     }
 
-    /// docs/architecture/engine.md#解碼策略: after `resetRequired` the worker reports it once and feeds nothing more of
+    /// docs/architecture/engine.md#decoding: after `resetRequired` the worker reports it once and feeds nothing more of
     /// that generation; the next generation flushes the same decoder and resumes.
     @Test func resetWaitsForTheNextGeneration() async throws {
         let harness = try DecodeHarness(decoder: HoldingDecoder(lag: 0, resetsAtCall: 3), highWater: 10)

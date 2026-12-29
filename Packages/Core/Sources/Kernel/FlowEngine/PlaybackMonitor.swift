@@ -3,7 +3,7 @@ import FlowMedia
 import FlowPlayerAPI
 import os
 
-/// Polls the loaded pipeline's progress on the control plane (docs/architecture/engine.md#執行緒模型): `RestartTracker`
+/// Polls the loaded pipeline's progress on the control plane (docs/architecture/engine.md#thread-model): `RestartTracker`
 /// decides when a load or seek restarts playback, whose signpost interval stays open until then, and when playback ends.
 /// Observers get each poll's events; the session handles the restart and the end, and publishes the position.
 @MainActor
@@ -14,7 +14,7 @@ final class PlaybackMonitor {
         var machine: PlaybackStateMachine
         /// A display pipeline draws the frames.
         var displaying: Bool
-        /// Forward frame steps wait for the Render thread (docs/architecture/engine.md#逐幀).
+        /// Forward frame steps wait for the Render thread (docs/architecture/engine.md#frame-stepping).
         var stepping = false
     }
 

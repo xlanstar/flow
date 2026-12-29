@@ -2,7 +2,7 @@ import FlowMedia
 import FlowPlayerAPI
 import Foundation
 
-/// What Now Playing shows of the loaded media (docs/architecture/player-api.md#平台整合).
+/// What Now Playing shows of the loaded media (docs/architecture/player-api.md#platform-integration).
 struct NowPlayingInfo: Equatable {
     enum State {
         case playing

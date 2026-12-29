@@ -279,7 +279,7 @@ struct PresentationFormatTests {
         #expect(try LayerFormat(Self.output(primaries, .bt709)).colorSpace != nil)
     }
 
-    /// FlowGraph approximates these, so the presenter does not (docs/architecture/rendering.md#輸出色彩).
+    /// FlowGraph approximates these, so the presenter does not (docs/architecture/rendering.md#output-color).
     @Test(arguments: [
         (ColorPrimaries.smpte431, TransferCharacteristics.bt709),
         (.bt2020, .bt2020_10),

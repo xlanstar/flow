@@ -14,7 +14,7 @@ let package = Package(
         .package(path: "../VapourSynth"),
     ],
     targets: [
-        // Modules depend only on the contract, FlowModuleUI, and runtime modules (docs/architecture/packages.md#依賴方向).
+        // Modules depend only on the contract, FlowModuleUI, and runtime modules (docs/architecture/packages.md#dependency-direction).
         .target(
             name: "FlowSVP",
             dependencies: [

@@ -3,7 +3,7 @@ import FlowMedia
 import FlowModuleAPI
 import Testing
 
-/// What nodes bind and save (docs/architecture/rendering.md#紋理表).
+/// What nodes bind and save (docs/architecture/rendering.md#texture-table).
 struct TextureNamespaceTests {
     static let edges = DisplayTextureName("EDGES")
 

@@ -5,7 +5,7 @@ import Synchronization
 import VideoToolbox
 
 /// Receives VideoToolbox output callbacks and pushes frames to the sink in display order with increasing PTS
-/// (docs/architecture/engine.md#解碼策略).
+/// (docs/architecture/engine.md#decoding).
 ///
 /// Temporal processing asks VideoToolbox for display order, but HEVC output still follows decode order (measured), and
 /// container PTS may be missing or wrong (e.g. PTS = DTS with B-frames). The decode thread announces each packet's

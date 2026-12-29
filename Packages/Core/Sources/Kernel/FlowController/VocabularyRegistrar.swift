@@ -1,6 +1,6 @@
 public import FlowPlayerAPI
 
-/// One owner's `VocabularyRegistry`: a module or the frontend (docs/architecture/player-api.md#commandproperty-系統).
+/// One owner's `VocabularyRegistry`: a module or the frontend (docs/architecture/player-api.md#commands-and-properties).
 /// `revoke()` removes what it registered; afterwards registering throws `.revoked` and publishing does nothing.
 @MainActor
 public final class VocabularyRegistrar: VocabularyRegistry {

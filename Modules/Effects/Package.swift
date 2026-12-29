@@ -12,7 +12,7 @@ let package = Package(
         .package(path: "../Metal"),
     ],
     targets: [
-        // Modules depend only on the contract and runtime modules (docs/architecture/packages.md#依賴方向).
+        // Modules depend only on the contract and runtime modules (docs/architecture/packages.md#dependency-direction).
         .target(
             name: "FlowEffects",
             dependencies: [

@@ -78,7 +78,7 @@ export function sortedModules(catalog: Catalog): CatalogEntry[] {
 
 /** `/modules.md`: how to install the modules, then a table of them. */
 export function catalogMarkdown(catalog: Catalog): string {
-    const header = ["模組", "說明", "版本", "ABI", "授權", "原始碼", "下載", "SHA-256"];
+    const header = ["Module", "Description", "Version", "ABI", "License", "Source", "Download", "SHA-256"];
     const rows = sortedModules(catalog).map((module) => [
         `${module.name} (\`${module.id}\`)`,
         module.description,
@@ -94,8 +94,8 @@ export function catalogMarkdown(catalog: Catalog): string {
 
 URL: ${siteUrl}${modulesUrl}
 
-社群開發的 Flow 模組，以 PR 審查後列入；每個模組釘住版本與 SHA-256。在 Flow 的「設定 › 模組」安裝，或下載 \`.flowmodule\` 後以 Flow 開啟。提交方式見 ${siteUrl}${docsUrl("module-sdk")}#community-modules。
+Flow modules by the community, listed after a pull request review; each is pinned to a version and its SHA-256. Install them in Flow (Settings › Modules), or download the \`.flowmodule\` and open it with Flow. To submit one, see ${siteUrl}${docsUrl("module-sdk")}#community-modules.
 
-${rows.length > 0 ? markdownTable(header, rows, align) : "目前沒有模組。"}
+${rows.length > 0 ? markdownTable(header, rows, align) : "No modules."}
 `;
 }

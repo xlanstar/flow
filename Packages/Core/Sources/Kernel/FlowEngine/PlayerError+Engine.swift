@@ -48,7 +48,7 @@ extension PlayerError {
 
 extension ComponentKind {
     /// The code when every candidate fails. Audio outputs fail a load only for audio alone, which then has no playable
-    /// track (docs/codecs.md#播放規則).
+    /// track (docs/codecs.md#playback-rules).
     var failureCode: PlayerError.Code {
         switch self {
         case .mediaSource: .cannotOpen

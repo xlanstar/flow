@@ -202,7 +202,7 @@ struct ModuleHostTests {
     let player = PlayerController()
 
     @Test func registrationsFollowModuleOrder() throws {
-        // Beta is activated first but listed second; preference follows the list (docs/architecture/engine.md#解碼策略).
+        // Beta is activated first but listed second; preference follows the list (docs/architecture/engine.md#decoding).
         let host = ModuleHost(entries: [ModuleEntry(AlphaModule.self), ModuleEntry(BetaModule.self)], store: store, player: player)
         try host.setEnabled(true, module: BetaModule.id)
         host.activateAll()

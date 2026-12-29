@@ -1,7 +1,7 @@
 import FlowModuleAPI
 
 /// The overlays composited over the video, one field per layer, each chosen by display time from its `OverlayQueue`
-/// (docs/architecture/subtitles.md#overlay-佇列). Render thread only; allocation-free.
+/// (docs/architecture/subtitles.md#overlay-queue). Render thread only; allocation-free.
 struct OverlayLayers {
     /// The subtitle track's; `nil` while none plays, so vsync does no overlay work.
     private var subtitles: OverlayQueue?

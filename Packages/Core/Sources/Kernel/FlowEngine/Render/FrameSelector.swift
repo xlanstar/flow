@@ -1,7 +1,7 @@
 import FlowMedia
 public import FlowModuleAPI
 
-/// Frame choice for `audio` sync mode (docs/architecture/engine.md#時鐘與-av-同步): the newest frame with `pts ≤ t`,
+/// Frame choice for `audio` sync mode (docs/architecture/engine.md#clock-and-av-sync): the newest frame with `pts ≤ t`,
 /// with hysteresis at frame boundaries so clock jitter does not flip the cadence. Render thread only; allocation-free.
 @_spi(Benchmark) public struct FrameSelector: Sendable {
     /// Frame on screen (or about to be).
@@ -62,7 +62,7 @@ public import FlowModuleAPI
         return advanced > 0
     }
 
-    /// PTS (nanoseconds) of the frame a forward frame step in `generation` shows (docs/architecture/engine.md#逐幀): the
+    /// PTS (nanoseconds) of the frame a forward frame step in `generation` shows (docs/architecture/engine.md#frame-stepping): the
     /// first queued, once `current` is of the generation; `nil` if none is queued yet. Drops older generations' frames.
     public func nextStepPTS(in queue: FrameQueue, generation: Generation) -> Int64? {
         queue.dropStale(current: generation)

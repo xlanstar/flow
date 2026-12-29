@@ -6,7 +6,7 @@ import FlowModuleAPI
 import Testing
 import VideoToolbox
 
-/// What the factory takes and the layout it asks for (docs/architecture/engine.md#解碼策略).
+/// What the factory takes and the layout it asks for (docs/architecture/engine.md#decoding).
 extension VTVideoDecoderTests {
     @Test func supportMatrix() {
         let size = PixelSize(width: 1920, height: 1080)
@@ -165,7 +165,7 @@ extension VTVideoDecoderTests {
         #expect(throws: Unsupported(reason)) { try factory.make(format, sink: RecordingSink()) }
     }
 
-    /// docs/architecture/engine.md#解碼策略: declined in `support` when the display lacks the layout, and `make` throws.
+    /// docs/architecture/engine.md#decoding: declined in `support` when the display lacks the layout, and `make` throws.
     @Test func declinesWithoutAnAcceptedLayout() throws {
         let format = VideoFormat(
             codec: .hevc, profile: 4, bitDepth: 10, chromaFormat: .yuv422, chromaBitDepth: 10,

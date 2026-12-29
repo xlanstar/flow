@@ -1,6 +1,6 @@
 /// Color description of a video stream or frame (ITU-T H.273 code points).
 ///
-/// Decoders fill it from the bitstream or container and never convert colors (docs/architecture/engine.md#核心協定).
+/// Decoders fill it from the bitstream or container and never convert colors (docs/architecture/engine.md#core-protocols).
 // Encodable only, for MCP, like `PlayerTrack`.
 public struct ColorInfo: Sendable, Equatable, Encodable {
     public var primaries: ColorPrimaries

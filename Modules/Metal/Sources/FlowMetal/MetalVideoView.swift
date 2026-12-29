@@ -21,7 +21,7 @@ final class MetalVideoView: NSView {
         // Contents come only from Metal; AppKit never redraws the layer.
         layerContentsRedrawPolicy = .never
         // Until the plan for a new size draws, Core Animation shows the last frame in the new bounds: scaled
-        // proportionally, it keeps its aspect ratio (docs/architecture/rendering.md#視窗大小影響縮放的路線).
+        // proportionally, it keeps its aspect ratio (docs/architecture/rendering.md#how-window-size-affects-scaling).
         layerContentsPlacement = .scaleProportionallyToFit
     }
 

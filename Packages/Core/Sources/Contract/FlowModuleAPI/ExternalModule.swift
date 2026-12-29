@@ -1,7 +1,7 @@
 public import FlowPlayerAPI
 
 /// A module from outside the app, e.g. one loaded at run time, as its source describes it; the composition root adds it
-/// after the built-in modules (docs/architecture/modules.md#外部模組). Only contract types, so a module source does not
+/// after the built-in modules (docs/architecture/modules.md#external-modules). Only contract types, so a module source does not
 /// depend on the kernel.
 public struct ExternalModule: Sendable {
     /// Stable id; never with the first-party prefix `dev.lanstar.flow.`.

@@ -5,8 +5,8 @@ import Foundation
 import libavcodec
 import libavutil
 
-/// libavcodec video decoding in software, VideoToolbox's fallback (docs/architecture/engine.md#解碼策略). Codecs are the
-/// decoders `scripts/build-ffmpeg.sh` enables (docs/codecs.md#影像).
+/// libavcodec video decoding in software, VideoToolbox's fallback (docs/architecture/engine.md#decoding). Codecs are the
+/// decoders `scripts/build-ffmpeg.sh` enables (docs/codecs.md#video).
 struct FFmpegVideoDecoderFactory: VideoDecoderFactory {
     var id: String { "ffmpeg-video" }
 

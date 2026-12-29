@@ -1,9 +1,9 @@
 import FlowMedia
 import FlowModuleAPI
 
-/// Output color and tone mapping route (docs/architecture/rendering.md#輸出色彩).
+/// Output color and tone mapping route (docs/architecture/rendering.md#output-color).
 extension DisplayGraph {
-    /// Who tone maps an HDR source (docs/architecture/rendering.md#輸出色彩).
+    /// Who tone maps an HDR source (docs/architecture/rendering.md#output-color).
     enum ToneMapRoute {
         /// The compositor, by the drawable's static metadata.
         case compositor
@@ -27,7 +27,7 @@ extension DisplayGraph {
     }
 
     /// `route`, or the compositor where the runtime lacks a step of the graph's tone mapping, with that step
-    /// (docs/architecture/rendering.md#runtime-介面).
+    /// (docs/architecture/rendering.md#runtime-interface).
     /// - Throws: `unsupportedStep` where the compositor cannot tone map `transfer` either.
     static func toneMapRoute(
         _ route: ToneMapRoute?,
@@ -64,7 +64,7 @@ extension DisplayGraph {
         toneMap.targetPeak == nil ? .linear : .srgb
     }
 
-    /// Drawable format and color (docs/architecture/rendering.md#輸出色彩): the drawable keeps the source's primaries
+    /// Drawable format and color (docs/architecture/rendering.md#output-color): the drawable keeps the source's primaries
     /// and transfer function where `capability` can tag them, and HDR goes to the compositor for tone mapping. Where the
     /// graph tone maps (`route`), extended-range linear Display P3 in `rgba16Float`, or the source's primaries with the
     /// sRGB curve.
@@ -105,7 +105,7 @@ extension DisplayGraph {
 
     /// For `tenBits`, the 10-bit format `capability` shows, else `bgra8Unorm`, which every consumer shows. RGB order
     /// where the compositor tone maps, which takes BGR order slowly; BGR order otherwise, which the display scans out
-    /// directly in full screen (docs/architecture/rendering.md#輸出色彩).
+    /// directly in full screen (docs/architecture/rendering.md#output-color).
     static func fixedPointFormat(
         tenBits: Bool,
         compositorToneMaps: Bool,
@@ -119,7 +119,7 @@ extension DisplayGraph {
         return .bgra8Unorm
     }
 
-    /// Static metadata of the drawable, not the source (docs/architecture/rendering.md#輸出色彩): HLG carries none, and an
+    /// Static metadata of the drawable, not the source (docs/architecture/rendering.md#output-color): HLG carries none, and an
     /// adjustment moves MaxCLL to where it can take the source's peak (`ColorAdjust.peak(after:)`).
     static func outputMetadata(
         _ hdr: HDRMetadata?,
@@ -129,7 +129,7 @@ extension DisplayGraph {
         guard transfer == .smpte2084 else { return HDRMetadata() }
         var metadata = hdr ?? HDRMetadata()
         guard let adjustment else { return metadata }
-        // Kept true though the compositor ignores it (docs/architecture/rendering.md#輸出色彩); at least SDR white,
+        // Kept true though the compositor ignores it (docs/architecture/rendering.md#output-color); at least SDR white,
         // where overlays draw.
         metadata.maxCLL = Int(min(max(adjustment.peak(after: sourcePeak(transfer, hdr: hdr)), DisplayStep.sdrWhite), 10_000).rounded(.up))
         // A non-linear adjustment leaves the frame average unknown.

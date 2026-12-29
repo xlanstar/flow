@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// Data-plane thread owned by the engine (docs/architecture/engine.md#執行緒模型); runs `body` once and can be awaited.
+/// Data-plane thread owned by the engine (docs/architecture/engine.md#thread-model); runs `body` once and can be awaited.
 // @unchecked: `Thread` is not marked Sendable; it is configured in `init` and only `start()`ed afterwards.
 final class DataThread: @unchecked Sendable {
     private enum State {

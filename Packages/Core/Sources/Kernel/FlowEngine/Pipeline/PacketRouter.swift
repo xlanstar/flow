@@ -6,7 +6,7 @@ import FlowModuleAPI
 ///
 /// Subtitle tracks go into slots, each routed separately: a slot's ring counts only when full, and switching it re-reads
 /// from the playback position without a new generation, skipping the video and audio packets read before
-/// (docs/architecture/subtitles.md#軌道選擇).
+/// (docs/architecture/subtitles.md#track-selection).
 final class PacketRouter {
     /// Video and audio rings.
     let queues: [PacketQueue]

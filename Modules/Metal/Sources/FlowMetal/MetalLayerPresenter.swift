@@ -62,7 +62,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
         layer.pixelFormat = .bgra8Unorm
         // The display pass is a compute kernel, which writes the drawable as a shader.
         layer.framebufferOnly = false
-        // No `maximumDrawableCount`: `CAMetalDisplayLink` ignores it (docs/architecture/rendering.md#執行緒與元件).
+        // No `maximumDrawableCount`: `CAMetalDisplayLink` ignores it (docs/architecture/rendering.md#threads-and-components).
         layer.isOpaque = true
         layer.backgroundColor = CGColor.black
         layer.colorspace = CGColorSpace(name: CGColorSpace.itur_709)
@@ -118,7 +118,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
 
     /// Until the first frame is drawn, vsync comes from a timer at the nominal interval, with a drawable from
     /// `nextDrawable` that presents at once: through `CAMetalDisplayLink` a drawable reaches the screen 4 refreshes after
-    /// its update's deadline, 41 ms at 120 Hz (PERF-02, docs/architecture/rendering.md#執行緒與元件). No drawable of the link
+    /// its update's deadline, 41 ms at 120 Hz (PERF-02, docs/architecture/rendering.md#threads-and-components). No drawable of the link
     /// is in flight yet, so `nextDrawable` does not wait.
     private func startFirstFrameTimer() {
         guard firstFrameTimer == nil else { return }
@@ -204,7 +204,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
     @MainActor
     func apply(_ output: DisplayPlan.Output) {
         // Only here, not as the view resizes: no drawable is of another size than the pipeline drawing it
-        // (docs/architecture/rendering.md#視窗大小影響縮放的路線).
+        // (docs/architecture/rendering.md#how-window-size-affects-scaling).
         let size = CGSize(width: output.size.width, height: output.size.height)
         if layer.drawableSize != size { layer.drawableSize = size }
         // Plans whose color has no format fail in `DisplayProgram` and are never applied.
@@ -233,7 +233,7 @@ final class MetalLayerPresenter: MetalPresenter, @unchecked Sendable {
 
     /// Called by `MetalVideoView` once it is in a window: presents the drawables whose presentation goes unreported, so
     /// the first frame of a load is reported on screen (`frameDidPresent`) like the others
-    /// (docs/architecture/rendering.md#執行緒與元件). Only before a plan sets the drawable size and before the display
+    /// (docs/architecture/rendering.md#threads-and-components). Only before a plan sets the drawable size and before the display
     /// link exists, so no pipeline draws a drawable of this size.
     /// `queue` presents them; tests pass a suspended one.
     @MainActor

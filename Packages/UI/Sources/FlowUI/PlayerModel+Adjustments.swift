@@ -3,7 +3,7 @@ import FlowPlayerAPI
 import os
 
 // The adjustments panel (UI-04): color and subtitle properties as slider values; changes last until Flow quits, as
-// from the keys (docs/settings.md#播放屬性).
+// from the keys (docs/settings.md#playback-properties).
 extension PlayerModel {
     static let colorAdjustments: [PropertyKey<Int>] = [.videoBrightness, .videoContrast, .videoSaturation, .videoGamma]
     static let subtitleAdjustments = [PropertyKey<Double>.subDelay.name, PropertyKey<Double>.subScale.name, PropertyKey<Int>.subPos.name]

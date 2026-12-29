@@ -1,4 +1,4 @@
-// Only with the `Metrics` trait, so the app does not ship them (docs/benchmark.md#基礎設施).
+// Only with the `Metrics` trait, so the app does not ship them (docs/benchmark.md#infrastructure).
 #if Metrics
 import CoreVideo
 import FlowDiagnostics
@@ -11,7 +11,7 @@ import Metal
 import Synchronization
 
 // Work of internal types for Micro benchmarks and ShaderBench, reached through contract types only, so the types and
-// their frameworks stay internal (docs/architecture/packages.md#邊界規則). Each call stores or returns its result, so
+// their frameworks stay internal (docs/architecture/packages.md#boundary-rules). Each call stores or returns its result, so
 // the optimizer cannot drop the work.
 
 /// `FrameSubmitter`'s texture lookups without residency; frame numbers start at 1 for each probe.

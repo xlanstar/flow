@@ -1,85 +1,91 @@
-# 支援格式
+# Supported formats
 
-> Flow 能播放的檔案格式、影像與音訊編碼。
+> The containers and the video, audio, and subtitle codecs Flow plays.
 
-## 檔案格式
+## Containers
 
-| 格式 | 副檔名 |
+| Format | File extensions |
 | --- | --- |
-| MPEG-4 | `.mp4`、`.m4v`、`.m4a` |
+| MPEG-4 | `.mp4`, `.m4v`, `.m4a` |
 | QuickTime | `.mov` |
-| Matroska | `.mkv`、`.mka` |
+| Matroska | `.mkv`, `.mka` |
 | WebM | `.webm` |
-| MPEG-TS | `.ts`、`.m2ts`、`.mts` |
+| MPEG-TS | `.ts`, `.m2ts`, `.mts` |
 | AVI | `.avi` |
 | FLV | `.flv` |
-| Ogg | `.ogg`、`.oga`、`.opus` |
+| Ogg | `.ogg`, `.oga`, `.opus` |
 | FLAC | `.flac` |
 | MP3 | `.mp3` |
-| AAC（ADTS） | `.aac` |
+| AAC (ADTS) | `.aac` |
 | WAV | `.wav` |
 | HLS | `.m3u8` |
 
-可開啟本機檔案與 `http`、`https`、WebDAV（`dav`、`davs`）、SMB（`smb`）網址；網址可含使用者與密碼（如 `smb://user:pass@nas.local/share/movie.mkv`）。
+Flow opens local files and `http`, `https`, WebDAV (`dav`, `davs`), and SMB (`smb`) URLs. A URL may hold a user name and password, such as `smb://user:pass@nas.local/share/movie.mkv`.
 
-- HLS：`http`、`https` 網址或本機的 `.m3u8` playlist，segment 為 MPEG-TS 或 fMP4；有多個畫質時播放頻寬最高者。直播沒有時長，無法改變播放位置。不支援加密（AES-128、SAMPLE-AES）的 HLS，也不顯示其 WebVTT 字幕。
+HLS:
 
-## 影像
+- Playlists come from `http` or `https` URLs or a local `.m3u8` file, with MPEG-TS or fMP4 segments.
+- With several variants, Flow plays the one with the highest bandwidth.
+- A live stream has no duration, and its playback position cannot be changed.
+- Encrypted streams (AES-128, SAMPLE-AES) are not supported, and WebVTT subtitles in HLS are not shown.
 
-| 編碼 | 支援範圍 |
+## Video
+
+| Codec | Support |
 | --- | --- |
-| H.264（AVC） | 8-bit 與 10-bit，4:2:0、4:2:2、4:4:4 與單色；Baseline、Main、High 以硬體解碼，High 10、High 4:2:2、High 4:4:4 以軟體解碼 |
-| HEVC（H.265） | 8-bit、10-bit 與 12-bit，Main、Main 10、Main 12、Main Still Picture；Range Extensions 的 4:2:2、4:4:4 與單色；12-bit 以軟體解碼 |
-| ProRes | 422 Proxy、422 LT、422、422 HQ、4444、4444 XQ（不含 ProRes RAW） |
-| VP9 | 8-bit、10-bit 與 12-bit；Profile 0、2 的 8／10-bit 4:2:0 以硬體解碼，12-bit 與 Profile 1、3（4:2:2、4:4:4）以軟體解碼 |
-| AV1 | 8-bit、10-bit 與 12-bit；Main（4:2:0、單色）、High（4:4:4）、Professional（4:2:2 與 12-bit）；Main 在有 AV1 硬體解碼器的晶片（M3 起）以硬體解碼，其餘以 dav1d 軟體解碼；套用 film grain；MP4、MKV、WebM、FLV |
-| VP8 | 軟體解碼 |
-| MPEG-1、MPEG-2 | 4:2:0 與 4:2:2（MPEG-2 4:2:2 Profile），軟體解碼 |
-| MPEG-4 Part 2 | Simple、Advanced Simple（含 B 幀），軟體解碼 |
+| H.264 (AVC) | 8-bit and 10-bit; 4:2:0, 4:2:2, 4:4:4, and monochrome. Baseline, Main, and High decode in hardware; High 10, High 4:2:2, and High 4:4:4 in software |
+| HEVC (H.265) | 8-bit, 10-bit, and 12-bit; Main, Main 10, Main 12, Main Still Picture, and Range Extensions in 4:2:2, 4:4:4, and monochrome. 12-bit decodes in software |
+| ProRes | 422 Proxy, 422 LT, 422, 422 HQ, 4444, 4444 XQ |
+| VP9 | 8-bit, 10-bit, and 12-bit. 8-bit and 10-bit 4:2:0 (profiles 0 and 2) decode in hardware; 12-bit and profiles 1 and 3 (4:2:2, 4:4:4) in software |
+| AV1 | 8-bit, 10-bit, and 12-bit; Main (4:2:0, monochrome), High (4:4:4), Professional (4:2:2, 12-bit). Main decodes in hardware on chips with an AV1 decoder (M3 and later), everything else in software with dav1d. Film grain is applied. In MP4, MKV, WebM, and FLV |
+| VP8 | Software |
+| MPEG-1, MPEG-2 | 4:2:0 and 4:2:2 (MPEG-2 4:2:2 Profile), software |
+| MPEG-4 Part 2 | Simple and Advanced Simple (with B-frames), software |
 
-- 優先以硬體解碼，CPU 負擔低、省電；沒有 ProRes 硬體解碼器的晶片以系統的軟體解碼器播放 ProRes。
-- 硬體不支援的編碼與格式以 FFmpeg 或 dav1d 的軟體解碼器播放；硬體解碼器無法建立或解碼中失敗時，H.264、HEVC、VP9、AV1 也改以軟體解碼繼續播放。
-- HEVC 4:2:2、4:4:4 在沒有對應硬體解碼器的晶片上以軟體解碼（M4 Max 有）。
-- 交錯式（PAFF、MBAFF）的 H.264 以軟體解碼：硬體解碼器不接受（M4 Max）。交錯式影片依原樣逐幀顯示，不反交錯。MP4、MOV 與 MPEG-TS 中 soft telecine（3:2 pulldown 旗標）的 H.264、MPEG-2 影片幀率為 23.976 fps，60 Hz 與 120 Hz 螢幕上每幀依 3:2 顯示；MKV 中的同樣播放，但刷新率依其容器的幀率。
-- ProRes 4444 保留 12-bit；alpha 通道不顯示，畫面視為不透明。
-- HDR10 與 HLG 影片在支援 EDR 的螢幕上以 HDR 亮度顯示，由系統依螢幕能力與亮度做 tone mapping；一般螢幕上轉為 SDR 顯示。
-- 影片中的旋轉與像素長寬比會自動套用。
-- RGB 編碼的 H.264（High 4:4:4 Predictive）、HEVC、VP9（Profile 1、3）與 AV1（8-bit 至 12-bit，H.264 至 10-bit）以軟體解碼；HEVC 在有 4:4:4 硬體解碼器的晶片上以硬體解碼。
-- 不支援 ProRes RAW、Theora、12-bit 以上的 H.264、14-bit 以上、MPEG-TS 中的 AV1，以及 VP9 的 4:4:0。
+- **Hardware first**: it costs less CPU time and power. FFmpeg or dav1d decodes in software what the hardware cannot. If the hardware decoder cannot start or fails during playback, H.264, HEVC, VP9, and AV1 continue in software.
+- **ProRes**: chips without a ProRes engine use the system's software decoder. 4444 keeps its 12 bits; its alpha channel is ignored and the picture is opaque.
+- **HEVC 4:2:2 and 4:4:4**: decoded in software on chips without a hardware decoder for them (the M4 Max has one).
+- **RGB**: H.264 (High 4:4:4 Predictive, up to 10-bit), HEVC, VP9 (profiles 1 and 3), and AV1, up to 12-bit, decode in software; HEVC uses the hardware on chips with a 4:4:4 decoder.
+- **Interlaced video**: shown frame by frame as stored, without deinterlacing. Interlaced H.264 (PAFF, MBAFF) decodes in software because the hardware decoder refuses it (M4 Max).
+- **Soft telecine** (3:2 pulldown flags): H.264 and MPEG-2 in MP4, MOV, and MPEG-TS play at 23.976 fps, each frame shown 3:2 on 60 Hz and 120 Hz displays. In MKV the refresh rate follows the container's frame rate instead.
+- **HDR**: HDR10 and HLG show at HDR brightness on displays with EDR, where by default the system tone maps for the display's range and brightness (see [`render.tonemap`](properties.md#rendering)). Other displays show SDR.
+- Rotation and pixel aspect ratio stored in the file are applied.
+- **Not supported**: ProRes RAW, Theora, H.264 above 10-bit, any codec at 14-bit or more, AV1 in MPEG-TS, and VP9 4:4:0.
 
-## 音訊
+## Audio
 
-| 編碼 | 說明 |
+| Codec | Notes |
 | --- | --- |
-| AAC | 最常見的影片音訊；含 MPEG-TS 中的 LATM（部分 DVB、ISDB-Tb 廣播） |
-| ALAC | Apple 無損 |
+| AAC | Includes LATM in MPEG-TS (some DVB and ISDB-Tb broadcasts) |
+| ALAC | Apple Lossless |
 | MP3 | |
-| FLAC | 無損 |
+| FLAC | Lossless |
 | Opus | |
 | Vorbis | |
-| PCM | 未壓縮，含 Blu-ray LPCM |
+| PCM | Uncompressed, including Blu-ray LPCM |
 | AC-3 | Dolby Digital |
-| E-AC-3 | Dolby Digital Plus（不含 Atmos 的物件音訊） |
-| DTS | 含 DTS-HD Master Audio、DTS Express |
-| TrueHD | Dolby TrueHD（不含 Atmos 的物件音訊） |
+| E-AC-3 | Dolby Digital Plus, without Atmos objects |
+| DTS | Includes DTS-HD Master Audio and DTS Express |
+| TrueHD | Dolby TrueHD, without Atmos objects |
 
-- 多聲道音訊會降混為立體聲播放。
+Multichannel audio is downmixed to stereo, except with [`audio.passthrough`](properties.md#audio).
 
-## 字幕
+## Subtitles
 
-| 格式 | 說明 |
+| Format | Notes |
 | --- | --- |
-| ASS／SSA | MKV 內嵌；樣式與特效完整呈現 |
-| SRT（SubRip） | MKV 內嵌 |
-| WebVTT | MKV、WebM 內嵌 |
-| mov_text | MP4／MOV 內嵌的文字字幕（tx3g） |
+| ASS/SSA | Embedded in MKV; styles and effects are rendered in full |
+| SRT (SubRip) | Embedded in MKV |
+| WebVTT | Embedded in MKV and WebM |
+| mov_text | Timed text (tx3g) embedded in MP4 and MOV |
 
-- 播放時依系統的偏好語言選擇字幕軌，都不符合時顯示有預設旗標的字幕軌（見[軌道選擇](architecture/subtitles.md#軌道選擇)），可在 `Subtitles` 選單、以 J／⇧J 或 `sub.track` 選擇其他軌或關閉（見 [`properties.md`](properties.md#字幕)）。HDR 影片中的字幕以 SDR 白的亮度顯示。
-- MKV 附帶的字型用於 ASS 字幕；其餘字型取自系統。
-- 不支援點陣字幕（PGS、VobSub），也不支援外掛字幕檔。
+- Flow picks the subtitle track that matches the system's preferred languages, else one flagged as default (see [Track selection](architecture/subtitles.md#track-selection)). Pick another track or turn subtitles off in the `Subtitles` menu, with J and ⇧J, or through [`sub.track`](properties.md#subtitles).
+- Subtitles on HDR video show at SDR white.
+- ASS subtitles use the fonts attached to the MKV, else the system's.
+- Bitmap subtitles (PGS, VobSub) and external subtitle files are not supported.
 
-## 播放規則
+## Playback rules
 
-- 檔案有多條影像或音訊軌時，播放標為預設的那一條，否則播放第一條，不能切換。
-- 影像編碼不支援但音訊支援時，只播放聲音；反之只播放畫面。兩者都不支援時，Flow 會顯示無法播放的原因。播放中音訊無法繼續解碼時，同樣只播放畫面。
-- 檔案部分損壞時，Flow 會略過損壞的片段繼續播放。
+- With several video or audio tracks, Flow plays the one flagged as default, else the first. They cannot be switched.
+- If only the video or only the audio can be decoded, Flow plays that one. If neither can, it shows why. If audio decoding fails during playback, the video goes on without sound.
+- Flow skips the damaged parts of a file and plays on.

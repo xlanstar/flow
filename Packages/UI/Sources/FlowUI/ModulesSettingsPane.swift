@@ -4,7 +4,7 @@ import FlowSettingsAPI
 import SwiftUI
 
 /// The Modules page: the search, Filter, and Add atop; a restart while a module waits for one; the modules installed and
-/// those of Community Modules in one list; the check for updates (docs/architecture/modules.md#安裝); then the modules'
+/// those of Community Modules in one list; the check for updates (docs/architecture/modules.md#installation); then the modules'
 /// settings panels (`UIPlacement.settingsPanel`), one section each; a panel revoked with its module goes away
 /// (docs/architecture/modules.md#module-ui).
 struct ModulesSettingsPane: View {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks package boundaries (docs/architecture/packages.md#邊界規則): which Flow products each layer may depend on,
-# each Core target only on what the 依賴方向 diagram puts below it, modules only on the contract, FlowModuleUI, runtime
+# Checks package boundaries (docs/architecture/packages.md#boundary-rules): which Flow products each layer may depend on,
+# each Core target only on what the Dependency direction diagram puts below it, modules only on the contract, FlowModuleUI, runtime
 # modules, and language frontends (FlowExternal also on the module SDK and tools), which Flow modules the app and frontends
 # import and how, that single-product packages are named `<Dir>` with product `Flow<Dir>`, and that the module SDK and
 # tools stand alone. A self-test first feeds each rule a violation.
@@ -61,11 +61,11 @@ runtime_modules() {
     done | xargs
 }
 
-# direction <markdown>: one line per target named in the code block under `## 依賴方向`, the target followed by every
+# direction <markdown>: one line per target named in the code block under `## Dependency direction`, the target followed by every
 # target it reaches. `A → {B, C} → D` reads as A → B, A → C, B → D, C → D.
 direction() {
     perl -Mutf8 -CSD -ne '
-        if (/^## /) { $section = /^## 依賴方向\s*$/; next }
+        if (/^## /) { $section = /^## Dependency direction\s*$/; next }
         next unless $section;
         if (/^```/) { last if $fence; $fence = 1; next }
         next unless $fence;
@@ -169,7 +169,7 @@ module_extras() {
 
 # check_core_layers <dumped Core manifest> <direction lines>: contract targets depend only on the contract, kernel
 # targets on the contract and the kernel, development targets on the contract but not the frontends' part; and each
-# regular target only on what it reaches in the 依賴方向 diagram, which must name it.
+# regular target only on what it reaches in the Dependency direction diagram, which must name it.
 check_core_layers() {
     local name type deps allowed bad below
     while read -r name type deps; do
@@ -188,11 +188,11 @@ check_core_layers() {
         [[ -z $bad ]] || fail "Packages/Core: target $name must not depend on $bad"
 
         if ! below="$(awk -v name="$name" '$1 == name { $1 = ""; print; found = 1 } END { exit !found }' <<<"$2")"; then
-            fail "Packages/Core: target $name is missing from the 依賴方向 diagram in $DIRECTION_DOC"
+            fail "Packages/Core: target $name is missing from the Dependency direction diagram in $DIRECTION_DOC"
             continue
         fi
         bad="$(disallowed "$deps" "$below" | xargs)"
-        [[ -z $bad ]] || fail "Packages/Core: target $name must not depend on $bad ($DIRECTION_DOC#依賴方向)"
+        [[ -z $bad ]] || fail "Packages/Core: target $name must not depend on $bad ($DIRECTION_DOC#dependency-direction)"
     done < <(target_dependencies "$1")
 }
 
@@ -323,9 +323,9 @@ self_test() {
 
     # Core: the diagram, read the way the repository's is.
     local doc="$dir/packages.md" lines
-    printf '%s\n' '## 依賴方向' '' '```' 'FlowEngine → {FlowGraph, FlowController}' \
+    printf '%s\n' '## Dependency direction' '' '```' 'FlowEngine → {FlowGraph, FlowController}' \
         'FlowGraph → FlowModuleAPI → FlowPlayerAPI → {FlowMedia, FlowDiagnostics}' 'FlowController → FlowPlayerAPI' \
-        '```' '' '## 邊界規則' '```' 'FlowController → FlowEngine' '```' >"$doc"
+        '```' '' '## Boundary rules' '```' 'FlowController → FlowEngine' '```' >"$doc"
     lines="$(direction "$doc")"
     core_target() { printf '{"targets": [{"name": "%s", "type": "regular", "dependencies": [{"byName": ["%s"]}]}]}' "$1" "$2"; }
     expect pass "a kernel target on what it reaches" check_core_layers "$(core_target FlowEngine FlowMedia)" "$lines"
