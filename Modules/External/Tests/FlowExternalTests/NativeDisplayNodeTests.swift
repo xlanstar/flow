@@ -338,7 +338,7 @@ struct NativeDisplayNodeTests {
         #expect(fixture.counter("node_destroy") == 0)
         let releasedOffMain = await Task.detached { nodes.release() }.value
         #expect(releasedOffMain)
-        while fixture.counter("node_destroy") < 3 {
+        while fixture.counter("node_destroy") < nodes.count {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(fixture.counter("node_destroy_off_main") == 0)
@@ -455,9 +455,12 @@ private final class SamplerStub: @unchecked Sendable {
 // @unchecked Sendable: `nodes` is written only by `release()`, which the test calls once.
 final class NodeHolder: @unchecked Sendable {
     private var nodes: [any RenderNode]
+    /// How many it was made with.
+    let count: Int
 
     init(_ nodes: [any RenderNode]) {
         self.nodes = nodes
+        count = nodes.count
     }
 
     /// Lets go of the nodes; whether this ran off the main thread.
