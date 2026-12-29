@@ -290,8 +290,10 @@ struct SubtitleTests {
         try await harness.start(paused: true)
         let session = harness.session
         #expect(await harness.wait { session.state == .ready })
+        // Ready does not wait for subtitles: a cue of the load added later would pass for the first after the seek.
+        let added = Self.first.cues.count
+        #expect(await harness.wait { harness.subtitleRenderers[0].log.added.withLock { $0.count } == added })
         let flushes = harness.subtitleRenderers[0].log.flushes.load(ordering: .relaxed)
-        let added = harness.subtitleRenderers[0].log.added.withLock { $0.count }
 
         try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 1), mode: .exact))
         #expect(await harness.wait {
