@@ -266,16 +266,16 @@ struct SlowNodeRetryTests {
         #expect(film.running == ["off", "on"])
     }
 
-    /// Advances `clock` until `condition` holds or `seconds` passed, no faster than frames are drawn: time in which none
-    /// was does not count for a retry, and on a slow machine the clock would run far ahead of the Render thread.
+    /// Advances `clock` until `condition` holds or `seconds` passed, no faster than frames are drawn and the monitor polls:
+    /// time in which no frame was drawn does not count for a retry, and a poll counts as `positionInterval` however late.
     private func play(_ harness: Harness, _ clock: ManualHostClock, seconds: Double, until condition: () -> Bool) async -> Bool {
-        // Below `positionInterval`, so every poll follows a frame.
-        let step = 0.2
+        // Half of `positionInterval`, so every poll is on time and follows a frame.
+        let step = 0.5
         for _ in 0..<Int(seconds / step) {
             if condition() { return true }
             let renders = harness.renders
             clock.advance(milliseconds: step * 1000)
-            guard await harness.wait({ harness.renders > renders || condition() }) else { return false }
+            guard await harness.wait({ harness.renders > renders && clock.sleeperCount > 0 || condition() }) else { return false }
         }
         return condition()
     }
@@ -286,7 +286,7 @@ struct SlowNodeRetryTests {
         // No audio: a step outruns its decoding on a slow machine, and the clock then waits for audio, not for frames.
         let harness = Harness(
             media: MockMedia(duration: 600, hasAudio: false), nodeTypes: [MockDisplayNodeType("slow", at: [.main])], hostClock: clock
-        ) { $0.positionInterval = 0.25 }
+        ) { $0.positionInterval = 1 }
         try DisplayNodeInstanceTests.set(harness, [DisplayNodeInstanceTests.entry("slow")])
         try await harness.start()
         let running = { DisplayNodeInstanceTests.nodeIDs(harness) == ["slow"] }
