@@ -130,6 +130,16 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 - **更新**：receipt 的 `source` 為 `catalog` 的模組只依清單更新，其他來源的即使在清單上也不依清單。
 - **「模組」頁面**：每次出現時重新讀取清單，其間保留已顯示的；重新讀取失敗時亦同。
 
+#### 官方模組
+
+Flow 維護、但不隨 App 出貨的模組，放在 [`xlanstar/flow-modules`](https://github.com/xlanstar/flow-modules)，同第三方模組以 SDK 開發，經 [Community Modules](#community-modules) 安裝（ADR 31）。
+
+- **放哪裡**：沒有它 Flow 就不完整，或需要 SDK 沒有的能力者放 `Modules/`；特定風格或選配的效果（如 Anime4K、ArtCNN）放 `flow-modules`。SDK 缺的能力若第三方也用得到，先補 SDK，不為此內建。
+- **結構**：每個模組一個資料夾，各有自己的 package、`flowmodule.json` 與版本；GLSL 轉 Metal 的腳本、與 mpv 比對的測試工具與 CI 共用。
+- **id**：`dev.lanstar.<名稱>`；`dev.lanstar.flow.` 保留給內建模組。
+- **發布**：每個模組各自發 release（tag 為 `<名稱>-v<version>`），再更新 `community/modules.json` 並部署官網。GitHub 網址的「檢查更新」只看最近 100 個 release，故以清單為主要的安裝方式。
+- **相容**：CI 以已發行的 SDK 與 Flow 的 `main` 各建置一次並執行 `flow-module test`，每週亦同，在 Flow 發行前發現 SDK 或 ABI 0 的變更弄壞模組。
+
 #### SDK
 
 `Packages/ModuleSDK` 不依賴 Flow 的其他 package，`Package.swift` 不用 `unsafeFlags`；作者以 SwiftPM 引用，SDK 靜態連結進自己的 binary。作者的使用說明見 [`module-sdk.md`](../module-sdk.md)。

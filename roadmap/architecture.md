@@ -438,13 +438,8 @@ flowchart LR
 
 #### 官方模組
 
-Flow 維護、但不隨 App 出貨的模組，放在 `github.com/xlanstar/flow-modules`，同第三方模組以 SDK 開發，經 [Community Modules](../docs/architecture/modules.md#community-modules) 安裝（ADR 31）。
+現況見[官方模組](../docs/architecture/modules.md#官方模組)。
 
-- **放哪裡**：沒有它 Flow 就不完整，或需要 SDK 沒有的能力者放 `Modules/`；特定風格或選配的效果（如 Anime4K、ArtCNN）放 `flow-modules`。SDK 缺的能力若第三方也用得到，先補 SDK，不為此內建。
-- **結構**：每個模組一個資料夾，各有自己的 package、`flowmodule.json` 與版本；GLSL 轉 Metal 的腳本、與 mpv 比對的測試工具與 CI 共用。
-- **id**：`dev.lanstar.<名稱>`；`dev.lanstar.flow.` 保留給內建模組。
-- **發布**：每個模組各自發 release（tag 為 `<名稱>-v<version>`），再以 PR 更新 `community/modules.json`。GitHub 網址的「檢查更新」只看最近 100 個 release，故以清單為主要的安裝方式。
-- **相容**：CI 以已發行的 SDK 建置與測試，另定期以 Flow 的 `main` 建置並執行 `flow-module test`，在 Flow 發行前發現 SDK 或 ABI 0 的變更弄壞模組。
 - **標示**：清單與官網依 `repository` 標出官方模組，不另加欄位；安裝前的確認與第三方模組相同。
 
 ### Module API

@@ -41,16 +41,16 @@
         2. **ABI 0 與載入**（MOD-01）：已完成（見[外部模組](../docs/architecture/modules.md#外部模組)）。
         3. **SDK 與 `flow-module`**（MOD-02、MOD-05）：已完成（見 [SDK](../docs/architecture/modules.md#sdk)、[模組開發](../docs/module-sdk.md)）；SDK 已同步到 `flow-module-sdk` 並打 `0.1.0`。
         4. **安裝與 UI**（MOD-03、MOD-06）：已完成（見[安裝](../docs/architecture/modules.md#安裝)、[復原](../docs/architecture/modules.md#復原)）。
-        5. **Community Modules**（MOD-04）：已完成（見 [Community Modules](../docs/architecture/modules.md#community-modules)）；清單尚無模組。
+        5. **Community Modules**（MOD-04）：已完成（見 [Community Modules](../docs/architecture/modules.md#community-modules)）；清單有 Anime4K 與 ArtCNN。
         6. **補齊能力**：audio output、字幕 renderer、UI（`NSView *`）、`metal4` 節點（C ABI、SDK、經 player 的端到端、Micro 與 shader 的編譯已完成，見[外部模組](../docs/architecture/modules.md#外部模組)）、`player` 的 JSON 與 event；Frame Graph 的節點已由節點模型重構完成（第一個使用者為 Anime4K 的模式選擇，見下方「官方模組」）。
         7. **Display（`x-` capability）**：presenter、display 與 image runtime（`FlowPlan`、`display.step.*`、`runtime_interface`）、frame runtime；以測試模組的 runtime 與 presenter 畫出 golden 驗證，Micro 量 frame runtime 每幀的 continuation。
         8. **多語言 SDK**（見 [SDK 與工具](architecture.md#sdk-與工具)）：`SDK/abi`、副本同步、layout 快照與只追加的檢查、conformance 規格（`SDK/conformance/SPEC.md`）、情境與 `flow-module test`、`flow-module` 的多語言 `init`／`build` 與 runner 隨 `flow-module` 發行已完成（見 [SDK](../docs/architecture/modules.md#sdk)）；Rust SDK（`SDK/rust`）的 5 種媒體元件、`metal4` 節點、SPEC 範例與 crates.io 的發布流程已完成（見 [SDK](../docs/architecture/modules.md#sdk)）；header 偏向 Swift 或不利綁定的設計記到第 9 步，不在此改 ABI。
         9. **凍結 ABI 1**：處理第 8 步記下的項目（Rust SDK：整數常數為無型別的 `#define`，綁定須各自對應所填欄位的型別，如 `FLOW_CHROMA_*` 為 `uint8_t`、`FLOW_TRACK_*` 為 `int32_t`；`passthrough_format` 的 `output->passthrough` 須有效到 `destroy`，SDK 只得為每個名稱保留一份）；`AudioFormat` 補上 PLAY-04 所需的欄位（見「核心介面與設計待辦」）、`flow_module.h` 補上 ABI 0 之後的排列（`gbrp` 等）的常數、場序與時間格線（`FlowVideoFormat.field_order`、`time_grid`，`FlowVideoFrame` 的場序與重複場數；ABI 0 的外部解碼器的幀為逐行，外部 demuxer 沒有 `timeGrid`）後凍結，各 SDK 1.0.0；`x-` 的部分穩定後去掉前綴。`scripts/bench.sh launch` 量已安裝 N 個模組，超出 PERF-02 預算時做延遲載入。
-    - 官方模組（`github.com/xlanstar/flow-modules`，設計見[官方模組](architecture.md#官方模組)）：依序進行；第 1～4 步在凍結 ABI 1 之前完成，發現的 SDK 問題記到「第三方模組」第 9 步。
-        1. **建立 repository**：本機已建立並含歷史，尚未推送；CI 對 Flow 的 `main` 建置，故先推送 Flow。
+    - 官方模組（`github.com/xlanstar/flow-modules`，設計見[官方模組](../docs/architecture/modules.md#官方模組)）：依序進行；第 1～4 步在凍結 ABI 1 之前完成，發現的 SDK 問題記到「第三方模組」第 9 步。
+        1. **建立 repository**：已完成並公開。
         2. **Anime4K**（`dev.lanstar.anime4k`）：已完成，官方 12 種組合為一個節點類型的 `mode` 與 `quality`；CNN 分橫帶執行、每個執行緒以 Winograd 一次算兩列，中間紋理在 1080p 放大到 2160p 為 17～40 MB。已在 Flow.app 實際播放（M4 Max）。
-        3. **CI**：已完成（`scripts/check.sh`，CI 與本機共用），Flow 0.2.0 發行後在 matrix 加上已發行的 SDK 與 `flow-module`。
-        4. **發布**：待 Flow 與 SDK 發行新版（0.1.0 沒有 Display 節點），之後發 release 並加入 `community/modules.json`；同時在清單與官網標示官方模組。
+        3. **CI**：已完成（`scripts/check.sh`，CI 與本機共用），對 Flow 的 `main` 與已發行的 SDK 各執行一次。
+        4. **發布**：Anime4K 0.1.0 與 ArtCNN 0.1.0 已發行並列入 `community/modules.json`；其餘為在清單與官網[標示官方模組](architecture.md#官方模組)。
         5. **ArtCNN**（`dev.lanstar.artcnn`）：已完成，C4F16、C4F32 與其 DS、DN；1080p 放大到 2160p 在 M4 Max 每幀 2.8 ms、11.5 ms。已在 Flow.app 實際播放，未在其他晶片量測。
         6. **補幀**（AI-04）：原型（DistilDRBA v2_lite，Metal kernel、半精度）證實即時可行：M4 Max 的 1080p 每張合成幀 2.0 ms，24 → 60 fps 約佔 GPU 10%（滿頻），記憶體 109～148 MB；依算力推算 M4 約 40%、M1 約 61%。以抽掉的幀比對時，畫質在 10 個情境中有 8 個不如 RIFE 4.22 lite（推算約佔 38%）。下一步：以同一組 kernel 移植 RIFE 4.22 lite，兩者在實際播放中以眼睛比較後選定；之後設計[時間窗與改幀率](architecture.md#metal)與[輸出幀率](architecture.md#時間)，核心與 `FlowMetal` 支援後開放給 SDK。演算法與模型優先放在 `flow-modules`，AI-04 要求不需安裝即可使用時才內建。原版 DRBA、GMFSS 含限學術用途的 softsplat，不採用；Apple 的 `VTLowLatencyFrameInterpolation` 只有 2、4 倍，無法均勻輸出 60 fps。
     - 網路來源的後續（PLAY-05 已勾選，見 [Network](../docs/architecture/modules.md#network)、[FFmpeg](../docs/architecture/modules.md#ffmpeg)；HLS 的其餘見 [FFmpeg](architecture.md#ffmpeg)，帳號見[平台整合](architecture.md#平台整合)，SMB 與 WebDAV 的實機驗證見[待實機驗證](#待實機驗證)）：
