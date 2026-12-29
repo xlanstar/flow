@@ -25,7 +25,7 @@ final class Harness {
     let subtitleDecoders: [MockSubtitleDecoderFactory]
     let subtitleRenderers: [MockSubtitleRendererFactory]
     let session: PlayerSession
-    /// The session's clock when virtual; the monitor then polls only as the test advances it.
+    /// The session's clock when virtual; the monitor then polls and the audio output pulls only as the test advances it.
     let hostClock: ManualHostClock?
     private(set) var events: [PlayerEvent] = []
     private var eventToken: ObserverToken?
@@ -61,11 +61,18 @@ final class Harness {
         self.audioDecoders = audioDecoders
         self.subtitleDecoders = subtitleDecoders
         self.subtitleRenderers = subtitleRenderers
-        outputs = MockAudioOutputFactory(staleHostTime: staleAudioHostTime, failsToMake: audioOutputFails, passthrough: passthrough)
+        let clock: any HostClock = hostClock ?? SystemHostClock()
+        outputs = MockAudioOutputFactory(
+            staleHostTime: staleAudioHostTime,
+            failsToMake: audioOutputFails,
+            passthrough: passthrough,
+            hostClock: clock
+        )
         presenters = MockPresenterFactory(
             vsyncInterval: vsyncInterval,
             frameRateRequestDelay: frameRateRequestDelay,
-            frameRateGate: frameRateGate
+            frameRateGate: frameRateGate,
+            hostClock: clock
         )
         let mocks = RegistrationOwner(id: "mocks")
         store.add(mocks)
@@ -96,7 +103,7 @@ final class Harness {
             store: store,
             player: player,
             configuration: configuration,
-            hostClock: hostClock ?? SystemHostClock()
+            hostClock: clock
         )
         setFrameNodes(frameNodes)
         eventToken = player.onEvent { [weak self] in self?.events.append($0) }
@@ -150,6 +157,18 @@ final class Harness {
             guard elapsed < limit else { return false }
             hostClock.advance(milliseconds: step)
             elapsed += step
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        return true
+    }
+
+    /// Advances the virtual `hostClock` until `condition` holds, no faster than the audio output pulls, so a late thread
+    /// delays the test but not the audio.
+    func playAudio(until condition: () -> Bool) async -> Bool {
+        guard let hostClock else { return false }
+        while !condition() {
+            guard await wait({ outputs.last?.nextPull.map { $0 > hostClock.now() } ?? false }) else { return false }
+            hostClock.advance(nanoseconds: MockAudioOutput.period / 2)
             try? await Task.sleep(for: .milliseconds(1))
         }
         return true
@@ -1197,22 +1216,24 @@ struct PlayerSessionTests {
 
     /// docs/architecture/engine.md#時鐘與-av-同步: resuming re-anchors on the output's timestamps without a jump,
     /// although the device's sample time kept running while paused, and even if the output's host time lags by the
-    /// pause (`AVAudioEngine.pause()`).
+    /// pause (`AVAudioEngine.pause()`). On a virtual clock: in real time, a late start of the device reads as a jump.
     @Test(arguments: [false, true])
     func resumeContinuesFromThePausedPosition(staleAudioHostTime: Bool) async throws {
-        let harness = Harness(media: MockMedia(duration: 3), staleAudioHostTime: staleAudioHostTime)
+        let hostClock = ManualHostClock()
+        let harness = Harness(media: MockMedia(duration: 3), staleAudioHostTime: staleAudioHostTime, hostClock: hostClock)
         try await harness.start()
-        #expect(await harness.wait { harness.session.state == .playing && harness.session.position.seconds > 0.3 })
+        #expect(await harness.playAudio { harness.session.state == .playing && harness.session.position.seconds > 0.3 })
+        let output = try #require(harness.outputs.last)
         try await harness.player.execute(.pause)
         let pausedAt = harness.session.position.seconds
-        try await Task.sleep(for: .milliseconds(300))
+        try #require(await harness.wait { output.nextPull == nil })
+        hostClock.advance(milliseconds: 300)
+        let pulled = output.audiblePulls.load(ordering: .relaxed)
 
-        let hostClock = harness.session.hostClock
-        let resumedAt = hostClock.now()
         try await harness.player.execute(.play)
-        #expect(await harness.wait { harness.session.position.seconds > pausedAt + 0.2 })
-        let elapsed = Double(hostClock.now().nanoseconds(since: resumedAt)) / 1e9
-        let jump = harness.session.position.seconds - pausedAt - elapsed
+        #expect(await harness.playAudio { harness.session.position.seconds > pausedAt + 0.2 })
+        let played = Double(Int64(output.audiblePulls.load(ordering: .relaxed) - pulled) * MockAudioOutput.period) / 1e9
+        let jump = harness.session.position.seconds - pausedAt - played
         #expect(abs(jump) < 0.05, "Position jumped \(jump) s on resume")
         await harness.session.shutdown()
     }

@@ -17,17 +17,21 @@ public final class MockPresenterFactory: PresenterFactory, Sendable {
     public let frameRateRequestDelay: Double
     /// Holds `setFrameRateRange` on the Render thread until opened, like `frameRateRequestDelay`.
     public let frameRateGate: MockGate?
+    /// The session's: vsyncs come in real time but carry its time.
+    public let hostClock: any HostClock
 
     public init(
         id: String = "mock-presenter",
         vsyncInterval: Double = 1.0 / 120,
         frameRateRequestDelay: Double = 0,
-        frameRateGate: MockGate? = nil
+        frameRateGate: MockGate? = nil,
+        hostClock: any HostClock = SystemHostClock()
     ) {
         self.id = id
         self.vsyncInterval = vsyncInterval
         self.frameRateRequestDelay = frameRateRequestDelay
         self.frameRateGate = frameRateGate
+        self.hostClock = hostClock
     }
 
     @MainActor
@@ -37,7 +41,8 @@ public final class MockPresenterFactory: PresenterFactory, Sendable {
             client: client,
             vsyncInterval: vsyncInterval,
             frameRateRequestDelay: frameRateRequestDelay,
-            frameRateGate: frameRateGate
+            frameRateGate: frameRateGate,
+            hostClock: hostClock
         )
         presenters.withLock { $0.append(presenter) }
         return presenter
@@ -55,6 +60,7 @@ public final class MockPresenter: Presenter, @unchecked Sendable {
     public let vsyncInterval: Double
     public let frameRateRequestDelay: Double
     private let frameRateGate: MockGate?
+    private let hostClock: any HostClock
     public let active = Atomic<Bool>(false)
     public let starts = Atomic<Int>(0)
     /// The last `setFrameRateRange`.
@@ -75,13 +81,15 @@ public final class MockPresenter: Presenter, @unchecked Sendable {
         client: any PresenterClient,
         vsyncInterval: Double,
         frameRateRequestDelay: Double,
-        frameRateGate: MockGate?
+        frameRateGate: MockGate?,
+        hostClock: any HostClock
     ) {
         self.factoryID = factoryID
         self.client = client
         self.vsyncInterval = vsyncInterval
         self.frameRateRequestDelay = frameRateRequestDelay
         self.frameRateGate = frameRateGate
+        self.hostClock = hostClock
     }
 
     public func startVSync() {
@@ -89,9 +97,10 @@ public final class MockPresenter: Presenter, @unchecked Sendable {
         let interval = vsyncInterval
         let nanoseconds = Int64(interval * 1e9)
         let client = client
+        let hostClock = hostClock
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + interval, interval, 0, 0) { [weak self] _ in
             self?.vsyncGate.withLock { $0 }?.pass()
-            let now = SystemHostClock().now()
+            let now = hostClock.now()
             client.vsync(VSyncTiming(targetTime: now, presentationTime: now.advanced(by: nanoseconds), interval: nanoseconds))
         }
         CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .defaultMode)

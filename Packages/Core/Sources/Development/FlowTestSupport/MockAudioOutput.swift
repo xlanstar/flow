@@ -4,7 +4,7 @@ import Foundation
 public import Synchronization
 
 /// Plays like `AVAudioEngineOutput` on a device, on its own thread standing in for the Core Audio IO thread:
-/// paced in real time, each buffer heard one IO period plus `latency` after it is pulled, and a device sample clock
+/// paced by `hostClock`, each buffer heard one IO period plus `latency` after it is pulled, and a device sample clock
 /// that keeps running while stopped (sample time jumps across stop and start). Passes through the burst formats in
 /// `passthrough`, as a device over HDMI would.
 public final class MockAudioOutputFactory: AudioOutputFactory, Sendable {
@@ -17,25 +17,29 @@ public final class MockAudioOutputFactory: AudioOutputFactory, Sendable {
     public let passthrough: Mutex<[PCMFormat]>
     /// Outputs keep every sample they pull in `MockAudioOutput.captured`.
     public let captures: Bool
+    /// The session's: with a virtual one, outputs pull only as it advances (`MockAudioOutput.nextPull`).
+    public let hostClock: any HostClock
 
     public init(
         id: String = "mock-audio-output",
         staleHostTime: Bool = false,
         failsToMake: Bool = false,
         passthrough: [PCMFormat] = [],
-        captures: Bool = false
+        captures: Bool = false,
+        hostClock: any HostClock = SystemHostClock()
     ) {
         self.id = id
         self.staleHostTime = staleHostTime
         self.failsToMake = failsToMake
         self.passthrough = Mutex(passthrough)
         self.captures = captures
+        self.hostClock = hostClock
     }
 
     public func make(source: any AudioRenderSource, preferred: PCMFormat) throws -> any AudioOutput {
         if failsToMake { throw MockError(description: "no output device") }
         let format = preferred.passthrough == nil ? PCMFormat(sampleRate: 48_000, channelCount: 2) : preferred
-        let output = MockAudioOutput(source: source, format: format, staleHostTime: staleHostTime, captures: captures)
+        let output = MockAudioOutput(source: source, format: format, staleHostTime: staleHostTime, captures: captures, hostClock: hostClock)
         outputs.withLock { $0.append(output) }
         return output
     }
@@ -79,12 +83,23 @@ public final class MockAudioOutput: AudioOutput, Sendable {
     /// Every sample pulled, if the factory `captures`.
     public let captured = Mutex<[Float]>([])
     private let captures: Bool
+    private let hostClock: any HostClock
+    /// `nextPull` in nanoseconds; 0 for `nil`.
+    private let nextPullBits = Atomic<UInt64>(0)
 
-    init(source: any AudioRenderSource, format: PCMFormat, staleHostTime: Bool, captures: Bool) {
+    init(source: any AudioRenderSource, format: PCMFormat, staleHostTime: Bool, captures: Bool, hostClock: any HostClock) {
         self.source = source
         formats = Mutex((format, format))
         self.staleHostTime = staleHostTime
         self.captures = captures
+        self.hostClock = hostClock
+    }
+
+    /// When the next buffer is due: the output pulled everything due before. `nil` until the first pull after `start()`
+    /// and once stopped.
+    public var nextPull: HostTime? {
+        let nanoseconds = nextPullBits.load(ordering: .acquiring)
+        return nanoseconds == 0 ? nil : HostTime(nanoseconds: nanoseconds)
     }
 
     public func start() throws {
@@ -124,8 +139,7 @@ public final class MockAudioOutput: AudioOutput, Sendable {
         let format = format
         let frames = format.sampleRate * Int(Self.period) / 1_000_000_000
         let buffer = UnsafeMutablePointer<Float>.allocate(capacity: frames * format.channelCount)
-        let clock = SystemHostClock()
-        var deadline = clock.now()
+        var deadline = hostClock.now()
         var (sampleTime, stopped) = deviceClock.withLock { device in
             let stopped = device.stoppedAt.map { deadline.nanoseconds(since: $0) } ?? 0
             device.stopped += stopped
@@ -146,14 +160,20 @@ public final class MockAudioOutput: AudioOutput, Sendable {
             sampleTime += Int64(frames)
             // Absolute deadlines: consumption matches the rate however late each wakeup is.
             deadline = deadline.advanced(by: Int64(Double(Self.period) / rate))
-            let wait = deadline.nanoseconds(since: clock.now())
-            if wait > 0 { _ = wake.wait(timeout: .now() + .nanoseconds(Int(wait))) }
+            nextPullBits.store(deadline.nanoseconds, ordering: .releasing)
+            // Again if the time has not come: a virtual clock may stand still.
+            while running.load(ordering: .acquiring) {
+                let wait = deadline.nanoseconds(since: hostClock.now())
+                guard wait > 0 else { break }
+                _ = wake.wait(timeout: .now() + .nanoseconds(Int(wait)))
+            }
         }
         buffer.deallocate()
         deviceClock.withLock { device in
             device.sampleTime = sampleTime
-            device.stoppedAt = clock.now()
+            device.stoppedAt = hostClock.now()
         }
+        nextPullBits.store(0, ordering: .releasing)
         exited.signal()
     }
 }
