@@ -35,12 +35,16 @@ struct PassthroughTests {
         let output = try #require(harness.outputs.last)
         #expect(output.format == clip.bursts)
         await harness.session.shutdown()
+        try await checkBursts(output.captured.withLock { $0 }, of: clip)
+    }
 
-        let words = try output.captured.withLock { samples in
-            try samples.map { sample in
-                let word = try #require(Int16(exactly: sample * 32_768), "A burst sample was changed: \(sample)")
-                return UInt16(bitPattern: word)
-            }
+    /// Off the main actor: 800,000 samples take seconds on a slow machine, and every other test's player and waits would
+    /// stop meanwhile.
+    @concurrent
+    private nonisolated func checkBursts(_ samples: [Float], of clip: Clip) async throws {
+        let words = try samples.map { sample in
+            let word = try #require(Int16(exactly: sample * 32_768), "A burst sample was changed: \(sample)")
+            return UInt16(bitPattern: word)
         }
         // Silence before playback starts and after it ends.
         let start = try #require(words.indices.first { words[$0] == 0xF872 && words[$0 + 1] == 0x4E1F })
