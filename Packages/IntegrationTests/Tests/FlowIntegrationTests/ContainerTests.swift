@@ -51,15 +51,16 @@ struct ContainerTests {
     /// The avcC / hvcC made from the stream's parameter sets goes to VideoToolbox, the packets as length-prefixed units.
     /// MPEG-TS starts at its earliest packet: AAC priming 1024 samples before the video, which lies off the 30 fps grid.
     /// FLV has no edit list: the video starts at its B-frame delay.
+    /// On a virtual clock: in real time, a busy main actor can miss the rest of a 2 s clip.
     @Test(arguments: [
         ("h264-aac.ts", VideoPixelFormat.nv12, 0.021), ("hevc10-hdr10.m2ts", .p010, 0), ("h264-mp3.avi", .nv12, 0),
         ("h264-aac.flv", .nv12, 0.067), ("h264-aac.m2ts", .nv12, 0.021), ("h264-aac-latm.ts", .nv12, 0.021),
     ])
     func annexBPlaysAndSeeks(_ fixture: String, _ layout: VideoPixelFormat, _ start: Double) async throws {
-        let harness = Harness()
+        let harness = Harness(hostClock: ManualHostClock())
         try await harness.load(fixture)
         #expect(harness.session.activeComponents.videoDecoder == "videotoolbox")
-        #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.3 })
+        #expect(await harness.play { harness.session.state == .playing && harness.position > 0.3 })
         #expect(harness.session.displayPlan?.source.pixelFormat == layout)
         if fixture != "hevc10-hdr10.m2ts" {
             #expect(try #require(harness.outputs.last).audiblePulls.load(ordering: .relaxed) > 0, "Decoded PCM reaches the output")
@@ -71,7 +72,7 @@ struct ContainerTests {
         let generation = try #require(harness.rendered.last?.generation)
         let landing = try #require(harness.rendered.first { $0.generation == generation }?.pts.seconds)
         #expect(landing <= 1.2 && landing > 1.2 - 1.0 / 30, "The frame showing at 1.2 s")
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.play { harness.session.state == .ended })
         let rendered = harness.rendered
         #expect(rendered.allSatisfy { $0.surfaceID != nil }, "Zero-copy: every frame is IOSurface-backed")
         for generation in Set(rendered.map(\.generation)) {
@@ -83,9 +84,10 @@ struct ContainerTests {
     }
 
     /// MPEG-TS whose clock restarts (2.03 s) and wraps (4.66 s) plays on one media time: frames rise across both, audio
-    /// goes on, and the duration spans the three segments (docs/architecture/modules.md#ffmpeg).
+    /// goes on, and the duration spans the three segments (docs/architecture/modules.md#ffmpeg). On a virtual clock: in
+    /// real time, frames late on a slow machine are skipped, which looks like frames lost.
     @Test func transportStreamPlaysAcrossDiscontinuities() async throws {
-        let harness = Harness()
+        let harness = Harness(hostClock: ManualHostClock())
         try await harness.load("h264-aac-discontinuity.ts")
         #expect(try abs(#require(harness.player.value(of: .playbackDuration)).seconds - 6.138) < 0.001)
         for (target, past) in [(1.6, 2.5), (4.4, 5.0)] {
@@ -97,7 +99,7 @@ struct ContainerTests {
             #expect(landing <= target && landing > target - 1.0 / 30, "The frame showing at the target")
         }
         #expect(try #require(harness.outputs.last).audiblePulls.load(ordering: .relaxed) > 0)
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.play { harness.session.state == .ended })
         let rendered = harness.rendered
         for generation in Set(rendered.map(\.generation)) {
             let times = rendered.filter { $0.generation == generation }.map(\.pts)

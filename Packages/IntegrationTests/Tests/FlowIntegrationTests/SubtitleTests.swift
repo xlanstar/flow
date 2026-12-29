@@ -19,6 +19,24 @@ struct SubtitleTests {
         harness.subtitles.log.text(of: entry.overlay)
     }
 
+    /// Overlays show in each cue of the clips and only around it. They follow display time, so while decoding lags the frame
+    /// drawn over may be up to two older (`Harness.play(until:)`), plus the rounding of Matroska's millisecond timestamps.
+    func checkOverlays(_ entries: [RenderLog.Entry], sourceLocation: SourceLocation = #_sourceLocation) {
+        let cues = [(0.2, 0.6), (0.9, 1.3), (1.5, 1.9)]
+        let drawn = entries.filter { $0.overlay != nil }.map(\.pts.seconds)
+        let frame = 1.0 / 30
+        for (start, end) in cues {
+            #expect(drawn.contains { $0 >= start - frame && $0 < end }, "cue at \(start)", sourceLocation: sourceLocation)
+        }
+        for pts in drawn {
+            #expect(
+                cues.contains { pts >= $0.0 - 2 * frame - 0.001 && pts < $0.1 + frame },
+                "overlay at \(pts)",
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
     @Test func playsTheDefaultTrack() async throws {
         let harness = Harness(subtitles: true)
         try await harness.load("h264-movtext.mp4")
@@ -79,26 +97,17 @@ struct SubtitleTests {
 
     /// libass draws each cue only around its time, into IOSurface-backed overlays the plan composites.
     @Test func libassDrawsTheCues() async throws {
-        let harness = Harness(modules: [ModuleEntry(LibassModule.self)])
+        let harness = Harness(modules: [ModuleEntry(LibassModule.self)], hostClock: ManualHostClock())
         try await harness.load("h264-movtext.mp4")
         #expect(harness.player.value(of: .subTrack) == 1)
         #expect(harness.session.activeComponents.subtitleDecoder == "ffmpeg-subtitle")
         #expect(harness.session.activeComponents.subtitleRenderer == "libass")
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.play { harness.session.state == .ended })
 
         let plan = harness.runtime.plans.withLock(\.last)
         #expect(plan?.passes.count == 1)
         #expect(plan?.passes.last?.overlay != nil)
-        let cues = [(0.2, 0.6), (0.9, 1.3), (1.5, 1.9)]
-        let drawn = harness.rendered.filter { $0.overlay != nil }
-        let frame = 1.0 / 30
-        for (start, end) in cues {
-            #expect(drawn.contains { $0.pts.seconds >= start - frame && $0.pts.seconds < end }, "cue at \(start)")
-        }
-        for entry in drawn {
-            let pts = entry.pts.seconds
-            #expect(cues.contains { pts >= $0.0 - 2 * frame && pts < $0.1 + frame }, "overlay at \(pts)")
-        }
+        checkOverlays(harness.rendered)
         await harness.session.shutdown()
     }
 
@@ -139,21 +148,12 @@ struct SubtitleTests {
 
     /// libass draws the ASS track of a Matroska file, override tags and all, only around each event.
     @Test func libassDrawsMatroskaASS() async throws {
-        let harness = Harness(modules: [ModuleEntry(LibassModule.self)])
+        let harness = Harness(modules: [ModuleEntry(LibassModule.self)], hostClock: ManualHostClock())
         try await harness.load("h264-subtitles.mkv")
         #expect(harness.player.value(of: .subTrack) == 1)
         #expect(harness.session.activeComponents.subtitleRenderer == "libass")
-        #expect(await harness.wait { harness.session.state == .ended })
-        let cues = [(0.2, 0.6), (0.9, 1.3), (1.5, 1.9)]
-        let drawn = harness.rendered.filter { $0.overlay != nil }
-        let frame = 1.0 / 30
-        for (start, end) in cues {
-            #expect(drawn.contains { $0.pts.seconds >= start - frame && $0.pts.seconds < end }, "event at \(start)")
-        }
-        for entry in drawn {
-            let pts = entry.pts.seconds
-            #expect(cues.contains { pts >= $0.0 - 2 * frame && pts < $0.1 + frame }, "overlay at \(pts)")
-        }
+        #expect(await harness.play { harness.session.state == .ended })
+        checkOverlays(harness.rendered)
         await harness.session.shutdown()
     }
 

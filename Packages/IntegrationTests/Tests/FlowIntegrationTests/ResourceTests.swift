@@ -3,7 +3,9 @@ import FlowMedia
 import FlowModuleAPI
 import FlowPlayerAPI
 import FlowSampling
+import FlowTestSupport
 import Foundation
+import Synchronization
 import Testing
 
 /// PERF-04 and docs/architecture/engine.md#時鐘與-av-同步 with the real media modules.
@@ -32,20 +34,24 @@ struct ResourceTests {
         await harness.session.shutdown()
     }
 
+    /// On a virtual clock: in real time, a late start of the device reads as a jump.
     @Test func resumeContinuesFromThePausedPosition() async throws {
-        let harness = Harness()
+        let hostClock = ManualHostClock()
+        let harness = Harness(hostClock: hostClock)
         try await harness.load("h264-aac.mp4")
         let session = harness.session
-        #expect(await harness.wait { session.state == .playing && session.position.seconds > 0.3 })
+        #expect(await harness.play { session.state == .playing && session.position.seconds > 0.3 })
+        let output = try #require(harness.outputs.last)
         try await harness.player.execute(.pause)
         let pausedAt = session.position.seconds
-        try await Task.sleep(for: .milliseconds(300))
+        try #require(await harness.wait { output.nextPull == nil })
+        hostClock.advance(milliseconds: 300)
+        let pulled = output.audiblePulls.load(ordering: .relaxed)
 
-        let resumedAt = session.hostClock.now()
         try await harness.player.execute(.play)
-        #expect(await harness.wait { session.position.seconds > pausedAt + 0.2 })
-        let elapsed = Double(session.hostClock.now().nanoseconds(since: resumedAt)) / 1e9
-        let jump = session.position.seconds - pausedAt - elapsed
+        #expect(await harness.play { session.position.seconds > pausedAt + 0.2 })
+        let played = Double(Int64(output.audiblePulls.load(ordering: .relaxed) - pulled) * MockAudioOutput.period) / 1e9
+        let jump = session.position.seconds - pausedAt - played
         #expect(abs(jump) < 0.05, "Position jumped \(jump) s on resume")
         await session.shutdown()
     }

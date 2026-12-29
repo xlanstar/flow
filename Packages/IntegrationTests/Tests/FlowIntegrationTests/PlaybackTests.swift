@@ -26,6 +26,8 @@ final class Harness {
     /// Registered only with `subtitles: true`; libass comes in through `modules`.
     let subtitles = MockSubtitleRendererFactory()
     let session: PlayerSession
+    /// The session's, audio output's, and display's clock when virtual; it moves only in `play(until:)`.
+    let hostClock: ManualHostClock?
     private(set) var events: [PlayerEvent] = []
     private var eventToken: ObserverToken?
 
@@ -33,6 +35,7 @@ final class Harness {
     ///   - audio: Registers the mock audio output; without it nothing outputs audio.
     ///   - passthrough: Burst formats the mock output takes; it keeps what it plays.
     ///   - capturesAudio: The mock output keeps what it plays, as with `passthrough`.
+    ///   - hostClock: A virtual clock, for tests that follow every frame however slow the machine is.
     ///   - moduleStorage: Where `ModuleContext.storage` keeps each module's files; `nil` for none.
     ///   - configure: Changes the engine's configuration, e.g. the Frame Graph's timeouts.
     init(
@@ -42,10 +45,13 @@ final class Harness {
         subtitles: Bool = false,
         passthrough: [PCMFormat] = [],
         capturesAudio: Bool = false,
+        hostClock: ManualHostClock? = nil,
         moduleStorage: URL? = nil,
         configure: (inout EngineConfiguration) -> Void = { _ in }
     ) {
-        outputs = MockAudioOutputFactory(passthrough: passthrough, captures: capturesAudio || !passthrough.isEmpty)
+        self.hostClock = hostClock
+        let clock: any HostClock = hostClock ?? SystemHostClock()
+        outputs = MockAudioOutputFactory(passthrough: passthrough, captures: capturesAudio || !passthrough.isEmpty, hostClock: clock)
         host = ModuleHost(
             entries: [ModuleEntry(FileModule.self), ModuleEntry(FFmpegModule.self)] + modules + [ModuleEntry(VideoToolboxModule.self)],
             store: store,
@@ -65,7 +71,7 @@ final class Harness {
             if audio { try mocks.register(outputs) }
             if subtitles { try mocks.register(self.subtitles) }
             if display {
-                try mocks.register(MockPresenterFactory())
+                try mocks.register(MockPresenterFactory(hostClock: clock))
                 try mocks.register(runtime)
             }
         } catch {
@@ -74,7 +80,7 @@ final class Harness {
         var configuration = EngineConfiguration()
         configuration.positionInterval = 0.02
         configure(&configuration)
-        session = PlayerSession(store: store, player: player, configuration: configuration)
+        session = PlayerSession(store: store, player: player, configuration: configuration, hostClock: clock)
         eventToken = player.onEvent { [weak self] in self?.events.append($0) }
     }
 
@@ -101,14 +107,39 @@ final class Harness {
         return true
     }
 
+    /// Advances the virtual `hostClock` until `condition` holds, only while the threads keep up: the audio output pulled
+    /// what is due and the display shows the frame of the moment. A slow machine then delays the test, not the frames.
+    func play(until condition: () -> Bool) async -> Bool {
+        guard let hostClock else { return false }
+        while !condition() {
+            guard await wait({ condition() || keepsUp(with: hostClock) }) else { return false }
+            hostClock.advance(nanoseconds: MockAudioOutput.period / 2)
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        return true
+    }
+
+    private func keepsUp(with hostClock: ManualHostClock) -> Bool {
+        if let output = outputs.last {
+            guard let next = output.nextPull, next > hostClock.now() else { return false }
+        }
+        guard let shown = rendered.last?.pts else { return false }
+        // The last frame stays on screen until the media ends.
+        let time = min(session.position, player.value(of: .playbackDuration) ?? session.position)
+        // Two and a half frames at 30 fps, the longest a frame of the fixtures is on screen
+        // (h264-aac-discontinuity.ts, where a segment ends).
+        return (time - shown).seconds < 0.08
+    }
+
     /// Waits until a seek restarted playback and its first frame is drawn: `.playing` alone may come before the draw, as
     /// a queued frame counts as shown after `displayWaitLimit` (docs/architecture/engine.md#狀態機與-seek).
     /// - Parameter generation: The last generation drawn before the seek; `nil` if none was.
     func waitForRestart(after generation: UInt32?, _ condition: () -> Bool = { true }) async -> Bool {
-        await wait {
-            guard session.state == .playing, let drawn = rendered.last?.generation else { return false }
+        let restarted = {
+            guard self.session.state == .playing, let drawn = self.rendered.last?.generation else { return false }
             return (generation.map { drawn > $0 } ?? true) && condition()
         }
+        return hostClock == nil ? await wait(restarted) : await play(until: restarted)
     }
 }
 
