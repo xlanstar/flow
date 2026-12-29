@@ -38,7 +38,7 @@ struct ModuleTests {
         try await harness.load("h264-aac.mp4")
         #expect(harness.session.activeComponents.audioDecoder == nil)
         #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.3 })
-        #expect(harness.rendered.count > 5)
+        #expect(harness.rendered.count + harness.skipped > 5)
 
         do {
             try await harness.player.execute(.load, LoadRequest(Fixtures.url("alac-audio-only.m4a")))

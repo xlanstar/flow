@@ -162,16 +162,27 @@ final class Harness {
         return true
     }
 
-    /// Advances the virtual `hostClock` until `condition` holds, no faster than the audio output pulls, so a late thread
-    /// delays the test but not the audio.
-    func playAudio(until condition: () -> Bool) async -> Bool {
+    /// Advances the virtual `hostClock` until `condition` holds, no faster than the audio output pulls and, with `frames`,
+    /// the display shows the frame of the moment, so a late thread delays the test but neither audio nor frames.
+    func playAudio(frames: Bool = false, until condition: () -> Bool) async -> Bool {
         guard let hostClock else { return false }
         while !condition() {
-            guard await wait({ outputs.last?.nextPull.map { $0 > hostClock.now() } ?? false }) else { return false }
-            hostClock.advance(nanoseconds: MockAudioOutput.period / 2)
+            let keepsUp = {
+                guard let next = self.outputs.last?.nextPull, next > hostClock.now() else { return false }
+                // One frame at 30 fps and a pull.
+                let shown = MediaTime(nanoseconds: self.runtime.renders.lastPTS.load(ordering: .acquiring))
+                return !frames || self.renders > 0 && (min(self.session.position, self.lastFrame) - shown).seconds < 0.045
+            }
+            guard await wait({ condition() || keepsUp() }) else { return false }
+            hostClock.advance(nanoseconds: MockAudioOutput.period)
             try? await Task.sleep(for: .milliseconds(1))
         }
         return true
+    }
+
+    /// PTS of the last frame, which stays on screen until the media ends.
+    private var lastFrame: MediaTime {
+        (player.value(of: .playbackDuration) ?? session.position) - MediaTime(value: 1, timescale: Int32(MockMedia.frameRate))
     }
 }
 
@@ -183,7 +194,7 @@ struct PlayerSessionTests {
         try await harness.start()
         let session = harness.session
 
-        #expect(await harness.wait { session.state == .playing && harness.position > 0.2 })
+        #expect(await harness.wait { session.state == .playing && harness.position > 0.2 && harness.renders > 4 })
         #expect(try harness.events.first == .fileLoaded(#require(URL(string: "mock://clip"))))
         #expect(harness.events.contains(.playbackRestart))
         #expect(harness.player.value(of: .playbackDuration) == MediaTime(value: 45, timescale: 30))
@@ -1172,16 +1183,16 @@ struct PlayerSessionTests {
     }
 
     @Test func rateVolumeAndMuteReachTheOutput() async throws {
-        let harness = Harness(media: MockMedia(duration: 3))
+        let harness = Harness(media: MockMedia(duration: 3), hostClock: ManualHostClock())
         try await harness.start()
-        #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.1 })
+        #expect(await harness.playAudio { harness.session.state == .playing && harness.position > 0.1 })
         let output = try #require(harness.outputs.last)
 
         // The mock decoder writes ±0.25; the core applies the gain before the output.
         try harness.player.set(.audioVolume, to: 50)
-        #expect(await harness.wait { output.peak == 0.125 })
+        #expect(await harness.playAudio { output.peak == 0.125 })
         try harness.player.set(.audioMute, to: true)
-        #expect(await harness.wait { output.peak == 0 })
+        #expect(await harness.playAudio { output.peak == 0 })
 
         try harness.player.set(.playbackRate, to: 2)
         #expect(output.rate.withLock { $0 } == 2)
@@ -1189,7 +1200,7 @@ struct PlayerSessionTests {
         let hostClock = harness.session.hostClock
         let startHost = hostClock.now()
         let start = harness.session.position.seconds
-        #expect(await harness.wait { harness.session.position.seconds - start >= 0.8 })
+        #expect(await harness.playAudio { harness.session.position.seconds - start >= 0.8 })
         let elapsed = Double(hostClock.now().nanoseconds(since: startHost)) / 1e9
         let speed = (harness.session.position.seconds - start) / elapsed
         #expect(speed > 1.8 && speed < 2.2, "Expected media at 2x host time, got \(speed)x")

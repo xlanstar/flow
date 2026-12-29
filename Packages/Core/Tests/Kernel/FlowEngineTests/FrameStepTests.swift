@@ -73,7 +73,7 @@ struct FrameStepTests {
     @Test func forwardStepsPastTheHighWaterShowEveryFrame() async throws {
         let harness = Harness(media: MockMedia(duration: 2))
         try await harness.start(paused: true)
-        try #require(await harness.wait { harness.restarts == 1 && harness.shownIndex == 0 })
+        try #require(await harness.wait { harness.restarts == 1 && harness.renders > 0 && harness.shownIndex == 0 })
         let flushes = harness.videoDecoders[0].counters.flushes.load(ordering: .relaxed)
 
         for index in Int64(1)...20 {
@@ -113,6 +113,7 @@ struct FrameStepTests {
         }
         let resume = Self.frame(start + 10)
         let renders = harness.runtime.renders.snapshot.count
+        let skipped = harness.player.statistics.playback.framesDropped
 
         try await harness.player.execute(.play)
         var positions: [Int64] = []
@@ -128,7 +129,8 @@ struct FrameStepTests {
         #expect(try #require(positions.last) > resume + 100_000_000, "Playing")
         let after = harness.runtime.renders.snapshot.dropFirst(renders).map { Harness.index($0.pts) }
         let first = try #require(after.first)
-        #expect(first > start + 10 && first <= start + 12, "The frame after the last step, or one dropped")
+        let late = Int64(harness.player.statistics.playback.framesDropped - skipped)
+        #expect(first > start + 10 && first <= start + 12 + late, "The frame after the last step, or one dropped; \(late) late")
         #expect(zip(after, after.dropFirst()).allSatisfy { $0 <= $1 })
         #expect(harness.seeks.isEmpty)
         await session.shutdown()

@@ -343,19 +343,19 @@ struct ReselectionTests {
     /// Ended, the media opens again at the start, paused, so `play` plays it from there as it would have.
     @Test func endedMediaReopensAtTheStart() async throws {
         let media = MockMedia(duration: 0.5)
-        let harness = Harness(media: media)
+        let harness = Harness(media: media, hostClock: ManualHostClock())
         let owner = try add(harness, "preferred") { try $0.register(MockDemuxerFactory(id: "preferred-demuxer", media: media)) }
         try await harness.start()
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.playAudio { harness.session.state == .ended })
 
         harness.store.removeAll(ownedBy: owner)
-        #expect(await harness.wait { harness.session.activeComponents.demuxer == "mock-demuxer" && harness.session.state == .ready })
+        #expect(await harness.advance(limit: 20_000) { harness.session.activeComponents.demuxer == "mock-demuxer" && harness.session.state == .ready })
         #expect(harness.player.value(of: .playbackPosition) == .zero)
         #expect(harness.player.value(of: .playbackPaused))
         try await harness.player.execute(.play)
-        #expect(await harness.wait { harness.session.state == .playing && harness.position > 0.1 })
+        #expect(await harness.playAudio { harness.session.state == .playing && harness.position > 0.1 })
         #expect(harness.events.count { $0 == .endFile(.endOfFile) } == 1)
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.playAudio { harness.session.state == .ended })
         await harness.session.shutdown()
     }
 

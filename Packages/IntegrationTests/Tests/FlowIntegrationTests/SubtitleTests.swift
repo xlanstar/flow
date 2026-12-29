@@ -38,10 +38,10 @@ struct SubtitleTests {
     }
 
     @Test func playsTheDefaultTrack() async throws {
-        let harness = Harness(subtitles: true)
+        let harness = Harness(subtitles: true, hostClock: ManualHostClock())
         try await harness.load("h264-movtext.mp4")
         #expect(harness.player.value(of: .subTrack) == 1)
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.play { harness.session.state == .ended })
 
         #expect(harness.subtitles.log.added.withLock { $0 } == ["First", "Second line", "Third"])
         let shown = harness.rendered.map { text($0, harness) }

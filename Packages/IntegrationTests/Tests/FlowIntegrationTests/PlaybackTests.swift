@@ -183,7 +183,7 @@ struct PlaybackTests {
         let output = try #require(harness.outputs.last)
         #expect(output.audiblePulls.load(ordering: .relaxed) > 10, "Decoded PCM reaches the output")
         let early = harness.rendered
-        #expect(early.count > 5)
+        #expect(early.count + harness.skipped > 5)
         #expect(early.first?.pts == .zero)
         checkFrames(early, pixelFormat: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
 

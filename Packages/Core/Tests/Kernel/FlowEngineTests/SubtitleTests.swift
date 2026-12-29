@@ -205,11 +205,11 @@ struct SubtitleTests {
     }
 
     @Test func defaultTrackShowsOverlaysByDisplayTime() async throws {
-        let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first]))
+        let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first]), hostClock: ManualHostClock())
         try await harness.start()
         #expect(harness.player.value(of: .subTrack) == 1)
         #expect(await harness.wait { harness.session.engineThreadIDs.count == 5 }, "plus Flow.Subtitle")
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.playAudio(frames: true) { harness.session.state == .ended })
 
         #expect(harness.subtitleRenderers[0].log.added.withLock { $0 } == ["A", "B", "C"])
         let entries = harness.runtime.renders.snapshot
@@ -233,11 +233,11 @@ struct SubtitleTests {
 
     /// docs/architecture/subtitles.md#調整: `sub.delay` set before loading shows each cue that much later.
     @Test func delayShiftsOverlaysByDisplayTime() async throws {
-        let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first]))
+        let harness = Harness(media: MockMedia(duration: 2, subtitles: [Self.first]), hostClock: ManualHostClock())
         let delay = 0.3
         try harness.player.set(.subDelay, to: delay)
         try await harness.start()
-        #expect(await harness.wait { harness.session.state == .ended })
+        #expect(await harness.playAudio(frames: true) { harness.session.state == .ended })
 
         let entries = harness.runtime.renders.snapshot
         let texts = entries.map { overlayText($0, harness) }
