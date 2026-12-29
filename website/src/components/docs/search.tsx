@@ -1,4 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useNavigate } from "@tanstack/react-router";
 import { SearchIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -12,6 +13,7 @@ const loadPopup = () => import("./search-popup");
 const SearchPopup = lazy(loadPopup);
 
 export function Search() {
+    const { t } = useLingui();
     const [open, setOpen] = useState(false);
     // Stays mounted after the first open, so closing still animates.
     const [used, setUsed] = useState(false);
@@ -38,10 +40,12 @@ export function Search() {
                 onClick={() => setOpen(true)}
                 onPointerEnter={() => void loadPopup()}
                 onFocus={() => void loadPopup()}
-                aria-label="搜尋文件（⌘K）"
+                aria-label={t`Search docs (⌘K)`}
             >
                 <SearchIcon />
-                <span className="max-md:sr-only">搜尋文件</span>
+                <span className="max-md:sr-only">
+                    <Trans>Search docs</Trans>
+                </span>
                 <KbdGroup className="ms-auto max-md:hidden">
                     <Kbd>⌘</Kbd>
                     <Kbd>K</Kbd>

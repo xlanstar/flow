@@ -11,13 +11,13 @@
 - Docs, benchmark, and modules pages have a Markdown version for AI, plus `llms.txt` and `llms-full.txt` (§8).
 - Everything is static on Cloudflare Workers Static Assets, with one small Worker for Markdown negotiation.
 
-**Languages.** The website's own interface is in Traditional Chinese. The docs are in English, as are their titles and the sidebar's section and page names.
+**Languages.** The site is in English and Traditional Chinese, picked by the browser's languages (§11). The docs, their titles, and the sidebar's section and page names are in English at every locale.
 
 Out of scope: a blog, analytics, and a server-side rendering runtime.
 
 ## 2. Technology
 
-Bun, TanStack Start and Router, fumadocs, valibot, Tailwind CSS v4, coss ui (Base UI), TanStack Charts, Shiki, oxlint, oxfmt, Playwright, and Wrangler. Versions are in `package.json` and `.tool-versions`.
+Bun, TanStack Start and Router, Lingui, fumadocs, valibot, Tailwind CSS v4, coss ui (Base UI), TanStack Charts, Shiki, oxlint, oxfmt, Playwright, and Wrangler. Versions are in `package.json` and `.tool-versions`.
 
 - TanStack Redact replaces the React runtime at build time, which cuts the first load's JS by about 25-47% (gzip).
 - Only `fumadocs-core` and `fumadocs-mdx` are used. All UI is coss ui, so there is one design system.
@@ -160,8 +160,8 @@ Generated from the sidebar. Its Markdown is `/docs/index.md`.
 ### 6.5 Shared
 
 - The theme follows the system, and the visitor's choice is kept in `localStorage`. An inline script in `<head>` applies it before the first paint, so the page does not flash.
-- Colors follow `docs/brand.md`. `scripts/generate-brand.py` generates the favicon, apple-touch-icon, `og.png`, and the logo's geometry; do not edit them by hand. The text of `og.png` is `tagline` in `src/lib/site.ts`.
-- `lib/seo.ts` gives every page Open Graph tags and an X card with the same title, description, and image (`og.png`). `og:locale` is `zh_TW`.
+- Colors follow `docs/brand.md`. `scripts/generate-brand.py` generates the favicon, apple-touch-icon, `og.png` and `og-zh-TW.png`, and the logo's geometry; do not edit them by hand. The text of the og images is `taglines` in `src/lib/site.ts`.
+- `lib/seo.ts` gives every page Open Graph tags and an X card with the same title, description, and the og image of the locale. Docs use the English one, as their content is English.
 
 ### 6.6 Modules `/modules`
 
@@ -260,6 +260,7 @@ Columns avoid repeating every key in every run; one line of History is over 200 
 - Processed Markdown has §4.3, §4.4, and §4.7 applied: no H1, rewritten links, no comments.
 - `isMarkdownPreferred` of `fumadocs-core/negotiation` decides. Markdown is returned only when it ranks above HTML, so browsers always get HTML.
 
+- The Markdown is in English at every locale; a prefixed page returns the same file (§11).
 
 ## 9. Search
 
@@ -271,6 +272,7 @@ Columns avoid repeating every key in every run; one line of History is over 200 
 
 - `autoSubfolderIndex: false` writes pages as `docs/<slug>.html` and `404.html`. The default `<path>/index.html` would make Workers redirect `/docs/<slug>` to a trailing slash, and there would be no `404.html`. `prerender.filter` drops `/benchmark/`, which discovery adds for `benchmark/index.tsx`.
 - `failOnError: true`: a page that fails to prerender fails the build.
+- `lingui()` transforms the macros natively, without Babel, and fails the build on a missing translation (§11).
 - Prerendering finds pages only through links, so `extraPages` in `vite.config.ts` must list every route that nothing links to, such as the `.md` and `.json` files.
 - `redact()` uses the default preset with nothing turned off, since Dialog and Sheet need portals.
 - `elkjs` (EPL-2.0 OR GPL-3.0-or-later) is replaced by a stub because of its license, so `mermaid.initialize` must set `layout: "dagre"` (§4.6). The e2e tests catch a diagram that reaches the stub, and `src/lib/elk-stub.test.ts` catches Mermaid importing elkjs from another path.
@@ -292,11 +294,12 @@ A static deployment has no server, so an ordinary server function fails during c
 - `/assets/*` is cached forever, as file names carry a hash. Everything else keeps the default `max-age=0, must-revalidate`.
 - Every response has the security headers. `script-src` in the CSP needs `'unsafe-inline'`, because TanStack Start inlines different hydration data in every page and hashes cannot be fixed; `style-src` needs it for inline styles. `img-src` allows `raw.githubusercontent.com` for the images of §4.4.
 
-`worker.ts`:
+`worker.ts`, where a page is `/`, `/docs`, `/docs/<slug>`, `/benchmark`, or `/modules`:
 
 1. `*.md` and `/llms*.txt`: sets the Content-Type of §8.
-2. `/docs`, `/docs/<slug>`, `/benchmark`, and `/modules` when Markdown is preferred: returns the matching `.md` with `Vary: Accept`.
-3. The same paths otherwise: returns the HTML with `Vary: Accept` and `Link: <the .md>; rel="alternate"; type="text/markdown"`.
+2. A page at any locale when Markdown is preferred: returns the matching `.md` with `Vary: Accept`.
+3. A page without a prefix, for a visitor whose language is not English (§11): redirects to the prefixed one with a 302 that is never cached.
+4. Otherwise: returns the HTML, with `Link: <the .md>; rel="alternate"; type="text/markdown"` if it has one, and `Vary` on what was negotiated.
 
 `run_worker_first` in `wrangler.jsonc` lists the paths that reach the Worker. Static Assets answers all others, and `public/_redirects` works only for those (§7.7).
 
@@ -312,9 +315,33 @@ The flow and the secrets are in `.agents/skills/release/references/ci.md`.
 ### 10.5 prek (`website/prek.toml`)
 
 - `src/components/ui/` and `routeTree.gen.ts` are neither formatted nor linted.
+- `lingui extract` rewrites the catalogs, so a commit that leaves them out of date fails.
 - `package.json` must not define a `check` script, because `bun check` would run it instead.
 
 ### 10.6 Tests
 
-- `bun test`: unit tests, and that `docs/compete.md` matches `History/Compete/`, `community/modules.json` fits the schema, and the links of `roadmap/` and the `docs/` references in code comments resolve.
-- `bun run e2e`: Playwright against the built site under `wrangler dev`, in light and dark. No page may log a console error, CSP violations included. It also covers diagrams, charts, search, the home page's animations, the negotiation of §8, and the headers of §10.3. Files are named `*.e2e.ts` so that `bun test` does not load them.
+- `bun test`: `bunfig.toml` preloads `scripts/lingui-macro.ts`, which transforms the macros outside Vite. Unit tests, and that `docs/compete.md` matches `History/Compete/`, `community/modules.json` fits the schema, and the links of `roadmap/` and the `docs/` references in code comments resolve.
+- `bun run e2e`: Playwright against the built site under `wrangler dev`, in light and dark. No page may log a console error, CSP violations included. It also covers diagrams, charts, search, the home page's animations, the negotiation of §8 and §11, and the headers of §10.3. Files are named `*.e2e.ts` so that `bun test` does not load them.
+
+## 11. Languages
+
+### 11.1 URLs
+
+English, the default, has no prefix; Traditional Chinese is under `/zh-TW`. `src/lib/locale.ts` is the only list of locales.
+
+- **Routes** know nothing of the prefix: the router's `rewrite` strips it from incoming URLs and adds it to every `Link` and navigation. A router has one locale for life, so a link to another language loads the page.
+- **Choosing**: for a page without a prefix, the Worker takes the `locale` cookie, else the first language of `Accept-Language` that the site has. Every kind of Chinese gets `/zh-TW`, and any other language gets English. A URL with a prefix is served as it is, so shared links keep their language. `vite dev` has no Worker, so open `/zh-TW` there.
+- **Switching**: the header links to the same page in the other language, and following the link sets the cookie. The link keeps the search and hash.
+- **Search engines** send no `Accept-Language` and get English at the unprefixed URL. Translated pages name each other with `hreflang`. Docs are in English at every locale, so theirs name the unprefixed URL as canonical, and `sitemap.xml` lists only that one.
+- Each locale has its own `404.html`; Static Assets serves the nearest.
+
+### 11.2 Messages
+
+- Texts are written in English in the source with the Lingui macros (`Trans`, `t`, `msg`), and `src/locales/<locale>.po` holds the translations. After changing a text, run `bun run extract` and translate the new entries of `zh-TW.po`.
+- Lists outside components hold `msg` descriptors, which the component resolves with `i18n._()`. Server functions return no messages, only keys, as their results are shared by all locales.
+- The I18n instance belongs to the router, not to the module, because prerendering draws several locales at once.
+- A page loads only the catalog of its locale, with a `modulepreload` (`lib/vite-chunks.ts`).
+- Files that `vite.config.ts`, `source.config.ts`, or `scripts/` import must not use the macros, since Vite does not transform them.
+- Dates follow the locale (`lib/date.ts`). Numbers and units look the same in both.
+
+To add a language: extend the tables of `locale.ts`, `date.ts`, `seo.ts`, and `site.ts`, add its paths to `run_worker_first`, its image to `scripts/generate-brand.py`, and its catalog.

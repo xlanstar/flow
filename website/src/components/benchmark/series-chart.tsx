@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { areaY, type ChartCurve, defineChart, dot, lineY, ruleX, ruleY } from "@tanstack/charts";
 import { Chart } from "@tanstack/charts/react/tooltip";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
@@ -6,7 +7,7 @@ import { useMemo } from "react";
 
 import { formatValue } from "@/lib/benchmark/format";
 import type { SeriesRun } from "@/lib/benchmark/series";
-import { hourMinute, mediumDateTime, monthDay } from "@/lib/date";
+import { dateFormats } from "@/lib/date";
 import { repoUrl } from "@/lib/site";
 
 export interface SeriesChartPoint {
@@ -35,7 +36,8 @@ const thresholdDashArray = "6 4";
 const p90DashArray = "1.5 3";
 
 /** The date of a run; its time when the run before is on the same day. */
-function tickLabel(points: readonly SeriesChartPoint[], x: number): string {
+function tickLabel(locale: string, points: readonly SeriesChartPoint[], x: number): string {
+    const { monthDay, hourMinute } = dateFormats(locale);
     const run = points[x]?.run;
     if (!run) return "";
     const date = new Date(run.date);
@@ -82,6 +84,8 @@ export function SeriesChart({
     changes: EnvironmentMark[];
     deterministic?: boolean;
 }) {
+    const { t, i18n } = useLingui();
+    const { locale } = i18n;
     const definition = useMemo(() => {
         const valid = points.filter((point) => point.p50 !== null);
         // A metric added later would leave the left of the chart empty.
@@ -143,7 +147,7 @@ export function SeriesChart({
                     axis: {
                         ticks: {
                             values: tickPositions(start, length),
-                            format: (x: number) => tickLabel(points, x),
+                            format: (x: number) => tickLabel(locale, points, x),
                         },
                     },
                 },
@@ -159,14 +163,14 @@ export function SeriesChart({
             maxFocusDistance: Number.POSITIVE_INFINITY,
             tooltip: { use: tooltip, motion: false },
         });
-    }, [points, threshold, changes, metric, deterministic]);
+    }, [points, threshold, changes, metric, deterministic, locale]);
 
     return (
         <Chart
             definition={definition}
             height={seriesChartHeight}
             initialWidth={480}
-            ariaLabel={`${metric} 的 p50 趨勢`}
+            ariaLabel={t`p50 of ${metric} over time`}
             className="text-muted-foreground text-xs"
             renderTooltipBody={({ points: focused, pinned }) => {
                 const point = focused
@@ -194,8 +198,14 @@ export function SeriesChart({
                             )}
                             {point.run.dirty && <span className="rounded border px-1 text-[10px]">dirty</span>}
                         </div>
-                        <div className="text-muted-foreground">{mediumDateTime.format(new Date(point.run.date))}</div>
-                        {change && <div className="text-muted-foreground">環境變更：{change.label}</div>}
+                        <div className="text-muted-foreground">
+                            {dateFormats(locale).mediumDateTime.format(new Date(point.run.date))}
+                        </div>
+                        {change && (
+                            <div className="text-muted-foreground">
+                                <Trans>Environment change:</Trans> {change.label}
+                            </div>
+                        )}
                         {deterministic ? (
                             <div className="mt-1 font-mono text-sm font-medium">{formatValue(metric, point.p50)}</div>
                         ) : (
@@ -207,13 +217,17 @@ export function SeriesChart({
                                     p25–p75 {formatValue(metric, point.p25)} – {formatValue(metric, point.p75)}
                                 </div>
                                 <div className="text-muted-foreground font-mono">
-                                    p90 {formatValue(metric, point.p90)}　p99 {formatValue(metric, point.p99)}
+                                    p90 {formatValue(metric, point.p90)}&emsp;p99 {formatValue(metric, point.p99)}
                                 </div>
-                                <div className="text-muted-foreground">樣本數 {point.samples ?? "—"}</div>
+                                <div className="text-muted-foreground">
+                                    <Trans>Samples</Trans> {point.samples ?? "—"}
+                                </div>
                             </>
                         )}
                         {!pinned && (
-                            <div className="text-muted-foreground mt-1 text-[10px]">點一下固定，可開啟 commit</div>
+                            <div className="text-muted-foreground mt-1 text-[10px]">
+                                <Trans>Click to pin, then open the commit</Trans>
+                            </div>
                         )}
                     </div>
                 );
@@ -246,9 +260,10 @@ export function SeriesChartLegend({
     /** Whether the shown runs have an environment change. */
     environment: boolean;
 }) {
+    const { t } = useLingui();
     return (
-        <ul aria-label="圖例" className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <LegendItem label={band ? "p50" : "值"}>
+        <ul aria-label={t`Legend`} className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <LegendItem label={band ? "p50" : t`Value`}>
                 <line x1="0" y1="6" x2="20" y2="6" stroke="var(--color-signal)" strokeWidth="1.75" />
                 <circle cx="10" cy="6" r="3" fill="var(--color-signal)" />
             </LegendItem>
@@ -271,7 +286,7 @@ export function SeriesChartLegend({
                             strokeDasharray={p90DashArray}
                         />
                     </LegendItem>
-                    <LegendItem label="p90 門檻">
+                    <LegendItem label={t`p90 threshold`}>
                         <line
                             x1="0"
                             y1="6"
@@ -285,7 +300,7 @@ export function SeriesChartLegend({
                 </>
             )}
             {dirty && (
-                <LegendItem label="dirty 紀錄">
+                <LegendItem label={t`Dirty record`}>
                     <circle
                         cx="10"
                         cy="6"
@@ -297,7 +312,7 @@ export function SeriesChartLegend({
                 </LegendItem>
             )}
             {environment && (
-                <LegendItem label="環境變更">
+                <LegendItem label={t`Environment change`}>
                     <line
                         x1="10"
                         y1="0"

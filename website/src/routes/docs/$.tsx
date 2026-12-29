@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
@@ -19,19 +20,28 @@ export const Route = createFileRoute("/docs/$")({
     loader: async ({ params }) => {
         const slug = params._splat ?? "";
         if (!slug)
-            return { slug, path: undefined, chunk: undefined, title: "文件", description: docsIntro, lead: docsIntro };
+            return {
+                slug,
+                path: undefined,
+                chunk: undefined,
+                title: "Documentation",
+                description: docsIntro,
+                lead: docsIntro,
+            };
         const path = docPath(slug);
         if (!path) throw notFound();
         const { frontmatter } = await loadDocModule(path);
         return { slug, path, chunk: docChunk(path), ...pageInfo(frontmatter) };
     },
-    head: ({ loaderData }) => {
+    head: ({ loaderData, match }) => {
         if (!loaderData) return {};
         const head = pageHead({
+            locale: match.context.locale,
             title: loaderData.title,
             description: loaderData.description,
             path: docsUrl(loaderData.slug),
             markdown: markdownUrl(loaderData.slug),
+            translated: false,
         });
         // Hydration needs the chunk; without this it loads only after the entry runs.
         const { chunk } = loaderData;
@@ -62,16 +72,23 @@ function Doc({
     title: string;
     lead: string;
 }) {
+    const { t } = useLingui();
     const { previous, next } = neighbours(nav, slug);
     const header = (
         <header className="flex flex-col gap-4 border-b pb-8">
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-            {lead && <p className="text-muted-foreground text-lg leading-relaxed whitespace-pre-line">{lead}</p>}
+            <h1 lang="en" className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                {title}
+            </h1>
+            {lead && (
+                <p lang="en" className="text-muted-foreground text-lg leading-relaxed whitespace-pre-line">
+                    {lead}
+                </p>
+            )}
             <PageActions markdownUrl={markdownUrl(slug)} editUrl={githubBlob(`docs/${path}`, "main")} />
         </header>
     );
     const footer = (
-        <nav aria-label="上一頁與下一頁" className="mt-16 grid gap-4 border-t pt-8 sm:grid-cols-2">
+        <nav aria-label={t`Previous and next page`} className="mt-16 grid gap-4 border-t pt-8 sm:grid-cols-2">
             {previous ? <Neighbour page={previous} direction="previous" /> : <span />}
             {next && <Neighbour page={next} direction="next" />}
         </nav>
@@ -85,7 +102,7 @@ function Doc({
                     <div className="mt-8">
                         <TocCollapsible toc={toc} />
                     </div>
-                    <div className="prose mt-8">
+                    <div lang="en" className="prose mt-8">
                         <MDX components={mdxComponents} />
                     </div>
                     {footer}
@@ -105,7 +122,7 @@ function Neighbour({ page, direction }: { page: NavPage; direction: "previous" |
         >
             <span className="text-muted-foreground flex items-center gap-1 text-xs">
                 {direction === "previous" && <Icon className="size-3.5" />}
-                {direction === "previous" ? "上一頁" : "下一頁"}
+                {direction === "previous" ? <Trans>Previous</Trans> : <Trans>Next</Trans>}
                 {direction === "next" && <Icon className="size-3.5" />}
             </span>
             <span className="font-medium">{page.name}</span>
@@ -116,9 +133,9 @@ function Neighbour({ page, direction }: { page: NavPage; direction: "previous" |
 function Overview({ nav }: { nav: readonly NavSection[] }) {
     return (
         <DocsLayout nav={nav}>
-            <div className="mx-auto max-w-3xl">
+            <div lang="en" className="mx-auto max-w-3xl">
                 <header className="flex flex-col gap-4 border-b pb-8">
-                    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">文件</h1>
+                    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Documentation</h1>
                     <p className="text-muted-foreground text-lg">{docsIntro}</p>
                 </header>
                 {nav.map((section) => (

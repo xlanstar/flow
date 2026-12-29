@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
@@ -36,6 +37,8 @@ function Item({ page, onNavigate }: { page: NavPage; onNavigate?: () => void }) 
 
 /** A page with nested pages: open while one of them is current, and toggled by the chevron. */
 function Group({ page, onNavigate }: { page: NavPage; onNavigate?: () => void }) {
+    const { t } = useLingui();
+    const { name } = page;
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const current = flattenPages([page]).some((entry) => docsUrl(entry.slug) === pathname.replace(/\/+$/, ""));
     const [open, setOpen] = useState(current);
@@ -51,7 +54,7 @@ function Group({ page, onNavigate }: { page: NavPage; onNavigate?: () => void })
                 <div className="flex items-center gap-0.5">
                     <PageLink page={page} onNavigate={onNavigate} className="flex-1" />
                     <CollapsibleTrigger
-                        aria-label={`${page.name}的子頁面`}
+                        aria-label={t`Pages under ${name}`}
                         className="group text-muted-foreground hover:bg-accent hover:text-foreground flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
                     >
                         <ChevronRightIcon className="size-4 transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none" />
@@ -94,10 +97,11 @@ export function Sidebar({
     onNavigate?: () => void;
     className?: string;
 }) {
+    const { t } = useLingui();
     const main = nav.filter((section) => section.title !== referenceSection);
     const reference = nav.find((section) => section.title === referenceSection);
     return (
-        <nav aria-label="文件" className={cn("flex min-h-full flex-col gap-6", className)}>
+        <nav aria-label={t`Docs`} className={cn("flex min-h-full flex-col gap-6", className)}>
             <ul>
                 <li>
                     <Link
@@ -107,7 +111,7 @@ export function Sidebar({
                         className={itemClass}
                         onClick={onNavigate}
                     >
-                        總覽
+                        <Trans>Overview</Trans>
                     </Link>
                 </li>
             </ul>

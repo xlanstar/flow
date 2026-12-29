@@ -1,3 +1,6 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
@@ -39,7 +42,7 @@ const stages = [
     { name: "Demuxer", detail: "FFmpeg", lane: "CPU", node: true },
     { name: "PacketQueue", detail: "packets", lane: "CPU", node: false },
     { name: "VideoDecoder", detail: "VideoToolbox", lane: "Media Engine", node: true, marker: 1 },
-    { name: "FrameReorder", detail: "POC 排序", lane: "GPU", node: false },
+    { name: "FrameReorder", detail: "POC order", lane: "GPU", node: false },
     { name: "FrameQueue", detail: "IOSurface", lane: "GPU", node: false },
     { name: "DisplayPipeline", detail: "Metal 4", lane: "GPU", node: true, marker: 2 },
     { name: "Presenter", detail: "vsync", lane: "GPU", node: true },
@@ -47,8 +50,8 @@ const stages = [
 
 const stage = (name: (typeof stages)[number]["name"]) => stages.find((s) => s.name === name)!;
 
-/** Frame Graph nodes not built yet, as the home page's Frame Graph principle lists them. */
-const planned = ["縮放", "銳化", "HDR", "AI 增強"];
+/** Frame Graph nodes not built yet (docs/requirements.md: VID-10, AI-02, AI-04, AI-01), by width of the diagram's chips. */
+const planned = [msg`Deinterlace`, msg`Denoise`, msg`Interpolate`, msg`Super resolution`];
 
 export function Marker({ n, className }: { n: number; className?: string }) {
     return (
@@ -113,13 +116,13 @@ type Stat =
     | "gpuTime"
     | "presentLatency";
 
-const readouts: { stat: Stat; label: string }[] = [
-    { stat: "timecode", label: "時間碼" },
-    { stat: "frame", label: "顯示中" },
-    { stat: "bitrate", label: "碼率" },
-    { stat: "decodeTime", label: "解碼" },
-    { stat: "gpuTime", label: "GPU" },
-    { stat: "presentLatency", label: "呈現延遲" },
+const readouts: { stat: Stat; label: MessageDescriptor }[] = [
+    { stat: "timecode", label: msg`Timecode` },
+    { stat: "frame", label: msg`On screen` },
+    { stat: "bitrate", label: msg`Bitrate` },
+    { stat: "decodeTime", label: msg`Decode time` },
+    { stat: "gpuTime", label: msg`GPU` },
+    { stat: "presentLatency", label: msg`Present latency` },
 ];
 
 interface View {
@@ -263,6 +266,11 @@ function subscribePlaying(listener: () => void): () => void {
  * `start`; plays only on screen, and starts paused under reduced motion.
  */
 function Simulation({ engine }: { engine: EngineDefaults }) {
+    const { t, i18n } = useLingui();
+    const { frameHighWater, frameLowWater } = engine;
+    const { refresh } = timing;
+    const fullScale = ms(decodeScale);
+    const frameTime = ms(1 / timing.fps);
     const root = useRef<HTMLDivElement>(null);
     const player = useRef<Player>(null);
     const id = useId();
@@ -379,7 +387,7 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                     PacketQueue
                     {/* On its own line, clear of the drop. */}
                     <tspan x={center(meter)} dy={16}>
-                        <tspan data-packets>{initial.queuedPackets}</tspan>／{engine.packetReadahead}
+                        <tspan data-packets>{initial.queuedPackets}</tspan>/{engine.packetReadahead}
                     </tspan>
                 </text>
 
@@ -413,7 +421,7 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                     y={gpu + 44}
                     className="fill-muted-foreground font-mono text-[12px] [text-anchor:middle]"
                 >
-                    FrameQueue · 水位 {engine.frameHighWater}／{engine.frameLowWater}
+                    {t`FrameQueue · water marks ${frameHighWater}/${frameLowWater}`}
                 </text>
 
                 {/* FrameReorder: decoded frames wait here, in display order, until no later packet can come before them. */}
@@ -427,13 +435,13 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                 />
                 <g className="fill-muted-foreground text-[11px]">
                     <text x={poolX(0)} y={decodeLift - 8}>
-                        解碼中
+                        <Trans>Decoding</Trans>
                     </text>
                     <text x={reorder.x} y={lift - 8} className="font-mono">
                         FrameReorder · POC
                     </text>
                     <text x={center(display) - token.w / 2} y={lift - 8}>
-                        顯示中
+                        <Trans>On screen</Trans>
                     </text>
                     <text x={poolX(0)} y={poolTop + token.h + 13} className="font-mono">
                         CVPixelBufferPool
@@ -471,8 +479,8 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                 <path d={`M${now} ${ruler.y - 3}v18`} className="stroke-foreground" strokeWidth={1.5} />
 
                 {/* After the nodes, so a surface passes over them; moved by the choreography, frame by frame. */}
-                {initial.tokens.map((t, i) => (
-                    <g key={i} data-surface style={tokenStyle(t)}>
+                {initial.tokens.map((pose, i) => (
+                    <g key={i} data-surface style={tokenStyle(pose)}>
                         <rect width={token.w} height={token.h} rx={3} className="fill-foreground" />
                         {/* The frame's display number and type, from the packet decoded into it; empty while empty. */}
                         <text
@@ -481,7 +489,7 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                             y={11}
                             className="fill-background font-mono text-[9px] [text-anchor:middle]"
                         >
-                            {t.number}
+                            {pose.number}
                         </text>
                         <text
                             data-label
@@ -489,7 +497,7 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                             y={20}
                             className="fill-background font-mono text-[8px] [text-anchor:middle]"
                         >
-                            {t.label}
+                            {pose.label}
                         </text>
                     </g>
                 ))}
@@ -530,7 +538,7 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                             y={branch.top + 21}
                             className="fill-foreground text-[13px] [text-anchor:middle]"
                         >
-                            {planned[i]}
+                            {i18n._(planned[i]!)}
                         </text>
                     </g>
                 ))}
@@ -546,7 +554,7 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                 className="text-muted-foreground mt-6 flex flex-col gap-2 font-mono text-xs tabular-nums"
             >
                 <div className="mb-4 grid grid-cols-[auto_auto_1fr] items-end gap-x-12">
-                    <Chart label="FrameQueue 深度" note={`水位 ${engine.frameHighWater}／${engine.frameLowWater}`}>
+                    <Chart label={t`FrameQueue depth`} note={t`water marks ${frameHighWater}/${frameLowWater}`}>
                         {[engine.frameHighWater, engine.frameLowWater].map((k) => (
                             <path
                                 key={k}
@@ -566,8 +574,8 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                         />
                     </Chart>
                     <Chart
-                        label="VideoToolbox 解碼耗時（I／P／B 由深到淺）"
-                        note={`滿格 ${ms(decodeScale)}，1 幀 ${ms(1 / timing.fps)}`}
+                        label={t`Decode time (I/P/B, dark to light)`}
+                        note={t`scale ${fullScale}, frame ${frameTime}`}
                     >
                         {(["B", "P", "I"] as const).map((type) => (
                             <path
@@ -583,10 +591,10 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                             />
                         ))}
                     </Chart>
-                    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 self-center">
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 self-center whitespace-nowrap">
                         {readouts.map(({ stat, label }) => (
                             <div key={stat} className="contents">
-                                <dt>{label}</dt>
+                                <dt>{i18n._(label)}</dt>
                                 <dd data-stat={stat} className="text-foreground">
                                     {initial.stats[stat]}
                                 </dd>
@@ -602,34 +610,48 @@ function Simulation({ engine }: { engine: EngineDefaults }) {
                                 data-awake={initial.awake[thread.id]}
                                 className="bg-foreground/20 data-[awake=true]:bg-foreground size-1.5 rounded-full transition-colors duration-300 data-[awake=true]:duration-0 motion-reduce:transition-none"
                             />
-                            {thread.name} 喚醒 <span data-stat={thread.id}>{initial.stats[thread.id]}</span>
+                            <span>
+                                <Trans>
+                                    {thread.name} wakes <span data-stat={thread.id}>{initial.stats[thread.id]}</span>
+                                </Trans>
+                            </span>
                         </span>
                     ))}
                 </p>
                 <p className="flex flex-wrap gap-x-6 gap-y-1">
                     <span>
-                        顯示 <span data-stat="shown">{initial.stats.shown}</span> 幀 · 丟幀{" "}
-                        <span data-stat="dropped">{initial.stats.dropped}</span>
+                        <Trans>
+                            Frames shown <span data-stat="shown">{initial.stats.shown}</span> · dropped{" "}
+                            <span data-stat="dropped">{initial.stats.dropped}</span>
+                        </Trans>
                     </span>
                     <span>
-                        封包經 CPU <span data-stat="packetBytes">{initial.stats.packetBytes}</span>
+                        <Trans>
+                            Packets through the CPU <span data-stat="packetBytes">{initial.stats.packetBytes}</span>
+                        </Trans>
                     </span>
                     <span>
-                        像素留在 IOSurface <span data-stat="pixelBytes">{initial.stats.pixelBytes}</span>
+                        <Trans>
+                            Pixels kept in IOSurfaces <span data-stat="pixelBytes">{initial.stats.pixelBytes}</span>
+                        </Trans>
                     </span>
-                    <span>像素複製 0 B</span>
+                    <span>
+                        <Trans>Pixels copied 0 B</Trans>
+                    </span>
                 </p>
             </div>
             <div className="text-muted-foreground mt-2 flex items-center gap-2 text-xs">
                 <p>
-                    模擬：1080p 23.976p H.264、{timing.refresh} Hz 螢幕，放慢 {slowdown} 倍；耗時取自 M4 Max
-                    實測，佇列容量與水位取自 EngineConfiguration。
+                    <Trans>
+                        Simulation: 1080p 23.976p H.264 on a {refresh} Hz display, slowed down {slowdown} times. The
+                        timings were measured on an M4 Max; the queue limits come from EngineConfiguration.
+                    </Trans>
                 </p>
                 {playing !== undefined && (
                     <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={playing ? "暫停模擬" : "播放模擬"}
+                        aria-label={playing ? t`Pause simulation` : t`Play simulation`}
                         onClick={() => setPlaying(!playing)}
                     >
                         {playing ? <PauseIcon /> : <PlayIcon />}
@@ -782,6 +804,7 @@ function SvgMarker({ x, y, n }: { x: number; y: number; n: number }) {
 
 /** Below xl: the same path, top to bottom; from xl, only for screen readers. */
 function Steps() {
+    const { i18n } = useLingui();
     return (
         <ol className="relative flex flex-col gap-5 xl:sr-only">
             <span
@@ -819,11 +842,14 @@ function Steps() {
                                 <span className="text-muted-foreground font-mono text-xs">Frame Graph</span>
                                 {planned.map((name) => (
                                     <span
-                                        key={name}
+                                        key={name.id}
                                         className="border-foreground/50 rounded-full border px-2.5 py-0.5 text-xs"
                                     >
-                                        {name}
-                                        <span className="sr-only">（規劃中）</span>
+                                        {i18n._(name)}
+                                        <span className="sr-only">
+                                            {" "}
+                                            <Trans>(planned)</Trans>
+                                        </span>
                                     </span>
                                 ))}
                             </span>

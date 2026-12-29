@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import { LinkIcon } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -15,13 +16,14 @@ export function Heading({
     children,
     ...props
 }: { as: keyof typeof styles } & ComponentProps<"h2">) {
+    const { t } = useLingui();
     return (
         <Tag id={id} className={cn("group", styles[Tag], className)} {...props}>
             {children}
             {id && (
                 <a
                     href={`#${id}`}
-                    aria-label="連結到此段落"
+                    aria-label={t`Link to this section`}
                     className="text-muted-foreground hover:text-foreground ms-2 inline-flex align-middle opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                 >
                     <LinkIcon className="size-4" />

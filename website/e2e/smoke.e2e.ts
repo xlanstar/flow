@@ -4,7 +4,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import { siteUrl } from "../src/lib/site";
 
-/** Paths of `sitemap.xml`, which lists every HTML page. */
+/** Paths of `sitemap.xml`: every page, with the docs in English only. */
 async function sitemapPaths(page: Page): Promise<string[]> {
     const xml = await (await page.request.get("/sitemap.xml")).text();
     return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc!.slice(siteUrl.length) || "/");
@@ -22,8 +22,14 @@ function collectErrors(page: Page): string[] {
 
 test("every page renders without errors", async ({ page }) => {
     const errors = collectErrors(page);
-    const paths = await sitemapPaths(page);
-    expect(paths.length).toBeGreaterThan(3);
+    // Two docs with the other locale's controls: one with charts, one with diagrams.
+    const paths = [
+        ...(await sitemapPaths(page)),
+        "/zh-TW/docs",
+        "/zh-TW/docs/compete",
+        "/zh-TW/docs/architecture/rendering",
+    ];
+    expect(paths.length).toBeGreaterThan(6);
     for (const path of paths) {
         await test.step(path, async () => {
             const response = await page.goto(path, { waitUntil: "networkidle" });
@@ -37,7 +43,9 @@ test("every page renders without errors", async ({ page }) => {
             }
             // Charts (§4.7) render their chart tab, with the table one tab away.
             for (const figure of await page.locator('[data-slot="chart"]').all()) {
-                await expect(figure.getByRole("tab", { name: "圖表" })).toHaveAttribute("aria-selected", "true");
+                await expect(
+                    figure.getByRole("tab", { name: path.startsWith("/zh-TW") ? "圖表" : "Chart" }),
+                ).toHaveAttribute("aria-selected", "true");
                 await expect(figure.locator("table")).toBeAttached();
             }
             // A failed mermaid render leaves its scratch container in <body>.
@@ -86,16 +94,16 @@ test("Size shows the composition and sortable tables", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto("/benchmark?target=Size");
     await expect(page.locator("#size-composition")).toBeVisible({ timeout: 15_000 });
-    const sort = page.getByRole("button", { name: "相對前次" }).first();
+    const sort = page.getByRole("button", { name: "From previous" }).first();
     await sort.click();
-    await expect(page.locator('th[aria-sort="descending"]').first()).toContainText("相對前次");
+    await expect(page.locator('th[aria-sort="descending"]').first()).toContainText("From previous");
     expect(errors).toEqual([]);
 });
 
 test("search finds identifiers and words", async ({ page }) => {
     await page.goto("/docs");
-    await page.getByRole("button", { name: /搜尋文件/ }).click();
-    const input = page.getByRole("combobox", { name: "搜尋文件" });
+    await page.getByRole("button", { name: /Search docs/ }).click();
+    const input = page.getByRole("combobox", { name: "Search docs" });
     for (const term of ["IOSurface", "decoder"]) {
         await input.fill(term);
         await expect(page.getByRole("option").first()).toBeVisible({ timeout: 15_000 });
@@ -106,21 +114,21 @@ test("the Hero's mark plays and pauses it", async ({ page }) => {
     await page.goto("/");
     const timecode = page.locator("[data-timecode=start]");
     await expect(timecode).not.toHaveText("00:00:00:00");
-    await page.getByRole("button", { name: "暫停動畫" }).click();
-    await expect(page.getByRole("button", { name: "播放動畫" })).toBeVisible();
+    await page.getByRole("button", { name: "Pause animation" }).click();
+    await expect(page.getByRole("button", { name: "Play animation" })).toBeVisible();
     const paused = await timecode.textContent();
     await page.waitForTimeout(300);
     await expect(timecode).toHaveText(paused!);
     // The choice survives a reload, which starts from the first frame.
     await page.reload();
-    await expect(page.getByRole("button", { name: "播放動畫" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play animation" })).toBeVisible();
     await expect(timecode).toHaveText("00:00:00:00");
 });
 
 test("the Hero starts paused under reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "播放動畫" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play animation" })).toBeVisible();
     await page.waitForTimeout(300);
     await expect(page.locator("[data-timecode=start]")).toHaveText("00:00:00:00");
 });
@@ -167,7 +175,7 @@ test("the pipeline simulation runs only on screen and pauses", async ({ page }) 
     await expect(shown).toHaveText(initial!);
     await page.locator("#pipeline").scrollIntoViewIfNeeded();
     await expect(shown).not.toHaveText(initial!);
-    await page.getByRole("button", { name: "暫停模擬" }).click();
+    await page.getByRole("button", { name: "Pause simulation" }).click();
     const paused = await shown.textContent();
     // Longer than a frame of the slowed-down 24p.
     await page.waitForTimeout(600);
@@ -224,7 +232,7 @@ test("the pipeline simulation starts paused under reduced motion", async ({ page
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await page.locator("#pipeline").scrollIntoViewIfNeeded();
-    await expect(page.getByRole("button", { name: "播放模擬" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play simulation" })).toBeVisible();
     const shown = page.locator('[data-stat="shown"]');
     const initial = await shown.textContent();
     await page.waitForTimeout(600);
@@ -232,9 +240,56 @@ test("the pipeline simulation starts paused under reduced motion", async ({ page
 });
 
 test("404 page", async ({ page }) => {
-    const response = await page.goto("/no-such-page");
-    expect(response?.status()).toBe(404);
-    await expect(page.locator("h1").first()).toBeVisible();
+    for (const [path, title] of [
+        ["/no-such-page", "Page not found"],
+        ["/zh-TW/no-such-page", "找不到頁面"],
+    ] as const) {
+        const response = await page.goto(path);
+        expect(response?.status()).toBe(404);
+        await expect(page.locator("h1").first()).toHaveText(title);
+    }
+});
+
+test.describe("languages", () => {
+    test.describe("a browser in Chinese", () => {
+        test.use({ locale: "zh-TW" });
+
+        test("gets Chinese pages, and keeps the language it chooses", async ({ page, baseURL }) => {
+            const errors = collectErrors(page);
+            await page.goto("/benchmark?target=Size");
+            await expect(page).toHaveURL(`${baseURL}/zh-TW/benchmark?target=Size`);
+            await expect(page.locator("html")).toHaveAttribute("lang", "zh-Hant");
+            await expect(page.locator("#size-composition")).toHaveText("組成", { timeout: 15_000 });
+
+            // Client navigation and search stay in the language.
+            await page.getByRole("navigation", { name: "主要" }).getByRole("link", { name: "文件" }).click();
+            await expect(page).toHaveURL(`${baseURL}/zh-TW/docs`);
+            await page.getByRole("button", { name: /搜尋文件/ }).click();
+            await page.getByRole("combobox", { name: "搜尋文件" }).fill("IOSurface");
+            await page.getByRole("option").first().click({ timeout: 15_000 });
+            await expect(page).toHaveURL(new RegExp(`^${baseURL}/zh-TW/docs/.`));
+
+            // The choice wins over the browser's language from then on, and keeps the page.
+            await page.goto("/zh-TW/benchmark?target=Size");
+            await page.getByRole("link", { name: "English" }).click();
+            await expect(page).toHaveURL(`${baseURL}/benchmark?target=Size`);
+            await expect(page.locator("html")).toHaveAttribute("lang", "en");
+            await page.goto("/");
+            await expect(page).toHaveURL(`${baseURL}/`);
+            expect(errors).toEqual([]);
+        });
+    });
+
+    test("a browser in English gets English pages, and may open Chinese ones", async ({ page, baseURL }) => {
+        await page.goto("/");
+        await expect(page).toHaveURL(`${baseURL}/`);
+        await expect(page.locator("html")).toHaveAttribute("lang", "en");
+        await page.getByRole("link", { name: "繁體中文" }).click();
+        await expect(page).toHaveURL(`${baseURL}/zh-TW`);
+        await expect(page.locator("#progress")).toHaveText("未完待續。");
+        await page.goto("/");
+        await expect(page).toHaveURL(`${baseURL}/zh-TW`);
+    });
 });
 
 test.describe("HTTP", () => {

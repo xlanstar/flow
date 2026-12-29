@@ -1,4 +1,7 @@
 // The Size target as a report: what the app is made of, what changed, and every metric in a table.
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
 import type { Series, SeriesRun } from "./series";
 
 const totalMetric = "totalBytes";
@@ -14,10 +17,10 @@ export function sizeName(metric: string): string {
 
 export type ModuleGroup = "flow" | "c" | "system";
 
-export const moduleGroupLabels: Record<ModuleGroup, string> = {
-    flow: "Flow 模組",
-    c: "FFmpeg 與 C 函式庫",
-    system: "系統與 Swift runtime",
+export const moduleGroupLabels: Record<ModuleGroup, MessageDescriptor> = {
+    flow: msg`Flow modules`,
+    c: msg`FFmpeg and C libraries`,
+    system: msg`System and Swift runtime`,
 };
 
 /** Owner of a `modules.*` metric. */
@@ -33,7 +36,8 @@ const minShare = 0.01;
 
 export interface Segment {
     metric: string;
-    label: string;
+    /** A file or library name as it is, else a message. */
+    label: string | MessageDescriptor;
     value: number;
     /** What the rest holds: the items under `minShare`, then the bytes no metric names. */
     parts?: Segment[];
@@ -50,7 +54,7 @@ export function composition(latest: ReadonlyMap<string, number>): { total: numbe
     const segments: Segment[] = [];
     const executable = latest.get("executable.sliceBytes");
     if (executable !== undefined)
-        segments.push({ metric: "executable.sliceBytes", label: "主執行檔", value: executable });
+        segments.push({ metric: "executable.sliceBytes", label: msg`Main executable`, value: executable });
     for (const [metric, value] of latest) {
         if (/^(frameworks|metallibs|resources)\./.test(metric))
             segments.push({ metric, label: sizeName(metric), value });
@@ -59,9 +63,9 @@ export function composition(latest: ReadonlyMap<string, number>): { total: numbe
     const shown = segments.filter((s) => s.value >= total * minShare);
     const parts = segments.filter((s) => s.value < total * minShare);
     const unnamed = total - segments.reduce((sum, s) => sum + s.value, 0);
-    if (unnamed > 0) parts.push({ metric: totalMetric, label: "未分項", value: unnamed });
+    if (unnamed > 0) parts.push({ metric: totalMetric, label: msg`Not itemized`, value: unnamed });
     const rest = parts.reduce((sum, s) => sum + s.value, 0);
-    if (rest > 0) shown.push({ metric: totalMetric, label: "其他檔案", value: rest, parts });
+    if (rest > 0) shown.push({ metric: totalMetric, label: msg`Other files`, value: rest, parts });
     return { total, segments: shown };
 }
 

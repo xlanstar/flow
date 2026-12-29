@@ -16,7 +16,8 @@ export interface CompeteHeroBar {
 }
 
 export interface CompeteHeroCard {
-    label: string;
+    /** The first of a `competeKeyMetrics` entry. */
+    metric: string;
     /** The rival's p50 over Flow's, e.g. `4.6×`. */
     ratio: string;
     /** Always IINA, the closest in features. */
@@ -65,7 +66,7 @@ export function competeHero(
         );
         return [
             {
-                label: key.label,
+                metric: key.metrics[0]!,
                 ratio,
                 rival: rival.label,
                 better,

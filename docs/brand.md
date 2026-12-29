@@ -2,9 +2,9 @@
 
 > The mark, colors and app icon, and the script that draws them.
 
-`scripts/generate-brand.py` generates `brand/`, `Apps/FlowMac/AppIcon.icon`, and the website's `favicon.svg`, `apple-touch-icon.png` and `og.png`. To change geometry or colors, edit the script and run it again; never edit its output, by hand or in Icon Composer.
+`scripts/generate-brand.py` generates `brand/`, `Apps/FlowMac/AppIcon.icon`, and the website's `favicon.svg`, `apple-touch-icon.png`, `og.png` and `og-zh-TW.png`. To change geometry or colors, edit the script and run it again; never edit its output, by hand or in Icon Composer.
 
-It needs `brew install svgo librsvg`. The text in the preview images also needs the fonts Inter Display and Inter; the Chinese in `og.png` uses the system's PingFang TC.
+It needs `brew install svgo librsvg`. The text in the preview images also needs the fonts Inter Display and Inter; the Chinese in `og-zh-TW.png` uses the system's PingFang TC.
 
 ```sh
 scripts/generate-brand.py                 # write every output; SVGO optimizes the SVGs, except favicon.svg
@@ -30,4 +30,4 @@ uv run --with fonttools scripts/generate-brand.py --wordmark InterDisplay-SemiBo
 | SIGNAL | `#FF5A1F` | The only accent: the playhead |
 | TRACE | `#5FD4FF` | Annotations and construction lines, sparingly |
 
-`og.png` and the README header share one composition: 24 volume bars, one second at 24 fps. The first 20 are outlines; the last four and the playhead are the mark. No glows or gradients.
+The `og` images and the README header share one composition: 24 volume bars, one second at 24 fps. The first 20 are outlines; the last four and the playhead are the mark. No glows or gradients.

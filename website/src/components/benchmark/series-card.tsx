@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { useMemo } from "react";
 
 import { directionLabels, metricDirection } from "@/lib/benchmark/direction";
@@ -31,6 +32,7 @@ export function SeriesCard({
     id?: string;
     flags?: Flags;
 }) {
+    const { i18n } = useLingui();
     const points = useMemo<SeriesChartPoint[]>(
         () =>
             shown.map((index, x) => ({
@@ -55,7 +57,7 @@ export function SeriesCard({
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <h4 className="font-mono text-sm break-all">{series.metric}</h4>
                     <span className="text-muted-foreground text-xs">
-                        {directionLabels[metricDirection(series.metric)]}
+                        {i18n._(directionLabels[metricDirection(series.metric)])}
                     </span>
                 </div>
                 <div className="flex shrink-0 flex-col items-end">

@@ -14,7 +14,7 @@ A native macOS video player for Apple Silicon: a playback engine, a GPU image pr
 - `scripts/install.sh`: builds and installs with the release's Cask from the local tap `local/flow`
 - `scripts/sign.sh [--no-notarize]`: signs and packages the DMG and the flow-module zip
 - `scripts/release.sh <major|minor|patch>`: bumps the version and `CHANGELOG.md`, and tags. CI builds and publishes the pushed tag. Branch rules are in `.agents/skills/release/`
-- `bun --cwd website run dev|build|preview|test|e2e`: the website. `build` checks the links in `docs/`, the sidebar, and `Benchmarks/History/`; `test` also checks the links in `roadmap/` and the `docs/` anchors in code comments; `e2e` runs Playwright on the build. After changing `docs/` run `build` and `test`; after changing `roadmap/` run `test`
+- `bun --cwd website run dev|build|preview|test|extract|e2e`: the website. `build` checks the links in `docs/`, the sidebar, and `Benchmarks/History/`; `test` also checks the links in `roadmap/` and the `docs/` anchors in code comments; `extract` updates the message catalogs after a text of the site changes; `e2e` runs Playwright on the build. After changing `docs/` run `build` and `test`; after changing `roadmap/` run `test`
 
 ### Benchmark
 
@@ -65,7 +65,7 @@ scripts/bench.sh baseline          # on the gate machine: record its baseline an
 
 ### Documentation
 
-- Write docs, comments, and the changelog in English, and keep them short
+- Write docs, comments, and the changelog in English, and keep them short. Texts of the website are in English in the source and translated in `website/src/locales/` (`website/DESIGN.md` §11)
 - Record user-visible changes under `[Unreleased]` in `CHANGELOG.md`, in the same commit. The only sections are `Added`, `Improvement`, and `Fixed`
 - `docs/` holds usage, guides, and design of what is implemented, without status words such as "currently" or "to do". What isn't implemented goes in `roadmap/`, under the headings of the matching `docs/` file (an H2 of `roadmap/architecture.md` matches a section of `docs/architecture.md` or a file in `docs/architecture/`). `roadmap/` may link to `docs/`, never the reverse
 - When a feature is done, move its section from `roadmap/` to `docs/` in the same commit, rewritten as it works

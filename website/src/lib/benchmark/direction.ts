@@ -1,11 +1,13 @@
 // Which way a metric should move (docs/benchmark.md#metrics). Most metrics are costs, so new ones default to lower.
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 
 export type Direction = "lower" | "higher" | "none";
 
-export const directionLabels: Record<Direction, string> = {
-    lower: "越低越好",
-    higher: "越高越好",
-    none: "不分高低",
+export const directionLabels: Record<Direction, MessageDescriptor> = {
+    lower: msg`Lower is better`,
+    higher: msg`Higher is better`,
+    none: msg`Neither way is better`,
 };
 
 /** Checked in order; the first match wins. */

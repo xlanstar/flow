@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { CheckIcon, CopyIcon, FileTextIcon, PencilIcon } from "lucide-react";
 
 import { useCopy } from "@/components/copy-button";
@@ -17,7 +18,7 @@ export function PageActions({ markdownUrl, editUrl }: { markdownUrl: string; edi
         <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={() => copy(fetchText(markdownUrl))}>
                 {copied ? <CheckIcon /> : <CopyIcon />}
-                {copied ? "已複製" : "複製 Markdown"}
+                {copied ? <Trans>Copied</Trans> : <Trans>Copy Markdown</Trans>}
             </Button>
             <a
                 href={markdownUrl}
@@ -26,7 +27,7 @@ export function PageActions({ markdownUrl, editUrl }: { markdownUrl: string; edi
                 className={buttonVariants({ variant: "outline", size: "sm" })}
             >
                 <FileTextIcon />
-                開啟 .md
+                <Trans>Open .md</Trans>
             </a>
             {editUrl && (
                 <a
@@ -36,7 +37,7 @@ export function PageActions({ markdownUrl, editUrl }: { markdownUrl: string; edi
                     className={buttonVariants({ variant: "ghost", size: "sm" })}
                 >
                     <PencilIcon />
-                    在 GitHub 編輯
+                    <Trans>Edit on GitHub</Trans>
                 </a>
             )}
         </div>

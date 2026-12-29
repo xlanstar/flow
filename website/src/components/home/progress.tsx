@@ -1,3 +1,6 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { slug } from "github-slugger";
@@ -28,8 +31,10 @@ export function Progress({ groups }: { groups: RequirementGroup[] }) {
 
 /** Arrow keys move between bars, so a group is one tab stop instead of one per requirement. */
 function Group({ group, row }: { group: RequirementGroup; row: number }) {
+    const { t, i18n } = useLingui();
     const [active, setActive] = useState(0);
     const bars = useRef<(HTMLElement | null)[]>([]);
+    const { name } = group;
     const hash = slug(group.heading);
     const items = group.items.toSorted((a, b) => rank(a) - rank(b));
 
@@ -55,11 +60,13 @@ function Group({ group, row }: { group: RequirementGroup; row: number }) {
                 <span className="text-muted-foreground font-mono text-xs">{group.code}</span> {group.name}
             </span>
             <span className="text-muted-foreground font-mono text-xs tabular-nums sm:text-end">
-                <span className="sr-only">完成 </span>
+                <span className="sr-only">
+                    <Trans>Done</Trans>{" "}
+                </span>
                 {group.done}/{group.total}
             </span>
             <ul
-                aria-label={`${group.name}需求`}
+                aria-label={t`${name} requirements`}
                 className="col-span-2 flex min-w-0 flex-wrap gap-x-1.5 gap-y-2 sm:col-span-1 sm:gap-x-2"
             >
                 {items.map((item, i) => (
@@ -72,7 +79,7 @@ function Group({ group, row }: { group: RequirementGroup; row: number }) {
                                 tabIndex={i === active ? 0 : -1}
                                 onFocus={() => setActive(i)}
                                 onKeyDown={onKeyDown}
-                                aria-label={`${[item.id, plain(item.text)].filter(Boolean).join(" ")}：${status(item)}`}
+                                aria-label={`${[item.id, plain(item.text)].filter(Boolean).join(" ")}: ${i18n._(status(item))}`}
                                 className={cn(
                                     // The hit area fills the gaps, so the pointer never falls between bars.
                                     "relative h-6 w-2.5 rounded-full transition-colors before:absolute before:inset-y-0 before:-inset-x-[3px] sm:h-7 sm:w-3 sm:before:-inset-x-1 motion-reduce:transition-none",
@@ -87,7 +94,7 @@ function Group({ group, row }: { group: RequirementGroup; row: number }) {
                             <TooltipPopup className="max-w-64 flex-col items-start gap-0.5 py-1.5">
                                 <span className="text-muted-foreground flex gap-2 font-mono">
                                     {item.id && <span>{item.id}</span>}
-                                    <span className={cn(item.done && "text-foreground")}>{status(item)}</span>
+                                    <span className={cn(item.done && "text-foreground")}>{i18n._(status(item))}</span>
                                 </span>
                                 <span>
                                     <Inline text={item.text} />
@@ -106,9 +113,9 @@ function rank(item: Requirement): number {
     return item.unplanned ? 2 : 1;
 }
 
-function status(item: Requirement): string {
-    if (item.done) return "已完成";
-    return item.unplanned ? "待規劃" : "未完成";
+function status(item: Requirement): MessageDescriptor {
+    if (item.done) return msg`Done`;
+    return item.unplanned ? msg`Not planned yet` : msg`Not done`;
 }
 
 function plain(text: string): string {

@@ -1,3 +1,6 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import type { TOCItemType } from "fumadocs-core/toc";
 import { ChevronRightIcon } from "lucide-react";
@@ -21,7 +24,7 @@ import {
     sizeEvents,
     sizeName,
 } from "@/lib/benchmark/size";
-import { mediumDateTime } from "@/lib/date";
+import { dateFormats } from "@/lib/date";
 import { repoUrl } from "@/lib/site";
 
 import { ChangeIndicator } from "./change-indicator";
@@ -94,18 +97,25 @@ function formatShare(share: number): string {
     return share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
 }
 
+function LabelText({ label }: { label: Segment["label"] }) {
+    const { i18n } = useLingui();
+    return typeof label === "string" ? label : i18n._(label);
+}
+
 /** The rest's label; hovering or focusing it lists what the rest holds. */
 function RestLabel({ segment }: { segment: Segment }) {
     return (
         <Tooltip>
             <TooltipTrigger className="focus-visible:ring-ring min-w-0 flex-1 truncate rounded-sm text-start font-mono underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-2">
-                {segment.label}
+                <LabelText label={segment.label} />
             </TooltipTrigger>
             <TooltipPopup>
                 <ul className="flex flex-col gap-0.5 py-0.5">
                     {segment.parts!.map((part) => (
-                        <li key={part.label} className="flex justify-between gap-4">
-                            <span className="font-mono">{part.label}</span>
+                        <li key={part.metric} className="flex justify-between gap-4">
+                            <span className="font-mono">
+                                <LabelText label={part.label} />
+                            </span>
                             <span className="tabular-nums">{formatValue("totalBytes", part.value)}</span>
                         </li>
                     ))}
@@ -130,7 +140,7 @@ function Composition({
         <section aria-labelledby="size-composition" className="bg-card flex flex-col gap-4 rounded-2xl border p-4">
             <div className="flex items-start justify-between gap-3">
                 <h3 id="size-composition" className="text-sm font-medium">
-                    組成
+                    <Trans>Composition</Trans>
                 </h3>
                 <div className="flex flex-col items-end">
                     <span className="text-2xl font-semibold tracking-tight tabular-nums">
@@ -147,7 +157,7 @@ function Composition({
             <div aria-hidden="true" className="bg-muted flex h-3 gap-px overflow-hidden rounded-full">
                 {segments.map((segment) => (
                     <span
-                        key={segment.label}
+                        key={segment.metric}
                         className={segment.className}
                         style={{ width: `${(segment.value / current.total) * 100}%` }}
                     />
@@ -156,13 +166,13 @@ function Composition({
             {/* One column while the card shares the row with the TOC and Events, so names fit. */}
             <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
                 {segments.map((segment) => (
-                    <li key={segment.label} className="flex items-center gap-2">
+                    <li key={segment.metric} className="flex items-center gap-2">
                         <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-sm", segment.className)} />
                         {segment.parts ? (
                             <RestLabel segment={segment} />
                         ) : (
                             <span className="min-w-0 flex-1 truncate font-mono" title={segment.metric}>
-                                {segment.label}
+                                <LabelText label={segment.label} />
                             </span>
                         )}
                         <span className="tabular-nums">{formatValue("totalBytes", segment.value)}</span>
@@ -194,21 +204,29 @@ function EventHeading({ commit, children, className, ...props }: ComponentProps<
 }
 
 function EventItem({ event }: { event: SizeEvent }) {
+    const { i18n } = useLingui();
+    const commit = event.run.commit.slice(0, 7);
     return (
         <AccordionItem value={`${event.run.commit}-${event.run.date}`}>
             <AccordionTrigger header={<EventHeading commit={event.run.commit} />} className="py-3 font-normal">
                 <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                    <span className="sr-only">{event.run.commit.slice(0, 7)} 的變化</span>
+                    <span className="sr-only">
+                        <Trans>Changes of {commit}</Trans>
+                    </span>
                     <time dateTime={event.run.date} className="text-muted-foreground text-xs tabular-nums">
-                        {mediumDateTime.format(new Date(event.run.date))}
+                        {dateFormats(i18n.locale).mediumDateTime.format(new Date(event.run.date))}
                     </time>
                     {event.run.dirty && <span className="rounded border px-1 text-[10px]">dirty</span>}
                     <span className="ms-auto flex items-baseline gap-3">
                         {event.changes.length > 0 && (
-                            <span className="text-muted-foreground text-xs">{event.changes.length} 項變化</span>
+                            <span className="text-muted-foreground text-xs">
+                                <Plural value={event.changes.length} one="# change" other="# changes" />
+                            </span>
                         )}
                         <span>
-                            <span className="sr-only">總大小 </span>
+                            <span className="sr-only">
+                                <Trans>Total size</Trans>{" "}
+                            </span>
                             <Delta metric="totalBytes" from={0} to={event.total} />
                         </span>
                     </span>
@@ -237,10 +255,12 @@ function Events({ events }: { events: readonly SizeEvent[] }) {
     return (
         <section aria-labelledby="size-events" className="bg-card flex flex-col gap-1 rounded-2xl border p-4">
             <h3 id="size-events" className="text-sm font-medium">
-                最近變化
+                <Trans>Recent changes</Trans>
             </h3>
             {events.length === 0 ? (
-                <p className="text-muted-foreground text-sm">顯示的紀錄之間沒有變化。</p>
+                <p className="text-muted-foreground text-sm">
+                    <Trans>Nothing changed between the shown records.</Trans>
+                </p>
             ) : (
                 <Accordion multiple>
                     {events.map((event) => (
@@ -254,7 +274,11 @@ function Events({ events }: { events: readonly SizeEvent[] }) {
 
 type SortKey = "value" | "previous" | "first";
 
-const sortLabels: Record<SortKey, string> = { value: "大小", previous: "相對前次", first: "相對最早" };
+const sortLabels: Record<SortKey, MessageDescriptor> = {
+    value: msg`Size`,
+    previous: msg`From previous`,
+    first: msg`From first`,
+};
 
 interface Row {
     series: Series;
@@ -290,6 +314,7 @@ function SizeTable({
     shown: number[];
     changes: Parameters<typeof SeriesCard>[0]["changes"];
 }) {
+    const { i18n } = useLingui();
     const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
     const toggle = (metric: string) =>
         setOpen((prev) => {
@@ -306,7 +331,10 @@ function SizeTable({
                 {title}
                 <span className="bg-muted ms-2 rounded-full px-1.5 text-xs tabular-nums">
                     {rows.length}
-                    <span className="sr-only"> 個序列</span>
+                    <span className="sr-only">
+                        {" "}
+                        <Trans>series</Trans>
+                    </span>
                 </span>
             </h3>
             <Table variant="card" className="min-w-2xl table-fixed">
@@ -319,13 +347,17 @@ function SizeTable({
                 </colgroup>
                 <TableHeader>
                     <TableRow>
-                        <TableHead>名稱</TableHead>
+                        <TableHead>
+                            <Trans>Name</Trans>
+                        </TableHead>
                         {(["value", "previous", "first"] as const).map((key) => (
                             <SortableHead key={key} sort={sort} sortKey={key} onSort={onSort} className="text-end">
-                                {sortLabels[key]}
+                                {i18n._(sortLabels[key])}
                             </SortableHead>
                         ))}
-                        <TableHead className="text-end">趨勢</TableHead>
+                        <TableHead className="text-end">
+                            <Trans>Trend</Trans>
+                        </TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -390,6 +422,7 @@ function SizeTable({
 
 /** Size as a report: the bundle's composition, recent changes, then every metric in sortable tables. */
 export function SizeReport({ file, ...filters }: { file: SeriesFile } & TrendFilters) {
+    const { t, i18n } = useLingui();
     const { shown, changes, dirty, threshold, series } = useTrendSeries(file, filters);
     const [sort, setSort] = useState<Sort<SortKey>>({ key: "value", direction: "descending" });
 
@@ -409,21 +442,22 @@ export function SizeReport({ file, ...filters }: { file: SeriesFile } & TrendFil
             return { series: s, values, first: present[0], previous: present.at(-2), latest: present.at(-1) };
         };
         return groupByCategory(series, (s) => s.metric).flatMap(([category, list]) => {
-            if (category.id !== "modules") return [{ id: category.id, title: category.label, rows: list.map(row) }];
+            if (category.id !== "modules")
+                return [{ id: category.id, title: i18n._(category.label), rows: list.map(row) }];
             return (Object.keys(moduleGroupLabels) as ModuleGroup[]).flatMap((group) => {
                 const members = list.filter((s) => moduleGroup(s.metric) === group);
                 return members.length > 0
                     ? [
                           {
                               id: `modules-${group}`,
-                              title: `${category.label}：${moduleGroupLabels[group]}`,
+                              title: `${i18n._(category.label)}: ${i18n._(moduleGroupLabels[group])}`,
                               rows: members.map(row),
                           },
                       ]
                     : [];
             });
         });
-    }, [series, shown]);
+    }, [series, shown, i18n]);
 
     const toc = useMemo<TOCItemType[]>(
         () =>
@@ -437,7 +471,10 @@ export function SizeReport({ file, ...filters }: { file: SeriesFile } & TrendFil
                         </span>
                         <span className="tabular-nums">
                             {table.rows.length}
-                            <span className="sr-only"> 個序列</span>
+                            <span className="sr-only">
+                                {" "}
+                                <Trans>series</Trans>
+                            </span>
                         </span>
                     </span>
                 ),
@@ -451,7 +488,7 @@ export function SizeReport({ file, ...filters }: { file: SeriesFile } & TrendFil
             <div className="xl:grid xl:grid-cols-[13rem_minmax(0,1fr)] xl:gap-10">
                 {/* Below the filter bar, which is sticky from md. */}
                 <div className="sticky top-[calc(3.5rem+var(--filter-bar-height,0px)+1.5rem)] flex max-h-[calc(100svh-3.5rem-var(--filter-bar-height,0px)-3rem)] self-start max-xl:hidden">
-                    <Toc toc={toc} title="分類" className="min-w-0 flex-1" />
+                    <Toc toc={toc} title={t`Categories`} className="min-w-0 flex-1" />
                 </div>
                 <div className="flex min-w-0 flex-col gap-10">
                     <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -469,7 +506,7 @@ export function SizeReport({ file, ...filters }: { file: SeriesFile } & TrendFil
                                     dirty={dirty}
                                     environment={changes.length > 0}
                                 />
-                                <TocCollapsible toc={toc} title="分類" />
+                                <TocCollapsible toc={toc} title={t`Categories`} />
                             </div>
                             {tables.map((table) => (
                                 <SizeTable

@@ -1,0 +1,862 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-29 12:47+0800\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: en\n"
+
+#: src/components/home/pipeline.tsx
+msgid "(planned)"
+msgstr "(planned)"
+
+#: src/components/home/compete-chart.tsx
+msgid "(reference)"
+msgstr "(reference)"
+
+#. placeholder {0}: event.changes.length
+#: src/components/benchmark/size-report.tsx
+msgid "{0, plural, one {# change} other {# changes}}"
+msgstr "{0, plural, one {# change} other {# changes}}"
+
+#. placeholder {0}: machine.runs
+#: src/components/benchmark/benchmark-header.tsx
+msgid "{0, plural, one {# record} other {# records}}"
+msgstr "{0, plural, one {# record} other {# records}}"
+
+#. placeholder {0}: thread.name
+#. placeholder {1}: initial.stats[thread.id]
+#: src/components/home/pipeline.tsx
+msgid "{0} wakes <0>{1}</0>"
+msgstr "{0} wakes <0>{1}</0>"
+
+#: src/components/benchmark/series-by-test.tsx
+msgid "{attention, plural, one {# needs attention} other {# need attention}}"
+msgstr "{attention, plural, one {# needs attention} other {# need attention}}"
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "{change} from the median of the last {regressionWindow}"
+msgstr "{change} from the median of the last {regressionWindow}"
+
+#: src/routes/index.tsx
+msgid "{done} of {total} requirements are done. Each bar is one requirement."
+msgstr "{done} of {total} requirements are done. Each bar is one requirement."
+
+#: src/components/home/signal-path.tsx
+msgid "{frames} frames · 1 s"
+msgstr "{frames} frames · 1 s"
+
+#: src/components/home/progress.tsx
+msgid "{name} requirements"
+msgstr "{name} requirements"
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "{restCount} more"
+msgstr "{restCount} more"
+
+#: src/routes/index.tsx
+msgid "{tagline}: zero-copy, Metal 4, and an extensible image processing pipeline."
+msgstr "{tagline}: zero-copy, Metal 4, and an extensible image processing pipeline."
+
+#: src/lib/benchmark/highlights.ts
+msgid "1080p H.264 24p CPU"
+msgstr "1080p H.264 24p CPU"
+
+#: src/lib/benchmark/highlights.ts
+msgid "4K cold launch to first frame"
+msgstr "4K cold launch to first frame"
+
+#: src/lib/benchmark/highlights.ts
+msgid "4K HEVC 10-bit 60p CPU"
+msgstr "4K HEVC 10-bit 60p CPU"
+
+#: src/lib/benchmark/highlights.ts
+msgid "4K HEVC 10-bit 60p memory"
+msgstr "4K HEVC 10-bit 60p memory"
+
+#: src/lib/benchmark/highlights.ts
+msgid "App size"
+msgstr "App size"
+
+#: src/routes/index.tsx
+msgid "Architecture"
+msgstr "Architecture"
+
+#: src/components/site/site-links.ts
+msgid "Benchmark"
+msgstr "Benchmark"
+
+#: src/components/benchmark/change-indicator.tsx
+msgid "better"
+msgstr "better"
+
+#: src/components/home/pipeline.tsx
+msgid "Bitrate"
+msgstr "Bitrate"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Categories"
+msgstr "Categories"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Changes of {commit}"
+msgstr "Changes of {commit}"
+
+#: src/components/mdx/chart/index.tsx
+msgid "Chart"
+msgstr "Chart"
+
+#: src/components/benchmark/series-table.tsx
+msgid "Charts of {test}"
+msgstr "Charts of {test}"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Click to pin, then open the commit"
+msgstr "Click to pin, then open the commit"
+
+#: src/components/docs/search-popup.tsx
+msgid "Close"
+msgstr "Close"
+
+#: src/components/site/header.tsx
+msgid "Close menu"
+msgstr "Close menu"
+
+#: src/routes/index.tsx
+msgid "Commands and Properties"
+msgstr "Commands and Properties"
+
+#: src/components/benchmark/benchmark-header.tsx
+msgid "Comparison with other players"
+msgstr "Comparison with other players"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Composition"
+msgstr "Composition"
+
+#: src/components/copy-button.tsx
+#: src/components/docs/page-actions.tsx
+msgid "Copied"
+msgstr "Copied"
+
+#: src/components/copy-button.tsx
+msgid "Copy"
+msgstr "Copy"
+
+#: src/components/mdx/code-block.tsx
+msgid "Copy code"
+msgstr "Copy code"
+
+#: src/routes/index.tsx
+msgid "Copy command"
+msgstr "Copy command"
+
+#: src/components/docs/page-actions.tsx
+msgid "Copy Markdown"
+msgstr "Copy Markdown"
+
+#: src/components/benchmark/trend-section.tsx
+msgid "Could not load the data:"
+msgstr "Could not load the data:"
+
+#: src/lib/benchmark/category.ts
+msgid "Counters"
+msgstr "Counters"
+
+#: src/components/home/compete-chart.tsx
+#: src/lib/benchmark/category.ts
+msgid "CPU"
+msgstr "CPU"
+
+#: src/components/home/compete-chart.tsx
+msgid "CPU power"
+msgstr "CPU power"
+
+#: src/components/site/theme.tsx
+msgid "Dark"
+msgstr "Dark"
+
+#: src/routes/index.tsx
+msgid "Data flow"
+msgstr "Data flow"
+
+#: src/components/home/pipeline.tsx
+msgid "Decode time"
+msgstr "Decode time"
+
+#: src/components/home/pipeline.tsx
+msgid "Decode time (I/P/B, dark to light)"
+msgstr "Decode time (I/P/B, dark to light)"
+
+#: src/components/home/pipeline.tsx
+msgid "Decoding"
+msgstr "Decoding"
+
+#: src/components/home/pipeline.tsx
+msgid "Deinterlace"
+msgstr "Deinterlace"
+
+#: src/components/home/pipeline.tsx
+msgid "Denoise"
+msgstr "Denoise"
+
+#: src/components/modules/modules-page.tsx
+msgid "Develop and submit modules"
+msgstr "Develop and submit modules"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Dirty record"
+msgstr "Dirty record"
+
+#: src/components/benchmark/trend-filter-bar.tsx
+msgid "Dirty records"
+msgstr "Dirty records"
+
+#: src/components/docs/sidebar.tsx
+#: src/components/site/not-found.tsx
+#: src/components/site/site-links.ts
+msgid "Docs"
+msgstr "Docs"
+
+#: src/components/home/progress.tsx
+msgid "Done"
+msgstr "Done"
+
+#: src/components/mdx/elements.tsx
+msgid "Done:"
+msgstr "Done:"
+
+#: src/components/modules/modules-page.tsx
+msgid "Download .flowmodule"
+msgstr "Download .flowmodule"
+
+#: src/routes/index.tsx
+msgid "Download Flow {version}"
+msgstr "Download Flow {version}"
+
+#: src/components/docs/page-actions.tsx
+msgid "Edit on GitHub"
+msgstr "Edit on GitHub"
+
+#: src/components/benchmark/benchmark-header.tsx
+msgid "Environment"
+msgstr "Environment"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Environment change"
+msgstr "Environment change"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Environment change:"
+msgstr "Environment change:"
+
+#: src/routes/index.tsx
+msgid "Every stage has signposts and counters, and performance decisions follow benchmark data."
+msgstr "Every stage has signposts and counters, and performance decisions follow benchmark data."
+
+#: src/lib/benchmark/category.ts
+msgid "Executable"
+msgstr "Executable"
+
+#: src/lib/benchmark/size.ts
+msgid "FFmpeg and C libraries"
+msgstr "FFmpeg and C libraries"
+
+#: src/components/benchmark/trend-filter-bar.tsx
+msgid "Filter by test or metric"
+msgstr "Filter by test or metric"
+
+#: src/components/site/header.tsx
+msgid "Flow home"
+msgstr "Flow home"
+
+#: src/lib/benchmark/size.ts
+msgid "Flow modules"
+msgstr "Flow modules"
+
+#: src/components/modules/modules-page.tsx
+msgid "Flow modules by the community, listed after a pull request review and pinned to a version and its SHA-256. Install them in Flow (Settings › Modules), or download the <0>.flowmodule</0> and open it with Flow. Modules run in Flow's process with its permissions, so install only those you trust."
+msgstr "Flow modules by the community, listed after a pull request review and pinned to a version and its SHA-256. Install them in Flow (Settings › Modules), or download the <0>.flowmodule</0> and open it with Flow. Modules run in Flow's process with its permissions, so install only those you trust."
+
+#: src/routes/modules.tsx
+msgid "Flow modules by the community: decoders, sources, image processing nodes, and more, each pinned to a version and its SHA-256."
+msgstr "Flow modules by the community: decoders, sources, image processing nodes, and more, each pinned to a version and its SHA-256."
+
+#: src/routes/benchmark/index.tsx
+msgid "Flow's benchmark history on each machine: CPU, memory, time to first frame, and binary size."
+msgstr "Flow's benchmark history on each machine: CPU, memory, time to first frame, and binary size."
+
+#: src/components/site/footer.tsx
+msgid "Footer"
+msgstr "Footer"
+
+#: src/routes/index.tsx
+msgid "Frame Graph"
+msgstr "Frame Graph"
+
+#: src/components/home/pipeline.tsx
+msgid "FrameQueue · water marks {frameHighWater}/{frameLowWater}"
+msgstr "FrameQueue · water marks {frameHighWater}/{frameLowWater}"
+
+#: src/components/home/pipeline.tsx
+msgid "FrameQueue depth"
+msgstr "FrameQueue depth"
+
+#: src/lib/benchmark/category.ts
+msgid "Frames"
+msgstr "Frames"
+
+#. placeholder {0}: initial.stats.shown
+#. placeholder {1}: initial.stats.dropped
+#: src/components/home/pipeline.tsx
+msgid "Frames shown <0>{0}</0> · dropped <1>{1}</1>"
+msgstr "Frames shown <0>{0}</0> · dropped <1>{1}</1>"
+
+#: src/lib/benchmark/category.ts
+msgid "Frameworks and resources"
+msgstr "Frameworks and resources"
+
+#: src/routes/index.tsx
+msgid "From decoder output to display, frames stay in IOSurface, CVPixelBuffer, and MTLTexture. The CPU moves no pixels."
+msgstr "From decoder output to display, frames stay in IOSurface, CVPixelBuffer, and MTLTexture. The CPU moves no pixels."
+
+#: src/routes/index.tsx
+msgid "From decoding to the screen, the CPU touches no pixel. Solid is implemented, outline is planned, and the numbers refer to the principles below."
+msgstr "From decoding to the screen, the CPU touches no pixel. Solid is implemented, outline is planned, and the numbers refer to the principles below."
+
+#: src/components/benchmark/size-report.tsx
+msgid "From first"
+msgstr "From first"
+
+#: src/components/benchmark/size-report.tsx
+msgid "From previous"
+msgstr "From previous"
+
+#: src/components/benchmark/change-indicator.tsx
+msgid "From the run before. {direction}"
+msgstr "From the run before. {direction}"
+
+#: src/routes/index.tsx
+msgid "Full comparison"
+msgstr "Full comparison"
+
+#: src/components/site/not-found.tsx
+msgid "Go to home page"
+msgstr "Go to home page"
+
+#: src/routes/index.tsx
+msgid "Goes with the flow."
+msgstr "Goes with the flow."
+
+#: src/components/home/pipeline.tsx
+#: src/lib/benchmark/category.ts
+msgid "GPU"
+msgstr "GPU"
+
+#: src/components/home/compete-chart.tsx
+msgid "GPU (including WindowServer)"
+msgstr "GPU (including WindowServer)"
+
+#: src/lib/benchmark/direction.ts
+msgid "Higher is better"
+msgstr "Higher is better"
+
+#: src/routes/index.tsx
+msgid "Image processing is a Frame Graph and a Display Graph. The built-in steps fuse into a single pass; modules and shaders add nodes you can reorder."
+msgstr "Image processing is a Frame Graph and a Display Graph. The built-in steps fuse into a single pass; modules and shaders add nodes you can reorder."
+
+#: src/routes/index.tsx
+msgid "Interfaces apart from implementations"
+msgstr "Interfaces apart from implementations"
+
+#: src/components/home/pipeline.tsx
+msgid "Interpolate"
+msgstr "Interpolate"
+
+#: src/components/benchmark/highlight-cards.tsx
+msgid "Key metrics"
+msgstr "Key metrics"
+
+#: src/components/benchmark/benchmark-header.tsx
+msgid "Latest {date}"
+msgstr "Latest {date}"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Legend"
+msgstr "Legend"
+
+#. placeholder {0}: card.rival
+#: src/components/home/compete-chart.tsx
+msgid "less than {0}"
+msgstr "less than {0}"
+
+#: src/components/modules/modules-page.tsx
+#: src/components/site/footer.tsx
+msgid "License"
+msgstr "License"
+
+#: src/components/site/theme.tsx
+msgid "Light"
+msgstr "Light"
+
+#: src/components/mdx/heading.tsx
+msgid "Link to this section"
+msgstr "Link to this section"
+
+#: src/components/benchmark/trend-section.tsx
+msgid "Loading…"
+msgstr "Loading…"
+
+#: src/routes/index.tsx
+msgid "Low-overhead submission with MTL4CommandQueue and argument tables, after hardware decoding in VideoToolbox. Software decoders take what the hardware cannot."
+msgstr "Low-overhead submission with MTL4CommandQueue and argument tables, after hardware decoding in VideoToolbox. Software decoders take what the hardware cannot."
+
+#: src/lib/benchmark/direction.ts
+msgid "Lower is better"
+msgstr "Lower is better"
+
+#: src/components/benchmark/benchmark-header.tsx
+msgid "Machine"
+msgstr "Machine"
+
+#: src/components/site/header.tsx
+msgid "Main"
+msgstr "Main"
+
+#: src/lib/benchmark/size.ts
+msgid "Main executable"
+msgstr "Main executable"
+
+#: src/routes/index.tsx
+msgid "Measurable"
+msgstr "Measurable"
+
+#: src/routes/index.tsx
+msgid "Measured"
+msgstr "Measured"
+
+#: src/lib/benchmark/category.ts
+msgid "Measurement conditions"
+msgstr "Measurement conditions"
+
+#: src/components/home/compete-chart.tsx
+#: src/lib/benchmark/category.ts
+msgid "Memory"
+msgstr "Memory"
+
+#: src/components/site/header.tsx
+msgid "Menu"
+msgstr "Menu"
+
+#: src/routes/index.tsx
+msgid "Metal 4"
+msgstr "Metal 4"
+
+#: src/components/benchmark/benchmark-header.tsx
+msgid "Method and metrics"
+msgstr "Method and metrics"
+
+#: src/lib/benchmark/category.ts
+msgid "Module reselection"
+msgstr "Module reselection"
+
+#: src/lib/benchmark/category.ts
+msgid "Module symbols"
+msgstr "Module symbols"
+
+#: src/components/site/site-links.ts
+msgid "Modules"
+msgstr "Modules"
+
+#: src/components/modules/modules-page.tsx
+msgid "Modules added to community/modules.json by pull request appear here."
+msgstr "Modules added to community/modules.json by pull request appear here."
+
+#. placeholder {0}: card.rival
+#: src/components/home/compete-chart.tsx
+msgid "more than {0}"
+msgstr "more than {0}"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Name"
+msgstr "Name"
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "Needs attention"
+msgstr "Needs attention"
+
+#: src/lib/benchmark/direction.ts
+msgid "Neither way is better"
+msgstr "Neither way is better"
+
+#: src/routes/docs/$.tsx
+msgid "Next"
+msgstr "Next"
+
+#: src/components/modules/modules-page.tsx
+msgid "No modules yet"
+msgstr "No modules yet"
+
+#: src/components/benchmark/benchmark-page.tsx
+msgid "No records yet"
+msgstr "No records yet"
+
+#: src/components/docs/search-popup.tsx
+msgid "No results"
+msgstr "No results"
+
+#: src/components/benchmark/series-by-test.tsx
+msgid "No series matches."
+msgstr "No series matches."
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "No series needs attention."
+msgstr "No series needs attention."
+
+#: src/components/home/progress.tsx
+msgid "Not done"
+msgstr "Not done"
+
+#: src/components/mdx/elements.tsx
+msgid "Not done:"
+msgstr "Not done:"
+
+#: src/lib/benchmark/size.ts
+msgid "Not itemized"
+msgstr "Not itemized"
+
+#: src/components/home/progress.tsx
+msgid "Not planned yet"
+msgstr "Not planned yet"
+
+#: src/routes/index.tsx
+msgid "Not released yet"
+msgstr "Not released yet"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Nothing changed between the shown records."
+msgstr "Nothing changed between the shown records."
+
+#: src/components/home/pipeline.tsx
+msgid "On screen"
+msgstr "On screen"
+
+#: src/components/docs/toc.tsx
+msgid "On this page"
+msgstr "On this page"
+
+#: src/components/docs/search-popup.tsx
+msgid "Open"
+msgstr "Open"
+
+#: src/components/docs/page-actions.tsx
+msgid "Open .md"
+msgstr "Open .md"
+
+#: src/lib/benchmark/category.ts
+msgid "Other"
+msgstr "Other"
+
+#: src/lib/benchmark/size.ts
+msgid "Other files"
+msgstr "Other files"
+
+#: src/components/docs/sidebar.tsx
+msgid "Overview"
+msgstr "Overview"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "p50 of {metric} over time"
+msgstr "p50 of {metric} over time"
+
+#: src/components/benchmark/flag-marker.tsx
+msgid "p90 {p90} is over the threshold {threshold}"
+msgstr "p90 {p90} is over the threshold {threshold}"
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "p90 over threshold"
+msgstr "p90 over threshold"
+
+#: src/components/benchmark/highlight-cards.tsx
+#: src/components/benchmark/series-chart.tsx
+msgid "p90 threshold"
+msgstr "p90 threshold"
+
+#: src/lib/benchmark/category.ts
+msgid "package-benchmark"
+msgstr "package-benchmark"
+
+#. placeholder {0}: initial.stats.packetBytes
+#: src/components/home/pipeline.tsx
+msgid "Packets through the CPU <0>{0}</0>"
+msgstr "Packets through the CPU <0>{0}</0>"
+
+#: src/components/site/not-found.tsx
+#: src/routes/404.tsx
+msgid "Page not found"
+msgstr "Page not found"
+
+#: src/components/docs/sidebar.tsx
+msgid "Pages under {name}"
+msgstr "Pages under {name}"
+
+#: src/components/home/signal-path.tsx
+msgid "Pause animation"
+msgstr "Pause animation"
+
+#: src/components/home/pipeline.tsx
+msgid "Pause simulation"
+msgstr "Pause simulation"
+
+#: src/components/home/pipeline.tsx
+msgid "Pixels copied 0 B"
+msgstr "Pixels copied 0 B"
+
+#. placeholder {0}: initial.stats.pixelBytes
+#: src/components/home/pipeline.tsx
+msgid "Pixels kept in IOSurfaces <0>{0}</0>"
+msgstr "Pixels kept in IOSurfaces <0>{0}</0>"
+
+#: src/components/home/signal-path.tsx
+msgid "Play animation"
+msgstr "Play animation"
+
+#: src/components/home/pipeline.tsx
+msgid "Play simulation"
+msgstr "Play simulation"
+
+#: src/components/home/compete-chart.tsx
+msgid "Playing the same {clip} video as {players}"
+msgstr "Playing the same {clip} video as {players}"
+
+#: src/routes/index.tsx
+msgid "Playing the same {clip} video as {rivals}."
+msgstr "Playing the same {clip} video as {rivals}."
+
+#: src/routes/index.tsx
+msgid "Playing the same {clip} video as {rivals}. {references} does far less and is only a reference."
+msgstr "Playing the same {clip} video as {rivals}. {references} does far less and is only a reference."
+
+#: src/lib/benchmark/category.ts
+msgid "Power and wakeups"
+msgstr "Power and wakeups"
+
+#: src/components/home/pipeline.tsx
+msgid "Present latency"
+msgstr "Present latency"
+
+#: src/routes/docs/$.tsx
+msgid "Previous"
+msgstr "Previous"
+
+#: src/routes/docs/$.tsx
+msgid "Previous and next page"
+msgstr "Previous and next page"
+
+#: src/components/benchmark/highlight-cards.tsx
+msgid "Previous run"
+msgstr "Previous run"
+
+#: src/routes/index.tsx
+msgid "Progress"
+msgstr "Progress"
+
+#: src/routes/index.tsx
+msgid "Read the docs"
+msgstr "Read the docs"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Recent changes"
+msgstr "Recent changes"
+
+#: src/routes/index.tsx
+msgid "Requirements"
+msgstr "Requirements"
+
+#: src/routes/index.tsx
+msgid "Requires macOS 26 · Apple Silicon"
+msgstr "Requires macOS 26 · Apple Silicon"
+
+#: src/components/benchmark/benchmark-page.tsx
+msgid "Results in Benchmarks/History/, recorded by scripts/bench.sh baseline, appear here."
+msgstr "Results in Benchmarks/History/, recorded by scripts/bench.sh baseline, appear here."
+
+#: src/routes/index.tsx
+msgid "Runs light."
+msgstr "Runs light."
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Samples"
+msgstr "Samples"
+
+#: src/components/home/pipeline.tsx
+msgid "scale {fullScale}, frame {frameTime}"
+msgstr "scale {fullScale}, frame {frameTime}"
+
+#: src/components/docs/search-popup.tsx
+#: src/components/docs/search.tsx
+msgid "Search docs"
+msgstr "Search docs"
+
+#: src/components/docs/search.tsx
+msgid "Search docs (⌘K)"
+msgstr "Search docs (⌘K)"
+
+#: src/components/docs/search-popup.tsx
+msgid "Search docs…"
+msgstr "Search docs…"
+
+#: src/components/docs/search-popup.tsx
+msgid "Searching…"
+msgstr "Searching…"
+
+#: src/routes/index.tsx
+msgid "See the benchmarks"
+msgstr "See the benchmarks"
+
+#: src/lib/benchmark/category.ts
+msgid "Seeking"
+msgstr "Seeking"
+
+#: src/components/docs/search-popup.tsx
+msgid "Select"
+msgstr "Select"
+
+#: src/components/benchmark/regression-summary.tsx
+#: src/components/benchmark/series-by-test.tsx
+#: src/components/benchmark/size-report.tsx
+msgid "series"
+msgstr "series"
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "Series whose p90 is over the threshold, or whose latest run is worse than each of the last {regressionWindow} and at least 1% from their median."
+msgstr "Series whose p90 is over the threshold, or whose latest run is worse than each of the last {regressionWindow} and at least 1% from their median."
+
+#: src/components/benchmark/trend-filter-bar.tsx
+msgid "Show"
+msgstr "Show"
+
+#: src/components/home/pipeline.tsx
+msgid "Simulation: 1080p 23.976p H.264 on a {refresh} Hz display, slowed down {slowdown} times. The timings were measured on an M4 Max; the queue limits come from EngineConfiguration."
+msgstr "Simulation: 1080p 23.976p H.264 on a {refresh} Hz display, slowed down {slowdown} times. The timings were measured on an M4 Max; the queue limits come from EngineConfiguration."
+
+#: src/components/benchmark/size-report.tsx
+msgid "Size"
+msgstr "Size"
+
+#: src/routes/__root.tsx
+msgid "Skip to content"
+msgstr "Skip to content"
+
+#: src/lib/benchmark/category.ts
+msgid "Startup"
+msgstr "Startup"
+
+#: src/components/home/pipeline.tsx
+msgid "Super resolution"
+msgstr "Super resolution"
+
+#: src/components/site/theme.tsx
+msgid "System"
+msgstr "System"
+
+#: src/lib/benchmark/size.ts
+msgid "System and Swift runtime"
+msgstr "System and Swift runtime"
+
+#: src/components/mdx/chart/index.tsx
+msgid "Table"
+msgstr "Table"
+
+#: src/components/site/not-found.tsx
+msgid "The address may be wrong, or the page has moved."
+msgstr "The address may be wrong, or the page has moved."
+
+#: src/routes/index.tsx
+msgid "The core only defines interfaces and owns lifecycles. Decoding, rendering, and output are replaceable modules."
+msgstr "The core only defines interfaces and owns lifecycles. Decoding, rendering, and output are replaceable modules."
+
+#: src/components/benchmark/series-table.tsx
+msgid "The latest p50 of each test and its change from the run before"
+msgstr "The latest p50 of each test and its change from the run before"
+
+#: src/routes/index.tsx
+msgid "The UI, shortcuts, and MCP all control the player through one Command and Property system, as in mpv. App Intents are planned."
+msgstr "The UI, shortcuts, and MCP all control the player through one Command and Property system, as in mpv. App Intents are planned."
+
+#: src/components/site/theme.tsx
+msgid "Theme: {current}"
+msgstr "Theme: {current}"
+
+#: src/components/site/theme.tsx
+msgid "Theme: {current}. Switch to {following}"
+msgstr "Theme: {current}. Switch to {following}"
+
+#: src/lib/benchmark/category.ts
+msgid "Threads and processes"
+msgstr "Threads and processes"
+
+#: src/components/home/pipeline.tsx
+msgid "Timecode"
+msgstr "Timecode"
+
+#: src/routes/index.tsx
+msgid "To be continued."
+msgstr "To be continued."
+
+#: src/components/benchmark/size-report.tsx
+msgid "Total size"
+msgstr "Total size"
+
+#: src/components/benchmark/size-report.tsx
+msgid "Trend"
+msgstr "Trend"
+
+#: src/components/benchmark/trend-section.tsx
+msgid "Trends"
+msgstr "Trends"
+
+#: src/components/benchmark/series-by-test.tsx
+msgid "Turn on “Unchanged series” under “Show” to see all."
+msgstr "Turn on “Unchanged series” under “Show” to see all."
+
+#: src/components/benchmark/trend-filter-bar.tsx
+msgid "Unchanged series"
+msgstr "Unchanged series"
+
+#: src/components/benchmark/series-chart.tsx
+msgid "Value"
+msgstr "Value"
+
+#: src/components/modules/modules-page.tsx
+msgid "Version"
+msgstr "Version"
+
+#: src/components/mdx/chart/index.tsx
+msgid "View"
+msgstr "View"
+
+#: src/components/benchmark/regression-summary.tsx
+msgid "was 0"
+msgstr "was 0"
+
+#: src/components/home/pipeline.tsx
+msgid "water marks {frameHighWater}/{frameLowWater}"
+msgstr "water marks {frameHighWater}/{frameLowWater}"
+
+#: src/components/benchmark/change-indicator.tsx
+msgid "worse"
+msgstr "worse"
+
+#: src/components/benchmark/flag-marker.tsx
+msgid "Worse than each of the last {regressionWindow} runs, which were 0"
+msgstr "Worse than each of the last {regressionWindow} runs, which were 0"
+
+#: src/components/benchmark/flag-marker.tsx
+msgid "Worse than each of the last {regressionWindow} runs: {change} from their median"
+msgstr "Worse than each of the last {regressionWindow} runs: {change} from their median"
+
+#: src/routes/index.tsx
+msgid "Zero-copy"
+msgstr "Zero-copy"

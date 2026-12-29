@@ -8,14 +8,19 @@
         "binding": "ASSETS",
         "html_handling": "auto-trailing-slash",
         "not_found_handling": "404-page",
-        // Markdown negotiation and Content-Type; other paths skip the Worker.
+        // Language and Markdown negotiation, and Content-Type; other paths skip the Worker.
         "run_worker_first": [
+            "/",
             "/docs",
             "/docs/*",
             "/benchmark",
             "/benchmark.md",
             "/modules",
             "/modules.md",
+            "/zh-TW/docs",
+            "/zh-TW/docs/*",
+            "/zh-TW/benchmark",
+            "/zh-TW/modules",
             "/llms.txt",
             "/llms-full.txt",
         ],

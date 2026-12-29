@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Settings2Icon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
@@ -11,6 +12,7 @@ import { useBenchmarkSearch } from "./use-benchmark-search";
 
 /** Target tabs, text filter and display options; sticky above the series. */
 export function TrendFilterBar({ available, target }: { available: readonly Target[]; target: Target }) {
+    const { t } = useLingui();
     const [search, update] = useBenchmarkSearch();
     const filterBar = useRef<HTMLDivElement>(null);
 
@@ -38,9 +40,9 @@ export function TrendFilterBar({ available, target }: { available: readonly Targ
             <Tabs value={target} onValueChange={(value) => update({ target: value as Target })}>
                 {/* The default /72 tint is below 4.5:1 for inactive labels. */}
                 <TabsList aria-label="Target" className="text-muted-foreground">
-                    {available.map((t) => (
-                        <TabsTab key={t} value={t}>
-                            {t}
+                    {available.map((name) => (
+                        <TabsTab key={name} value={name}>
+                            {name}
                         </TabsTab>
                     ))}
                 </TabsList>
@@ -48,8 +50,8 @@ export function TrendFilterBar({ available, target }: { available: readonly Targ
             <div className="flex items-center gap-2 md:ms-auto">
                 <Input
                     type="search"
-                    aria-label="篩選 test 或 metric"
-                    placeholder="篩選 test 或 metric"
+                    aria-label={t`Filter by test or metric`}
+                    placeholder={t`Filter by test or metric`}
                     className="w-56"
                     size="sm"
                     value={search.q}
@@ -58,7 +60,7 @@ export function TrendFilterBar({ available, target }: { available: readonly Targ
                 <Menu>
                     <MenuTrigger render={<Button variant="outline" size="sm" />}>
                         <Settings2Icon aria-hidden="true" />
-                        顯示
+                        <Trans>Show</Trans>
                     </MenuTrigger>
                     <MenuPopup align="end">
                         <MenuCheckboxItem
@@ -66,14 +68,14 @@ export function TrendFilterBar({ available, target }: { available: readonly Targ
                             checked={search.constant}
                             onCheckedChange={(checked) => update({ constant: checked })}
                         >
-                            不變的序列
+                            <Trans>Unchanged series</Trans>
                         </MenuCheckboxItem>
                         <MenuCheckboxItem
                             variant="switch"
                             checked={search.dirty}
                             onCheckedChange={(checked) => update({ dirty: checked })}
                         >
-                            dirty 紀錄
+                            <Trans>Dirty records</Trans>
                         </MenuCheckboxItem>
                     </MenuPopup>
                 </Menu>

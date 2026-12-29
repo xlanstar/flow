@@ -1,3 +1,4 @@
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { BookOpenIcon, type LucideIcon, ScaleIcon } from "lucide-react";
@@ -5,7 +6,7 @@ import { BookOpenIcon, type LucideIcon, ScaleIcon } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MachineSummary } from "@/lib/benchmark/summary";
-import { shortDateTime } from "@/lib/date";
+import { dateFormats } from "@/lib/date";
 import { repoUrl } from "@/lib/site";
 import { textLinkClass } from "@/lib/utils";
 
@@ -25,19 +26,21 @@ export function BenchmarkHeader({
                 <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Benchmark</h1>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                     <DocLink slug="benchmark" icon={BookOpenIcon}>
-                        方法與指標
+                        <Trans>Method and metrics</Trans>
                     </DocLink>
                     <DocLink slug="compete" icon={ScaleIcon}>
-                        與其他播放器比較
+                        <Trans>Comparison with other players</Trans>
                     </DocLink>
                 </div>
                 {machine && <MachineEnvironment machine={machine} />}
             </div>
             {machine && (
                 <div className="flex flex-col gap-1.5">
-                    <Label id="machine-label">機器</Label>
+                    <Label id="machine-label">
+                        <Trans>Machine</Trans>
+                    </Label>
                     <Select
-                        items={machines.map((m) => ({ value: m.baseline, label: `${m.baseline}（${m.chip}）` }))}
+                        items={machines.map((m) => ({ value: m.baseline, label: `${m.baseline} (${m.chip})` }))}
                         value={machine.baseline}
                         onValueChange={(value) => onMachineChange(value ?? undefined)}
                     >
@@ -47,7 +50,7 @@ export function BenchmarkHeader({
                         <SelectPopup>
                             {machines.map((m) => (
                                 <SelectItem key={m.baseline} value={m.baseline}>
-                                    {m.baseline}（{m.chip}）
+                                    {m.baseline} ({m.chip})
                                 </SelectItem>
                             ))}
                         </SelectPopup>
@@ -73,16 +76,18 @@ function DocLink({ slug, icon: Icon, children }: { slug: string; icon: LucideIco
 
 /** One line; the chip is already in the machine select. */
 function MachineEnvironment({ machine }: { machine: MachineSummary }) {
+    const { t, i18n } = useLingui();
+    const date = dateFormats(i18n.locale).shortDateTime.format(new Date(machine.date));
     const items: [key: string, React.ReactNode][] = [
         ["model", machine.model],
         ["macOS", `macOS ${machine.macOS}`],
         ["xcode", machine.xcode],
         ["swift", machine.swift],
-        ["runs", `${machine.runs} 筆紀錄`],
+        ["runs", <Plural key="runs" value={machine.runs} one="# record" other="# records" />],
         [
             "latest",
             <>
-                最新 {shortDateTime.format(new Date(machine.date))}{" "}
+                <Trans>Latest {date}</Trans>{" "}
                 <a
                     className={cn(textLinkClass, "text-foreground font-mono")}
                     href={`${repoUrl}/commit/${machine.commit}`}
@@ -91,13 +96,13 @@ function MachineEnvironment({ machine }: { machine: MachineSummary }) {
                 >
                     {machine.commit.slice(0, 7)}
                 </a>
-                {machine.dirty && "（dirty）"}
+                {machine.dirty && " (dirty)"}
             </>,
         ],
     ];
     return (
         <ul
-            aria-label="環境"
+            aria-label={t`Environment`}
             className="text-muted-foreground flex flex-wrap gap-x-2 gap-y-1 text-sm [&>li:not(:last-child)]:after:ms-2 [&>li:not(:last-child)]:after:content-['·']"
         >
             {items.map(([key, item]) => (

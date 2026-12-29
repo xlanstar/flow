@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -9,6 +10,7 @@ import mdx from "fumadocs-mdx/vite";
 import { defineConfig } from "vite";
 
 import { historyTargets } from "./src/lib/benchmark/load.ts";
+import { defaultLocale, locales, localizePath } from "./src/lib/locale.ts";
 import { readVersion, repoRoot } from "./src/lib/project.ts";
 import { docSlug, listDocs } from "./src/lib/remark/docs-index.ts";
 import {
@@ -23,6 +25,7 @@ import {
     seriesUrl,
     sitemapUrl,
 } from "./src/lib/urls.ts";
+import { chunkUrls } from "./src/lib/vite-chunks.ts";
 import { docsBundle } from "./src/lib/vite-docs.ts";
 
 const docSlugs = listDocs(path.join(repoRoot, "docs")).map(docSlug);
@@ -40,7 +43,9 @@ const extraPages = [
     searchIndexUrl,
     sitemapUrl,
     robotsUrl,
-    "/404",
+    // One 404.html per locale; Workers Static Assets serves the nearest. The rest of a locale is linked from its home.
+    ...locales.map((locale) => localizePath("/404", locale)),
+    ...locales.filter((locale) => locale !== defaultLocale).map((locale) => localizePath("/", locale)),
 ].map((page) => ({ path: page }));
 
 export default defineConfig({
@@ -65,6 +70,9 @@ export default defineConfig({
         devtools(),
         mdx(await import("./source.config.ts")),
         docsBundle(path.join(repoRoot, "docs")),
+        // Before react(): the macros are part of the JSX.
+        lingui({ macroTransform: true, failOnMissing: true, failOnCompileError: true }),
+        chunkUrls("virtual:locale-chunks", (id) => /\/src\/locales\/([\w-]+)\.po$/.exec(id)?.[1]),
         tailwindcss(),
         tanstackStart({
             prerender: {

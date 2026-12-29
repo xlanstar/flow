@@ -1,3 +1,5 @@
+import type { I18n } from "@lingui/core";
+
 import { markdownTable } from "../markdown-table";
 import { githubBlob, siteUrl } from "../site";
 import { benchmarkUrl, markdownUrl } from "../urls";
@@ -8,7 +10,6 @@ import { highlights } from "./highlights";
 import { type Result, resultKey, type Run } from "./schema";
 
 export interface Highlight {
-    label: string;
     target: string;
     test: string;
     metric: string;
@@ -81,39 +82,42 @@ export function summarize(
             dirty: last.dirty,
             runs: runs.length,
             targets: [...new Set(runs.flatMap((run) => run.results.map((r) => r.target)))].sort(),
-            highlights: highlights.map((h) => {
-                const pair = highlightPairs.get(resultKey(h));
+            highlights: highlights.map(({ target, test, metric }) => {
+                const key = resultKey({ target, test, metric });
+                const pair = highlightPairs.get(key);
                 return {
-                    ...h,
+                    target,
+                    test,
+                    metric,
                     p50: pair?.latest.p50,
                     previous: pair?.previous?.p50,
-                    threshold: thresholds.get(resultKey(h)),
+                    threshold: thresholds.get(key),
                 };
             }),
         };
     });
 }
 
-/** `/benchmark.md`: the latest results of each machine. */
-export function benchmarkMarkdown(histories: Map<string, Run[]>, thresholds: Map<string, number>): string {
+/** `/benchmark.md`: the latest results of each machine, in English; `i18n` is the English instance. */
+export function benchmarkMarkdown(histories: Map<string, Run[]>, thresholds: Map<string, number>, i18n: I18n): string {
     const out = [
         "# Flow Benchmark",
         "",
         `URL: ${siteUrl}${benchmarkUrl}`,
         "",
-        `> 各機器最新一次 \`scripts/bench.sh baseline\` 的結果。方法與指標見 ${siteUrl}${markdownUrl("benchmark")}。Δ 為 p50 相對前一次的變化。與 IINA、mpv、VLC、QuickTime Player 的比較見 ${siteUrl}${markdownUrl("compete")}。`,
+        `> The latest \`scripts/bench.sh baseline\` results of each machine. Method and metrics: ${siteUrl}${markdownUrl("benchmark")}. Δ is the change of p50 from the run before. Comparison with IINA, mpv, VLC, and QuickTime Player: ${siteUrl}${markdownUrl("compete")}.`,
     ];
-    if (histories.size === 0) out.push("", "尚無紀錄。");
+    if (histories.size === 0) out.push("", "No records.");
     for (const summary of summarize(histories, thresholds)) {
         const runs = histories.get(summary.baseline)!;
         out.push(
             "",
             `## ${summary.baseline}`,
             "",
-            `- 晶片：${summary.chip}（${summary.model}）`,
-            `- macOS ${summary.macOS}、${summary.xcode}、${summary.swift}`,
-            `- 最新：${summary.date}，commit ${summary.commit}${summary.dirty ? "（dirty）" : ""}`,
-            `- 紀錄：${summary.runs} 筆，原始檔 ${githubBlob(`Benchmarks/History/${summary.baseline}.jsonl`)}`,
+            `- Chip: ${summary.chip} (${summary.model})`,
+            `- macOS ${summary.macOS}, ${summary.xcode}, ${summary.swift}`,
+            `- Latest: ${summary.date}, commit ${summary.commit}${summary.dirty ? " (dirty)" : ""}`,
+            `- Records: ${summary.runs}, raw file ${githubBlob(`Benchmarks/History/${summary.baseline}.jsonl`)}`,
         );
         const pairs = latestPairs(runs);
         for (const target of summary.targets) {
@@ -128,10 +132,10 @@ export function benchmarkMarkdown(histories: Map<string, Run[]>, thresholds: Map
                     return [
                         latest.test,
                         `\`${latest.metric}\``,
-                        directionLabels[metricDirection(latest.metric)],
+                        i18n._(directionLabels[metricDirection(latest.metric)]),
                         formatValue(latest.metric, latest.p50),
                         formatValue(latest.metric, latest.p90) +
-                            (threshold === undefined ? "" : `（門檻 ${formatValue(latest.metric, threshold)}）`),
+                            (threshold === undefined ? "" : ` (threshold ${formatValue(latest.metric, threshold)})`),
                         formatChange(relativeChange(previous?.p50, latest.p50)),
                     ];
                 });
@@ -139,7 +143,7 @@ export function benchmarkMarkdown(histories: Map<string, Run[]>, thresholds: Map
                 "",
                 `### ${target}`,
                 "",
-                markdownTable(["Test", "Metric", "方向", "p50", "p90", "Δ"], rows, [
+                markdownTable(["Test", "Metric", "Direction", "p50", "p90", "Δ"], rows, [
                     "left",
                     "left",
                     "left",

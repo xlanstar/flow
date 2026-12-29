@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates Flow's brand assets from the mark geometry.
 
-Writes brand/, Apps/FlowMac/AppIcon.icon, and the website's favicon, apple-touch-icon, and og.png (docs/brand.md).
+Writes brand/, Apps/FlowMac/AppIcon.icon, and the website's favicon, apple-touch-icon, and og images (docs/brand.md).
 The wordmark outline is kept in brand/flow-wordmark.svg; --wordmark re-outlines it from a font (needs fontTools).
 
   scripts/generate-brand.py [--wordmark InterDisplay-SemiBold.otf] [--png DIR]
@@ -302,10 +302,10 @@ OG_TITLE = "Flow"
 OG_FEATURES = "ZERO-COPY · METAL 4 · FRAME GRAPH"
 
 
-def site_tagline(name="tagline"):
+def site_tagline(locale):
     """A tagline of website/src/lib/site.ts, so the images and the site never disagree."""
     text = (ROOT / "website/src/lib/site.ts").read_text()
-    return re.search(rf'^export const {name} = "([^"]+)";', text, re.MULTILINE).group(1)
+    return re.search(rf'^    "?{locale}"?: "([^"]+)",$', text, re.MULTILINE).group(1)
 
 
 def mark_json():
@@ -473,10 +473,11 @@ def main():
         [path for path in outputs if path.suffix == ".svg" and path.parent != PUBLIC]
     )
     render_png(apple_touch_icon(), PUBLIC / "apple-touch-icon.png")
-    render_png(preview(1200, 630, "dark", site_tagline()), PUBLIC / "og.png")
+    for locale, name in {"en": "og.png", "zh-TW": "og-zh-TW.png"}.items():
+        render_png(preview(1200, 630, "dark", site_tagline(locale)), PUBLIC / name)
     # README header at GitHub's social preview size, 2x for Retina; the README is in English.
     for theme in PREVIEW_THEMES:
-        source = preview(1280, 640, theme, site_tagline("englishTagline"))
+        source = preview(1280, 640, theme, site_tagline("en"))
         render_png(source, BRAND / f"flow-readme-{theme}.png", 2)
 
     if args.png:

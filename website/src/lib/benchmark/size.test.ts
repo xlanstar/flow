@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { Series, SeriesRun } from "./series";
-import { composition, moduleGroup, sizeEvents, sizeName } from "./size";
+import { composition, type Segment, moduleGroup, sizeEvents, sizeName } from "./size";
+
+/** The English text of a segment's label. */
+const text = (label: Segment["label"]) => (typeof label === "string" ? label : label.message);
 
 test.each([
     ["executable.__TEXT.bytes", "__TEXT"],
@@ -41,13 +44,13 @@ describe("composition", () => {
             ["metallibs.x.metallib.bytes", 50],
             ["resources.Assets.car.bytes", 150],
         ]);
-        expect(composition(latest)?.segments.map((s) => [s.label, s.value])).toEqual([
-            ["主執行檔", 400],
+        expect(composition(latest)?.segments.map((s) => [text(s.label), s.value])).toEqual([
+            ["Main executable", 400],
             ["b.framework", 200],
             ["Assets.car", 150],
             ["a.framework", 100],
             ["x.metallib", 50],
-            ["其他檔案", 100],
+            ["Other files", 100],
         ]);
     });
 
@@ -59,19 +62,19 @@ describe("composition", () => {
             ["frameworks.b.framework.bytes", 9],
             ["resources.Assets.car.bytes", 5],
         ]);
-        expect(composition(latest)?.segments.map((s) => [s.label, s.value])).toEqual([
-            ["主執行檔", 900],
+        expect(composition(latest)?.segments.map((s) => [text(s.label), s.value])).toEqual([
+            ["Main executable", 900],
             ["a.framework", 10],
-            ["其他檔案", 90],
+            ["Other files", 90],
         ]);
         expect(
             composition(latest)
                 ?.segments.at(-1)
-                ?.parts?.map((s) => [s.label, s.value]),
+                ?.parts?.map((s) => [text(s.label), s.value]),
         ).toEqual([
             ["b.framework", 9],
             ["Assets.car", 5],
-            ["未分項", 76],
+            ["Not itemized", 76],
         ]);
     });
 

@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 
@@ -47,6 +48,7 @@ function MetricCell({ series, shown }: { series: Series | undefined; shown: numb
 
 /** One row per test and one column per metric; a row expands to the full charts. For targets with few metrics per test. */
 export function SeriesTable({ file, ...filters }: { file: SeriesFile } & TrendFilters) {
+    const { t, i18n } = useLingui();
     const { shown, changes, dirty, threshold, series } = useTrendSeries(file, filters);
     const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
     // `null` is the test column.
@@ -87,7 +89,9 @@ export function SeriesTable({ file, ...filters }: { file: SeriesFile } & TrendFi
             <SeriesChartLegend threshold={threshold} dirty={dirty} environment={changes.length > 0} />
             <TooltipProvider>
                 <Table variant="card">
-                    <caption className="sr-only">各 test 最新 p50 與相對前一次的變化</caption>
+                    <caption className="sr-only">
+                        <Trans>The latest p50 of each test and its change from the run before</Trans>
+                    </caption>
                     <TableHeader>
                         <TableRow>
                             <SortableHead sort={sort} sortKey={null} first="ascending" onSort={setSort}>
@@ -104,7 +108,7 @@ export function SeriesTable({ file, ...filters }: { file: SeriesFile } & TrendFi
                                     <span className="flex flex-col items-end gap-1">
                                         <span className="text-foreground font-mono">{metric}</span>
                                         <span className="text-xs font-normal">
-                                            {directionLabels[metricDirection(metric)]}
+                                            {i18n._(directionLabels[metricDirection(metric)])}
                                         </span>
                                     </span>
                                 </SortableHead>
@@ -146,7 +150,7 @@ export function SeriesTable({ file, ...filters }: { file: SeriesFile } & TrendFi
                                         <TableRow>
                                             <TableCell colSpan={metrics.length + 1} className="p-4 whitespace-normal">
                                                 <ul
-                                                    aria-label={`${test} 的趨勢圖`}
+                                                    aria-label={t`Charts of ${test}`}
                                                     className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3"
                                                 >
                                                     {list.map((s) => (

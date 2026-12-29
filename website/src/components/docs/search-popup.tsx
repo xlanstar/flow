@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import { useStaticSearch } from "fumadocs-core/search/client";
 import { FileTextIcon, HashIcon, TextIcon } from "lucide-react";
@@ -44,6 +45,7 @@ const icons = { page: FileTextIcon, heading: HashIcon, text: TextIcon };
 
 // Mounted only while the dialog is open: the index downloads on first use.
 function SearchPanel({ onSelect }: { onSelect: (url: string) => void }) {
+    const { t } = useLingui();
     const { search, onSearchChange, data, isLoading } = useStaticSearch({ from: searchIndexUrl });
     const hits = useMemo<Hit[]>(() => {
         const out: Hit[] = [];
@@ -75,9 +77,9 @@ function SearchPanel({ onSelect }: { onSelect: (url: string) => void }) {
             onValueChange={(value) => onSearchChange(value)}
             itemToStringValue={(hit) => (hit as Hit).content}
         >
-            <CommandInput placeholder="搜尋文件…" aria-label="搜尋文件" />
+            <CommandInput placeholder={t`Search docs…`} aria-label={t`Search docs`} />
             <CommandPanel className={cn(hits.length === 0 && !search && "hidden")}>
-                <CommandEmpty>{isLoading ? "搜尋中…" : "沒有結果"}</CommandEmpty>
+                <CommandEmpty>{isLoading ? <Trans>Searching…</Trans> : <Trans>No results</Trans>}</CommandEmpty>
                 <CommandList>
                     {(hit: Hit) => {
                         const Icon = icons[hit.type];
@@ -114,13 +116,13 @@ function SearchPanel({ onSelect }: { onSelect: (url: string) => void }) {
                         <Kbd>↑</Kbd>
                         <Kbd>↓</Kbd>
                     </KbdGroup>
-                    選擇
+                    <Trans>Select</Trans>
                     <Kbd>↵</Kbd>
-                    開啟
+                    <Trans>Open</Trans>
                 </span>
                 <span className="flex items-center gap-2">
                     <Kbd>esc</Kbd>
-                    關閉
+                    <Trans>Close</Trans>
                 </span>
             </CommandFooter>
         </Command>
@@ -129,8 +131,9 @@ function SearchPanel({ onSelect }: { onSelect: (url: string) => void }) {
 
 /** The popup of `Search`, loaded on first use. */
 export default function SearchPopup({ open, onSelect }: { open: boolean; onSelect: (url: string) => void }) {
+    const { t } = useLingui();
     return (
-        <CommandDialogPopup aria-label="搜尋文件" className="motion-reduce:transition-opacity">
+        <CommandDialogPopup aria-label={t`Search docs`} className="motion-reduce:transition-opacity">
             {open && <SearchPanel onSelect={onSelect} />}
         </CommandDialogPopup>
     );

@@ -1,7 +1,12 @@
+import type { Locale } from "./locale.ts";
+
 export const siteName = "Flow";
 export const siteUrl = "https://flow.lanstar.dev";
-export const tagline = "專為 Apple Silicon 打造的原生 macOS 影片播放器";
-export const englishTagline = "A native macOS video player built for Apple Silicon";
+/** Also in the preview images (scripts/generate-brand.py); English in the README and /llms.txt. */
+export const taglines: Record<Locale, string> = {
+    en: "A native macOS video player built for Apple Silicon",
+    "zh-TW": "專為 Apple Silicon 打造的原生 macOS 影片播放器",
+};
 export const repo = "xlanstar/flow";
 export const repoUrl = `https://github.com/${repo}`;
 export const docsIntro =

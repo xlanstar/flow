@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { cn } from "cn";
 import { AnchorProvider, ScrollProvider, TOCItem, type TOCItemType } from "fumadocs-core/toc";
 import { ChevronDownIcon } from "lucide-react";
@@ -37,21 +38,14 @@ export function TocProvider({ toc, children }: { toc: TOCItemType[]; children: R
 }
 
 /** Desktop: beside the content, follows scrolling. */
-export function Toc({
-    toc,
-    title = "本頁內容",
-    className,
-}: {
-    toc: TOCItemType[];
-    title?: string;
-    className?: string;
-}) {
+export function Toc({ toc, title, className }: { toc: TOCItemType[]; title?: string; className?: string }) {
+    const { t } = useLingui();
     const ref = useRef<HTMLElement>(null);
     if (toc.length === 0) return null;
     return (
         <nav ref={ref} aria-labelledby="toc-title" className={cn("max-h-full overflow-y-auto", className)}>
             <p id="toc-title" className="mb-3 text-sm font-medium">
-                {title}
+                {title ?? t`On this page`}
             </p>
             <ScrollProvider containerRef={ref}>
                 <Items toc={toc} scroll />
@@ -61,16 +55,18 @@ export function Toc({
 }
 
 /** Mobile: collapsed at the top of the content. */
-export function TocCollapsible({ toc, title = "本頁內容" }: { toc: TOCItemType[]; title?: string }) {
+export function TocCollapsible({ toc, title }: { toc: TOCItemType[]; title?: string }) {
+    const { t } = useLingui();
+    const name = title ?? t`On this page`;
     if (toc.length === 0) return null;
     return (
         <Collapsible className="bg-card rounded-xl border xl:hidden">
             <CollapsibleTrigger className="group flex w-full items-center justify-between px-4 py-2.5 text-sm font-medium">
-                {title}
+                {name}
                 <ChevronDownIcon className="text-muted-foreground size-4 transition-transform group-data-panel-open:rotate-180" />
             </CollapsibleTrigger>
             <CollapsiblePanel className="motion-reduce:transition-none">
-                <nav aria-label={title} className="max-h-80 overflow-y-auto px-4 pb-3">
+                <nav aria-label={name} className="max-h-80 overflow-y-auto px-4 pb-3">
                     <Items toc={toc} />
                 </nav>
             </CollapsiblePanel>

@@ -1,3 +1,4 @@
+import { msg } from "@lingui/core/macro";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import * as v from "valibot";
 
@@ -25,10 +26,13 @@ export const Route = createFileRoute("/benchmark/")({
     search: { middlewares: [stripSearchParams(defaults)] },
     loader: () => getSummary(),
     staleTime: Number.POSITIVE_INFINITY,
-    head: () =>
+    head: ({ match: { context } }) =>
         pageHead({
+            locale: context.locale,
             title: "Benchmark",
-            description: "Flow 在各機器的 benchmark 歷史趨勢：CPU、記憶體、首幀時間與 binary size。",
+            description: context.i18n._(
+                msg`Flow's benchmark history on each machine: CPU, memory, time to first frame, and binary size.`,
+            ),
             path: benchmarkUrl,
             markdown: benchmarkMarkdownUrl,
         }),

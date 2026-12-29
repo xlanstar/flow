@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { InfoIcon } from "lucide-react";
@@ -47,7 +48,7 @@ export function Input(props: ComponentProps<"input">) {
                 tabIndex={-1}
                 className="pointer-events-none absolute inset-s-0 top-1.5"
             />
-            <span className="sr-only">{props.checked ? "已完成：" : "未完成："}</span>
+            <span className="sr-only">{props.checked ? <Trans>Done:</Trans> : <Trans>Not done:</Trans>}</span>
         </>
     );
 }

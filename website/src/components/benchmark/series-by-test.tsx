@@ -1,3 +1,4 @@
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { TOCItemType } from "fumadocs-core/toc";
 import { ChevronRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -24,7 +25,8 @@ function testHeadingId(test: string): string {
 export function NoSeries({ showConstant }: { showConstant: boolean }) {
     return (
         <output className="text-muted-foreground block py-10 text-center text-sm">
-            沒有符合條件的序列。{!showConstant && "可在「顯示」開啟「不變的序列」查看全部。"}
+            <Trans>No series matches.</Trans>{" "}
+            {!showConstant && <Trans>Turn on “Unchanged series” under “Show” to see all.</Trans>}
         </output>
     );
 }
@@ -35,6 +37,7 @@ function panelKey(series: Series): string {
 
 /** Series grouped by test, then by metric category; with what needs attention and the test navigation. */
 export function SeriesByTest({ file, ...filters }: { file: SeriesFile } & TrendFilters) {
+    const { i18n } = useLingui();
     const { shown, changes, dirty, threshold, series } = useTrendSeries(file, filters);
     const groups = useMemo(() => groupByTest(series), [series]);
     const flagged = useMemo(
@@ -71,7 +74,10 @@ export function SeriesByTest({ file, ...filters }: { file: SeriesFile } & TrendF
                         <span className="truncate font-mono">{test}</span>
                         <span className="tabular-nums">
                             {list.length}
-                            <span className="sr-only"> 個序列</span>
+                            <span className="sr-only">
+                                {" "}
+                                <Trans>series</Trans>
+                            </span>
                         </span>
                     </span>
                 ),
@@ -114,14 +120,21 @@ export function SeriesByTest({ file, ...filters }: { file: SeriesFile } & TrendF
                                                     aria-hidden="true"
                                                     className="size-4 transition-transform group-data-panel-open:rotate-90"
                                                 />
-                                                {category.label}
+                                                {i18n._(category.label)}
                                                 <span className="bg-muted rounded-full px-1.5 text-xs tabular-nums">
                                                     {items.length}
-                                                    <span className="sr-only"> 個序列</span>
+                                                    <span className="sr-only">
+                                                        {" "}
+                                                        <Trans>series</Trans>
+                                                    </span>
                                                 </span>
                                                 {attention > 0 && (
                                                     <span className="text-destructive-foreground text-xs tabular-nums">
-                                                        {attention} 個需要注意
+                                                        <Plural
+                                                            value={attention}
+                                                            one="# needs attention"
+                                                            other="# need attention"
+                                                        />
                                                     </span>
                                                 )}
                                             </CollapsibleTrigger>

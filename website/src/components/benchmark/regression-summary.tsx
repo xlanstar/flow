@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { ChevronRightIcon } from "lucide-react";
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -20,6 +21,7 @@ function severity({ flags }: FlaggedSeries): number {
 
 function Item({ item, onNavigate }: { item: FlaggedSeries; onNavigate: (series: Series) => void }) {
     const { series, flags, latest } = item;
+    const change = formatChange(flags.regression);
     return (
         <li>
             <a
@@ -33,12 +35,20 @@ function Item({ item, onNavigate }: { item: FlaggedSeries; onNavigate: (series: 
                 </span>
                 <span className="text-end tabular-nums max-sm:hidden">{formatValue(series.metric, latest)}</span>
                 <span className="text-destructive-foreground flex flex-wrap justify-end gap-x-2 text-xs">
-                    {flags.overThreshold && <span>p90 超過門檻</span>}
+                    {flags.overThreshold && (
+                        <span>
+                            <Trans>p90 over threshold</Trans>
+                        </span>
+                    )}
                     {flags.regression !== undefined && (
                         <span className="tabular-nums">
-                            {Number.isFinite(flags.regression)
-                                ? `${formatChange(flags.regression)}（對前 ${regressionWindow} 次中位數）`
-                                : "原為 0"}
+                            {Number.isFinite(flags.regression) ? (
+                                <Trans>
+                                    {change} from the median of the last {regressionWindow}
+                                </Trans>
+                            ) : (
+                                <Trans>was 0</Trans>
+                            )}
                         </span>
                     )}
                 </span>
@@ -57,22 +67,31 @@ export function RegressionSummary({
 }) {
     const sorted = items.toSorted((a, b) => severity(b) - severity(a));
     const rest = sorted.slice(visibleCount);
+    const restCount = rest.length;
     return (
         <section aria-labelledby="regressions" className="bg-card flex flex-col gap-2 rounded-2xl border p-4">
             <div className="flex flex-col gap-0.5 px-2">
                 <h3 id="regressions" className="flex items-center gap-2 text-sm font-medium">
-                    需要注意
+                    <Trans>Needs attention</Trans>
                     <span className="bg-muted rounded-full px-1.5 text-xs tabular-nums">
                         {items.length}
-                        <span className="sr-only"> 個序列</span>
+                        <span className="sr-only">
+                            {" "}
+                            <Trans>series</Trans>
+                        </span>
                     </span>
                 </h3>
                 <p className="text-muted-foreground text-xs">
-                    p90 超過門檻，或最新一次比前 {regressionWindow} 次都差、且偏離其中位數 1% 以上的序列。
+                    <Trans>
+                        Series whose p90 is over the threshold, or whose latest run is worse than each of the last{" "}
+                        {regressionWindow} and at least 1% from their median.
+                    </Trans>
                 </p>
             </div>
             {items.length === 0 ? (
-                <p className="text-muted-foreground px-2 text-sm">沒有需要注意的序列。</p>
+                <p className="text-muted-foreground px-2 text-sm">
+                    <Trans>No series needs attention.</Trans>
+                </p>
             ) : (
                 <>
                     <ul className="flex flex-col">
@@ -87,7 +106,7 @@ export function RegressionSummary({
                                     aria-hidden="true"
                                     className="size-4 transition-transform group-data-panel-open:rotate-90"
                                 />
-                                其餘 {rest.length} 個
+                                <Trans>{restCount} more</Trans>
                             </CollapsibleTrigger>
                             <CollapsiblePanel className="h-auto transition-none">
                                 <ul className="flex flex-col">

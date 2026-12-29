@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon, CodeIcon, DownloadIcon, PackageIcon } from "lucide-react";
 
@@ -19,9 +20,12 @@ export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
             <header className="flex flex-col gap-3">
                 <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Community Modules</h1>
                 <p className="text-muted-foreground max-w-prose">
-                    社群開發的 Flow 模組，以 PR 審查後列入，每個模組釘住版本與 SHA-256。在 Flow 的「設定 ›
-                    模組」安裝，或下載 <code>.flowmodule</code> 後以 Flow 開啟。模組在 Flow
-                    的行程中以其權限執行，只安裝你信任的模組。
+                    <Trans>
+                        Flow modules by the community, listed after a pull request review and pinned to a version and
+                        its SHA-256. Install them in Flow (Settings › Modules), or download the <code>.flowmodule</code>{" "}
+                        and open it with Flow. Modules run in Flow's process with its permissions, so install only those
+                        you trust.
+                    </Trans>
                 </p>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     <Link
@@ -31,7 +35,7 @@ export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
                         className={iconLinkClass}
                     >
                         <BookOpenIcon />
-                        開發與提交模組
+                        <Trans>Develop and submit modules</Trans>
                     </Link>
                     <a href={catalogFile} className={iconLinkClass}>
                         <GitHubIcon />
@@ -53,8 +57,12 @@ export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
                         <EmptyMedia variant="icon">
                             <PackageIcon />
                         </EmptyMedia>
-                        <EmptyTitle>尚無模組</EmptyTitle>
-                        <EmptyDescription>以 PR 把模組加入 community/modules.json 後，會出現在這裡。</EmptyDescription>
+                        <EmptyTitle>
+                            <Trans>No modules yet</Trans>
+                        </EmptyTitle>
+                        <EmptyDescription>
+                            <Trans>Modules added to community/modules.json by pull request appear here.</Trans>
+                        </EmptyDescription>
                     </EmptyHeader>
                 </Empty>
             )}
@@ -76,11 +84,15 @@ function ModuleCard({ module }: { module: CatalogEntry }) {
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                     <dt className="text-muted-foreground">ID</dt>
                     <dd className="font-mono break-all">{module.id}</dd>
-                    <dt className="text-muted-foreground">版本</dt>
+                    <dt className="text-muted-foreground">
+                        <Trans>Version</Trans>
+                    </dt>
                     <dd className="font-mono">
                         {module.version}（ABI {module.abi}）
                     </dd>
-                    <dt className="text-muted-foreground">授權</dt>
+                    <dt className="text-muted-foreground">
+                        <Trans>License</Trans>
+                    </dt>
                     <dd>{module.license}</dd>
                     <dt className="text-muted-foreground">SHA-256</dt>
                     <dd className="font-mono text-xs break-all">{module.sha256}</dd>
@@ -92,7 +104,7 @@ function ModuleCard({ module }: { module: CatalogEntry }) {
                     </a>
                     <a href={module.url} rel="noopener" className={iconLinkClass}>
                         <DownloadIcon />
-                        下載 .flowmodule
+                        <Trans>Download .flowmodule</Trans>
                     </a>
                 </div>
             </CardPanel>

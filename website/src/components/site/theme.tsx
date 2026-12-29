@@ -1,3 +1,6 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -67,7 +70,7 @@ export function useIsDark(): boolean {
 }
 
 const next: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
-const labels: Record<Theme, string> = { system: "跟隨系統", light: "淺色", dark: "深色" };
+const labels: Record<Theme, MessageDescriptor> = { system: msg`System`, light: msg`Light`, dark: msg`Dark` };
 const icons = { system: MonitorIcon, light: SunIcon, dark: MoonIcon };
 
 export function ThemeToggle() {
@@ -82,13 +85,16 @@ export function ThemeToggle() {
         return () => media.removeEventListener("change", onChange);
     }, [theme]);
 
+    const { t, i18n } = useLingui();
+    const current = i18n._(labels[theme]);
+    const following = i18n._(labels[next[theme]]);
     const Icon = icons[theme];
     return (
         <Button
             variant="ghost"
             size="icon"
-            aria-label={`主題：${labels[theme]}，切換為${labels[next[theme]]}`}
-            title={`主題：${labels[theme]}`}
+            aria-label={t`Theme: ${current}. Switch to ${following}`}
+            title={t`Theme: ${current}`}
             onClick={() => setTheme(next[theme])}
         >
             <Icon />

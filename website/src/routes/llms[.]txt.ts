@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { textResponse } from "@/lib/http";
-import { englishTagline, siteUrl } from "@/lib/site";
+import { siteUrl, taglines } from "@/lib/site";
 import { benchmarkMarkdownUrl, llmsFullUrl, modulesMarkdownUrl } from "@/lib/urls";
 
 export const Route = createFileRoute("/llms.txt")({
@@ -12,7 +12,7 @@ export const Route = createFileRoute("/llms.txt")({
                 const body = [
                     "# Flow",
                     "",
-                    `> ${englishTagline}: a playback engine, a GPU image processing pipeline, and modules behind stable interfaces.`,
+                    `> ${taglines.en}: a playback engine, a GPU image processing pipeline, and modules behind stable interfaces.`,
                     "",
                     `Every page has a Markdown version: add \`.md\` to its URL, or request it with \`Accept: text/markdown\`. All docs in one file: ${siteUrl}${llmsFullUrl}.`,
                 ];

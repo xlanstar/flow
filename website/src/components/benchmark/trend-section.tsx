@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { useDeferredValue } from "react";
 
 import { Spinner } from "@/components/ui/spinner";
@@ -25,19 +26,19 @@ export function TrendSection({ machine }: { machine: MachineSummary }) {
     return (
         <section aria-labelledby="trends" className="flex flex-col gap-6">
             <h2 id="trends" className="sr-only">
-                趨勢
+                <Trans>Trends</Trans>
             </h2>
             <TrendFilterBar available={available} target={target} />
             {error ? (
                 <p role="alert" className="text-destructive-foreground text-sm">
-                    無法載入資料：{error.message}
+                    <Trans>Could not load the data:</Trans> {error.message}
                 </p>
             ) : data ? (
                 <Trends file={data} query={query} showConstant={search.constant} showDirty={search.dirty} />
             ) : (
                 <output className="text-muted-foreground flex items-center gap-2 text-sm">
                     <Spinner aria-hidden="true" />
-                    載入中…
+                    <Trans>Loading…</Trans>
                 </output>
             )}
         </section>

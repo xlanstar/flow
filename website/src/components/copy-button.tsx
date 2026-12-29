@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 
@@ -26,12 +27,14 @@ export function useCopy(): [boolean, (text: string | Promise<string>) => void] {
 
 export function CopyButton({
     text,
-    label = "複製",
+    label,
     ...props
 }: { text: () => string | Promise<string>; label?: string } & Omit<ComponentProps<typeof Button>, "onClick">) {
+    const { t } = useLingui();
+    const name = label ?? t`Copy`;
     const [copied, copy] = useCopy();
     return (
-        <Button aria-label={copied ? "已複製" : label} title={label} {...props} onClick={() => copy(text())}>
+        <Button aria-label={copied ? t`Copied` : name} title={name} {...props} onClick={() => copy(text())}>
             {copied ? <CheckIcon /> : <CopyIcon />}
             {props.children}
         </Button>

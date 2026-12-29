@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { ChartLineIcon } from "lucide-react";
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -30,9 +31,13 @@ export function BenchmarkPage({ machines }: { machines: MachineSummary[] }) {
                         <EmptyMedia variant="icon">
                             <ChartLineIcon />
                         </EmptyMedia>
-                        <EmptyTitle>尚無紀錄</EmptyTitle>
+                        <EmptyTitle>
+                            <Trans>No records yet</Trans>
+                        </EmptyTitle>
                         <EmptyDescription>
-                            以 scripts/bench.sh baseline 記錄後，Benchmarks/History/ 的結果會出現在這裡。
+                            <Trans>
+                                Results in Benchmarks/History/, recorded by scripts/bench.sh baseline, appear here.
+                            </Trans>
                         </EmptyDescription>
                     </EmptyHeader>
                 </Empty>

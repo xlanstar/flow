@@ -1,3 +1,6 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
@@ -14,9 +17,10 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import type { CompeteHero } from "@/lib/benchmark/compete-hero";
 import type { EngineDefaults } from "@/lib/engine";
+import { formatList } from "@/lib/format-list";
 import type { RequirementGroup } from "@/lib/requirements";
 import { pageHead } from "@/lib/seo";
-import { brewCommand, downloadUrl, released, tagline, version } from "@/lib/site";
+import { brewCommand, downloadUrl, released, taglines, version } from "@/lib/site";
 
 const getProgress = createServerFn({ method: "GET" })
     .middleware([staticFunctionMiddleware])
@@ -59,44 +63,49 @@ export const Route = createFileRoute("/")({
         const [progress, compete, engine] = await Promise.all([getProgress(), getCompeteHero(), getEngine()]);
         return { progress, compete, engine };
     },
-    head: () =>
-        pageHead({
-            description: `${tagline}：zero-copy、Metal 4 與可擴充的影像處理管線。`,
+    head: ({ match: { context } }) => {
+        const tagline = taglines[context.locale];
+        return pageHead({
+            locale: context.locale,
+            description: context.i18n._(
+                msg`${tagline}: zero-copy, Metal 4, and an extensible image processing pipeline.`,
+            ),
             path: "/",
-        }),
+        });
+    },
     component: Home,
 });
 
 /** The first three are numbered on the data flow diagram. */
 const principles: {
-    title: string;
-    body: string;
-    link?: { to: "/benchmark"; label: string };
+    title: MessageDescriptor;
+    body: MessageDescriptor;
+    link?: { to: "/benchmark"; label: MessageDescriptor };
 }[] = [
     {
-        title: "Zero-copy",
-        body: "解碼輸出到顯示全程停留在 IOSurface、CVPixelBuffer 與 MTLTexture，不在 CPU 端搬運像素。",
+        title: msg`Zero-copy`,
+        body: msg`From decoder output to display, frames stay in IOSurface, CVPixelBuffer, and MTLTexture. The CPU moves no pixels.`,
     },
     {
-        title: "Metal 4",
-        body: "以 MTL4CommandQueue 與 Argument Table 低開銷提交，搭配 VideoToolbox 硬體解碼；軟解備援規劃中。",
+        title: msg`Metal 4`,
+        body: msg`Low-overhead submission with MTL4CommandQueue and argument tables, after hardware decoding in VideoToolbox. Software decoders take what the hardware cannot.`,
     },
     {
-        title: "Frame Graph",
-        body: "影像處理以 Frame Graph 與 Display Graph 表達，目前以單一 pass 完成顯示；縮放、銳化、HDR 與 AI 增強等可排序的節點規劃中。",
+        title: msg`Frame Graph`,
+        body: msg`Image processing is a Frame Graph and a Display Graph. The built-in steps fuse into a single pass; modules and shaders add nodes you can reorder.`,
     },
     {
-        title: "Command／Property",
-        body: "UI、快捷鍵與 MCP 都透過同一套 Command／Property 系統操作播放器，借鏡 mpv；App Intents 規劃中。",
+        title: msg`Commands and Properties`,
+        body: msg`The UI, shortcuts, and MCP all control the player through one Command and Property system, as in mpv. App Intents are planned.`,
     },
     {
-        title: "介面與實作分離",
-        body: "核心只定義介面並掌管生命週期；解碼、渲染、輸出都是可替換的模組。",
+        title: msg`Interfaces apart from implementations`,
+        body: msg`The core only defines interfaces and owns lifecycles. Decoding, rendering, and output are replaceable modules.`,
     },
     {
-        title: "可量測",
-        body: "每個階段都有 signpost 與計數器，效能決策以 benchmark 數據為準。",
-        link: { to: "/benchmark", label: "查看 Benchmark" },
+        title: msg`Measurable`,
+        body: msg`Every stage has signposts and counters, and performance decisions follow benchmark data.`,
+        link: { to: "/benchmark", label: msg`See the benchmarks` },
     },
 ];
 
@@ -134,25 +143,32 @@ function SectionHeading({
 
 function Home() {
     const { progress, compete, engine } = Route.useLoaderData();
+    const { locale } = Route.useRouteContext();
+    const { t, i18n } = useLingui();
     const done = progress.reduce((sum, group) => sum + group.done, 0);
+    const clip = compete?.clip;
+    const rivals = compete && formatList(locale, compete.rivals);
+    const references = compete && formatList(locale, compete.references);
     const total = progress.reduce((sum, group) => sum + group.total, 0);
     return (
         <main>
             <section className="border-b">
                 <div className="mx-auto max-w-6xl px-6 pt-10 pb-16 sm:pt-14 sm:pb-20">
                     <div className="text-muted-foreground flex flex-wrap justify-between gap-x-6 gap-y-1 font-mono text-xs tracking-wider">
-                        <span>{released ? `v${version}` : "尚未發行"}</span>
-                        <span>需要 macOS 26 · Apple Silicon</span>
+                        <span>{released ? `v${version}` : <Trans>Not released yet</Trans>}</span>
+                        <span>
+                            <Trans>Requires macOS 26 · Apple Silicon</Trans>
+                        </span>
                     </div>
                     <h1 className="-ms-1 mt-10 text-7xl font-semibold tracking-tighter sm:text-8xl lg:text-9xl">
                         Flow
                     </h1>
-                    <p className="text-muted-foreground mt-5 text-xl text-balance sm:text-2xl">{tagline}</p>
+                    <p className="text-muted-foreground mt-5 text-xl text-balance sm:text-2xl">{taglines[locale]}</p>
                     <div className="mt-8 flex flex-wrap items-center gap-3">
                         {released && (
                             <a href={downloadUrl} className={buttonVariants({ size: "lg" })}>
                                 <DownloadIcon />
-                                下載 Flow {version}
+                                <Trans>Download Flow {version}</Trans>
                             </a>
                         )}
                         <Button
@@ -160,14 +176,19 @@ function Home() {
                             variant={released ? "outline" : "default"}
                             render={<Link to="/docs/$" params={{ _splat: "" }} />}
                         >
-                            閱讀文件
+                            <Trans>Read the docs</Trans>
                             <ArrowRightIcon />
                         </Button>
                         <div className="bg-card flex max-w-full items-center gap-2 rounded-lg border py-1 ps-4 pe-1 font-mono text-sm shadow-xs/5">
                             <span className="text-muted-foreground self-start py-px leading-6 select-none">$</span>
                             {/* Wraps instead of truncating, so phones show the whole command. */}
                             <code className="min-w-0 py-px leading-6 wrap-anywhere">{brewCommand}</code>
-                            <CopyButton text={() => brewCommand} label="複製指令" variant="ghost" size="icon-sm" />
+                            <CopyButton
+                                text={() => brewCommand}
+                                label={t`Copy command`}
+                                variant="ghost"
+                                size="icon-sm"
+                            />
                         </div>
                     </div>
                     <div className="mt-14 sm:mt-20">
@@ -182,10 +203,14 @@ function Home() {
                         <SectionHeading
                             id="compete"
                             index={2}
-                            eyebrow="實測"
-                            title="細水長流。"
-                            description={`與 ${compete.rivals.join("、")} 播放同一段 ${compete.clip}${compete.references.length > 0 ? `；${compete.references.join("、")} 功能少得多，僅供參考` : ""}。`}
-                            aside={<ArrowLink to="/docs/$" splat="compete" label="完整比較" />}
+                            eyebrow={t`Measured`}
+                            title={t`Runs light.`}
+                            description={
+                                compete.references.length > 0
+                                    ? t`Playing the same ${clip} video as ${rivals}. ${references} does far less and is only a reference.`
+                                    : t`Playing the same ${clip} video as ${rivals}.`
+                            }
+                            aside={<ArrowLink to="/docs/$" splat="compete" label={t`Full comparison`} />}
                         />
                         <div className="mt-12">
                             <CompeteChart hero={compete} />
@@ -199,17 +224,17 @@ function Home() {
                     <SectionHeading
                         id="pipeline"
                         index={compete ? 3 : 2}
-                        eyebrow="資料流"
-                        title="行雲流水。"
-                        description="從解碼到上屏，CPU 不碰任何一個像素。實心為已實作，輪廓為規劃中，編號對應下方的設計原則。"
-                        aside={<ArrowLink to="/docs/$" splat="architecture" label="架構" />}
+                        eyebrow={t`Data flow`}
+                        title={t`Goes with the flow.`}
+                        description={t`From decoding to the screen, the CPU touches no pixel. Solid is implemented, outline is planned, and the numbers refer to the principles below.`}
+                        aside={<ArrowLink to="/docs/$" splat="architecture" label={t`Architecture`} />}
                     />
                     <div className="mt-12">
                         <Pipeline engine={engine} />
                     </div>
                     <ul className="mt-16 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
                         {principles.map(({ title, body, link }, i) => (
-                            <li key={title} className="flex flex-col gap-2 border-t pt-5">
+                            <li key={title.id} className="flex flex-col gap-2 border-t pt-5">
                                 <h3 className="flex items-center gap-3 font-medium">
                                     {i < 3 ? (
                                         <Marker n={i + 1} />
@@ -221,12 +246,12 @@ function Home() {
                                             {String(i + 1).padStart(2, "0")}
                                         </span>
                                     )}
-                                    {title}
+                                    {i18n._(title)}
                                 </h3>
-                                <p className="text-muted-foreground ps-8 text-sm leading-6">{body}</p>
+                                <p className="text-muted-foreground ps-8 text-sm leading-6">{i18n._(body)}</p>
                                 {link && (
                                     <Link to={link.to} className={cn("ms-8 self-start", arrowLinkClass)}>
-                                        {link.label}
+                                        {i18n._(link.label)}
                                         <ArrowRightIcon className="size-3.5" aria-hidden="true" />
                                     </Link>
                                 )}
@@ -241,10 +266,10 @@ function Home() {
                     <SectionHeading
                         id="progress"
                         index={compete ? 4 : 3}
-                        eyebrow="進度"
-                        title="未完待續。"
-                        description={`需求清單已完成 ${done}／${total} 項，每一條代表一項需求。`}
-                        aside={<ArrowLink to="/docs/$" splat="requirements" label="需求清單" />}
+                        eyebrow={t`Progress`}
+                        title={t`To be continued.`}
+                        description={t`${done} of ${total} requirements are done. Each bar is one requirement.`}
+                        aside={<ArrowLink to="/docs/$" splat="requirements" label={t`Requirements`} />}
                     />
                     <div className="mt-12">
                         <Progress groups={progress} />

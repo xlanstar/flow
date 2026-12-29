@@ -1,3 +1,4 @@
+import { msg } from "@lingui/core/macro";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
@@ -17,10 +18,13 @@ const getModules = createServerFn({ method: "GET" })
 export const Route = createFileRoute("/modules")({
     loader: () => getModules(),
     staleTime: Number.POSITIVE_INFINITY,
-    head: () =>
+    head: ({ match: { context } }) =>
         pageHead({
+            locale: context.locale,
             title: "Community Modules",
-            description: "社群開發的 Flow 模組：解碼器、來源、影像節點等，每個模組釘住版本與 SHA-256。",
+            description: context.i18n._(
+                msg`Flow modules by the community: decoders, sources, image processing nodes, and more, each pinned to a version and its SHA-256.`,
+            ),
             path: modulesUrl,
             markdown: modulesMarkdownUrl,
         }),

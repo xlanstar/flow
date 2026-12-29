@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 
 import { repoUrl } from "@/lib/site";
@@ -11,6 +12,7 @@ const linkClass =
     "inline-flex min-h-6 items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground";
 
 export function Footer() {
+    const { t, i18n } = useLingui();
     return (
         <footer className="border-t">
             <div className="mx-auto flex max-w-screen-2xl flex-col gap-4 px-4 py-8 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -18,13 +20,13 @@ export function Footer() {
                     <Mark className="text-foreground size-4" />
                     Flow · Apache-2.0
                 </p>
-                <nav aria-label="頁尾" className="flex flex-wrap gap-x-5 gap-y-1">
+                <nav aria-label={t`Footer`} className="flex flex-wrap gap-x-5 gap-y-1">
                     <a href={repoUrl} className={linkClass} target="_blank" rel="noopener noreferrer">
                         GitHub
                     </a>
                     {siteLinks.map(({ label, ...link }) => (
-                        <Link key={label} {...link} className={linkClass}>
-                            {label}
+                        <Link key={label.id} {...link} className={linkClass}>
+                            {i18n._(label)}
                         </Link>
                     ))}
                     <a href={llmsUrl} className={linkClass}>
@@ -36,7 +38,7 @@ export function Footer() {
                         target="_blank"
                         rel="noopener noreferrer"
                     >
-                        授權
+                        <Trans>License</Trans>
                     </a>
                 </nav>
             </div>

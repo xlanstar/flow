@@ -71,6 +71,7 @@ Used by `website/` only, deployed to https://flow.lanstar.dev; never linked into
 | Component | License | Use | Upstream |
 | --- | --- | --- | --- |
 | TanStack Start, Router, Query, Redact, Charts | MIT | Framework, React runtime, data fetching, charts | https://github.com/TanStack |
+| Lingui (core, react) | MIT | Translations | https://github.com/lingui/js-lingui |
 | Fumadocs (fumadocs-core, fumadocs-mdx) | MIT | Docs loading, search, TOC | https://github.com/fuma-nama/fumadocs |
 | coss ui (copied into `website/src/components/ui/`) | MIT | UI components | https://github.com/cosscom/ui |
 | Base UI | MIT | Component primitives | https://github.com/mui/base-ui |
@@ -83,7 +84,7 @@ Used by `website/` only, deployed to https://flow.lanstar.dev; never linked into
 | cn | MIT | Class name merging | https://github.com/shadcn-ui/cn |
 | Inter, Geist Mono (Fontsource) | OFL-1.1 | Self-hosted fonts | https://fontsource.org |
 
-Build and test tools only, not served: Vite, oxlint, oxfmt (MIT); Wrangler (MIT OR Apache-2.0); Playwright (Apache-2.0); Lightning CSS, used by Tailwind (MPL-2.0); sharp's libvips, used by Wrangler's local server (LGPL-3.0-or-later).
+Build and test tools only, not served: Lingui's CLI, Vite plugin and native tools, Vite, oxlint, oxfmt (MIT); Wrangler (MIT OR Apache-2.0); Playwright (Apache-2.0); Lightning CSS, used by Tailwind (MPL-2.0); sharp's libvips, used by Wrangler's local server (LGPL-3.0-or-later).
 
 ## LGPL Compliance
 
