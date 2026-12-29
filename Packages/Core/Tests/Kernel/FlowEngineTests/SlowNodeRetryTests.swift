@@ -283,8 +283,9 @@ struct SlowNodeRetryTests {
     @Test("Only time playing counts, across pauses and seeks; nothing polls while paused")
     func pausedTimeDoesNotCount() async throws {
         let clock = ManualHostClock()
+        // No audio: a step outruns its decoding on a slow machine, and the clock then waits for audio, not for frames.
         let harness = Harness(
-            media: MockMedia(duration: 600), nodeTypes: [MockDisplayNodeType("slow", at: [.main])], hostClock: clock
+            media: MockMedia(duration: 600, hasAudio: false), nodeTypes: [MockDisplayNodeType("slow", at: [.main])], hostClock: clock
         ) { $0.positionInterval = 0.25 }
         try DisplayNodeInstanceTests.set(harness, [DisplayNodeInstanceTests.entry("slow")])
         try await harness.start()
