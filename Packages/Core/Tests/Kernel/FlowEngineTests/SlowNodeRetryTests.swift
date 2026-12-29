@@ -336,15 +336,19 @@ struct SlowNodeRetryTests {
         let presenter = try #require(harness.presenters.last)
         #expect(await harness.wait { !presenter.active.load(ordering: .acquiring) })
         let binding = try #require(harness.session.binding)
+        // Takes the last frame, unless the monitor did.
+        binding.judgeSlowNodes(after: 0)
         for _ in 0..<10 { binding.judgeSlowNodes(after: 14) }
-        #expect(!running(), "Only the first poll follows a frame")
+        #expect(!running(), "No poll follows a frame")
 
-        for step in 1...2 {
+        // As judged: counted only once `runtime` rendered it.
+        let drawn = { harness.player.statistics.playback.framesRendered }
+        for step in 1...3 {
             #expect(!running(), "\(step)")
-            let renders = harness.renders
+            let before = drawn()
             try await harness.player.execute(.frameStep, .forward)
-            #expect(await harness.wait { harness.renders > renders })
-            binding.judgeSlowNodes(after: 14)
+            #expect(await harness.wait { drawn() > before })
+            binding.judgeSlowNodes(after: 11)
         }
         #expect(running())
         await harness.session.shutdown()
