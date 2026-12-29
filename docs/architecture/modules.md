@@ -114,7 +114,7 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 - **清理**：`FlowPlayer` 啟動時刪除 `.staging/` 中行程已結束者的項目（同時開著的另一個 Flow 的保留）與各 id 非 `active` 的版本目錄（如升級前的版本）。
 - **`modules.list`**：`PlayerModule` 另有外部模組的 `version`、`source`（`--module` 的為 `development`）與 `placement`，執行中升級的模組顯示載入中的版本。
 - **GitHub URL**：`prepare(_:progress:)` 接受 `https://github.com/<owner>/<repo>`、`…/releases/tag/<tag>`、`…/tree/<ref>/<path>`（模組資料夾；`<ref>` 為一段，含 `/` 的分支名被讀成 path 的開頭）與 `…/releases/download/<tag>/<file>.flowmodule`，以 GitHub REST API（`URLSession`）找附件：版本取自檔名 `<id>-<version>.flowmodule`（不知 id 時取第一個使前後分別為合法 id 與 SemVer 的 `-`），不看 tag。repository 取 `releases?per_page=100`（最近 100 個 release，略過 draft 與 prerelease）中唯一 id 的最新版本；tag 取該 release 唯一的 `.flowmodule` 附件，或唯一 id 的最新版本；資料夾以 contents API 讀 `<path>/flowmodule.json` 的 id，再取該 id 的最新版本。多於一個 id 時拋 `.multipleModules`。下載到暫存檔後同檔案的流程，Task 取消即中止下載；下載中至多每 100 ms 及下載完成時以 `ModuleDownloadProgress`（已下載與總大小，未知時為 `nil`）回報進度，確認視窗據此顯示進度。來源為 `github:<owner>/<repo>`（小寫：GitHub 不分大小寫）。
-- **入口**：只經前端：設定視窗「模組」頁面（Community Modules、開檔、拖放、GitHub URL）與開啟 `.flowmodule`（Finder、拖到 Dock 圖示、`open`、`flow-module install`）；不是 Command 或 Property，MCP、`flow` 與 `flow://` 無法安裝（網頁可開啟 `flow://`），交給它們的 `.flowmodule` 只顯示錯誤。App 匯出 UTType `dev.lanstar.flow.module`（conform `public.data`、`public.archive`，不 conform zip，以免被封存工具開啟）並為其 Owner；`AppModel.open` 把 `.flowmodule` 交給 `ModuleInstallModel.prepare(_:)`、開啟設定視窗，不當成影片播放。
+- **入口**：只經前端：設定視窗「模組」頁面（清單中的 Community Modules、「加入」選單的開檔與 GitHub URL、拖放）與開啟 `.flowmodule`（Finder、拖到 Dock 圖示、`open`、`flow-module install`）；不是 Command 或 Property，MCP、`flow` 與 `flow://` 無法安裝（網頁可開啟 `flow://`），交給它們的 `.flowmodule` 只顯示錯誤。App 匯出 UTType `dev.lanstar.flow.module`（conform `public.data`、`public.archive`，不 conform zip，以免被封存工具開啟）並為其 Owner；`AppModel.open` 把 `.flowmodule` 交給 `ModuleInstallModel.prepare(_:)`、開啟設定視窗，不當成影片播放。
 - **確認**：`FlowUI` 的 `ModuleInstallModel`（App 持有，設定視窗尚未開啟時也能接收）準備時切到「模組」頁面並顯示 sheet：準備中可取消（取消 Task，中止下載）；之後列出變化（安裝、更新、降級、重新安裝）、版本、來源、id、`requires`、`provides` 與不為 `.last` 的 `placement`，說明模組未經簽章、Flow 無法保證其行為，並以 Flow 的權限（含 TCC）執行，已安裝的版本來自其他來源（`replacesOtherSource`）與 `hasOtherSourceData` 時另外提醒。GitHub URL 首次安裝即信任該來源。錯誤以 alert 顯示 `ModuleInstallError.message`，使用者取消的不顯示。
 - **「模組」頁面**（見[設定視窗](../settings.md#設定視窗)）：在 Finder 中顯示的資料夾取自 `ModuleInstaller.dataFolder(of:)`。偏好順序只來自 manifest，沒有 `modules.order`。
 - **檢查更新**：`checkForUpdates()` 依各已安裝模組 receipt 的 `github:` 來源列出 release，每個 repository 只請求一次；各模組取 `<id>-<version>.flowmodule` 的最新版本，比已安裝版本新者回傳 `ModuleUpdate`（id、版本、新版本與 `source`：附件 URL 或清單的 `CatalogModule`）；安裝仍以 `source` 經 `prepare(_:progress:)`、確認、`install`。repository 不存在（404）或沒有該 id 附件的略過並記 log，其他錯誤中止檢查。從清單安裝的見 [Community Modules](#community-modules)。
@@ -128,7 +128,7 @@ App 以外的模組（如執行期載入的第三方模組）由其來源描述�
 - **讀取**：`CommunityCatalog`（`FlowExternal`）以 ETag 重新驗證快取 `~/Library/Caches/dev.lanstar.flow/community-modules`（第一行為 ETag，其後為 JSON；同在一個檔案，兩者必相符）。請求失敗或回應讀不懂時用快取，沒有時拋錯；讀不懂的快取視為沒有，不重新驗證。只列出 `abi` 為 Flow 支援者。
 - **安裝**：`prepare(_:progress:)` 收 `CatalogModule`，下載的檔案符合清單的 SHA-256 才解開（否則 `.checksumMismatch`），manifest 的 id 與版本也須與清單相同；其餘同[安裝](#安裝)。
 - **更新**：receipt 的 `source` 為 `catalog` 的模組只依清單更新，其他來源的即使在清單上也不依清單。
-- **「模組」頁面**：每次出現時重新讀取清單，其間保留已顯示的；重新讀取失敗時亦同。
+- **「模組」頁面**：與 `modules.list` 依 id 合併成一個清單（`FlowUI` 的 `ModuleListEntry`），清單的版本未安裝時顯示安裝按鈕。每次出現時重新讀取清單，其間保留已顯示的；重新讀取失敗時亦同。
 
 #### 官方模組
 

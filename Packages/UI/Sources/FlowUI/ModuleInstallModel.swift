@@ -170,11 +170,6 @@ public final class ModuleInstallModel {
         }
     }
 
-    /// The version Community Modules lists is installed, by the installed `modules`.
-    func isInstalled(_ listed: CatalogModule, in modules: [PlayerModule]) -> Bool {
-        !uninstalled.contains(listed.id) && modules.contains { $0.id == listed.id && $0.version == listed.version }
-    }
-
     /// Asks GitHub for newer releases of the modules installed from there, and Community Modules for those installed
     /// from it.
     func checkForUpdates() {

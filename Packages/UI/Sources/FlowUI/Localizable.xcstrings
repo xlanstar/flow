@@ -518,53 +518,6 @@
         }
       }
     },
-    "A .flowmodule file; you can also drop one on this page." : {
-      "comment" : "Settings window, Modules page: below Install from File.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eine .flowmodule-Datei; du kannst sie auch auf diese Seite ziehen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un archivo .flowmodule; también puedes soltarlo en esta página."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un fichier .flowmodule ; vous pouvez aussi le déposer sur cette page."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ".flowmoduleファイル。このページにドロップすることもできます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ".flowmodule 파일. 이 페이지에 끌어다 놓을 수도 있습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ".flowmodule 文件；也可以拖放到此页面。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ".flowmodule 檔案；也可以拖放到此頁面。"
-          }
-        }
-      }
-    },
     "A default key you remove is written as “ignore”." : {
       "comment" : "Settings window, Shortcuts page: note below the key bindings; “ignore” is the input.conf command, not translated.",
       "localizations" : {
@@ -707,7 +660,7 @@
       }
     },
     "A repository, a release, a module’s folder, or a .flowmodule download." : {
-      "comment" : "Settings window, Modules page: below Install from GitHub: the GitHub URLs it takes.",
+      "comment" : "GitHub URL sheet of the Modules page: below the field, the GitHub URLs it takes.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -796,6 +749,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」的動作"
+          }
+        }
+      }
+    },
+    "Add" : {
+      "comment" : "Settings window, Modules page: menu that installs a module from a file or GitHub.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入"
           }
         }
       }
@@ -2070,7 +2070,7 @@
       }
     },
     "Choose File…" : {
-      "comment" : "Settings window, Modules page: button that opens a .flowmodule file to install.",
+      "comment" : "Settings window, Modules page: Add menu item that opens a .flowmodule file to install.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2112,53 +2112,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇檔案⋯"
-          }
-        }
-      }
-    },
-    "Choose Module File…" : {
-      "comment" : "Settings window, Modules page: accessibility label of the Choose File… button.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moduldatei auswählen …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir archivo de módulo…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir un fichier de module…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "モジュールファイルを選択…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "모듈 파일 선택…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取模块文件…"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇模組檔案⋯"
           }
         }
       }
@@ -2300,6 +2253,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "清除最近播放⋯"
+          }
+        }
+      }
+    },
+    "Clear Search" : {
+      "comment" : "Settings window, Modules page: accessibility label of the button that empties the search field.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche löschen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar búsqueda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer la recherche"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "検索をクリア"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검색 지우기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除搜索"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除搜尋"
           }
         }
       }
@@ -2634,7 +2634,7 @@
       }
     },
     "Community Modules" : {
-      "comment" : "Settings window, Modules page: section of modules the Flow project lists after review, which install in one click; also where an installed module came from.",
+      "comment" : "Modules the Flow project lists after review; where an installed module came from, on the Modules page and in the install confirmation.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4889,6 +4889,53 @@
         }
       }
     },
+    "Filter" : {
+      "comment" : "Settings window, Modules page: accessibility label of the menu that picks which modules the list shows.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルタ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "필터"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "篩選"
+          }
+        }
+      }
+    },
     "Flow follows the system’s preferred languages, or English if none is supported. Add Flow under Applications to change only its language." : {
       "comment" : "Settings window, General page: note below the language; Applications is the list in Language & Region, use System Settings' own name for it.",
       "localizations" : {
@@ -5548,7 +5595,7 @@
       }
     },
     "GitHub URL" : {
-      "comment" : "Settings window, Modules page: field for the GitHub URL of a module to install.",
+      "comment" : "GitHub URL sheet of the Modules page: field for the URL of a module to install.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5637,6 +5684,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HDR 色調映射"
+          }
+        }
+      }
+    },
+    "Hide Built-in Modules" : {
+      "comment" : "Settings window, Modules page: Filter menu item, on by default: leaves out the modules that come with Flow.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrierte Module ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar módulos integrados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les modules intégrés"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵モジュールを隠す"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내장 모듈 가리기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏内置模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏內建模組"
           }
         }
       }
@@ -6206,7 +6300,7 @@
       }
     },
     "Install" : {
-      "comment" : "Button that installs a module: in the install confirmation, beside the GitHub URL, and beside a Community Module on the Modules page.",
+      "comment" : "Button that installs a module: in the install confirmation, the GitHub URL sheet, and beside a Community Module on the Modules page.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6253,7 +6347,7 @@
       }
     },
     "Install %@" : {
-      "comment" : "Settings window, Modules page: accessibility label of the Install button beside a Community Module; the module's name.",
+      "comment" : "Settings window, Modules page: button beside a Community Module installed in another version, with the version listed; also the Install button's accessibility label, with the module's name.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6299,102 +6393,8 @@
         }
       }
     },
-    "Install Modules" : {
-      "comment" : "Settings window, Modules page: header of the section that installs third-party modules.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Module installieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Instalar módulos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installer des modules"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "モジュールをインストール"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "모듈 설치"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "安装模块"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "安裝模組"
-          }
-        }
-      }
-    },
-    "Install from File" : {
-      "comment" : "Settings window, Modules page: row title for installing a .flowmodule file.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus Datei installieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Instalar desde archivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installer depuis un fichier"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ファイルからインストール"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일에서 설치"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从文件安装"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "從檔案安裝"
-          }
-        }
-      }
-    },
     "Install from GitHub" : {
-      "comment" : "Settings window, Modules page: row title for installing a module from a GitHub URL; also the Install button's accessibility label.",
+      "comment" : "GitHub URL sheet of the Modules page: title.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6436,6 +6436,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "從 GitHub 安裝"
+          }
+        }
+      }
+    },
+    "Install from GitHub…" : {
+      "comment" : "Settings window, Modules page: Add menu item that asks for a GitHub URL.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von GitHub installieren …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalar desde GitHub…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer depuis GitHub…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHubからインストール…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub에서 설치…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 GitHub 安装…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "從 GitHub 安裝⋯"
           }
         }
       }
@@ -6488,7 +6535,7 @@
       }
     },
     "Installed" : {
-      "comment" : "Settings window, Modules page: beside a Community Module whose listed version is installed.",
+      "comment" : "Settings window, Modules page: Filter menu item: only the modules installed.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6499,13 +6546,13 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Instalado"
+            "value" : "Instalados"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installé"
+            "value" : "Installés"
           }
         },
         "ja" : {
@@ -7145,53 +7192,6 @@
         }
       }
     },
-    "Listed after review, each pinned to one version of its file. They still run with Flow’s permissions." : {
-      "comment" : "Settings window, Modules page: below the Community Modules section.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nach Prüfung aufgeführt, jeweils auf eine Version der Datei festgelegt. Sie laufen dennoch mit den Berechtigungen von Flow."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se incluyen tras una revisión, cada uno fijado a una versión de su archivo. Aun así se ejecutan con los permisos de Flow."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Répertoriés après examen, chacun lié à une version de son fichier. Ils s’exécutent tout de même avec les autorisations de Flow."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "審査を経て掲載され、それぞれファイルの1つのバージョンに固定されています。それでもFlowの権限で実行されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "검토 후 등록되며, 각각 파일의 한 버전으로 고정됩니다. 그래도 Flow의 권한으로 실행됩니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "经审查后列出，每个都固定为其文件的一个版本。它们仍以 Flow 的权限运行。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "經審查後列出，每個都固定為其檔案的一個版本。它們仍以 Flow 的權限執行。"
-          }
-        }
-      }
-    },
     "Loading Community Modules" : {
       "comment" : "Settings window, Modules page: accessibility label of the spinner while the Community Modules list loads.",
       "localizations" : {
@@ -7569,7 +7569,7 @@
       }
     },
     "Modules run inside Flow with its permissions. Install only modules you trust." : {
-      "comment" : "Settings window, Modules page: note below the install section.",
+      "comment" : "Settings window, Modules page: note below the list of modules.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8085,49 +8085,49 @@
         }
       }
     },
-    "No modules are listed yet." : {
-      "comment" : "Settings window, Modules page: the Community Modules list is empty.",
+    "No matching modules" : {
+      "comment" : "Settings window, Modules page: shown when the search and filter leave no module.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch keine Module aufgeführt."
+            "value" : "Keine passenden Module"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aún no hay módulos en la lista."
+            "value" : "Ningún módulo coincide"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun module n’est encore répertorié."
+            "value" : "Aucun module correspondant"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだモジュールは掲載されていません。"
+            "value" : "一致するモジュールはありません"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "아직 등록된 모듈이 없습니다."
+            "value" : "일치하는 모듈 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前还没有列出的模块。"
+            "value" : "没有匹配的模块"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "目前還沒有列出的模組。"
+            "value" : "沒有符合的模組"
           }
         }
       }
@@ -8410,6 +8410,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "找不到"
+          }
+        }
+      }
+    },
+    "Not Installed" : {
+      "comment" : "Settings window, Modules page: Filter menu item: only the Community Modules not installed.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht installiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No instalados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non installés"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未インストール"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치되지 않음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安装"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未安裝"
           }
         }
       }
@@ -11610,6 +11657,53 @@
         }
       }
     },
+    "Search Modules" : {
+      "comment" : "Settings window, Modules page: placeholder of the search field above the list.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Module suchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar módulos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des modules"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "モジュールを検索"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모듈 검색"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜尋模組"
+          }
+        }
+      }
+    },
     "Settings File" : {
       "comment" : "Settings window: label of the settings.json path.",
       "localizations" : {
@@ -11747,6 +11841,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快捷鍵"
+          }
+        }
+      }
+    },
+    "Show Built-in Modules" : {
+      "comment" : "Settings window, Modules page: button beside “No matching modules” when only modules that come with Flow match.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrierte Module einblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar módulos integrados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les modules intégrés"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵モジュールを表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내장 모듈 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示内置模块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示內建模組"
           }
         }
       }

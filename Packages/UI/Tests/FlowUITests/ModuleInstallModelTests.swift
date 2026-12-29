@@ -331,18 +331,6 @@ struct ModuleInstallModelTests {
         #expect(model.failure == .install(.checksumMismatch))
     }
 
-    /// Only the listed version counts as installed, until it is uninstalled.
-    @Test func tellsWhetherTheListedVersionIsInstalled() {
-        func installed(_ version: String) -> [PlayerModule] {
-            [PlayerModule(id: module.id, name: "AV1", version: version, source: "catalog", isDisabled: false, isActive: true)]
-        }
-        #expect(!model.isInstalled(listed, in: []))
-        #expect(!model.isInstalled(listed, in: installed("1.0.0")))
-        #expect(model.isInstalled(listed, in: installed("1.1.0")))
-        model.uninstall(module.id)
-        #expect(!model.isInstalled(listed, in: installed("1.1.0")))
-    }
-
     @Test func failedUpdateCheckIsReported() async {
         installer.updates = .failure(.httpStatus(403))
         model.checkForUpdates()
@@ -378,8 +366,10 @@ struct ModuleInstallModelTests {
         #expect(ModuleDescription.source("github:example/av1") == "github.com/example/av1")
         #expect(ModuleDescription.source("catalog") == String(localized: .flowUI("Community Modules")))
         #expect(ModuleDescription.source("other") == "other")
-        #expect(try ModuleDescription.repository(#require(URL(string: "https://github.com/example/av1/"))) == "github.com/example/av1")
+        #expect(try ModuleDescription.repository(#require(URL(string: "https://github.com/example/av1/"))) == "example/av1")
         #expect(try ModuleDescription.repository(#require(URL(string: "https://example.com:8443/av1"))) == "example.com:8443/av1")
+        #expect(ModuleDescription.gitHubRepository("github:example/av1") == URL(string: "https://github.com/example/av1"))
+        #expect(ModuleDescription.gitHubRepository("file") == nil)
         #expect(Localization.resolve(ModuleDescription.permissions, "de").hasPrefix("Module sind nicht signiert"), "Its key matches the catalog")
         #expect(ModuleDescription.placement(.last) { $0 } == nil)
         let before = ModuleDescription.placement(.before("dev.lanstar.flow.ffmpeg")) { _ in "FFmpeg" }

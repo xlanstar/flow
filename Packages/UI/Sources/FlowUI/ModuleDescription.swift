@@ -15,10 +15,21 @@ enum ModuleDescription {
         }
     }
 
-    /// A repository without its scheme: `github.com/owner/repo`.
+    /// The repository of a `source` that is one on GitHub.
+    static func gitHubRepository(_ source: String) -> URL? {
+        let prefix = PlayerModule.gitHubSourcePrefix
+        return source.hasPrefix(prefix) ? URL(string: "https://github.com/" + source.dropFirst(prefix.count)) : nil
+    }
+
+    static func isGitHub(_ url: URL) -> Bool {
+        url.host()?.lowercased() == "github.com"
+    }
+
+    /// A repository on GitHub as `owner/repo`, another without its scheme.
     static func repository(_ url: URL) -> String {
         // `path`, unlike `path()`, has no trailing slash.
-        (url.host() ?? "") + (url.port.map { ":\($0)" } ?? "") + url.path
+        if isGitHub(url) { return String(url.path.drop { $0 == "/" }) }
+        return (url.host() ?? "") + (url.port.map { ":\($0)" } ?? "") + url.path
     }
 
     /// Where `placement` puts the module among the others, which `name` gives a name by id; `nil` for `.last`, the
