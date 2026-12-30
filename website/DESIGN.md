@@ -165,7 +165,7 @@ Generated from the sidebar. Its Markdown is `/docs/index.md`.
 
 ### 6.6 Modules `/modules`
 
-Lists `community/modules.json` (Community Modules, `docs/architecture/modules.md#community-modules`), a card per module sorted by name, or an empty state. The header explains how to install modules and links to `/docs/module-sdk#community-modules` and to the list on GitHub.
+Lists `community/modules.json` (Community Modules, `docs/architecture/modules.md#community-modules`), a card per module sorted by name, or an empty state. A card shows the name, description, version, and repository, with buttons to install in Flow (a `flow://install` link, `docs/cli.md#install-a-module`) and to download the `.flowmodule`; id, license, and SHA-256 are only in `/modules.md` and `/modules.json`. The header says that modules are reviewed and run with Flow's permissions, and links to `/docs/module-sdk#community-modules` and to the list on GitHub.
 
 - `lib/modules/catalog.ts` checks the list, and a violation fails the build. Its rules are those of `ModuleCatalog` in `FlowModuleFormat`, so change both together. Only the website rejects unknown keys, so that a misspelled key fails the PR.
 - Static Assets serves `/modules.json` to Flow, which revalidates it with its ETag.

@@ -275,10 +275,6 @@ msgstr "Flow 首頁"
 msgid "Flow modules"
 msgstr "Flow 模組"
 
-#: src/components/modules/modules-page.tsx
-msgid "Flow modules by the community, listed after a pull request review and pinned to a version and its SHA-256. Install them in Flow (Settings › Modules), or download the <0>.flowmodule</0> and open it with Flow. Modules run in Flow's process with its permissions, so install only those you trust."
-msgstr "社群開發的 Flow 模組，以 PR 審查後列入，每個模組釘住版本與 SHA-256。在 Flow 的「設定 › 模組」安裝，或下載 <0>.flowmodule</0> 後以 Flow 開啟。模組在 Flow 的行程中以其權限執行，只安裝你信任的模組。"
-
 #: src/routes/modules.tsx
 msgid "Flow modules by the community: decoders, sources, image processing nodes, and more, each pinned to a version and its SHA-256."
 msgstr "社群開發的 Flow 模組：解碼器、來源、影像節點等，每個模組釘住版本與 SHA-256。"
@@ -366,6 +362,15 @@ msgstr "越高越好"
 msgid "Image processing is a Frame Graph and a Display Graph. The built-in steps fuse into a single pass; modules and shaders add nodes you can reorder."
 msgstr "影像處理以 Frame Graph 與 Display Graph 表達：內建步驟融合為單一 pass，模組與 shader 可加入能排序的節點。"
 
+#: src/components/modules/modules-page.tsx
+msgid "Install"
+msgstr "安裝"
+
+#. placeholder {0}: module.name
+#: src/components/modules/modules-page.tsx
+msgid "Install {0} in Flow"
+msgstr "在 Flow 安裝 {0}"
+
 #: src/routes/index.tsx
 msgid "Interfaces apart from implementations"
 msgstr "介面與實作分離"
@@ -391,7 +396,6 @@ msgstr "圖例"
 msgid "less than {0}"
 msgstr "比 {0} 低"
 
-#: src/components/modules/modules-page.tsx
 #: src/components/site/footer.tsx
 msgid "License"
 msgstr "授權"
@@ -472,6 +476,10 @@ msgstr "模組"
 #: src/components/modules/modules-page.tsx
 msgid "Modules added to community/modules.json by pull request appear here."
 msgstr "以 PR 把模組加入 community/modules.json 後，會出現在這裡。"
+
+#: src/components/modules/modules-page.tsx
+msgid "Modules made by the community and reviewed before they are listed. They run with Flow's permissions, so install only those you trust."
+msgstr "由社群開發、經審查後列入的模組。模組以 Flow 的權限執行，請只安裝你信任的模組。"
 
 #. placeholder {0}: card.rival
 #: src/components/home/compete-chart.tsx
@@ -828,10 +836,6 @@ msgstr "不變的序列"
 #: src/components/benchmark/series-chart.tsx
 msgid "Value"
 msgstr "值"
-
-#: src/components/modules/modules-page.tsx
-msgid "Version"
-msgstr "版本"
 
 #: src/components/mdx/chart/index.tsx
 msgid "View"

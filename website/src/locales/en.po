@@ -275,10 +275,6 @@ msgstr "Flow home"
 msgid "Flow modules"
 msgstr "Flow modules"
 
-#: src/components/modules/modules-page.tsx
-msgid "Flow modules by the community, listed after a pull request review and pinned to a version and its SHA-256. Install them in Flow (Settings › Modules), or download the <0>.flowmodule</0> and open it with Flow. Modules run in Flow's process with its permissions, so install only those you trust."
-msgstr "Flow modules by the community, listed after a pull request review and pinned to a version and its SHA-256. Install them in Flow (Settings › Modules), or download the <0>.flowmodule</0> and open it with Flow. Modules run in Flow's process with its permissions, so install only those you trust."
-
 #: src/routes/modules.tsx
 msgid "Flow modules by the community: decoders, sources, image processing nodes, and more, each pinned to a version and its SHA-256."
 msgstr "Flow modules by the community: decoders, sources, image processing nodes, and more, each pinned to a version and its SHA-256."
@@ -366,6 +362,15 @@ msgstr "Higher is better"
 msgid "Image processing is a Frame Graph and a Display Graph. The built-in steps fuse into a single pass; modules and shaders add nodes you can reorder."
 msgstr "Image processing is a Frame Graph and a Display Graph. The built-in steps fuse into a single pass; modules and shaders add nodes you can reorder."
 
+#: src/components/modules/modules-page.tsx
+msgid "Install"
+msgstr "Install"
+
+#. placeholder {0}: module.name
+#: src/components/modules/modules-page.tsx
+msgid "Install {0} in Flow"
+msgstr "Install {0} in Flow"
+
 #: src/routes/index.tsx
 msgid "Interfaces apart from implementations"
 msgstr "Interfaces apart from implementations"
@@ -391,7 +396,6 @@ msgstr "Legend"
 msgid "less than {0}"
 msgstr "less than {0}"
 
-#: src/components/modules/modules-page.tsx
 #: src/components/site/footer.tsx
 msgid "License"
 msgstr "License"
@@ -472,6 +476,10 @@ msgstr "Modules"
 #: src/components/modules/modules-page.tsx
 msgid "Modules added to community/modules.json by pull request appear here."
 msgstr "Modules added to community/modules.json by pull request appear here."
+
+#: src/components/modules/modules-page.tsx
+msgid "Modules made by the community and reviewed before they are listed. They run with Flow's permissions, so install only those you trust."
+msgstr "Modules made by the community and reviewed before they are listed. They run with Flow's permissions, so install only those you trust."
 
 #. placeholder {0}: card.rival
 #: src/components/home/compete-chart.tsx
@@ -828,10 +836,6 @@ msgstr "Unchanged series"
 #: src/components/benchmark/series-chart.tsx
 msgid "Value"
 msgstr "Value"
-
-#: src/components/modules/modules-page.tsx
-msgid "Version"
-msgstr "Version"
 
 #: src/components/mdx/chart/index.tsx
 msgid "View"

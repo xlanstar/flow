@@ -1,9 +1,10 @@
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { BookOpenIcon, CodeIcon, DownloadIcon, PackageIcon } from "lucide-react";
 
 import { GitHubIcon } from "@/components/site/github-icon";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import type { CatalogEntry } from "@/lib/modules/catalog";
 import { githubBlob } from "@/lib/site";
@@ -13,7 +14,7 @@ const catalogFile = githubBlob("community/modules.json", "main");
 
 const iconLinkClass = `inline-flex items-center gap-1.5 [&>svg]:size-4 [&>svg]:shrink-0 ${textLinkClass}`;
 
-/** `/modules`: Community Modules, with how to install and submit one. */
+/** `/modules`: Community Modules, to install in Flow or download. */
 export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
     return (
         <main className="mx-auto w-full max-w-screen-lg px-4 py-10 sm:px-6">
@@ -21,10 +22,8 @@ export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
                 <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Community Modules</h1>
                 <p className="text-muted-foreground max-w-prose">
                     <Trans>
-                        Flow modules by the community, listed after a pull request review and pinned to a version and
-                        its SHA-256. Install them in Flow (Settings › Modules), or download the <code>.flowmodule</code>{" "}
-                        and open it with Flow. Modules run in Flow's process with its permissions, so install only those
-                        you trust.
+                        Modules made by the community and reviewed before they are listed. They run with Flow's
+                        permissions, so install only those you trust.
                     </Trans>
                 </p>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -71,7 +70,10 @@ export function ModulesPage({ modules }: { modules: CatalogEntry[] }) {
 }
 
 function ModuleCard({ module }: { module: CatalogEntry }) {
-    const repository = module.repository.replace(/^https:\/\/|\/$/g, "");
+    const { t } = useLingui();
+    // `<author>/<repo>` on GitHub, with the host elsewhere.
+    const repository = module.repository.replace(/^https:\/\/(github\.com\/)?|\/$/g, "");
+    const download = t`Download .flowmodule`;
     return (
         <Card className="h-full">
             <CardHeader>
@@ -79,34 +81,32 @@ function ModuleCard({ module }: { module: CatalogEntry }) {
                     <h2>{module.name}</h2>
                 </CardTitle>
                 <CardDescription>{module.description}</CardDescription>
-            </CardHeader>
-            <CardPanel className="flex flex-col gap-3 text-sm">
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                    <dt className="text-muted-foreground">ID</dt>
-                    <dd className="font-mono break-all">{module.id}</dd>
-                    <dt className="text-muted-foreground">
-                        <Trans>Version</Trans>
-                    </dt>
-                    <dd className="font-mono">
-                        {module.version}（ABI {module.abi}）
-                    </dd>
-                    <dt className="text-muted-foreground">
-                        <Trans>License</Trans>
-                    </dt>
-                    <dd>{module.license}</dd>
-                    <dt className="text-muted-foreground">SHA-256</dt>
-                    <dd className="font-mono text-xs break-all">{module.sha256}</dd>
-                </dl>
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <a href={module.repository} rel="noopener" className={`${iconLinkClass} break-all`}>
-                        {new URL(module.repository).hostname === "github.com" ? <GitHubIcon /> : <CodeIcon />}
-                        {repository}
-                    </a>
-                    <a href={module.url} rel="noopener" className={iconLinkClass}>
+                <CardAction className="gap-2">
+                    <a
+                        href={module.url}
+                        rel="noopener"
+                        aria-label={`${download}: ${module.name}`}
+                        title={download}
+                        className={buttonVariants({ variant: "outline", size: "icon-sm" })}
+                    >
                         <DownloadIcon />
-                        <Trans>Download .flowmodule</Trans>
                     </a>
-                </div>
+                    {/* Flow downloads the module the list pins, then asks to confirm (docs/cli.md#install-a-module). */}
+                    <a
+                        href={`flow://install?id=${module.id}`}
+                        aria-label={t`Install ${module.name} in Flow`}
+                        className={buttonVariants({ size: "sm" })}
+                    >
+                        <Trans>Install</Trans>
+                    </a>
+                </CardAction>
+            </CardHeader>
+            <CardPanel className="flex items-center gap-x-4 text-sm">
+                <span className="text-muted-foreground shrink-0 font-mono">v{module.version}</span>
+                <a href={module.repository} rel="noopener" className={`${iconLinkClass} min-w-0`}>
+                    {new URL(module.repository).hostname === "github.com" ? <GitHubIcon /> : <CodeIcon />}
+                    <span className="truncate">{repository}</span>
+                </a>
             </CardPanel>
         </Card>
     );
