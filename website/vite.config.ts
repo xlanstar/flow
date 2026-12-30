@@ -64,7 +64,11 @@ export default defineConfig({
     // Mermaid's chunks are large but load only on pages with a diagram.
     build: { chunkSizeWarningLimit: 1500 },
     // Redact also has to redirect the react imports of server dependencies.
-    ssr: { noExternal: true },
+    ssr: {
+        noExternal: true,
+        // The dev server runs inlined modules as ESM, where CommonJS fails; prebundling converts it.
+        optimizeDeps: { include: ["@lingui/core > @lingui/message-utils > @messageformat/parser > moo"] },
+    },
     plugins: [
         // Must come first; strips devtools from the build.
         devtools(),
