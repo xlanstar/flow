@@ -1,6 +1,32 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist-mono";
+
+/*
+ * Inter by subset: its index.css also has one of symbols, whose 105 KB every page would load for the ⌘ of the header.
+ * The system font draws those. A later face wins where ranges overlap.
+ */
+@font-face {
+    font-family: "Inter Variable";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Inter Variable";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2") format("woff2");
+    unicode-range: U+100-130, U+132-151, U+154-24F, U+1E00-1EFF;
+}
+
+@font-face {
+    font-family: "Inter Variable";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("@fontsource-variable/inter/files/inter-greek-wght-normal.woff2") format("woff2");
+    unicode-range: U+370-3FF;
+}
 
 @custom-variant dark (&:is(.dark *));
 

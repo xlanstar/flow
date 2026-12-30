@@ -28,17 +28,15 @@ interface Hit {
 
 /** Search results are Markdown; the list shows plain text. */
 function plain(markdown: string): string {
-    return (
-        markdown
-            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-            .replace(/[`*_~]/g, "")
-            // Table rows: drop the delimiter row, separate cells with a dot.
-            .replace(/\|\s*:?-{3,}:?\s*(?=\|)/g, "")
-            .replace(/(?:\s*\|\s*)+/g, " · ")
-            .replace(/\s+/g, " ")
-            .replace(/^ · | · $/g, "")
-            .trim()
-    );
+    return markdown
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/[`*_~]/g, "")
+        // Table rows: drop the delimiter row, separate cells with a dot.
+        .replace(/\|\s*:?-{3,}:?\s*(?=\|)/g, "")
+        .replace(/(?:\s*\|\s*)+/g, " · ")
+        .replace(/\s+/g, " ")
+        .replace(/^ · | · $/g, "")
+        .trim();
 }
 
 const icons = { page: FileTextIcon, heading: HashIcon, text: TextIcon };
