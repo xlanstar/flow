@@ -4,7 +4,8 @@ use crate::{count, id, store, store_text};
 use flow_module_sdk::objc2::Message;
 use flow_module_sdk::objc2::runtime::ProtocolObject;
 use flow_module_sdk::objc2_metal::{
-    MTL4ComputeCommandEncoder, MTLDevice, MTLLibrary, MTLResidencySet, MTLResidencySetDescriptor, MTLTexture,
+    MTL4ComputeCommandEncoder, MTLBuffer, MTLDevice, MTLLibrary, MTLResidencySet, MTLResidencySetDescriptor,
+    MTLResourceOptions, MTLTexture,
 };
 use flow_module_sdk::*;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -13,7 +14,7 @@ unsafe extern "C" {
     fn pthread_main_np() -> i32;
 }
 
-/// What probe's `encode` records: fixed slots, as the counters' map allocates; `RECORDED` holds them in this order.
+/// What probe's and frame-blend's `encode` records: fixed slots, as the counters' map allocates; `RECORDED` holds them in this order.
 #[derive(Clone, Copy)]
 enum Recorded {
     Encode,
@@ -28,9 +29,12 @@ enum Recorded {
     FrameInfoLength,
     Frame,
     Scratch,
+    FrameBlendWindow,
+    FrameBlendPosition,
+    FrameBlendIndexStep,
 }
 
-pub(crate) static RECORDED: [(&str, AtomicI64); 12] = [
+pub(crate) static RECORDED: [(&str, AtomicI64); 15] = [
     ("probe_encode", AtomicI64::new(0)),
     ("probe_textures", AtomicI64::new(0)),
     ("probe_bindings", AtomicI64::new(0)),
@@ -43,6 +47,9 @@ pub(crate) static RECORDED: [(&str, AtomicI64); 12] = [
     ("probe_frame_info_length", AtomicI64::new(0)),
     ("probe_frame", AtomicI64::new(0)),
     ("probe_scratch", AtomicI64::new(0)),
+    ("frame_blend_window", AtomicI64::new(0)),
+    ("frame_blend_position", AtomicI64::new(0)),
+    ("frame_blend_index_step", AtomicI64::new(0)),
 ];
 
 fn record(slot: Recorded, value: i64) {
@@ -285,6 +292,124 @@ impl NodeType for FrameInversionType {
         count("frame_inversion_make");
         let kernel = Metal4ComputeKernel::new("flow_invert", 2, 0);
         Ok(vec![EntryNode::filter(FrameInvertNode { host: self.host, kernel })])
+    }
+}
+
+// MARK: frame-blend
+
+/// An interpolator to twice the frame rate: mixes the current frame and the next by `position`.
+pub(crate) struct FrameBlendNode {
+    host: ModuleHost,
+    kernel: Metal4ComputeKernel,
+    /// flow_blend's position, which `encode` writes: the GPU has finished the frame before.
+    position: Metal4NodeObject<dyn MTLBuffer>,
+    residency: Metal4NodeObject<dyn MTLResidencySet>,
+}
+
+impl Drop for FrameBlendNode {
+    fn drop(&mut self) {
+        count_drop();
+    }
+}
+
+impl FilterNode for FrameBlendNode {
+    fn id(&self) -> &str {
+        "com.example.rust.frame-blend"
+    }
+}
+
+impl Metal4FilterNode for FrameBlendNode {
+    fn pixel_formats(&self) -> Vec<VideoPixelFormat> {
+        vec![VideoPixelFormat::NV12, VideoPixelFormat::P010]
+    }
+
+    fn window(&self) -> FrameWindow {
+        FrameWindow::new(0, 1)
+    }
+
+    fn passes_input_frames(&self) -> bool {
+        true
+    }
+
+    fn prepare(&self, input: &StreamSpec, device: &ProtocolObject<dyn MTLDevice>) -> Result<StreamSpec, ModuleError> {
+        count("frame_blend_prepare");
+        let rate = input.frame_rate.ok_or_else(|| ModuleError::failed("unknown frame rate"))?;
+        self.kernel.prepare(device, || self.host.make_shader_library(device, Some("Invert")))?;
+        let position = self.position.prepare(device, || {
+            device
+                .newBufferWithLength_options(size_of::<f32>(), MTLResourceOptions::StorageModeShared)
+                .ok_or_else(|| ModuleError::failed("cannot make a buffer"))
+        })?;
+        self.residency.prepare(device, || {
+            let set = device.newResidencySetWithDescriptor_error(&MTLResidencySetDescriptor::new())?;
+            set.addAllocation(position.as_ref());
+            set.commit();
+            Ok(set)
+        })?;
+        Ok(StreamSpec { frame_rate: Some(Rational::new(rate.numerator * 2, rate.denominator)), ..*input })
+    }
+
+    fn encode(&self, encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, pass: Metal4FramePass<'_>) {
+        let Some(position) = self.position.get() else { return };
+        let (current, next) = (pass.frame(0), pass.frame(1));
+        count("frame_blend_encode");
+        let FrameWindow { before, after } = self.window();
+        record(Recorded::FrameBlendWindow, i64::from(before + 1 + after));
+        record(Recorded::FrameBlendPosition, thousandths(pass.position));
+        record(Recorded::FrameBlendIndexStep, (next.index - current.index) as i64);
+        // Shared memory of one float, which only this call uses now.
+        unsafe { position.contents().cast::<f32>().write(pass.position as f32) };
+        for (plane, output) in pass.output.iter().enumerate() {
+            self.kernel.dispatch(encoder, output, |table| {
+                table.set_texture(current.planes[plane], 0);
+                table.set_texture(next.planes[plane], 1);
+                table.set_texture(output, 2);
+                table.set_address(position.gpuAddress(), 0);
+            });
+        }
+    }
+
+    fn residency_set(&self) -> Option<&ProtocolObject<dyn MTLResidencySet>> {
+        self.residency.get()
+    }
+}
+
+/// Makes one frame-blend; counts its drop in "frame_blend_destroy".
+pub(crate) struct FrameBlendType {
+    pub(crate) host: ModuleHost,
+}
+
+impl Drop for FrameBlendType {
+    fn drop(&mut self) {
+        count("frame_blend_destroy");
+    }
+}
+
+impl NodeType for FrameBlendType {
+    fn id(&self) -> &str {
+        "com.example.rust.frame-blend"
+    }
+
+    fn title(&self) -> &str {
+        "Frame Blend"
+    }
+
+    fn graph(&self) -> NodeGraph {
+        NodeGraph::Frame
+    }
+
+    fn parameters(&self) -> Vec<NodeParameter> {
+        Vec::new()
+    }
+
+    fn make(&self, _arguments: &NodeArguments) -> Result<Vec<EntryNode>, ModuleError> {
+        count("frame_blend_make");
+        Ok(vec![EntryNode::filter(FrameBlendNode {
+            host: self.host,
+            kernel: Metal4ComputeKernel::new("flow_blend", 3, 1),
+            position: Metal4NodeObject::new(),
+            residency: Metal4NodeObject::new(),
+        })])
     }
 }
 

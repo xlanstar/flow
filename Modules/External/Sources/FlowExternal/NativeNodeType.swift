@@ -20,6 +20,8 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
     private let capabilities: DisplayNodeCapabilities
     /// Why `frame.node.metal4` cannot be used, if it cannot.
     private let frameMetal4Refusal: String?
+    /// Why `frame.node.window` cannot be used, if it cannot.
+    private let frameWindowRefusal: String?
     private let releases: MainThreadRelease
     private let lifetime: ModuleLifetime
 
@@ -50,6 +52,7 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         displayRefusal = registry.refusal(of: FLOW_CAP_DISPLAY_NODE)
         capabilities = DisplayNodeCapabilities(registry)
         frameMetal4Refusal = registry.refusal(of: FLOW_CAP_FRAME_NODE_METAL4)
+        frameWindowRefusal = registry.refusal(of: FLOW_CAP_FRAME_NODE_WINDOW)
         releases = registry.releases
         lifetime = registry.lifetime.takeUnretainedValue()
         // Here rather than in the registry, whose check stops Flow: it guards built-in types.
@@ -108,7 +111,9 @@ final class NativeNodeType: NodeType, @unchecked Sendable {
         if let problem = NativeRegistry.idProblem(id, prefix: idPrefix) { throw .invalid(problem) }
         let node = ModuleObject(vtable, lifetime: lifetime, maker: type)
         do {
-            return try NativeFrameNode.make(id: id, node: node, metal4Refusal: frameMetal4Refusal, releases: releases)
+            return try NativeFrameNode.make(
+                id: id, node: node, metal4Refusal: frameMetal4Refusal, windowRefusal: frameWindowRefusal, releases: releases
+            )
         } catch {
             node.disown()
             throw error

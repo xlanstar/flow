@@ -266,7 +266,6 @@ What exists: [External modules](../docs/architecture/modules.md#external-modules
 
 ##### Nodes
 
-- **Time window and frame rate changes**: `FlowMetal4FilterNode` takes one frame and gives one. Offer more in a new capability once the [Metal](#metal) nodes support it; frame interpolation can be an external module only then.
 - **Quality of Frame Graph nodes**: `FlowFrameNode` has no `set_quality`, and Flow never calls `setQuality`. Add it with `quality_levels` in a new capability when needed.
 
 ##### Display

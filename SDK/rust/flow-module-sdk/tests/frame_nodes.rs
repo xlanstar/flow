@@ -3,7 +3,7 @@
 
 use flow_module_sdk::objc2::runtime::ProtocolObject;
 use flow_module_sdk::objc2_metal::{MTL4ComputeCommandEncoder, MTLCreateSystemDefaultDevice, MTLDevice};
-use flow_module_sdk::testing::TestHost;
+use flow_module_sdk::testing::{TestFilterNode, TestHost};
 use flow_module_sdk::*;
 use std::cell::RefCell;
 
@@ -100,6 +100,47 @@ fn halving() -> EntryNode {
     EntryNode::filter(Halving { changes_rate: false })
 }
 
+/// Reads `window` and outputs at `rate`.
+#[derive(Default)]
+struct Windowed {
+    window: FrameWindow,
+    passes_input_frames: bool,
+    rate: Option<Rational>,
+}
+
+impl FilterNode for Windowed {
+    fn id(&self) -> &str {
+        "com.example.test.windowed"
+    }
+}
+
+impl Metal4FilterNode for Windowed {
+    fn pixel_formats(&self) -> Vec<VideoPixelFormat> {
+        vec![VideoPixelFormat::NV12]
+    }
+
+    fn window(&self) -> FrameWindow {
+        self.window
+    }
+
+    fn passes_input_frames(&self) -> bool {
+        self.passes_input_frames
+    }
+
+    fn prepare(&self, input: &StreamSpec, _device: &ProtocolObject<dyn MTLDevice>) -> Result<StreamSpec, ModuleError> {
+        Ok(StreamSpec { frame_rate: self.rate.or(input.frame_rate), ..*input })
+    }
+
+    fn encode(&self, _encoder: &ProtocolObject<dyn MTL4ComputeCommandEncoder>, _pass: Metal4FramePass<'_>) {}
+}
+
+/// Makes `node` as an entry of `host`, on which `Keeper` is activated.
+fn make(host: &TestHost, node: fn() -> EntryNode) -> Result<TestFilterNode, ModuleError> {
+    register(Frames { graph: NodeGraph::Frame, node })?;
+    let mut nodes = host.node_type("frames").expect("registered").make_filter_nodes(&NodeArguments::new())?;
+    Ok(nodes.remove(0))
+}
+
 /// A Display Graph node.
 struct Pass;
 
@@ -180,6 +221,80 @@ fn prepare_keeps_what_the_node_leaves() {
     let host = self::host(&[]);
     register(Frames { graph: NodeGraph::Frame, node: || EntryNode::filter(Halving { changes_rate: true }) }).unwrap();
     let nodes = host.node_type("frames").unwrap().make_filter_nodes(&NodeArguments::new()).unwrap();
-    let changed = ModuleError::failed("com.example.test.halving changes the frame rate");
+    let changed =
+        ModuleError::failed("com.example.test.halving raises the frame rate but does not read the next frame");
     assert_eq!(nodes[0].prepare(&input, &device), Err(changed));
+}
+
+#[test]
+fn flow_reads_the_window() {
+    let interpolator = make(&host(&[]), || {
+        EntryNode::filter(Windowed { window: FrameWindow::new(1, 4), passes_input_frames: true, rate: None })
+    })
+    .unwrap();
+    assert_eq!((interpolator.window, interpolator.passes_input_frames), (FrameWindow::new(1, 4), true));
+    let single = make(&host(&[]), || EntryNode::filter(Windowed::default())).unwrap();
+    assert_eq!((single.window, single.passes_input_frames), (FrameWindow::SINGLE, false));
+}
+
+/// The SDK refuses in `make`, as an older Flow would ignore the window; a node without one works there.
+#[test]
+fn windows_need_their_capability() {
+    let nodes: [fn() -> EntryNode; 3] = [
+        || EntryNode::filter(Windowed { window: FrameWindow::new(0, 1), ..Default::default() }),
+        || EntryNode::filter(Windowed { window: FrameWindow::new(1, 0), ..Default::default() }),
+        || EntryNode::filter(Windowed { passes_input_frames: true, ..Default::default() }),
+    ];
+    for node in nodes {
+        let refused = make(&host(&[Capability::FRAME_NODE_WINDOW]), node).err();
+        assert_eq!(refused, Some(ModuleError::new(ErrorCode::INCOMPATIBLE, "Flow lacks frame.node.window")));
+    }
+    make(&host(&[Capability::FRAME_NODE_WINDOW]), || EntryNode::filter(Windowed::default())).unwrap();
+}
+
+#[test]
+fn windows_have_a_limit() {
+    let refused =
+        make(&host(&[]), || EntryNode::filter(Windowed { window: FrameWindow::new(5, 0), ..Default::default() })).err();
+    let problem = "com.example.test.windowed reads more than 4 frames before or after";
+    assert_eq!(refused, Some(ModuleError::failed(problem)));
+}
+
+/// Only a node that reads the next frame raises a frame rate, only a known one, and never lowers it.
+#[test]
+fn prepare_raises_the_frame_rate() {
+    let Some(device) = MTLCreateSystemDefaultDevice() else { return };
+    let rate = Rational::new(24000, 1001);
+    let input = StreamSpec {
+        size: PixelSize { width: 64, height: 32 },
+        pixel_format: VideoPixelFormat::NV12,
+        color: ColorInfo::default(),
+        frame_rate: Some(rate),
+    };
+    let interpolator = || {
+        EntryNode::filter(Windowed {
+            window: FrameWindow::new(0, 1),
+            rate: Some(Rational::new(60000, 1001)),
+            ..Default::default()
+        })
+    };
+    let node = make(&host(&[]), interpolator).unwrap();
+    let raised = StreamSpec { frame_rate: Some(Rational::new(60000, 1001)), ..input };
+    assert_eq!(node.prepare(&input, &device), Ok(raised));
+    for (frame_rate, problem) in [
+        (None, "com.example.test.windowed changes the frame rate from or to an unknown one"),
+        (Some(Rational::new(120, 1)), "com.example.test.windowed lowers the frame rate"),
+    ] {
+        assert_eq!(node.prepare(&StreamSpec { frame_rate, ..input }, &device), Err(ModuleError::failed(problem)));
+    }
+    let behind = || {
+        EntryNode::filter(Windowed {
+            window: FrameWindow::new(1, 0),
+            rate: Some(Rational::new(60, 1)),
+            ..Default::default()
+        })
+    };
+    let changes =
+        ModuleError::failed("com.example.test.windowed raises the frame rate but does not read the next frame");
+    assert_eq!(make(&host(&[]), behind).unwrap().prepare(&input, &device), Err(changes));
 }

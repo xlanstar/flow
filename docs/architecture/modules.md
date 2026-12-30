@@ -89,7 +89,8 @@ Third-party modules load in process through a C ABI, so any language works. Auth
 
 - **`make`** runs off the main actor, may block, and may run concurrently. It gets normalized arguments and adds its nodes through a sink valid only during the call. The Frame Graph makes its entries again each time it is built.
 - **`update`** is optional and for the Display Graph only. It runs on the main thread and answers whether the existing nodes take the changed arguments.
-- **Frame Graph nodes** (`frame.node`, `frame.node.metal4`): `prepare` runs once per segment and returns the output's size, layout, and color; its frame rate cannot change, and HDR metadata, geometry, and time grid stay the input's. `encode` runs once per frame. The segment is the one built-in nodes use (see [Metal](#metal)) and owns the IOSurfaces, commits, and GPU waits; nothing is allocated per frame. If `prepare` fails, the segment is skipped.
+- **Frame Graph nodes** (`frame.node`, `frame.node.metal4`): `prepare` runs once per segment and returns the output's size, layout, color, and frame rate; HDR metadata and geometry stay the input's. `encode` runs at most once per output frame. The segment is the one built-in nodes use (see [Metal](#metal)) and owns the IOSurfaces, commits, GPU waits, and times; the adapter allocates nothing per frame. If `prepare` fails, the segment is skipped.
+- **Neighboring frames** (`frame.node.window`): one capability for the node's window, passing input frames on, `position`, and a higher frame rate, as none is useful alone. Flow reads the window once, when the node is added, and refuses a node that has one without the capability. A module built before it has the smaller struct, so its window reads as none. The pass has the window's frames with their `index` also for a node without a window.
 
 #### Recovery
 
@@ -171,7 +172,7 @@ Modules Flow maintains but does not ship are in [`xlanstar/flow-modules`](https:
 - `init` writes a project from the templates in `SDK/swift-template/` and `SDK/<lang>/template/`. The build tool plugin `EmbedSDKFiles` embeds them and the Shader ABI headers in the executable, and the conformance scenarios in the runner, so neither needs a checkout.
 - `build` detects SwiftPM, Cargo, or CMake, builds one arm64 release dylib, compiles shaders, and packs it. It strips local symbols from the packed copy (Anime4K went from 1.30 to 0.71 MB) and keeps them in a `.dSYM` with the same UUID. `pack` does not strip, since its input may be a debug build. Both sign every dylib ad hoc and then check the result as `verify` does.
 - `verify` and the installer share `ModuleArchive` and `ModuleBundle.validate`, against `HostSupport.flow`, the ABI and capabilities of the same Flow version. `FlowExternalTests` checks that it agrees with the loader.
-- `test` runs `flow-module-conformance`, a separate executable because it depends on `FlowExternal`.
+- `test` runs `flow-module-conformance`, a separate executable because it depends on `FlowExternal`. It ships as one file, without `FlowMetal`'s resource bundle, so it runs nodes without Flow's shader library.
 - Exit codes: `0` success, `64` wrong arguments, `1` any other failure.
 
 **Versions**

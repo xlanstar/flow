@@ -4,7 +4,7 @@ project(MyModule LANGUAGES CXX)
 
 # flow_module.h as FlowModule::ABI, from the SDK of this version.
 include(FetchContent)
-FetchContent_Declare(flow_module_sdk GIT_REPOSITORY https://github.com/xlanstar/flow-module-sdk GIT_TAG 0.3.0 GIT_SHALLOW TRUE)
+FetchContent_Declare(flow_module_sdk GIT_REPOSITORY https://github.com/xlanstar/flow-module-sdk GIT_TAG 0.4.0 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(flow_module_sdk)
 
 # `flow-module build` packs it with flowmodule.json into a .flowmodule. Display Graph nodes call Metal: write them in

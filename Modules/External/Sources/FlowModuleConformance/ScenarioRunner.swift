@@ -213,6 +213,8 @@ final class ScenarioSession {
             try render(step)
         case .filter:
             try await filter(step)
+        case .filterStream:
+            try await filterStream(step)
         case .prepare:
             try await prepareNodes()
         case .encode:

@@ -7,7 +7,12 @@
     { "do": "activate", "registered": { "node.type": ["inversion"] } },
     {
       "do": "check",
-      "counters": { "register_frame_inversion": "FLOW_ERROR_INCOMPATIBLE", "frame_inversion_destroy": 1 }
+      "counters": {
+        "register_frame_inversion": "FLOW_ERROR_INCOMPATIBLE",
+        "frame_inversion_destroy": 1,
+        "register_frame_blend": "FLOW_ERROR_INCOMPATIBLE",
+        "frame_blend_destroy": 1
+      }
     }
   ]
 }

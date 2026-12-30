@@ -97,6 +97,9 @@ extern "C" {
 #define FLOW_CAP_FRAME_NODE "frame.node"
 /// FlowMetal4FilterNode, FlowMetal4FramePass: Frame Graph nodes whose runtime is FLOW_RUNTIME_METAL4.
 #define FLOW_CAP_FRAME_NODE_METAL4 "frame.node.metal4"
+/// FlowMetal4FilterNode.frames_before, frames_after, and passes_input_frames, FlowMetal4FramePass.window and position,
+/// and a frame rate `prepare` raises: FLOW_RUNTIME_METAL4 Frame Graph nodes that read neighboring frames.
+#define FLOW_CAP_FRAME_NODE_WINDOW "frame.node.window"
 
 // MARK: Values
 
@@ -921,8 +924,8 @@ typedef struct FlowStreamSpec_r1 {
 } FlowStreamSpec;
 
 /// A Frame Graph node (docs/architecture/rendering.md#frame-graph), which a node type of FLOW_NODE_GRAPH_FRAME adds
-/// with FlowNodeSink.add_frame_node (FLOW_CAP_FRAME_NODE): one output frame per input frame, of the same time. Flow
-/// copies it, and its runtime interface. `destroy` runs once, on the main thread, after the segment that ran it was
+/// with FlowNodeSink.add_frame_node (FLOW_CAP_FRAME_NODE): one output frame per input frame, of the same time, unless its
+/// runtime lets it raise the frame rate. Flow copies it, and its runtime interface. `destroy` runs once, on the main thread, after the segment that ran it was
 /// released and the GPU finished every frame it encoded.
 typedef struct FlowFrameNode_r1 {
     uint32_t size;
@@ -934,41 +937,76 @@ typedef struct FlowFrameNode_r1 {
     void (*destroy)(void *ctx);
 } FlowFrameNode;
 
-/// One frame of a FlowMetal4FilterNode: the plane textures of its input and output, plane `i` of the layout's in order,
-/// of MTLPixelFormat R8Unorm, RG8Unorm, R16Unorm, or RG16Unorm by its components and bytes per sample (samples as the
-/// layout stores them, e.g. P010's in the high bits).
-typedef struct FlowMetal4FramePass_r1 {
+/// The most FlowMetal4FilterNode.frames_before and frames_after may be, each.
+#define FLOW_FRAME_WINDOW_MAX 4
+
+/// A frame of FlowMetal4FramePass.window.
+typedef struct FlowMetal4WindowFrame_r1 {
     uint32_t size;
-    /// The segment's input frame, or the node before's output, of the spec `prepare` got.
+    uint32_t plane_count;
+    /// As FlowMetal4FramePass.input.
+    const FlowMTLTexture *planes;
+    /// Same index, same frame. Consecutive frames have consecutive ones; a number is skipped at a seek or a gap, and none
+    /// returns within a segment. What a node keeps between calls is a cache by it. Textures are reused between frames, so
+    /// never identify a frame by its texture.
+    uint64_t index;
+} FlowMetal4WindowFrame;
+
+/// One output frame of a FlowMetal4FilterNode: the plane textures of its input and output, plane `i` of the layout's in
+/// order, of MTLPixelFormat R8Unorm, RG8Unorm, R16Unorm, or RG16Unorm by its components and bytes per sample (samples as
+/// the layout stores them, e.g. P010's in the high bits).
+typedef struct FlowMetal4FramePass_r2 {
+    uint32_t size;
+    /// The segment's input frame, or the node before's output, of the spec `prepare` got: the last one at or before the
+    /// output's time.
     const FlowMTLTexture *input;
     uint32_t input_count;
     /// Of the spec `prepare` returned.
     const FlowMTLTexture *output;
     uint32_t output_count;
+    /// FLOW_CAP_FRAME_NODE_WINDOW: frames_before + 1 + frames_after frames in time order; pointers, so the element struct
+    /// can grow. `window[frames_before]` is `input`. Past the stream's start or end, a seek, or a gap: the nearest frame
+    /// on this side, with that frame's index.
+    const FlowMetal4WindowFrame *const *window;
+    uint32_t window_count;
+    /// FLOW_CAP_FRAME_NODE_WINDOW: where the output lies from `input` (0) to the next frame (1), below 1; 0 without a frame
+    /// rate change or a next frame.
+    double position;
 } FlowMetal4FramePass;
 
 /// What FlowFrameNode.runtime_interface points to for FLOW_RUNTIME_METAL4 (FLOW_CAP_FRAME_NODE_METAL4), called with the
 /// FlowFrameNode's ctx. Consecutive nodes of FLOW_RUNTIME_METAL4, Flow's own too, run in one segment, which reads the
 /// frames in place, writes the last node's output into IOSurfaces of its pool, and commits and waits for the GPU itself.
-typedef struct FlowMetal4FilterNode_r1 {
+typedef struct FlowMetal4FilterNode_r2 {
     uint32_t size;
     /// FLOW_PIXEL_FORMAT_* it reads, preferred first; the segment's first node's are what the decoder may output.
     /// Read once, when the node is added.
     const uint32_t *pixel_formats;
     uint32_t pixel_format_count;
-    /// Any thread but the main one, possibly concurrently; may block; once per segment. Compiles its pipeline states on
-    /// `device` and writes the spec of its output for `input`, whose layout is in `pixel_formats`, into `output`: it
-    /// starts as `input`, so change only what differs. Any size, layout, and color; not the frame rate. Fail to leave the
-    /// segment out.
+    /// Any thread but the main one, possibly concurrently; may block; once, as a node belongs to one segment.
+    /// Compiles its pipeline states on `device` and writes the spec of its output for `input`, whose layout is in
+    /// `pixel_formats`, into `output`: it starts as `input`, so change only what differs. Any size, layout, and color. The
+    /// frame rate must stay, but with FLOW_CAP_FRAME_NODE_WINDOW and `frames_after` above 0 it may be higher than a known
+    /// one of `input`: Flow then outputs at that rate. Fail to leave the segment out.
     int32_t (*prepare)(void *ctx, const FlowStreamSpec *input, FlowMTLDevice device, FlowStreamSpec *output,
                        FlowError *error);
-    /// Frame Graph task, once per frame, one frame at a time; must not block. Sets its own pipeline states and argument
-    /// tables on `encoder` and dispatches, reading `pass->input` and writing every plane of `pass->output`. Flow orders
-    /// it after the node before; its own dispatches that depend on each other need barriers of their own.
+    /// Frame Graph task, at most once per output frame, in their order; must not block. Sets its own pipeline states and
+    /// argument tables on `encoder` and dispatches, reading `pass->input` or `pass->window` and writing every plane of
+    /// `pass->output`, which depends only on `pass`. Flow orders it after the node before; its own dispatches that depend on
+    /// each other need barriers of their own. The GPU has finished the previous call's work, so the node may write its own
+    /// shared buffers and reuse its textures.
     void (*encode)(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4FramePass *pass);
     /// Frame Graph task, once per frame, after a successful `prepare`; must not block: resources of its own the GPU uses,
     /// made resident for the frame; the same set until `destroy`. NULL if none.
     FlowMTLResidencySet (*residency_set)(void *ctx);
+    /// FLOW_CAP_FRAME_NODE_WINDOW, as the two below; read once, when the node is added, which fails if they are not 0
+    /// without it: how many frames before and after its input `encode` reads, at most FLOW_FRAME_WINDOW_MAX each.
+    uint32_t frames_before;
+    uint32_t frames_after;
+    /// 1 for a node, such as an interpolator, whose output at an input frame's time, or with no next frame to go toward, is
+    /// that input frame: Flow then returns it without `encode`. Applies only if the output's spec is the input's but for the
+    /// frame rate.
+    uint8_t passes_input_frames;
 } FlowMetal4FilterNode;
 
 // MARK: Node types

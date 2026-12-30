@@ -30,6 +30,14 @@ private final class FrameRecord: Sendable {
         var input: UInt32
         var output: UInt32
         var complete: Bool
+        var position: Double
+        /// The first index of the window's frames, how many there are, and whether each has every plane and an index one
+        /// above that of the frame before.
+        var firstIndex: UInt64
+        var window: UInt32
+        var windowComplete: Bool
+        /// The place in the window of the frame whose planes are `input`.
+        var current: Int?
     }
 
     /// Retained, never released: the registrar may destroy the type after the test let go of this.
@@ -68,8 +76,22 @@ private nonisolated(unsafe) let filterNode: FlowFrameNode = {
         guard let pass = pass?.pointee else { return }
         let input = UnsafeBufferPointer(start: pass.input, count: Int(pass.input_count))
         let output = UnsafeBufferPointer(start: pass.output, count: Int(pass.output_count))
-        let complete = input.allSatisfy { $0 != nil } && output.allSatisfy { $0 != nil }
-        FrameRecord.from(ctx).encoded.withLock { $0 = FrameRecord.Encoded(input: pass.input_count, output: pass.output_count, complete: complete) }
+        var encoded = FrameRecord.Encoded(
+            input: pass.input_count, output: pass.output_count, complete: input.allSatisfy { $0 != nil } && output.allSatisfy { $0 != nil },
+            position: pass.position, firstIndex: 0, window: pass.window_count, windowComplete: true
+        )
+        // Not `for … in 0..<n`: unoptimized, its iterator allocates.
+        var place = 0
+        while place < Int(pass.window_count) {
+            guard let frame = pass.window?[place]?.pointee else { return }
+            let planes = UnsafeBufferPointer(start: frame.planes, count: Int(frame.plane_count))
+            if place == 0 { encoded.firstIndex = frame.index }
+            encoded.windowComplete = encoded.windowComplete && frame.size == UInt32(MemoryLayout<FlowMetal4WindowFrame>.stride)
+                && frame.index == encoded.firstIndex + UInt64(place) && planes.count == input.count && planes.allSatisfy { $0 != nil }
+            if frame.planes == pass.input { encoded.current = place }
+            place += 1
+        }
+        FrameRecord.from(ctx).encoded.withLock { $0 = encoded }
     }
     let interface = UnsafeMutablePointer<FlowMetal4FilterNode>.allocate(capacity: 1)
     interface.initialize(to: filter)
@@ -81,6 +103,26 @@ private nonisolated(unsafe) let filterNode: FlowFrameNode = {
     }
     return node
 }()
+
+/// `filterNode` with the arguments `before`, `after`, and `passes` as its window and `passes_input_frames`; with `revision1`,
+/// of the size before those fields, which are set all the same: what follows a module's smaller struct in memory.
+private func addFilterNode(
+    _ ctx: UnsafeMutableRawPointer?,
+    _ arguments: [String: Any],
+    add: (UnsafePointer<FlowFrameNode>) -> Int32
+) -> Int32 {
+    var filter = filterNode.runtime_interface.load(as: FlowMetal4FilterNode.self)
+    filter.frames_before = UInt32(arguments["before"] as? Int ?? 0)
+    filter.frames_after = UInt32(arguments["after"] as? Int ?? 0)
+    filter.passes_input_frames = arguments["passes"] as? Bool == true ? 1 : 0
+    if arguments["revision1"] as? Bool == true { filter.size = 48 }
+    var node = filterNode
+    node.ctx = ctx
+    return withUnsafePointer(to: filter) { filter in
+        node.runtime_interface = UnsafeRawPointer(filter)
+        return add(&node)
+    }
+}
 
 /// A type whose `make` adds `filterNode`, or with the argument `display` a Display Graph node, under the argument `id`.
 private func frameType(ctx: UnsafeMutableRawPointer, graph: Int32) -> FlowNodeType {
@@ -99,9 +141,7 @@ private func frameType(ctx: UnsafeMutableRawPointer, graph: Int32) -> FlowNodeTy
                 node.ctx = ctx
                 return sink.pointee.add_display_node(sink.pointee.ctx, id, &node, error)
             }
-            var node = filterNode
-            node.ctx = ctx
-            return sink.pointee.add_frame_node(sink.pointee.ctx, id, &node, error)
+            return addFilterNode(ctx, object) { sink.pointee.add_frame_node(sink.pointee.ctx, id, $0, error) }
         }
     }
     type.destroy = { ctx in FrameRecord.from(ctx).destroys.withLock { $0.append("type") } }
@@ -133,8 +173,8 @@ struct NativeFrameNodeTests {
         try #require(registrar.nodeTypes.first as? NativeNodeType)
     }
 
-    private func node() throws -> NativeMetal4FilterNode {
-        try #require(registeredType().make([:]).first as? NativeMetal4FilterNode)
+    private func node(_ arguments: [String: PropertyValue] = [:]) throws -> NativeMetal4FilterNode {
+        try #require(registeredType().make(arguments).first as? NativeMetal4FilterNode)
     }
 
     @Test func registersAFrameType() throws {
@@ -156,6 +196,39 @@ struct NativeFrameNodeTests {
         #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks frame.node.metal4")) {
             try registeredType().make([:])
         }
+    }
+
+    /// Only a node that reads neighbors or passes frames on: Flow would run it without them.
+    @Test(arguments: [["before": .int(1)], ["after": .int(1)], ["passes": .bool(true)]] as [[String: PropertyValue]])
+    func windowsNeedTheirCapability(arguments: [String: PropertyValue]) throws {
+        _ = register(capabilities: NativeHost.capabilities.subtracting([FLOW_CAP_FRAME_NODE_WINDOW]))
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_INCOMPATIBLE, message: "Flow lacks frame.node.window")) {
+            try registeredType().make(arguments)
+        }
+        #expect(try node().window == .single)
+    }
+
+    @Test(arguments: [["before": .int(5)], ["after": .int(5)], ["after": .int(Int(UInt32.max))]] as [[String: PropertyValue]])
+    func refusesAWindowAboveTheMaximum(arguments: [String: PropertyValue]) {
+        _ = register()
+        let message = "com.example.synthetic.frames reads more than 4 frames before or after"
+        #expect(throws: NativeModuleError.failed(code: FLOW_ERROR_FAILED, message: message)) { try registeredType().make(arguments) }
+    }
+
+    @Test func readsTheWindow() throws {
+        _ = register()
+        let node = try node(["before": .int(4), "after": .int(2), "passes": .bool(true)])
+        #expect(node.window == FrameWindow(before: 4, after: 2) && node.passesInputFrames)
+        let single = try self.node()
+        #expect(single.window == .single && !single.passesInputFrames)
+    }
+
+    /// A module built before `frame.node.window` reads one frame, whatever follows its smaller struct.
+    @Test func readsNoWindowOfTheFirstRevision() throws {
+        #expect(MemoryLayout<FlowMetal4FilterNode>.offset(of: \.frames_before) == 48)
+        _ = register(capabilities: NativeHost.capabilities.subtracting([FLOW_CAP_FRAME_NODE_WINDOW]))
+        let node = try node(["before": .int(1), "after": .int(1), "passes": .bool(true), "revision1": .bool(true)])
+        #expect(node.window == .single && !node.passesInputFrames)
     }
 
     /// Each type adds only nodes of its graph.
@@ -258,17 +331,16 @@ struct NativeFrameNodeTests {
         }
     }
 
-    /// The adapter's `encode` allocates nothing per frame (docs/benchmark.md#abstraction-tax): the pass and its planes are on the
-    /// stack.
-    @Test(.requiresMetal4) func encodeAllocatesNothing() throws {
+    /// The adapter's `encode` allocates nothing per frame (docs/benchmark.md#abstraction-tax): the pass, the frames of its
+    /// window, and their planes are on the stack, also for the largest window.
+    @Test(.requiresMetal4, arguments: [(0, 0), (1, 2), (4, 4)]) func encodeAllocatesNothing(before: Int, after: Int) throws {
         _ = register()
         let runner = try NodePassRunner()
         let planes = try [runner.texture(width: 4, height: 4), runner.texture(width: 2, height: 2)]
-        let pass = Metal4FramePass(
-            input: Metal4FramePlanes(planes: SourceTextures(planes, format: .nv12)),
-            output: Metal4FramePlanes(planes: SourceTextures(planes, format: .nv12))
-        )
-        let node = try node()
+        let picture = Metal4FramePlanes(planes: SourceTextures(planes, format: .nv12))
+        let frames = (0..<before + 1 + after).map { Metal4WindowFrame(planes: picture, index: 7 + UInt64($0)) }
+        let pass = Metal4FramePass(frames: frames, current: before, output: picture, position: 0.25)
+        let node = try node(["before": .int(before), "after": .int(after)])
         let encoder = try runner.begin(textures: planes)
         // Warm up: lazily made statics.
         node.encode(encoder, pass: pass)
@@ -283,7 +355,10 @@ struct NativeFrameNodeTests {
         try runner.end(encoder, commits: false)
         try #require(started, "another malloc logger is installed")
         #expect(allocations == 0)
-        #expect(record.encoded.withLock { $0 }.map { [$0.input, $0.output] } == [2, 2])
+        let encoded = try #require(record.encoded.withLock { $0 })
+        #expect(encoded.input == 2 && encoded.output == 2 && encoded.complete)
+        #expect(encoded.position == 0.25 && encoded.firstIndex == 7)
+        #expect(Int(encoded.window) == frames.count && encoded.windowComplete && encoded.current == before)
     }
 
     /// Flow's segment passes every plane of the input and output, and the node's `destroy` runs on the main thread once
@@ -291,7 +366,7 @@ struct NativeFrameNodeTests {
     @Test(.requiresMetal4) func segmentEncodesEveryPlane() async throws {
         _ = register()
         let type = try registeredType()
-        _ = try await FrameSegmentRunner.run(Task.detached { try type.make([:]) }.value, input: [0.5, 0.5, 0.5])
+        _ = try await FrameSegmentRunner.run(Task.detached { try type.make([:]) }.value, inputs: [[0.5, 0.5, 0.5]])
         #expect(record.encoded.withLock { $0 }.map { [$0.input, $0.output] } == [2, 2])
         #expect(record.encoded.withLock { $0?.complete } == true)
         let deadline = ContinuousClock.now + .seconds(2)

@@ -38,8 +38,8 @@ struct ModuleTemplate: Equatable {
 
     /// The SDKs the templates depend on; scripts/check-sdk-version.sh keeps them equal to Packages/ModuleSDK/VERSION
     /// and SDK/rust/VERSION.
-    static let swiftSDKVersion = "0.3.0"
-    static let rustSDKVersion = "0.1.0"
+    static let swiftSDKVersion = "0.4.0"
+    static let rustSDKVersion = "0.2.0"
 
     var directory: URL
     var language: Language

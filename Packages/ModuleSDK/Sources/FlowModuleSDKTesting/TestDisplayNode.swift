@@ -200,18 +200,14 @@ public final class TestDisplayNode: @unchecked Sendable {
         output: (any MTLTexture)? = nil,
         uniforms: (any MTLBuffer)? = nil
     ) throws(ModuleError) -> Int {
-        var allocations: UInt64?
+        var allocations: Int?
         let output = if let output { output } else { try makeTexture(textures.output, on: input.texture.device) }
         try encode(input: input, textures: textures, bindings: bindings, output: output, uniforms: uniforms, frames: 0) { encode in
             encode()
-            allocations = allocationCounting.withLock { _ in
-                guard flow_sdk_allocations_start() == 0 else { return nil }
-                encode()
-                return flow_sdk_allocations_stop()
-            }
+            allocations = countAllocations(of: encode)
         }
         guard let allocations else { throw ModuleError(.failed, "another malloc logger is installed") }
-        return Int(allocations)
+        return allocations
     }
 
     /// Runs the node once on the GPU as Flow does at its hook, and reads its output back: `configure` with `image` as its
@@ -452,6 +448,15 @@ extension Hook {
 
 /// One counter for the process: malloc has one logger.
 private let allocationCounting = Mutex(())
+
+/// Heap allocations of `body` on the calling thread; `nil` while another malloc logger is installed.
+func countAllocations(of body: () -> Void) -> Int? {
+    allocationCounting.withLock { _ in
+        guard flow_sdk_allocations_start() == 0 else { return nil }
+        body()
+        return Int(flow_sdk_allocations_stop())
+    }
+}
 
 extension Metal4NodeTexture {
     var abi: FlowMetal4NodeTexture {

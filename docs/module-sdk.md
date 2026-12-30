@@ -110,7 +110,7 @@ struct HelloSource: MediaSource {
 | `.subtitleDecoder` | `SubtitleDecoderFactory` -> `SubtitleDecoder` | Chosen by `support`; adds events to a `SubtitleEventSink` |
 | `.displayNode`, `.displayNodeMetal4` | `Metal4ShaderNode` | See [Display Graph nodes](#display-graph-nodes) |
 | `.displayNode`, `.displaySamplerMetal4` | `Metal4SamplerNode` | See [Samplers](#samplers) |
-| `.nodeType` (and `.frameNode`, `.frameNodeMetal4` for the Frame Graph) | `NodeType` | See [Node types](#node-types) |
+| `.nodeType` (and for the Frame Graph `.frameNode`, `.frameNodeMetal4`, and to read neighboring frames `.frameNodeWindow`) | `NodeType` | See [Node types](#node-types) |
 
 - The `Package.swift` that `init` writes renames the SDK with `moduleAliases: ["FlowModuleSDK": "FlowModuleSDK_<id>"]`, the id's `.` written as `_` and `-` as `__`. Every Swift module carries a copy of the SDK; under one name, Flow would load ObjC classes of the same name from each module and activate them more slowly. Sources still `import FlowModuleSDK`. Add the alias yourself to a project `init` did not create; it need not follow a later change of the id.
 - The entry point makes the module with `init(host:)` on the main thread. To refuse to load, for example when `host.capabilities` lacks one the module needs, throw `ModuleError(.incompatible, ...)`.
@@ -558,15 +558,18 @@ A registered node, as above, is fixed; the module's own Properties control it. T
 - **The type** has an `id` (as a component id), a `title` in English, a `graph`, and `parameters`: numbers, booleans, or choices, each with a name, title, and default. Numbers need a range, which values are clamped to. `type` and `bypass` are reserved names. The type is listed in `render.node-types`; entries of `render.display-nodes` (the default graph, Display) or `render.frame-nodes` (Frame) name it in `type`.
 - **`make`** runs off the main thread, possibly several at once, and may block, for example to compile. It gets the entry's normalized parameters and returns its nodes in order; entries may share node ids. Display Graph types return nodes or samplers, which run within their hook; Frame Graph types return Frame Graph nodes. If it fails, Flow leaves the entry out and the statistics show why. Flow releases the nodes on the main thread once it no longer uses them, for example after the entry is removed. It makes a Frame Graph entry again each time it builds the graph, for example for each file it opens.
 - **`update`** is for the Display Graph only. When parameters change, Flow calls it on the main thread, where it must not block, to ask whether the nodes `make` returned can take the new ones. If so, `configure` gets them in `context.arguments`; the nodes must not change what `encode` reads, which an older plan may still use. Otherwise, and by default, Flow calls `make` again.
-- **Frame Graph nodes** are `Metal4FilterNode`s: one output frame per input frame, of the same time. They run in one segment with Flow's own nodes. Flow lets them read the frame's planes in place (zero-copy), provides the output, commits, and waits for the GPU.
+- **Frame Graph nodes** are `Metal4FilterNode`s: one output frame per input frame, of the same time, unless the node raises the frame rate. They run in one segment with Flow's own nodes. Flow lets them read the frame's planes in place (zero-copy), provides the output, commits, and waits for the GPU.
     - `pixelFormats` lists the layouts the node reads, preferred first; those of a segment's first node are what the decoder may output.
-    - `prepare(input:device:)` runs in the background, once per segment. It builds pipelines and returns the output's `StreamSpec`: size, layout, and color may change, the frame rate may not. If it fails, Flow leaves out the whole segment. In C, the output starts as a copy of the input; change only what differs.
-    - `encode` runs once per frame and must not block. It reads the planes of `pass.input` and writes every plane of `pass.output`. Plane `i` is `r8Unorm`, `rg8Unorm`, `r16Unorm`, or `rg16Unorm`, with samples as the layout stores them.
+    - `prepare(input:device:)` runs in the background, once, as a node belongs to one segment. It builds pipelines and returns the output's `StreamSpec`: size, layout, and color may change, the frame rate only as below. If it fails, Flow leaves out the whole segment. In C, the output starts as a copy of the input; change only what differs.
+    - `encode` runs at most once per output frame and must not block. It reads the planes of `pass.input` and writes every plane of `pass.output`. Plane `i` is `r8Unorm`, `rg8Unorm`, `r16Unorm`, or `rg16Unorm`, with samples as the layout stores them. The GPU has finished the call before, so the node may write its own shared buffers and reuse its textures; make them resident with `residencySet`.
+    - **Neighboring frames** (capability `frame.node.window`): `window` is how many frames before and after the current one `encode` reads, at most 4 each. `pass.frame(-1)`, `pass.frame(1)`, and so on return their `planes` and `index`; `pass.frame(0)` is `pass.input`. Where a neighbor is missing, at the stream's start or end, a seek, or a gap, it is the nearest frame, with that frame's index. The same index is always the same frame, and a seek or a gap skips a number: keep what you compute for a frame by its `index`, not by its texture, which Flow reuses.
+    - **Frame interpolation**: with `window.after` above 0, `prepare` may raise a known `frameRate`. Flow then asks for frames at that rate: the current frame is the last one at or before the output's time, and `pass.position` is where the output lies between it (0) and `pass.frame(1)` (1). With `passesInputFrames` (Rust: `passes_input_frames`), an output at an input frame's time, or without a next frame, is that input frame, without `encode`, if only the frame rate changes.
+    - Where Flow lacks `frame.node.window`, a node with a window fails in `make`. If the module is no use without it, list it in the manifest's [`requires`](#manifest).
 - **In Swift**, implement `NodeType` (with `graph` as `.frame` for the Frame Graph). `make` returns `[any RenderNode]`: `Metal4ShaderNode`s and `Metal4SamplerNode`s, or `Metal4FilterNode`s. Register it with `components.register(_:)`.
 - **In Rust**, implement `NodeType` (with `graph` returning `NodeGraph::Frame`). `make` returns `EntryNode`s from `EntryNode::shader`, `sampler`, or `filter`. Register it with `components.register_node_type`.
 - **In C**, fill a `FlowNodeType` for `register_node_type`; `make` adds nodes with `FlowNodeSink.add_display_node` or `add_frame_node` (see `flow_module.h`).
 
-Flow refuses a node of the other graph. In tests, `TestHost`'s `nodeType(_:)` (Rust: `node_type`) checks parameters as Flow does, and `make`, or `makeFilterNodes` (`make_filter_nodes`) for the Frame Graph, runs on another thread. Swift's `TestFilterNode.run` runs a frame, an IOSurface-backed `CVPixelBuffer`, on the GPU.
+Flow refuses a node of the other graph. In tests, `TestHost`'s `nodeType(_:)` (Rust: `node_type`) checks parameters as Flow does, and `make`, or `makeFilterNodes` (`make_filter_nodes`) for the Frame Graph, runs on another thread. Swift's `TestFilterNode` runs on the GPU (see [Testing](#swift-and-c)).
 
 ```swift
 struct Passes: NodeType {
@@ -657,6 +660,14 @@ struct HelloTests {
     print(times.min() ?? .zero)
     ```
 
+- A Frame Graph node (`TestFilterNode`) runs on IOSurface-backed `CVPixelBuffer`s: `run(_:)` runs one frame, for each frame of a `window`. For a node that reads different frames or keeps something between them, `makeSegment` prepares it once, and `encode` runs one output with the window's frames, in time order. `indices` are their `index`: repeat one for an edge, skip one for a gap, and leave them out for frames new to the node. `encodeAllocations` takes the same arguments. Which frames and positions Flow picks is not part of it; watch that in Flow:
+
+    ```swift
+    let segment = try node.makeSegment(input: first, frameRate: Rational(24, 1)) // segment.output.frameRate is 48
+    let (output, gpuTime) = try segment.encode([first, second], indices: [1, 2], position: 0.5)
+    #expect(try segment.encodeAllocations([first, second], position: 0.5) == 0)
+    ```
+
 - To choose the textures yourself, `configure` the node, then run one pass with `run(input:textures:)`, which returns the output texture. `output` replaces the new output, for example with a drawable (it needs `shaderWrite`); `uniforms`, a shared `MTLBuffer`, replaces the 256 bytes Flow gives, to check what `encode` wrote. Both must be on the system's default `MTLDevice`. `bindings`, `headroom`, and `frameInfo` are those of `pass`. `encodeAllocations(input:textures:)` takes `bindings`, `output`, and `uniforms` too.
 
 ### Rust
@@ -681,7 +692,7 @@ fn reads_hello_urls() -> Result<(), ModuleError> {
 
 - `TestHost::new::<HelloModule>()` takes the module id from `flowmodule.json` in the package's directory (`CARGO_MANIFEST_DIR`). `TestHost::builder()` also sets `module_id`, `capabilities`, `storage`, and `resources` before `load::<HelloModule>()`.
 - `host.packet(track, bytes)` makes a packet for a decoder. Decoders record frames, PCM, and subtitle events.
-- Nodes have `configure`, `prepare`, and `set_quality`, and samplers `encode_uniforms`, which writes the uniforms. `flow-module test` checks `encode`. `cargo test` compiles no shaders: `flow-module build` writes the metallib that `prepare` needs to `.build/flow-module/`, so build first and point `resources` there:
+- Nodes have `configure`, `prepare`, and `set_quality`, and samplers `encode_uniforms`, which writes the uniforms. A `TestFilterNode` has `prepare`, `window`, and `passes_input_frames`. `flow-module test` checks `encode`. `cargo test` compiles no shaders: `flow-module build` writes the metallib that `prepare` needs to `.build/flow-module/`, so build first and point `resources` there:
 
     ```rust
     use flow_module_sdk::objc2_metal::MTLCreateSystemDefaultDevice;
@@ -723,7 +734,7 @@ This checks `.build/flow-module/<id>-<version>.flowmodule`, or the file given, w
 | `destroy` | After an uninstall, Flow lets go of everything and the module's `destroy` runs, so the module holds no `FlowRef` of its own |
 | `nodes` | Every Metal 4 node and sampler configures for a 64x64 input scaled to 128x128, its `bindings` of the input's spec, and then prepares. This includes those each Display Graph node type makes with every combination of its choices and booleans (over 64 combinations, each value once). A node whose `configure` fails is [left out](#rules) but still prepared, to check its shaders. An output for which Flow would leave the node out (missing channels, or from `scale` on a wrong size or an offset) fails. `make` may fail for options other than the defaults |
 | `encode` | Every Metal 4 node without `bindings` that is not left out (of node types, with default parameters only) runs one frame through Flow's adapter, a sampler linked into a kernel that calls `flow_sample` once per pixel. With Metal's API and shader validation, it causes no error and writes the whole output; without them, a second `encode` in the same encoder allocates nothing |
-| `frame-encode` | The nodes each Frame Graph node type makes with default parameters run one frame in Flow's segment without an error from Metal's API and shader validation |
+| `frame-encode` | The nodes each Frame Graph node type makes with default parameters run 4 frames of 64x64 at 24 fps in Flow's segment, enough for an interpolator to encode, without an error from Metal's API and shader validation |
 | `requires` | Flow does not load the module if its manifest `requires` a capability Flow lacks |
 
 - If `activate` fails, the checks that need it are skipped (`activate failed`). Checks of capabilities the module does not use are skipped, as are the node checks without a Metal 4 GPU.

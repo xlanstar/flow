@@ -70,7 +70,11 @@ extension ScenarioSession {
     func encodeFrameNodes() async throws {
         for type in registrar?.nodeTypes ?? [] where type.graph == .frame {
             do {
-                _ = try await FrameSegmentRunner.run(Self.make(type, Self.normalize([:], of: type)), input: [0.5, 0.5, 0.5])
+                // Enough frames for a node that reads others, or that Flow gives only outputs between two; and room for
+                // one that works on a smaller picture.
+                let inputs = [Float](arrayLiteral: 0.4, 0.5, 0.6, 0.7).map { [$0, 0.5, 0.5] }
+                let size = PixelSize(width: 64, height: 64)
+                _ = try await FrameSegmentRunner.run(Self.make(type, Self.normalize([:], of: type)), inputs: inputs, size: size)
             } catch NodePassRunner.RunnerError.noMetal4 {
                 throw SkippedStep(reason: "no Metal 4 GPU")
             } catch {
@@ -117,18 +121,40 @@ extension ScenarioSession {
     }
 
     func filter(_ step: ScenarioStep) async throws {
-        guard let made, made.type.graph == .frame else { throw ScenarioFailure("filter needs a make of a Frame Graph type before") }
         guard let input = step.input else { throw ScenarioFailure("filter needs an input") }
-        let output: [Float]
+        let outputs = try await filter([input]).outputs
+        guard let expected = step.output else { return }
+        guard outputs.count == 1 else { throw ScenarioFailure("\(outputs.count) output frames, expected 1") }
+        try Self.check(outputs[0].values, expected)
+    }
+
+    func filterStream(_ step: ScenarioStep) async throws {
+        guard let inputs = step.inputs else { throw ScenarioFailure("filterStream needs inputs") }
+        let (spec, outputs) = try await filter(inputs)
+        guard let expected = step.outputs else { return }
+        guard let duration = spec.frameRate?.frameDuration else { throw ScenarioFailure("the output has no frame rate") }
+        guard outputs.count == expected.count else { throw ScenarioFailure("\(outputs.count) output frames, expected \(expected.count)") }
+        for (output, expected) in zip(outputs, expected) {
+            guard output.pts == duration * expected.time else {
+                throw ScenarioFailure("an output at \(output.pts.seconds) s, expected \((duration * expected.time).seconds) s")
+            }
+            try Self.check(output.values, expected.values, at: expected.time)
+        }
+    }
+
+    /// What the nodes of the last `make` output for frames of `inputs`.
+    private func filter(_ inputs: [[Float]]) async throws -> (spec: StreamSpec, outputs: [FrameSegmentRunner.Output]) {
+        guard let made, made.type.graph == .frame else { throw ScenarioFailure("no make of a Frame Graph type before") }
         do {
-            output = try await FrameSegmentRunner.run(made.nodes, input: input).values
+            return try await FrameSegmentRunner.run(made.nodes, inputs: inputs)
         } catch NodePassRunner.RunnerError.noMetal4 {
             throw SkippedStep(reason: "no Metal 4 GPU")
         }
-        guard let expected = step.output else { return }
-        if output.count != expected.count || zip(output, expected).contains(where: { abs($0 - $1) > 2.0 / 255 }) {
-            throw ScenarioFailure("output \(output), expected \(expected)")
-        }
+    }
+
+    private static func check(_ output: [Float], _ expected: [Float], at frame: Int64? = nil) throws {
+        guard output.count != expected.count || zip(output, expected).contains(where: { abs($0 - $1) > 2.0 / 255 }) else { return }
+        throw ScenarioFailure("output\(frame.map { " \($0)" } ?? "") \(output), expected \(expected)")
     }
 
     /// The registered Metal 4 nodes and samplers, then those each node type makes with its defaults, each with the

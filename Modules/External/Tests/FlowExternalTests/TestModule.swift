@@ -167,14 +167,15 @@ final class TestModule {
         return try Data(contentsOf: output)
     }
 
-    /// FlowMetal's Invert.metal and InvertSample.metal, compiled as an author would.
+    /// FlowMetal's Invert.metal and Blend.metal, and InvertSample.metal, compiled as an author would.
     private static let invertLibrary = Task {
         let directory = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)-metal", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appending(path: "Invert.metallib")
         try await run("metal", [
-            "-std=metal4.0", "-o", output.path, metalShaders.appending(path: "Invert.metal").path, sources.appending(path: "InvertSample.metal").path,
+            "-std=metal4.0", "-o", output.path, metalShaders.appending(path: "Invert.metal").path,
+            metalShaders.appending(path: "Blend.metal").path, sources.appending(path: "InvertSample.metal").path,
         ])
         return try Data(contentsOf: output)
     }

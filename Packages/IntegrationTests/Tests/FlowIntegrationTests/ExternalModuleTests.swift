@@ -24,13 +24,15 @@ final class SyntheticModuleBundle {
         .appending(path: "../../../ModuleSDK/Sources/FlowModuleABI/include").standardizedFileURL
     static let invertShader = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../Modules/Metal/Shaders/Invert.metal").standardizedFileURL
+    static let blendShader = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../Modules/Metal/Shaders/Blend.metal").standardizedFileURL
     static let samplerShader = sources.appending(path: "InvertSample.metal")
 
     let root = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flowmodule", directoryHint: .isDirectory)
 
     /// - Parameters:
     ///   - nodes: Also SyntheticNode.m's Display Graph nodes but probe (`TEST_NODE`, `TEST_NO_PROBE`), with FlowMetal's
-    ///     Invert.metal and InvertSample.metal as Contents/Resources/Invert.metallib.
+    ///     Invert.metal and Blend.metal, and InvertSample.metal, as Contents/Resources/Invert.metallib.
     ///   - sampler: With `nodes`, its sampler too (else `TEST_NO_SAMPLER`).
     ///   - defines: More of SyntheticModule.c's defines.
     init(nodes: Bool = false, sampler: Bool = false, defines: [String] = []) async throws {
@@ -55,7 +57,7 @@ final class SyntheticModuleBundle {
             let resources = root.appending(path: "Contents/Resources", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
             let library = resources.appending(path: "Invert.metallib").path
-            try await Self.run("metal", ["-std=metal4.0", "-o", library, Self.invertShader.path, Self.samplerShader.path])
+            try await Self.run("metal", ["-std=metal4.0", "-o", library, Self.invertShader.path, Self.blendShader.path, Self.samplerShader.path])
         }
     }
 
@@ -189,6 +191,22 @@ struct ExternalModuleTests {
         let running = PlayerStatistics.NodeStatus(id: "com.example.synthetic.frame-invert", position: .frame(entry: 0), type: type, segment: 0)
         #expect(await player.harness.wait { player.nodes.contains(running) })
         #expect(player.harness.player.statistics.frameSegments.map(\.runtime) == ["metal4"])
+        await player.session.shutdown()
+    }
+
+    /// The module's interpolator doubles the video's 30 fps through the player: its window and rate reach Flow's segment, whose
+    /// outputs the core's checks accept to the end of the file.
+    @Test(.requiresMetal4) func interpolatingNodeRaisesTheFrameRate() async throws {
+        let module = try await SyntheticModuleBundle(nodes: true)
+        let player = try await OffscreenNodePlayer(module: module, enabled: true)
+        let harness = player.harness
+        try harness.player.set(.renderFrameNodes, to: [["type": .string("com.example.synthetic.frame-blend")]])
+        #expect(await harness.wait { harness.player.statistics.frameSegments.first?.frameRate == FrameRate(60) })
+        try await harness.player.execute(.play)
+        #expect(await harness.wait { player.session.state == .ended })
+        let segments = harness.player.statistics.frameSegments
+        #expect(segments.map(\.nodes) == [["com.example.synthetic.frame-blend"]])
+        #expect(segments.first.map { $0.bypassReason == nil && $0.outputFrames > 0 } == true, "\(segments)")
         await player.session.shutdown()
     }
 

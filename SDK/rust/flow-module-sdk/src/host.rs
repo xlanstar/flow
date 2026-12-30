@@ -46,6 +46,9 @@ impl Capability {
     pub const FRAME_NODE: Self = capability(FLOW_CAP_FRAME_NODE);
     /// Frame Graph nodes run by Flow's Metal 4 runtime (`Metal4FilterNode`).
     pub const FRAME_NODE_METAL4: Self = capability(FLOW_CAP_FRAME_NODE_METAL4);
+    /// `Metal4FilterNode`s that read neighboring frames or raise the frame rate: `window`, `passes_input_frames`, and
+    /// `Metal4FramePass::frame` and `position`.
+    pub const FRAME_NODE_WINDOW: Self = capability(FLOW_CAP_FRAME_NODE_WINDOW);
 
     /// Every capability above: the default of `FlowModule::USES`.
     pub const ALL: &'static [Self] = &[
@@ -62,6 +65,7 @@ impl Capability {
         Self::NODE_TYPE,
         Self::FRAME_NODE,
         Self::FRAME_NODE_METAL4,
+        Self::FRAME_NODE_WINDOW,
     ];
 }
 

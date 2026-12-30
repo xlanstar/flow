@@ -180,6 +180,86 @@ final class SampleFrameInversionType: NodeType, @unchecked Sendable {
     }
 }
 
+/// An interpolator to twice the frame rate: mixes the current frame and the next by `position`.
+final class SampleFrameBlendNode: SampleNode, Metal4FilterNode, @unchecked Sendable {
+    let id = "\(sampleModuleID).frame-blend"
+    let pixelFormats: [VideoPixelFormat] = [.nv12, .p010]
+    let window = FrameWindow(after: 1)
+    let passesInputFrames = true
+    private let kernel = Metal4ComputeKernel(function: "flow_blend", textures: 3, buffers: 1)
+    private let prepared = Prepared<SamplePosition>()
+
+    func prepare(input: StreamSpec, device: any MTLDevice) throws -> StreamSpec {
+        host.count("frame_blend_prepare")
+        guard let rate = input.frameRate else { throw ModuleError(.failed, "unknown frame rate") }
+        try kernel.prepare(device: device, library: host.makeShaderLibrary(device: device))
+        try prepared.make(for: device) { try SamplePosition(device: device) }
+        var output = input
+        output.frameRate = Rational(rate.numerator * 2, rate.denominator)
+        return output
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass) {
+        guard let position = prepared.value else { return }
+        let (current, next) = (pass.frame(0), pass.frame(1))
+        host.count("frame_blend_encode")
+        host.record("frame_blend_window", window.before + 1 + window.after)
+        host.record("frame_blend_position", Int((pass.position * 1000).rounded()))
+        host.record("frame_blend_index_step", next.index - current.index)
+        position.buffer.contents().storeBytes(of: Float(pass.position), as: Float.self)
+        for plane in 0..<pass.output.count {
+            kernel.dispatch(encoder, size: pass.output[plane]) { table in
+                table.setTexture(current.planes[plane].gpuResourceID, index: 0)
+                table.setTexture(next.planes[plane].gpuResourceID, index: 1)
+                table.setTexture(pass.output[plane].gpuResourceID, index: 2)
+                table.setAddress(position.buffer.gpuAddress, index: 0)
+            }
+        }
+    }
+
+    var residencySet: (any MTLResidencySet)? { prepared.value?.residencySet }
+}
+
+/// flow_blend's position, which `encode` writes: the GPU has finished the frame before.
+// @unchecked Sendable: only `encode` uses the buffer's contents.
+final class SamplePosition: @unchecked Sendable {
+    let buffer: any MTLBuffer
+    let residencySet: any MTLResidencySet
+
+    init(device: any MTLDevice) throws {
+        guard let buffer = device.makeBuffer(length: MemoryLayout<Float>.size, options: .storageModeShared) else {
+            throw ModuleError(.failed, "cannot make a buffer")
+        }
+        self.buffer = buffer
+        residencySet = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+        residencySet.addAllocation(buffer)
+        residencySet.commit()
+    }
+}
+
+/// Makes one frame-blend; logs its release as "frame_blend_destroy".
+final class SampleFrameBlendType: NodeType, @unchecked Sendable {
+    // @unchecked Sendable: immutable.
+    let id = "\(sampleModuleID).frame-blend"
+    let title = "Frame Blend"
+    let graph = NodeGraph.frame
+    let parameters: [NodeParameter] = []
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        host.count("frame_blend_destroy")
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        host.count("frame_blend_make")
+        return [SampleFrameBlendNode(host: host)]
+    }
+}
+
 /// Logs what Flow passes; fractions × 1000. Its `encode` logs, which allocates: only TestHost runs it.
 final class SampleProbeNode: SampleNode, Metal4ShaderNode, @unchecked Sendable {
     let descriptor = NodeDescriptor(

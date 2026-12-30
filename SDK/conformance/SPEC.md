@@ -18,7 +18,7 @@ The standard example module of each language: `SyntheticModule.c` (its nodes in 
 | `video`, `audio`, `subtitle` | Video, audio, and subtitle decoders |
 | `strength` | Property (`vocabulary.property`): double, default 40, 0 to 100, savable, summary "Strength of the example's nodes, 0 ... 100 (clamped)." |
 | `inversion` | Node type (`node.type`), see [Nodes](#nodes) |
-| `frame-inversion` | Frame Graph node type (`node.type`, `frame.node`), see [Nodes](#nodes) |
+| `frame-inversion`, `frame-blend` | Frame Graph node types (`node.type`, `frame.node`), see [Nodes](#nodes) |
 | `invert`, `probe`, `sampler`, `broken` | Display Graph nodes (`metal4`; `sampler` is a sampler, `display.sampler.metal4`) |
 
 ## Media
@@ -66,6 +66,10 @@ Node type `inversion`: title "Inversion", Display, parameters `passes` (integer,
 
 Node type `frame-inversion`: title "Frame Inversion", Frame, no parameters. `make` adds one Frame Graph node `<id>.frame-invert` (`frame.node.metal4`), which reads the layouts NV12 and P010, in that order. prepare: builds a pipeline of `flow_invert` (as `invert`, failing for another device); the output equals the input. encode: one dispatch per plane.
 
+Node type `frame-blend`: title "Frame Blend", Frame, no parameters. `make` adds one Frame Graph node `<id>.frame-blend` (`frame.node.metal4`, `frame.node.window`), which reads the layouts NV12 and P010, in that order, and one frame after the current one, and passes input frames on. Where Flow lacks `frame.node.window`, `make` fails with `FLOW_ERROR_INCOMPATIBLE`, "Flow lacks frame.node.window", and the node is destroyed. prepare: builds a pipeline of `flow_blend` of `Invert.metallib` (as in `Modules/Metal/Shaders/Blend.metal`; another device as for `invert`); the output is the input at twice the frame rate, and an unknown one fails with "unknown frame rate". encode: one dispatch per plane, which mixes the current frame and the next by `position`.
+
+The general scenario `frame-encode` runs 4 frames of 64x64 at 24 fps through each Frame Graph node type's nodes, so that Flow also asks an interpolator for outputs between two frames.
+
 ## Observations
 
 The dylib examples export the C functions below. `SampleModule` runs inside `TestHost` and instead logs at the info level what the tests need: a count as its name, a value or text as "name value".
@@ -82,13 +86,13 @@ The dylib examples export the C functions below. `SampleModule` runs inside `Tes
 | `entry`, `activate`, `deactivate` | Calls |
 | `host_capabilities` | Number of Flow's capabilities |
 | `register_<name>` | The result of registering that component, Property, or node type (`FLOW_OK` or an error code), with `-` in the name written as `_` |
-| `factory_destroy`, `source_destroy`, `demuxer_destroy`, `video_destroy`, `audio_destroy`, `subtitle_destroy`, `node_destroy` (Frame Graph nodes too), `inversion_destroy`, `frame_inversion_destroy`, `module_destroy` | Destroys |
+| `factory_destroy`, `source_destroy`, `demuxer_destroy`, `video_destroy`, `audio_destroy`, `subtitle_destroy`, `node_destroy` (Frame Graph nodes too), `inversion_destroy`, `frame_inversion_destroy`, `frame_blend_destroy`, `module_destroy` | Destroys |
 | `node_destroy_off_main` | Node destroys off the main thread |
 | `used_after_destroy` | Calls after `FlowModule.destroy`, including a second destroy |
 | `packet_release`, `source_cancel`, `demuxer_cancel`, `enabled_tracks`, `video_flush`, `background` | Times each happened (`background`: a background `make`) |
 | `held_frames` | `held_frames` of the last video `make` |
 | `opened`, `open_failed` | See `test://opener` |
-| `invert_prepare`, `invert_encode`, `sampler_prepare`, `sampler_encode`, `broken_prepare`, `probe_configure`, `probe_prepare`, `probe_encode`, `inversion_make`, `inversion_update`, `frame_inversion_make`, `frame_invert_prepare`, `frame_invert_encode` | Calls |
+| `invert_prepare`, `invert_encode`, `sampler_prepare`, `sampler_encode`, `broken_prepare`, `probe_configure`, `probe_prepare`, `probe_encode`, `inversion_make`, `inversion_update`, `frame_inversion_make`, `frame_invert_prepare`, `frame_invert_encode`, `frame_blend_make`, `frame_blend_prepare`, `frame_blend_encode` | Calls |
 | `inversion_passes` | `passes` of the last `make` |
 | `probe_quality` | The last `set_quality` |
 | `probe_spec_width`, `probe_spec_height`, `probe_spec_format`, `probe_spec_offset_y` | The input of the last configure (the format as `FLOW_TEXTURE_FORMAT_*`) |
@@ -98,6 +102,7 @@ The dylib examples export the C functions below. `SampleModule` runs inside `Tes
 | `probe_uniforms`, `probe_frame_info_length` | Lengths of the uniforms and of `FlowFrameInfo` |
 | `probe_frame` | `FlowFrameInfo.frame` as written into the uniforms |
 | `probe_scratch` | Number of scratch textures * 1000 plus the width of the last |
+| `frame_blend_window`, `frame_blend_position`, `frame_blend_index_step` | Frames in the window of the last encode, its position, and the next frame's index less the current one's |
 
 Fractions are multiplied by 1000 and rounded.
 

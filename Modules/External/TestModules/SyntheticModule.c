@@ -17,8 +17,8 @@
 // TEST_NO_BROKEN all but broken, and with TEST_NO_SAMPLER all but the sampler, which adds one, and whose function the
 // library lacks with TEST_SAMPLER_NO_FUNCTION; inversion makes broken nodes for label b with TEST_LABEL_B_BREAKS, and
 // fails for it with TEST_LABEL_B_FAILS, and with TEST_LABEL_CHECKED its nodes return an empty output unless configure's
-// context has the label of their entry; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS; with
-// TEST_SAMPLER_ONLY, only the sampler, using no capability of the other nodes; with TEST_INVERT_ONLY, only invert, at
+// context has the label of their entry; frame-invert's prepare fails with TEST_FRAME_INVERT_FAILS, and frame-blend's
+// encode aborts with TEST_FRAME_BLEND_TRAPS; with TEST_SAMPLER_ONLY, only the sampler, using no capability of the other nodes; with TEST_INVERT_ONLY, only invert, at
 // TEST_INVERT_HOOK, a quoted hook, instead of main, whose configure fails with TEST_INVERT_LEFT_OUT, returns the
 // context's scaledSize with TEST_INVERT_SCALED and an output Flow refuses with TEST_INVERT_EMPTY_OUTPUT,
 // TEST_INVERT_ONE_CHANNEL, or after `scale` TEST_INVERT_OFFSET, and whose encode allocates with TEST_INVERT_ALLOCATES,
@@ -908,7 +908,7 @@ int32_t flow_module_v0(const FlowHost *flow, FlowModule *module, FlowError *erro
         FLOW_STR(FLOW_CAP_DISPLAY_NODE), FLOW_STR(FLOW_CAP_DISPLAY_SAMPLER_METAL4),
 #ifndef TEST_SAMPLER_ONLY
         FLOW_STR(FLOW_CAP_DISPLAY_NODE_METAL4), FLOW_STR(FLOW_CAP_DISPLAY_NODE_STATE), FLOW_STR(FLOW_CAP_NODE_TYPE),
-        FLOW_STR(FLOW_CAP_FRAME_NODE), FLOW_STR(FLOW_CAP_FRAME_NODE_METAL4),
+        FLOW_STR(FLOW_CAP_FRAME_NODE), FLOW_STR(FLOW_CAP_FRAME_NODE_METAL4), FLOW_STR(FLOW_CAP_FRAME_NODE_WINDOW),
 #endif
 #endif
     };

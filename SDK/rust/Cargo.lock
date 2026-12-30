@@ -63,14 +63,14 @@ dependencies = [
 
 [[package]]
 name = "flow-module-example"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flow-module-sdk",
 ]
 
 [[package]]
 name = "flow-module-sdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flow-module-sdk",
  "flow-module-sdk-sys",
@@ -82,7 +82,7 @@ dependencies = [
 
 [[package]]
 name = "flow-module-sdk-sys"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bindgen",
  "serde_json",

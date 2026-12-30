@@ -600,21 +600,35 @@
         {"name": "destroy", "offset": 40}
       ]
     },
+    "FlowMetal4WindowFrame": {
+      "tag": "FlowMetal4WindowFrame_r1",
+      "size": 24,
+      "alignment": 8,
+      "fields": [
+        {"name": "size", "offset": 0},
+        {"name": "plane_count", "offset": 4},
+        {"name": "planes", "offset": 8},
+        {"name": "index", "offset": 16}
+      ]
+    },
     "FlowMetal4FramePass": {
-      "tag": "FlowMetal4FramePass_r1",
-      "size": 40,
+      "tag": "FlowMetal4FramePass_r2",
+      "size": 64,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
         {"name": "input", "offset": 8},
         {"name": "input_count", "offset": 16},
         {"name": "output", "offset": 24},
-        {"name": "output_count", "offset": 32}
+        {"name": "output_count", "offset": 32},
+        {"name": "window", "offset": 40},
+        {"name": "window_count", "offset": 48},
+        {"name": "position", "offset": 56}
       ]
     },
     "FlowMetal4FilterNode": {
-      "tag": "FlowMetal4FilterNode_r1",
-      "size": 48,
+      "tag": "FlowMetal4FilterNode_r2",
+      "size": 64,
       "alignment": 8,
       "fields": [
         {"name": "size", "offset": 0},
@@ -622,7 +636,10 @@
         {"name": "pixel_format_count", "offset": 16},
         {"name": "prepare", "offset": 24},
         {"name": "encode", "offset": 32},
-        {"name": "residency_set", "offset": 40}
+        {"name": "residency_set", "offset": 40},
+        {"name": "frames_before", "offset": 48},
+        {"name": "frames_after", "offset": 52},
+        {"name": "passes_input_frames", "offset": 56}
       ]
     },
     "FlowNodeSink": {

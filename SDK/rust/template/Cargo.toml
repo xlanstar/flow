@@ -9,10 +9,10 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-flow-module-sdk = "0.1.0"
+flow-module-sdk = "0.2.0"
 
 [dev-dependencies]
-flow-module-sdk = { version = "0.1.0", features = ["testing"] }
+flow-module-sdk = { version = "0.2.0", features = ["testing"] }
 
 [profile.release]
 strip = "debuginfo"

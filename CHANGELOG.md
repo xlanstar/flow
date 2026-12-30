@@ -5,16 +5,19 @@
 ### Added
 
 - Install a module from the website: the Install button of [Community Modules](https://flow.lanstar.dev/modules) opens Flow, which downloads the module and asks you to confirm. It is a `flow://install?id=…` link, which only takes modules on the list (see `docs/cli.md`)
+- Module SDK 0.4.0 (Swift) and 0.2.0 (Rust): a module's Frame Graph nodes can read up to 4 frames before and after the current one and raise the frame rate, for frame interpolation and temporal filters (capability `frame.node.window`, see [Module development](docs/module-sdk.md#node-types)). `TestFilterNode.makeSegment` runs such a node on the GPU in tests. Modules built with earlier SDKs keep working
 
 ### Improvement
 
 - Settings window, Modules page: installed modules and Community Modules are one list. The top of the page has a search field, filters (Installed, Not Installed, Hide Built-in Modules, which is on by default), and ways to add a module (Choose File…, Install from GitHub…). The link to the GitHub repository is next to the version, and the license is no longer listed
 - The website is in English and Traditional Chinese and picks one by the browser's languages; a link in the header switches
+- `flow-module test` runs Frame Graph nodes on four frames of 64x64 instead of one of 4x4, so a node that interpolates between frames is checked too
 - The documentation, including the docs on the website, is in English, shorter, and checked against the code
 
 ### Fixed
 
 - A gap in a video's timestamps no longer turns off a Frame Graph node that changes the frame rate, such as SVP
+- `flow-module test` no longer crashes in `frame-encode` for modules with Frame Graph nodes
 - With frame interpolation to 60 fps or more, drawing no longer makes new textures for almost every frame, which cost CPU time on the render thread
 
 ## [0.2.0] - 2026-12-29

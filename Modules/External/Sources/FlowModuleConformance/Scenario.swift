@@ -41,7 +41,7 @@ struct Scenario: Decodable {
     /// Whether it runs nodes on the GPU: a process's first GPU work, even a 4 KB blit, holds ~170 MB of Metal's driver
     /// memory, ~55 MB more with shader validation, so the runner runs one such scenario at a time.
     var runsOnGPU: Bool {
-        steps.contains { [.render, .filter, .encode, .encodeFrameNodes].contains($0.do) }
+        steps.contains { [.render, .filter, .filterStream, .encode, .encodeFrameNodes].contains($0.do) }
     }
 
     struct ManifestChange: Decodable {
@@ -96,6 +96,8 @@ struct ScenarioStep: Decodable {
         /// Runs the nodes of the last `make`, of a Frame Graph type, through Flow's Metal 4 segment on a 4 × 4 frame of
         /// its first node's first layout, whose samples are `input`.
         case filter
+        /// As `filter`, on the frames `inputs` at 24 fps, expecting the frames `outputs`.
+        case filterStream
         /// Configures every Metal 4 node, registered or made by each Display Graph node type with each of
         /// `choiceArguments`, at its hook for a 64 × 64 input scaled to 128 × 128, each binding of the input's spec, and
         /// prepares it, also when `configure` fails, by which a node leaves itself out of the plan; an output for which
@@ -105,7 +107,8 @@ struct ScenarioStep: Decodable {
         /// that has no bindings and does not leave itself out, through Flow's adapter: no GPU error, every pixel of the
         /// output written, and no allocation on the calling thread in a second encode in the same encoder.
         case encode
-        /// Runs a frame through the nodes each Frame Graph type makes with its defaults, as `filter`.
+        /// Runs four frames of 64 × 64 at 24 fps through the nodes each Frame Graph type makes with its defaults, as
+        /// `filter`, to the last output: one that interpolates encodes too.
         case encodeFrameNodes
         /// Deactivates and retires the module, lets go of everything Flow holds, and waits for `FlowModule.destroy`.
         case retire
@@ -126,6 +129,9 @@ struct ScenarioStep: Decodable {
     /// the layout stores them, and their mean in the output.
     var input: [Float]?
     var output: [Float]?
+    /// `filterStream`: `input` of each frame, and every frame it outputs.
+    var inputs: [[Float]]?
+    var outputs: [OutputFrame]?
     /// The action fails with this description.
     var error: String?
     /// What `registerAgain` or `update` returns.
@@ -149,6 +155,14 @@ struct ScenarioStep: Decodable {
     /// `flow_test_counter` and `flow_test_text`.
     var counters: [String: Scenario.Code]?
     var texts: [String: String]?
+}
+
+/// A frame `filterStream` expects.
+struct OutputFrame: Decodable {
+    /// Its time, in frames of the output's rate.
+    var time: Int64
+    /// As `ScenarioStep.output`.
+    var values: [Float]
 }
 
 /// A JSON value of `ScenarioStep.arguments`: a boolean, number, or string.

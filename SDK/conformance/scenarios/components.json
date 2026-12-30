@@ -12,7 +12,7 @@
         "subtitle.decoder": ["subtitle"],
         "display.node": ["invert", "probe", "sampler", "broken"],
         "vocabulary.property": ["strength"],
-        "node.type": ["inversion", "frame-inversion"]
+        "node.type": ["inversion", "frame-inversion", "frame-blend"]
       },
       "counters": {
         "entry": 1,
@@ -33,7 +33,7 @@
     { "do": "check", "uses": ["display.sampler.metal4"], "counters": { "register_sampler": "FLOW_OK" } },
     { "do": "check", "uses": ["vocabulary.property"], "counters": { "register_strength": "FLOW_OK" } },
     { "do": "check", "uses": ["node.type"], "counters": { "register_inversion": "FLOW_OK" } },
-    { "do": "check", "uses": ["frame.node"], "counters": { "register_frame_inversion": "FLOW_OK" } },
+    { "do": "check", "uses": ["frame.node"], "counters": { "register_frame_inversion": "FLOW_OK", "register_frame_blend": "FLOW_OK" } },
     { "do": "play", "url": "test://media", "packets": [4, 4, 4], "frames": 4, "pcmFrames": 15, "events": 4 },
     { "do": "play", "url": "test://broken", "error": "broken stream (failed)" }
   ]

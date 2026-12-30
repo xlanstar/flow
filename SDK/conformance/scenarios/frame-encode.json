@@ -1,5 +1,5 @@
 {
-  "summary": "The nodes each Frame Graph node type of the module makes with its defaults run a frame in Flow's Metal 4 segment, with Metal's validation: no GPU error.",
+  "summary": "The nodes each Frame Graph node type of the module makes with its defaults run four frames in Flow's Metal 4 segment, with Metal's validation: no GPU error.",
   "uses": ["node.type", "frame.node.metal4"],
   "steps": [{ "do": "activate" }, { "do": "encodeFrameNodes" }]
 }

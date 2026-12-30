@@ -64,10 +64,18 @@ enum {
     COUNTER_FRAME_INVERSION_DESTROY,
     COUNTER_FRAME_INVERT_PREPARE,
     COUNTER_FRAME_INVERT_ENCODE,
+    COUNTER_REGISTER_FRAME_BLEND,
+    COUNTER_FRAME_BLEND_MAKE,
+    COUNTER_FRAME_BLEND_DESTROY,
+    COUNTER_FRAME_BLEND_PREPARE,
+    COUNTER_FRAME_BLEND_ENCODE,
+    COUNTER_FRAME_BLEND_WINDOW,
+    COUNTER_FRAME_BLEND_POSITION,
+    COUNTER_FRAME_BLEND_INDEX_STEP,
     COUNTER_COUNT
 };
 
-// probe_spec_* is configure's input; the rest of probe_* the last pass. Fractions are × 1000, rounded.
+// probe_spec_* is configure's input; the rest of probe_*, and frame_blend_window and after, the last pass. Fractions are × 1000, rounded.
 static const char *const counter_names[COUNTER_COUNT] = {
     "register_invert", "register_probe", "register_broken", "register_unknown_runtime", "register_bad_descriptor",
     "node_destroy", "node_destroy_off_main", "invert_prepare", "invert_encode", "broken_prepare", "probe_configure",
@@ -78,7 +86,8 @@ static const char *const counter_names[COUNTER_COUNT] = {
     "probe_state_release_off_main", "probe_states_at_destroy", "register_inversion", "inversion_make", "inversion_passes",
     "inversion_update", "inversion_destroy", "register_sampler", "sampler_prepare", "sampler_encode",
     "register_frame_inversion", "frame_inversion_make", "frame_inversion_destroy", "frame_invert_prepare",
-    "frame_invert_encode",
+    "frame_invert_encode", "register_frame_blend", "frame_blend_make", "frame_blend_destroy", "frame_blend_prepare",
+    "frame_blend_encode", "frame_blend_window", "frame_blend_position", "frame_blend_index_step",
 };
 
 static _Atomic int64_t counters[COUNTER_COUNT];
@@ -584,7 +593,7 @@ static void frame_invert_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder
 static const uint32_t frame_invert_formats[] = {FLOW_PIXEL_FORMAT_NV12, FLOW_PIXEL_FORMAT_P010};
 
 static const FlowMetal4FilterNode frame_invert_metal4 = {
-    sizeof(FlowMetal4FilterNode), frame_invert_formats, 2, frame_invert_prepare, frame_invert_encode, NULL,
+    sizeof(FlowMetal4FilterNode), frame_invert_formats, 2, frame_invert_prepare, frame_invert_encode, NULL, 0, 0, 0,
 };
 
 static const FlowFrameNode frame_invert_node = {
@@ -610,6 +619,128 @@ static void frame_inversion_destroy(void *ctx) {
 static const FlowNodeType frame_inversion_type = {
     sizeof(FlowNodeType), NULL, FLOW_STR("Frame Inversion"), FLOW_NODE_GRAPH_FRAME, FLOW_STR(""), frame_inversion_make,
     NULL,                 frame_inversion_destroy,
+};
+
+// MARK: frame-blend
+
+static id<MTLDevice> frame_blend_device;
+static id<MTLComputePipelineState> frame_blend_state;
+static id<MTL4ArgumentTable> frame_blend_table;
+/// flow_blend's position, which encode writes: the GPU has finished the frame before.
+static id<MTLBuffer> frame_blend_position;
+static id<MTLResidencySet> frame_blend_residency;
+
+static int32_t make_frame_blend(id<MTLDevice> device, FlowError *error) {
+    @autoreleasepool {
+        id<MTLLibrary> library = [device newLibraryWithURL:[NSURL fileURLWithPath:@(library_path)] error:nil];
+        id<MTLFunction> function = [library newFunctionWithName:@"flow_blend"];
+        id<MTLComputePipelineState> state = function ? [device newComputePipelineStateWithFunction:function error:nil] : nil;
+        MTL4ArgumentTableDescriptor *descriptor = [[MTL4ArgumentTableDescriptor alloc] init];
+        descriptor.maxTextureBindCount = 3;
+        descriptor.maxBufferBindCount = 1;
+        id<MTL4ArgumentTable> table = [device newArgumentTableWithDescriptor:descriptor error:nil];
+        id<MTLBuffer> position = [device newBufferWithLength:sizeof(float) options:MTLResourceStorageModeShared];
+        id<MTLResidencySet> residency = [device newResidencySetWithDescriptor:[[MTLResidencySetDescriptor alloc] init]
+                                                                        error:nil];
+        if (!state || !table || !position || !residency) return fail(error, "cannot make flow_blend");
+        [table setAddress:position.gpuAddress atIndex:0];
+        [residency addAllocation:position];
+        [residency commit];
+        frame_blend_device = device;
+        frame_blend_state = state;
+        frame_blend_table = table;
+        frame_blend_position = position;
+        frame_blend_residency = residency;
+        return FLOW_OK;
+    }
+}
+
+/// Twice the input's frame rate.
+static int32_t frame_blend_prepare(void *ctx, const FlowStreamSpec *input, FlowMTLDevice device, FlowStreamSpec *output,
+                                   FlowError *error) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_BLEND_PREPARE);
+    if (input->frame_rate_numerator <= 0 || input->frame_rate_denominator <= 0) return fail(error, "unknown frame rate");
+    os_unfair_lock_lock(&lock);
+    int32_t result = FLOW_OK;
+    if (!frame_blend_state) {
+        result = make_frame_blend(device, error);
+    } else if (frame_blend_device.registryID != device.registryID) {
+        result = fail(error, "made for another device");
+    }
+    os_unfair_lock_unlock(&lock);
+    if (result == FLOW_OK) output->frame_rate_numerator = input->frame_rate_numerator * 2;
+    return result;
+}
+
+/// flow_blend of the current frame and the next on each plane.
+static void frame_blend_encode(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4FramePass *pass) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_BLEND_ENCODE);
+#ifdef TEST_FRAME_BLEND_TRAPS
+    abort();
+#endif
+    store(COUNTER_FRAME_BLEND_WINDOW, pass->window_count);
+    store(COUNTER_FRAME_BLEND_POSITION, llround(pass->position * 1000));
+    if (pass->window_count != 2) return;
+    const FlowMetal4WindowFrame *current = pass->window[0], *next = pass->window[1];
+    store(COUNTER_FRAME_BLEND_INDEX_STEP, (int64_t)(next->index - current->index));
+    *(float *)frame_blend_position.contents = (float)pass->position;
+    NSUInteger width = frame_blend_state.threadExecutionWidth;
+    NSUInteger height = frame_blend_state.maxTotalThreadsPerThreadgroup / width / 2;
+    for (uint32_t plane = 0; plane < pass->output_count; plane++) {
+        [frame_blend_table setTexture:current->planes[plane].gpuResourceID atIndex:0];
+        [frame_blend_table setTexture:next->planes[plane].gpuResourceID atIndex:1];
+        [frame_blend_table setTexture:pass->output[plane].gpuResourceID atIndex:2];
+        [encoder setComputePipelineState:frame_blend_state];
+        [encoder setArgumentTable:frame_blend_table];
+        [encoder dispatchThreads:MTLSizeMake(pass->output[plane].width, pass->output[plane].height, 1)
+            threadsPerThreadgroup:MTLSizeMake(width, height > 0 ? height : 1, 1)];
+    }
+}
+
+static FlowMTLResidencySet frame_blend_residency_set(void *ctx) {
+    (void)ctx;
+    return frame_blend_residency;
+}
+
+static const FlowMetal4FilterNode frame_blend_metal4 = {
+    .size = sizeof(FlowMetal4FilterNode),
+    .pixel_formats = frame_invert_formats,
+    .pixel_format_count = 2,
+    .prepare = frame_blend_prepare,
+    .encode = frame_blend_encode,
+    .residency_set = frame_blend_residency_set,
+    .frames_after = 1,
+    .passes_input_frames = 1,
+};
+
+static const FlowFrameNode frame_blend_node = {
+    sizeof(FlowFrameNode), NULL, FLOW_STR(FLOW_RUNTIME_METAL4), &frame_blend_metal4, node_destroy,
+};
+
+/// Adds the node also to a Flow without FLOW_CAP_FRAME_NODE_WINDOW, which refuses it.
+static int32_t frame_blend_make(void *ctx, FlowStr arguments, const FlowNodeSink *sink, FlowError *error) {
+    (void)ctx;
+    (void)arguments;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_BLEND_MAKE);
+    int32_t result = sink->add_frame_node(sink->ctx, FLOW_STR("com.example.synthetic.frame-blend"), &frame_blend_node, error);
+    if (result != FLOW_OK) frame_blend_node.destroy(frame_blend_node.ctx);
+    return result;
+}
+
+static void frame_blend_destroy(void *ctx) {
+    (void)ctx;
+    synthetic_check_alive();
+    count(COUNTER_FRAME_BLEND_DESTROY);
+}
+
+static const FlowNodeType frame_blend_type = {
+    sizeof(FlowNodeType), NULL, FLOW_STR("Frame Blend"), FLOW_NODE_GRAPH_FRAME, FLOW_STR(""), frame_blend_make,
+    NULL,                 frame_blend_destroy,
 };
 #endif
 
@@ -673,6 +804,14 @@ void synthetic_register_nodes(const FlowHost *flow, const FlowComponentRegistry 
         if (result != FLOW_OK) {
             synthetic_registration_failed(error.message);
             frame_inversion_destroy(NULL);
+        }
+        host->error_clear(host->ctx, &error);
+        info.id = FLOW_STR("com.example.synthetic.frame-blend");
+        result = registry->register_node_type(registry->ctx, &info, &frame_blend_type, &error);
+        store(COUNTER_REGISTER_FRAME_BLEND, result);
+        if (result != FLOW_OK) {
+            synthetic_registration_failed(error.message);
+            frame_blend_destroy(NULL);
         }
         host->error_clear(host->ctx, &error);
     }

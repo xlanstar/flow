@@ -187,9 +187,12 @@ struct ModuleTests {
         #expect(host.subtitleDecoders.map(\.id) == ["com.example.sample.subtitle"])
         #expect(host.displayNodes.map(\.id) == ["invert", "probe", "sampler", "broken"].map { "com.example.sample.\($0)" })
         #expect(host.properties == [sampleStrength])
-        #expect(host.nodeTypes.map(\.id) == ["com.example.sample.inversion", "com.example.sample.frame-inversion"])
+        #expect(host.nodeTypes.map(\.id) == [
+            "com.example.sample.inversion", "com.example.sample.frame-inversion", "com.example.sample.frame-blend",
+        ])
         for name in [
-            "source", "demuxer", "video", "audio", "subtitle", "strength", "inversion", "frame_inversion", "invert", "probe", "sampler", "broken",
+            "source", "demuxer", "video", "audio", "subtitle", "strength", "inversion", "frame_inversion", "frame_blend", "invert",
+            "probe", "sampler", "broken",
         ] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, "register_\(name) 0")), "\(name)")
         }
@@ -205,7 +208,7 @@ struct ModuleTests {
         #expect(host.displayNodes.isEmpty)
         #expect(host.properties.isEmpty)
         #expect(host.nodeTypes.isEmpty)
-        for name in ["source", "strength", "inversion", "frame_inversion", "invert", "broken"] {
+        for name in ["source", "strength", "inversion", "frame_inversion", "frame_blend", "invert", "broken"] {
             #expect(host.logs.contains(TestHost.LogEntry(.info, "register_\(name) -1")))
         }
         #expect(host.logs.last { $0.message.hasPrefix("register_failure") }?.message

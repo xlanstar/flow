@@ -6,12 +6,12 @@ import Metal
 /// What the nodes' `encode` records: fixed slots, as the counters' dictionary allocates in unoptimized builds.
 enum Recorded: Int {
     case encode, textures, bindings, bindingOffsetY, bindingMultiplier, inputOffsetX, inputMultiplier, uniforms, headroom, frameInfoLength, frame, scratch
-    case invertEncode, samplerEncode
+    case invertEncode, samplerEncode, frameBlendWindow, frameBlendPosition, frameBlendIndexStep
 
     static let names = [
         "probe_encode", "probe_textures", "probe_bindings", "probe_binding_offset_y", "probe_binding_multiplier", "probe_input_offset_x",
         "probe_input_multiplier", "probe_uniforms", "probe_headroom", "probe_frame_info_length", "probe_frame", "probe_scratch", "invert_encode",
-        "sampler_encode",
+        "sampler_encode", "frame_blend_window", "frame_blend_position", "frame_blend_index_step",
     ]
 }
 
@@ -192,6 +192,90 @@ final class SDKFrameInversionType: NodeType, @unchecked Sendable {
     func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
         count("frame_inversion_make")
         return [SDKFrameInvertNode(host: host)]
+    }
+}
+
+/// An interpolator to twice the frame rate: mixes the current frame and the next by `position`.
+final class SDKFrameBlendNode: CountedNode, Metal4FilterNode, @unchecked Sendable {
+    let id = "\(moduleID).frame-blend"
+    let pixelFormats: [VideoPixelFormat] = [.nv12, .p010]
+    let window = FrameWindow(after: 1)
+    let passesInputFrames = true
+    let host: ModuleHost
+    private let kernel = Metal4ComputeKernel(function: "flow_blend", textures: 3, buffers: 1)
+    private let position = Prepared<BlendPosition>()
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    func prepare(input: StreamSpec, device: any MTLDevice) throws -> StreamSpec {
+        count("frame_blend_prepare")
+        guard let rate = input.frameRate else { throw ModuleError(.failed, "unknown frame rate") }
+        try kernel.prepare(device: device, library: host.makeShaderLibrary(device: device))
+        try position.make(for: device) { try BlendPosition(device: device) }
+        var output = input
+        output.frameRate = Rational(rate.numerator * 2, rate.denominator)
+        return output
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass) {
+        guard let position = position.value else { return }
+        let (current, next) = (pass.frame(0), pass.frame(1))
+        count("frame_blend_encode")
+        record(.frameBlendWindow, Int64(window.before + 1 + window.after))
+        record(.frameBlendPosition, Int64((pass.position * 1000).rounded()))
+        record(.frameBlendIndexStep, Int64(next.index - current.index))
+        position.buffer.contents().storeBytes(of: Float(pass.position), as: Float.self)
+        for plane in 0..<pass.output.count {
+            kernel.dispatch(encoder, size: pass.output[plane]) { table in
+                table.setTexture(current.planes[plane].gpuResourceID, index: 0)
+                table.setTexture(next.planes[plane].gpuResourceID, index: 1)
+                table.setTexture(pass.output[plane].gpuResourceID, index: 2)
+                table.setAddress(position.buffer.gpuAddress, index: 0)
+            }
+        }
+    }
+
+    var residencySet: (any MTLResidencySet)? { position.value?.residencySet }
+}
+
+/// flow_blend's position, which `encode` writes: the GPU has finished the frame before.
+final class BlendPosition {
+    let buffer: any MTLBuffer
+    let residencySet: any MTLResidencySet
+
+    init(device: any MTLDevice) throws {
+        guard let buffer = device.makeBuffer(length: MemoryLayout<Float>.size, options: .storageModeShared) else {
+            throw ModuleError(.failed, "cannot make a buffer")
+        }
+        self.buffer = buffer
+        residencySet = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+        residencySet.addAllocation(buffer)
+        residencySet.commit()
+    }
+}
+
+/// Makes one frame-blend; counts its release in "frame_blend_destroy".
+final class SDKFrameBlendType: NodeType, @unchecked Sendable {
+    // @unchecked Sendable: immutable.
+    let id = "\(moduleID).frame-blend"
+    let title = "Frame Blend"
+    let graph = NodeGraph.frame
+    let parameters: [NodeParameter] = []
+    let host: ModuleHost
+
+    init(host: ModuleHost) {
+        self.host = host
+    }
+
+    deinit {
+        count("frame_blend_destroy")
+    }
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        count("frame_blend_make")
+        return [SDKFrameBlendNode(host: host)]
     }
 }
 

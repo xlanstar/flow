@@ -6,7 +6,7 @@ exclude = ["template"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
@@ -14,5 +14,5 @@ repository = "https://github.com/xlanstar/flow"
 homepage = "https://flow.lanstar.dev/docs/module-sdk"
 
 [workspace.dependencies]
-flow-module-sdk-sys = { version = "=0.1.0", path = "flow-module-sdk-sys" }
-flow-module-sdk = { version = "=0.1.0", path = "flow-module-sdk" }
+flow-module-sdk-sys = { version = "=0.2.0", path = "flow-module-sdk-sys" }
+flow-module-sdk = { version = "=0.2.0", path = "flow-module-sdk" }

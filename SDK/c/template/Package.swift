@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "MyModule", type: .dynamic, targets: ["MyModule"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/xlanstar/flow-module-sdk", from: "0.3.0"),
+        .package(url: "https://github.com/xlanstar/flow-module-sdk", from: "0.4.0"),
     ],
     targets: [
         // A module exports only its entry point, so it has no public headers.

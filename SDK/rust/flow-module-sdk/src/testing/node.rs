@@ -1,7 +1,7 @@
 use super::{Component, Components, ModuleLifetime, ModuleObject, Registration, Shared, checked, set_error};
 use crate::abi::{AbiStruct, flow_str, slice, string};
 use crate::error::{ErrorCode, ModuleError};
-use crate::frame::StreamSpec;
+use crate::frame::{FrameWindow, StreamSpec};
 use crate::host::Capability;
 use crate::media::{PixelSize, VideoPixelFormat};
 use crate::node::{NodeContext, NodeDescriptor, NodeSpec, NodeTextures, ScratchTexture, TextureFormat};
@@ -185,12 +185,14 @@ impl TestDisplayNode {
     }
 }
 
-/// Why `DISPLAY_NODE_METAL4`, `DISPLAY_SAMPLER_METAL4`, or `FRAME_NODE_METAL4` cannot be used, if it cannot.
+/// Why `DISPLAY_NODE_METAL4`, `DISPLAY_SAMPLER_METAL4`, `FRAME_NODE_METAL4`, or `FRAME_NODE_WINDOW` cannot be used, if it
+/// cannot.
 #[derive(Clone)]
 struct Refusals {
     metal4: Option<ModuleError>,
     sampler: Option<ModuleError>,
     frame_metal4: Option<ModuleError>,
+    frame_window: Option<ModuleError>,
 }
 
 impl Refusals {
@@ -199,6 +201,7 @@ impl Refusals {
             metal4: shared.refusal(Capability::DISPLAY_NODE_METAL4),
             sampler: shared.refusal(Capability::DISPLAY_SAMPLER_METAL4),
             frame_metal4: shared.refusal(Capability::FRAME_NODE_METAL4),
+            frame_window: shared.refusal(Capability::FRAME_NODE_WINDOW),
         }
     }
 }
@@ -209,6 +212,10 @@ pub struct TestFilterNode {
     pub id: String,
     /// What Flow read from `pixel_formats`.
     pub pixel_formats: Vec<VideoPixelFormat>,
+    /// What Flow read from `frames_before` and `frames_after`.
+    pub window: FrameWindow,
+    /// Flow returns the input frame, without `encode`, for an output at its time, if only the frame rate changes.
+    pub passes_input_frames: bool,
     node: Arc<ModuleObject<FlowFrameNode>>,
     filter: FlowMetal4FilterNode,
 }
@@ -246,12 +253,20 @@ impl TestFilterNode {
         if pixel_formats.is_empty() {
             return Err(ModuleError::failed("FlowMetal4FilterNode.pixel_formats has no layout Flow knows"));
         }
+        let window = FrameWindow::new(filter.frames_before, filter.frames_after);
+        let passes_input_frames = filter.passes_input_frames != 0;
+        if let Some(refusal) = &refusals.frame_window {
+            if window != FrameWindow::SINGLE || passes_input_frames {
+                return Err(refusal.clone());
+            }
+        }
+        window.check(&id)?;
         let node = Arc::new(ModuleObject { vtable, lifetime, _maker: Some(maker) });
-        Ok(Self { id, pixel_formats, node, filter })
+        Ok(Self { id, pixel_formats, window, passes_input_frames, node, filter })
     }
 
     /// As Flow's segment does once: `output` starts as `input`; fails, as the segment, for a layout the node does not
-    /// read or a changed frame rate.
+    /// read, or a changed frame rate, unless a node that reads the next frame raises a known one.
     pub fn prepare(
         &self,
         input: &StreamSpec,
@@ -267,7 +282,19 @@ impl TestFilterNode {
         checked(|error| unsafe { prepare(self.node.vtable.ctx, &flow_input, device, &mut output, error) })?;
         let spec = StreamSpec::from_flow(&output);
         if spec.frame_rate != input.frame_rate {
-            return Err(ModuleError::failed(format!("{} changes the frame rate", self.id)));
+            let id = &self.id;
+            let (Some(rate), Some(raised)) = (input.frame_rate, spec.frame_rate) else {
+                return Err(ModuleError::failed(format!("{id} changes the frame rate from or to an unknown one")));
+            };
+            let is_higher = i64::from(raised.numerator) * i64::from(rate.denominator)
+                > i64::from(rate.numerator) * i64::from(raised.denominator);
+            if !is_higher {
+                return Err(ModuleError::failed(format!("{id} lowers the frame rate")));
+            }
+            if self.window.after == 0 {
+                let message = format!("{id} raises the frame rate but does not read the next frame");
+                return Err(ModuleError::failed(message));
+            }
         }
         Ok(spec)
     }

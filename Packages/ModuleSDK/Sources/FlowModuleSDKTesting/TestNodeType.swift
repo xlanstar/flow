@@ -16,12 +16,13 @@ public final class TestNodeType: @unchecked Sendable {
     private let type: ModuleObject<FlowNodeType>
     /// What every node id starts with: the module's id and a dot.
     private let idPrefix: String
-    /// Why `display.node`, `display.node.metal4`, `display.sampler.metal4`, or `frame.node.metal4` cannot be used, if it
-    /// cannot.
+    /// Why `display.node`, `display.node.metal4`, `display.sampler.metal4`, `frame.node.metal4`, or
+    /// `frame.node.window` cannot be used, if it cannot.
     private let displayRefusal: ModuleError?
     private let metal4Refusal: ModuleError?
     private let samplerRefusal: ModuleError?
     private let frameMetal4Refusal: ModuleError?
+    private let frameWindowRefusal: ModuleError?
     private let usesState: Bool
     private let lifetime: ModuleLifetime
 
@@ -57,6 +58,7 @@ public final class TestNodeType: @unchecked Sendable {
         metal4Refusal = refusal(.displayNodeMetal4)
         samplerRefusal = refusal(.displaySamplerMetal4)
         frameMetal4Refusal = refusal(.frameNodeMetal4)
+        frameWindowRefusal = refusal(.frameNodeWindow)
         usesState = refusal(.displayNodeState) == nil
         self.lifetime = lifetime
     }
@@ -187,7 +189,12 @@ public final class TestNodeType: @unchecked Sendable {
             let node = try check(node, graph: .frame)
             try check(id: id)
             let made = try TestFilterNode(
-                id: id, vtable: FlowFrameNode(reading: node), metal4Refusal: type.frameMetal4Refusal, lifetime: type.lifetime, maker: type.type
+                id: id,
+                vtable: FlowFrameNode(reading: node),
+                metal4Refusal: type.frameMetal4Refusal,
+                windowRefusal: type.frameWindowRefusal,
+                lifetime: type.lifetime,
+                maker: type.type
             )
             nodes.withLock { $0.frame.append(made) }
         }

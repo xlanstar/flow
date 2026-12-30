@@ -6,11 +6,13 @@ import Metal
 
 /// A FlowFrameNode as the node protocol of its runtime.
 enum NativeFrameNode {
-    /// Wraps `node`; `metal4Refusal` is why `frame.node.metal4` cannot be used, if it cannot.
+    /// Wraps `node`; `metal4Refusal` and `windowRefusal` are why `frame.node.metal4` and `frame.node.window` cannot be
+    /// used, if they cannot.
     static func make(
         id: String,
         node: ModuleObject<FlowFrameNode>,
         metal4Refusal: String?,
+        windowRefusal: String?,
         releases: MainThreadRelease
     ) throws(NativeModuleError) -> any RenderNode {
         let vtable = node.vtable
@@ -21,11 +23,19 @@ enum NativeFrameNode {
         let filter = FlowMetal4FilterNode(reading: interface.assumingMemoryBound(to: FlowMetal4FilterNode.self))
         guard filter.prepare != nil else { throw .missingFunction("FlowMetal4FilterNode.prepare") }
         guard filter.encode != nil else { throw .missingFunction("FlowMetal4FilterNode.encode") }
+        let window = FrameWindow(before: Int(filter.frames_before), after: Int(filter.frames_after))
+        let passesInputFrames = filter.passes_input_frames != 0
+        if let windowRefusal, window != .single || passesInputFrames { throw .incompatible(windowRefusal) }
+        guard window.before <= FrameWindow.maximum, window.after <= FrameWindow.maximum else {
+            throw .invalid("\(id) reads more than \(FrameWindow.maximum) frames before or after")
+        }
         let codes = filter.pixel_formats.map { Array(UnsafeBufferPointer(start: $0, count: Int(filter.pixel_format_count))) } ?? []
         // Layouts of a later header are left out, so a module may list them first.
         let pixelFormats = codes.compactMap { VideoPixelFormat(cvPixelFormat: $0) }
         guard !pixelFormats.isEmpty else { throw .invalid("FlowMetal4FilterNode.pixel_formats has no layout Flow knows") }
-        return NativeMetal4FilterNode(id: id, node: node, filter: filter, pixelFormats: pixelFormats, releases: releases)
+        return NativeMetal4FilterNode(
+            id: id, node: node, filter: filter, pixelFormats: pixelFormats, window: window, passesInputFrames: passesInputFrames, releases: releases
+        )
     }
 }
 
@@ -35,6 +45,8 @@ enum NativeFrameNode {
 final class NativeMetal4FilterNode: Metal4FilterNode, @unchecked Sendable {
     let descriptor: NodeDescriptor
     let pixelFormats: [VideoPixelFormat]
+    let window: FrameWindow
+    let passesInputFrames: Bool
     private let filter: FlowMetal4FilterNode
     private let ctx: UnsafeMutableRawPointer?
     /// Holds the node, whose `destroy` must run on the main thread.
@@ -46,10 +58,14 @@ final class NativeMetal4FilterNode: Metal4FilterNode, @unchecked Sendable {
         node: ModuleObject<FlowFrameNode>,
         filter: FlowMetal4FilterNode,
         pixelFormats: [VideoPixelFormat],
+        window: FrameWindow,
+        passesInputFrames: Bool,
         releases: MainThreadRelease
     ) {
         descriptor = NodeDescriptor(id: id, placement: .frame)
         self.pixelFormats = pixelFormats
+        self.window = window
+        self.passesInputFrames = passesInputFrames
         self.filter = filter
         ctx = node.vtable.ctx
         self.node = MainThreadRelease.Entry(node)
@@ -87,27 +103,50 @@ final class NativeMetal4FilterNode: Metal4FilterNode, @unchecked Sendable {
         return spec
     }
 
-    // Frame Graph task: the pass and its planes on the stack.
+    // Frame Graph task: the pass, the frames of its window, and all their planes on the stack.
     func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass) {
+        let frameCount = window.before + 1 + window.after
+        // The same for each frame of the window: they are of one spec.
         let inputCount = pass.input.count, outputCount = pass.output.count
-        withUnsafeTemporaryAllocation(of: (any MTLTexture)?.self, capacity: inputCount + outputCount) { planes in
-            var index = 0
-            while index < inputCount {
-                planes.initializeElement(at: index, to: pass.input[index])
-                index += 1
+        withUnsafeTemporaryAllocation(of: (any MTLTexture)?.self, capacity: frameCount * inputCount + outputCount) { planes in
+            withUnsafeTemporaryAllocation(of: FlowMetal4WindowFrame.self, capacity: frameCount) { frames in
+                withUnsafeTemporaryAllocation(of: UnsafePointer<FlowMetal4WindowFrame>?.self, capacity: frameCount) { pointers in
+                    let firstPlane = UnsafePointer(planes.baseAddress.unsafelyUnwrapped)
+                    let firstFrame = UnsafePointer(frames.baseAddress.unsafelyUnwrapped)
+                    var index = 0
+                    while index < frameCount {
+                        let frame = pass.frame(index - window.before)
+                        var plane = 0
+                        while plane < inputCount {
+                            planes.initializeElement(at: index * inputCount + plane, to: frame.planes[plane])
+                            plane += 1
+                        }
+                        var flow = FlowMetal4WindowFrame.empty()
+                        flow.planes = firstPlane + index * inputCount
+                        flow.plane_count = UInt32(inputCount)
+                        flow.index = frame.index
+                        frames.initializeElement(at: index, to: flow)
+                        pointers.initializeElement(at: index, to: firstFrame + index)
+                        index += 1
+                    }
+                    let output = frameCount * inputCount
+                    index = 0
+                    while index < outputCount {
+                        planes.initializeElement(at: output + index, to: pass.output[index])
+                        index += 1
+                    }
+                    var flow = FlowMetal4FramePass.empty()
+                    flow.input = firstPlane + window.before * inputCount
+                    flow.input_count = UInt32(inputCount)
+                    flow.output = firstPlane + output
+                    flow.output_count = UInt32(outputCount)
+                    flow.window = UnsafePointer(pointers.baseAddress.unsafelyUnwrapped)
+                    flow.window_count = UInt32(frameCount)
+                    flow.position = pass.position
+                    filter.encode?(ctx, encoder, &flow)
+                    _ = planes.deinitialize()
+                }
             }
-            while index < inputCount + outputCount {
-                planes.initializeElement(at: index, to: pass.output[index - inputCount])
-                index += 1
-            }
-            let base = UnsafePointer(planes.baseAddress.unsafelyUnwrapped)
-            var flow = FlowMetal4FramePass.empty()
-            flow.input = base
-            flow.input_count = UInt32(inputCount)
-            flow.output = base + inputCount
-            flow.output_count = UInt32(outputCount)
-            filter.encode?(ctx, encoder, &flow)
-            _ = planes.deinitialize()
         }
     }
 

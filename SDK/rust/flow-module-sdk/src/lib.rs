@@ -63,7 +63,7 @@ pub use audio::{AudioDecoder, AudioDecoderFactory, PcmSink};
 pub use demuxer::{Canceller, Demuxer, DemuxerFactory};
 pub use error::{ErrorCode, ModuleError};
 pub use flow_module_sdk_sys as sys;
-pub use frame::{FilterNode, Metal4FilterNode, Metal4FramePass, StreamSpec};
+pub use frame::{FilterNode, FrameWindow, Metal4FilterNode, Metal4FramePass, Metal4WindowFrame, StreamSpec};
 pub use host::{Capability, HostReference, LogLevel, ModuleHost, SharedBytes};
 pub use kernel::{Metal4ComputeKernel, Metal4KernelTable, Metal4NodeObject, ThreadSafeMetal};
 pub use media::{

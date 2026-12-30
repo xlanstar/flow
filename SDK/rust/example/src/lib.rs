@@ -171,6 +171,7 @@ impl FlowModule for RustModule {
         Capability::NODE_TYPE,
         Capability::FRAME_NODE,
         Capability::FRAME_NODE_METAL4,
+        Capability::FRAME_NODE_WINDOW,
         Capability("x-unknown-to-flow"),
     ];
 
@@ -212,6 +213,7 @@ impl FlowModule for RustModule {
         );
         registered("inversion", components.register_node_type(nodes::InversionType { host }));
         registered("frame_inversion", components.register_node_type(nodes::FrameInversionType { host }));
+        registered("frame_blend", components.register_node_type(nodes::FrameBlendType { host }));
         registered("invert", components.register_display_node(nodes::InvertNode::new(host, id("invert"))));
         registered("probe", components.register_display_node(nodes::ProbeNode::new(id("probe"))));
         registered("sampler", components.register_sampler_node(nodes::SamplerNode::new(host)));

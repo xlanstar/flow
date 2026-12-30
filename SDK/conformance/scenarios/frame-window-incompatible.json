@@ -1,0 +1,17 @@
+{
+  "summary": "While Flow lacks frame.node.window, making a node that reads neighboring frames fails, and the module destroys it once; other Frame Graph nodes still work.",
+  "spec": true,
+  "uses": ["node.type", "frame.node", "frame.node.metal4", "frame.node.window"],
+  "without": ["frame.node.window"],
+  "steps": [
+    { "do": "activate" },
+    {
+      "do": "make",
+      "type": "frame-blend",
+      "error": "Flow lacks frame.node.window (incompatible)",
+      "counters": { "register_frame_blend": "FLOW_OK", "frame_blend_make": 1, "node_destroy": 1 }
+    },
+    { "do": "make", "type": "frame-inversion", "nodes": ["frame-invert"] },
+    { "do": "filter", "input": [0.25, 0.5, 0.75], "output": [0.75, 0.5, 0.25] }
+  ]
+}

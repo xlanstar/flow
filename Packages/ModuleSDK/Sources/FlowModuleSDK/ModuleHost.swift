@@ -36,11 +36,15 @@ public struct Capability: RawRepresentable, Sendable, Hashable, ExpressibleByStr
     /// capability too, such as `.frameNodeMetal4`.
     public static let frameNode = Capability(rawValue: FLOW_CAP_FRAME_NODE)
     public static let frameNodeMetal4 = Capability(rawValue: FLOW_CAP_FRAME_NODE_METAL4)
+    /// `Metal4FilterNode`s that read neighboring frames or raise the frame rate: `window`, `passesInputFrames`, and
+    /// `Metal4FramePass.frame(_:)` and `position`.
+    public static let frameNodeWindow = Capability(rawValue: FLOW_CAP_FRAME_NODE_WINDOW)
 
     /// Every capability of this SDK's ABI.
     public static let all: Set<Capability> = [
         .mediaSource, .mediaDemuxer, .videoDecoder, .audioDecoder, .subtitleDecoder, .displayNode, .displayNodeMetal4,
         .displayNodeState, .displaySamplerMetal4, .vocabularyProperty, .nodeType, .frameNode, .frameNodeMetal4,
+        .frameNodeWindow,
     ]
 }
 

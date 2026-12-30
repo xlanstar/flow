@@ -1,0 +1,34 @@
+{
+  "summary": "A Frame Graph node that reads the next frame doubles the frame rate in Flow's segment: frame-blend draws the output between two frames from both, by its position, and Flow passes the input frames on without encode.",
+  "spec": true,
+  "uses": ["node.type", "frame.node", "frame.node.metal4", "frame.node.window"],
+  "steps": [
+    { "do": "activate" },
+    { "do": "make", "type": "frame-blend", "nodes": ["frame-blend"], "counters": { "frame_blend_make": 1 } },
+    {
+      "do": "filterStream",
+      "inputs": [
+        [0.25, 0.5, 0.75],
+        [0.75, 0.25, 0.25]
+      ],
+      "outputs": [
+        { "time": 0, "values": [0.25, 0.5, 0.75] },
+        { "time": 1, "values": [0.5, 0.375, 0.5] },
+        { "time": 2, "values": [0.75, 0.25, 0.25] },
+        { "time": 3, "values": [0.75, 0.25, 0.25] }
+      ],
+      "counters": {
+        "frame_blend_prepare": 1,
+        "frame_blend_encode": 1,
+        "frame_blend_window": 2,
+        "frame_blend_position": 500,
+        "frame_blend_index_step": 1
+      }
+    },
+    {
+      "do": "retire",
+      "destroyed": true,
+      "counters": { "frame_blend_destroy": 1, "node_destroy_off_main": 0, "used_after_destroy": 0 }
+    }
+  ]
+}

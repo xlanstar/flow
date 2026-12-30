@@ -123,6 +123,7 @@ final class SDKModule: FlowModule {
         if let host {
             registered("inversion") { try components.register(SDKInversionType(host: host)) }
             registered("frame_inversion") { try components.register(SDKFrameInversionType(host: host)) }
+            registered("frame_blend") { try components.register(SDKFrameBlendType(host: host)) }
             registered("invert") { try components.register(SDKInvertNode(host: host)) }
         }
         registered("probe") { try components.register(SDKProbeNode(id: "\(moduleID).probe")) }

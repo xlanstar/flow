@@ -59,8 +59,9 @@ fn bindings() -> Vec<Layout> {
     FlowMetal4Sampler { size, prepare, encode, residency_set }
     FlowStreamSpec { size, width, height, pixel_format, frame_rate_numerator, frame_rate_denominator, color_primaries, color_transfer, color_matrix, color_range, chroma_location }
     FlowFrameNode { size, ctx, runtime, runtime_interface, destroy }
-    FlowMetal4FramePass { size, input, input_count, output, output_count }
-    FlowMetal4FilterNode { size, pixel_formats, pixel_format_count, prepare, encode, residency_set }
+    FlowMetal4WindowFrame { size, plane_count, planes, index }
+    FlowMetal4FramePass { size, input, input_count, output, output_count, window, window_count, position }
+    FlowMetal4FilterNode { size, pixel_formats, pixel_format_count, prepare, encode, residency_set, frames_before, frames_after, passes_input_frames }
     FlowNodeSink { size, ctx, add_display_node, add_frame_node }
     FlowNodeType { size, ctx, title, graph, parameters, make, update, destroy }
     FlowComponentInfo { size, id, schemes, scheme_count }

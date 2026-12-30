@@ -22,4 +22,23 @@ struct RawEntryTests {
             try host.activate()
         }
     }
+
+    /// A module built with FlowMetal4FilterNode_r1 has no window, whatever follows its struct.
+    @Test func olderStructsReadAsWithoutAWindow() {
+        var filter = FlowMetal4FilterNode.empty()
+        (filter.frames_before, filter.frames_after, filter.passes_input_frames) = (7, 7, 1)
+        #expect(filter.size == 64)
+        filter.size = 48
+        let read = FlowMetal4FilterNode(reading: &filter)
+        #expect(read.frames_before == 0 && read.frames_after == 0 && read.passes_input_frames == 0)
+    }
+
+    /// The pass of a Flow without `frame.node.window`: of its struct, and of today's without a window.
+    @Test(arguments: [40, 64] as [UInt32]) func passesWithoutAWindowHaveTheirInput(size: UInt32) {
+        var flow = FlowMetal4FramePass.empty()
+        if size == 40 { (flow.window_count, flow.position) = (1, 0.5) }
+        flow.size = size
+        let pass = Metal4FramePass(FlowMetal4FramePass(reading: &flow), window: .single)
+        #expect(pass.position == 0 && pass.frame(0).index == 0 && pass.frame(0).planes.count == pass.input.count)
+    }
 }

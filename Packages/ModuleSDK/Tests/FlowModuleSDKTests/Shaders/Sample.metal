@@ -28,3 +28,14 @@ static_assert(sizeof(flow::FlowFrameInfo) == 48, "Metal4NodePass.frameInfoLength
 }
 
 FLOW_SAMPLER(flow_invert_sample);
+
+// SampleModule's `frame-blend`, as FlowMetal's Blend.metal: one plane of two frames, mixed.
+[[kernel]] void flow_blend(texture2d<float> current [[texture(0)]], texture2d<float> next [[texture(1)]],
+                           texture2d<float, access::write> output [[texture(2)]], constant float &position [[buffer(0)]],
+                           uint2 pixel [[thread_position_in_grid]]) {
+    const uint2 size = uint2(output.get_width(), output.get_height());
+    if (any(pixel >= size)) {
+        return;
+    }
+    output.write(mix(current.read(pixel), next.read(pixel), position), pixel);
+}

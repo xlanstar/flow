@@ -85,6 +85,7 @@ extension FlowMetal4SamplerFunction: ABIStruct {}
 extension FlowMetal4Sampler: ABIStruct {}
 extension FlowStreamSpec: ABIStruct {}
 extension FlowFrameNode: ABIStruct {}
+extension FlowMetal4WindowFrame: ABIStruct {}
 extension FlowMetal4FramePass: ABIStruct {}
 extension FlowMetal4FilterNode: ABIStruct {}
 extension FlowNodeSink: ABIStruct {}

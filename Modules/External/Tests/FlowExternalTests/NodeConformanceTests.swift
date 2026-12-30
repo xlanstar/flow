@@ -94,6 +94,17 @@ struct NodeConformanceTests {
         #expect(try await ScenarioRunner(bundle: fixture.bundle.url).run(scenario("nodes")) == failure.map { .failed($0) } ?? .passed)
     }
 
+    /// `frame-encode` runs enough frames for a node that Flow gives only outputs between two: 4 at 24 fps are 8 outputs of
+    /// frame-blend, of which the 4 at an input frame's time and the last are input frames.
+    @Test(.requiresMetal4) func encodesAnInterpolator() async throws {
+        let fixture = try await TestModule(defines: ["TEST_NODE"])
+        let scenario = try scenario(steps: """
+        {"do": "activate"},
+        {"do": "encodeFrameNodes", "counters": {"frame_invert_encode": 4, "frame_blend_encode": 3, "frame_blend_position": 500}}
+        """)
+        #expect(await ScenarioRunner(bundle: fixture.bundle.url).run(scenario) == .passed)
+    }
+
     /// Every combination of choices and booleans, the defaults first; over the limit, each value with the others' defaults.
     @Test func combinesTheChoices() {
         let parameters = [

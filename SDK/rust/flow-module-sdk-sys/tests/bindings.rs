@@ -11,7 +11,8 @@ struct MacroTypes;
 
 impl ParseCallbacks for MacroTypes {
     fn int_macro(&self, name: &str, _value: i64) -> Option<IntKind> {
-        Some(if name.starts_with("FLOW_PIXEL_FORMAT_") || name == "FLOW_MODULE_ABI_MAJOR" {
+        let is_u32 = matches!(name, "FLOW_MODULE_ABI_MAJOR" | "FLOW_FRAME_WINDOW_MAX");
+        Some(if is_u32 || name.starts_with("FLOW_PIXEL_FORMAT_") {
             IntKind::U32
         } else if name.starts_with("FLOW_CHROMA_") || name.starts_with("FLOW_COLOR_RANGE_") {
             IntKind::U8

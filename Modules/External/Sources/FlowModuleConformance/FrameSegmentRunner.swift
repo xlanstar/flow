@@ -3,30 +3,42 @@ import FlowMedia
 @_spi(Benchmark) import FlowMetal
 import FlowModuleAPI
 import FlowTestSupport
+import Metal
 
-/// Runs Frame Graph nodes through the segment `Metal4DisplayRuntime` makes of them, as Flow does, on one frame whose
-/// samples are each component's value; shared with FlowExternalTests.
+/// Runs Frame Graph nodes through the segment `Metal4DisplayRuntime` makes of them, as Flow does, on frames whose samples
+/// are each component's value; shared with FlowExternalTests.
 enum FrameSegmentRunner {
     static let size = PixelSize(width: 4, height: 4)
+    /// Of the frames the nodes read.
+    static let frameRate = FrameRate(24)
 
-    /// Each component's value (Y′, Cb, Cr) of the frame the segment of `nodes` outputs for one of its first node's first
-    /// layout whose components are `input`, and the segment's spec. Samples are normalized as the layout stores them.
-    static func run(_ nodes: [any RenderNode], input: [Float]) async throws -> (spec: StreamSpec, values: [Float]) {
-        let runtime: Metal4DisplayRuntime
-        do {
-            runtime = try Metal4DisplayRuntime()
-        } catch {
-            throw NodePassRunner.RunnerError.noMetal4
+    /// An output frame: its time, and the mean of each component's samples (Y′, Cb, Cr).
+    struct Output {
+        let pts: MediaTime
+        let values: [Float]
+    }
+
+    /// Every frame the segment of `nodes` outputs for frames of its first node's first layout, `size` large and one after
+    /// the other at `frameRate`, whose components are each of `inputs` (Y′, Cb, Cr), and the segment's spec. Samples are
+    /// normalized as the layout stores them.
+    static func run(_ nodes: [any RenderNode], inputs: [[Float]], size: PixelSize = size) async throws -> (spec: StreamSpec, outputs: [Output]) {
+        // Without a `Metal4DisplayRuntime`, whose shader library this tool does not come with.
+        guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { throw NodePassRunner.RunnerError.noMetal4 }
+        guard let format = (nodes.first as? any Metal4FilterNode)?.pixelFormats.first else { throw ScenarioFailure("the nodes read no layout") }
+        let spec = StreamSpec(size: size, pixelFormat: format, color: .bt709, geometry: .identity, frameRate: frameRate)
+        let frames = try inputs.enumerated().map { index, values in
+            try VideoFrame(
+                pixelBuffer: makeBuffer(spec, values: values), pts: frameRate.frameDuration * Int64(index), duration: frameRate.frameDuration,
+                color: spec.color, geometry: spec.geometry, generation: 0
+            )
         }
-        guard let format = runtime.requirements(for: nodes).pixelFormats.first else { throw ScenarioFailure("the nodes read no layout") }
-        let spec = StreamSpec(size: size, pixelFormat: format, color: .bt709, geometry: .identity, frameRate: FrameRate(24))
-        let buffer = try makeBuffer(spec, values: input)
-        let frame = VideoFrame(
-            pixelBuffer: buffer, pts: .zero, duration: FrameRate(24).frameDuration, color: spec.color, geometry: spec.geometry, generation: 0
-        )
-        let segment = try runtime.makeSegment(nodes, input: MockRootSource(spec: spec, frames: [frame]), maxHeldFrames: 1)
-        guard let output = try await segment.next() else { throw ScenarioFailure("the segment output no frame") }
-        return (segment.spec, values(of: output.pixelBuffer, format: segment.spec.pixelFormat))
+        let segment = try Metal4DisplayRuntime.makeSegment(nodes, input: MockRootSource(spec: spec, frames: frames), maxHeldFrames: 1, device: device)
+        var outputs: [Output] = []
+        while let output = try await segment.next() {
+            outputs.append(Output(pts: output.pts, values: values(of: output.pixelBuffer, format: segment.spec.pixelFormat)))
+        }
+        guard !outputs.isEmpty else { throw ScenarioFailure("the segment output no frame") }
+        return (segment.spec, outputs)
     }
 
     /// The component of each plane sample: Y′ in plane 0, then Cb and Cr, interleaved or a plane each.

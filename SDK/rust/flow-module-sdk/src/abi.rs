@@ -99,6 +99,7 @@ abi_structs!(
     FlowMetal4Sampler,
     FlowStreamSpec,
     FlowFrameNode,
+    FlowMetal4WindowFrame,
     FlowMetal4FramePass,
     FlowMetal4FilterNode,
     FlowNodeSink,

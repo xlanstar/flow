@@ -3,7 +3,7 @@
   "spec": true,
   "uses": ["node.type", "display.node.metal4"],
   "steps": [
-    { "do": "activate", "registered": { "node.type": ["inversion", "frame-inversion"] } },
+    { "do": "activate", "registered": { "node.type": ["inversion", "frame-inversion", "frame-blend"] } },
     {
       "do": "make",
       "type": "inversion",

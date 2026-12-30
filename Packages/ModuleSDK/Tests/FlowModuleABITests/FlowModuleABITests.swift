@@ -37,7 +37,7 @@ struct FlowModuleABITests {
     static void encode_frame(void *ctx, FlowMTL4ComputeCommandEncoder encoder, const FlowMetal4FramePass *pass) {
         (void)ctx;
     #ifdef __OBJC__
-        id<MTLTexture> plane = pass->output_count > 0 ? pass->output[0] : pass->input[0];
+        id<MTLTexture> plane = pass->output_count > 0 ? pass->output[0] : pass->window[0]->planes[0];
         [encoder dispatchThreads:MTLSizeMake(plane.width, plane.height, 1) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
     #else
         (void)encoder;
@@ -45,7 +45,7 @@ struct FlowModuleABITests {
     #endif
     }
     static const uint32_t formats[] = {FLOW_PIXEL_FORMAT_NV12};
-    FlowMetal4FilterNode filter = {sizeof(FlowMetal4FilterNode), formats, 1, NULL, encode_frame, NULL};
+    FlowMetal4FilterNode filter = {sizeof(FlowMetal4FilterNode), formats, 1, NULL, encode_frame, NULL, 1, FLOW_FRAME_WINDOW_MAX, 1};
     static const FlowStr uses[] = {FLOW_STR(FLOW_CAP_VIDEO_DECODER)};
     int32_t flow_module_v0(const FlowHost *host, FlowModule *module, FlowError *error) {
         (void)host;
@@ -122,8 +122,8 @@ struct FlowModuleABITests {
         FlowAudioDecoderConfiguration(), FlowAudioDecoderFactory(), FlowASSEvent(), FlowBitmapRect(), FlowBitmapEvent(),
         FlowSubtitleEventSink(), FlowSubtitleDecoder(), FlowSubtitleDecoderFactory(), FlowNodeSpec(), FlowScratchTexture(),
         FlowNodeTextures(), FlowDisplayNode(), FlowMetal4NodeTexture(), FlowMetal4NodePass(), FlowMetal4Node(),
-        FlowMetal4SamplerFunction(), FlowMetal4Sampler(), FlowStreamSpec(), FlowFrameNode(), FlowMetal4FramePass(),
-        FlowMetal4FilterNode(), FlowNodeSink(), FlowNodeType(), FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
+        FlowMetal4SamplerFunction(), FlowMetal4Sampler(), FlowStreamSpec(), FlowFrameNode(), FlowMetal4WindowFrame(),
+        FlowMetal4FramePass(), FlowMetal4FilterNode(), FlowNodeSink(), FlowNodeType(), FlowComponentInfo(), FlowComponentRegistry(), FlowModule(),
     ] as [Any]).map { swiftLayout($0) })
 
     static func swiftLayout<T>(_ value: T) -> (String, StructLayout) {
@@ -147,11 +147,18 @@ struct FlowModuleABITests {
         }
     }
 
+    /// Modules built with `_r1`, whose `size` these offsets are, never have the fields added in `_r2` within it.
+    @Test func windowFieldsStartAfterTheFirstRevision() {
+        #expect(MemoryLayout<FlowMetal4FilterNode>.offset(of: \.frames_before) == 48)
+        #expect(MemoryLayout<FlowMetal4FramePass>.offset(of: \.window) == 40)
+    }
+
     @Test func capabilitiesAreDomainAndComponent() {
         let capabilities = [
             FLOW_CAP_MEDIA_SOURCE, FLOW_CAP_MEDIA_DEMUXER, FLOW_CAP_VIDEO_DECODER, FLOW_CAP_AUDIO_DECODER,
             FLOW_CAP_SUBTITLE_DECODER, FLOW_CAP_DISPLAY_NODE, FLOW_CAP_DISPLAY_NODE_METAL4, FLOW_CAP_DISPLAY_NODE_STATE,
             FLOW_CAP_DISPLAY_SAMPLER_METAL4, FLOW_CAP_VOCABULARY_PROPERTY, FLOW_CAP_NODE_TYPE,
+            FLOW_CAP_FRAME_NODE, FLOW_CAP_FRAME_NODE_METAL4, FLOW_CAP_FRAME_NODE_WINDOW,
         ]
         for capability in capabilities {
             #expect(capability.wholeMatch(of: /[a-z]+(\.[a-z0-9-]+){1,2}/) != nil, "\(capability)")
