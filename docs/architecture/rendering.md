@@ -71,7 +71,7 @@ flowchart LR
 - Everything is a `FrameSource` (`spec`, `next()`, `reset()`). The core makes one `next()` call at a time and calls `reset()` only between them, so state only they touch needs no lock.
 - Each seek generation is a separate stream: it starts at the keyframe before the landing point and ends when `next()` returns `nil`. Total frame count and duration may be unknown.
 - Output frames carry their own `pts` and `duration`. A segment whose `spec.frameRate` differs from its input's retimes; the core then clears its `spec.timeGrid`, and otherwise keeps the input's (see [Core protocols](engine.md#core-protocols)).
-- The core checks each segment's times: PTS strictly increases. Measured from the first input frame, the end of the output runs ahead of the input by at most one output frame, and behind by at most one output frame plus `heldInputFrames + 1` of the longest input frames. At the end of a generation the two differ by at most the last output frame.
+- The core checks each segment's times: PTS strictly increases. Measured from the first input frame, the end of the output runs ahead of the input by at most one output frame, and behind by at most one output frame plus `heldInputFrames + 1` of the longest input frames. A frame lasts until the next one here, so a hole in the input counts as part of the frame before it. At the end of a generation the two differ by at most the last output frame.
 
 **Compilation**
 

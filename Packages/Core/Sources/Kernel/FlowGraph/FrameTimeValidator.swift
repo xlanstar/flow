@@ -32,6 +32,8 @@ public struct FrameTimeValidator: Sendable {
     public let heldInputFrames: Int
     private var inputStart: MediaTime?
     private var inputEnd = MediaTime.zero
+    private var lastInput: MediaTime?
+    /// A frame's duration, or the time to the next one where that is longer: a hole in the input is part of its time.
     private var longestInput = MediaTime.zero
     private var lastOutput: (pts: MediaTime, end: MediaTime)?
 
@@ -43,7 +45,8 @@ public struct FrameTimeValidator: Sendable {
     public mutating func input(pts: MediaTime, duration: MediaTime) {
         if inputStart == nil { inputStart = pts }
         inputEnd = max(inputEnd, pts + duration)
-        longestInput = max(longestInput, duration)
+        longestInput = max(longestInput, duration, lastInput.map { pts - $0 } ?? .zero)
+        lastInput = pts
     }
 
     /// A frame the segment returned; the first violation, if any. Ahead of the input by at most the frame's duration

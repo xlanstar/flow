@@ -83,6 +83,33 @@ struct FrameTimeValidatorTests {
         #expect(Self.firstViolation(steps, heldInputFrames: 0) != nil)
     }
 
+    /// Retimes 24 fps input that has a hole of a quarter second to `rate`, as an interpolator with a window of one frame
+    /// ahead: the output goes on evenly through the hole, and falls behind the input by it while the frame after it is
+    /// held. `slowdown` stretches the output's times.
+    static func violationAcrossAHole(rate: FrameRate, slowdown: Int64 = 1) -> FrameTimeValidator.Violation? {
+        var validator = FrameTimeValidator(heldInputFrames: 2)
+        let duration = FrameRate(24).frameDuration
+        let input = (0..<48).map { duration * Int64($0) + ($0 < 24 ? .zero : MediaTime(value: 1, timescale: 4)) }
+        var read = 0
+        var output = MediaTime.zero
+        while let last = input.last, output < last + duration {
+            while read < input.count, read == 0 || input[read - 1] <= output {
+                validator.input(pts: input[read], duration: duration)
+                read += 1
+            }
+            if let violation = validator.output(pts: output * slowdown, duration: rate.frameDuration * slowdown) { return violation }
+            output += rate.frameDuration
+        }
+        return validator.finish()
+    }
+
+    /// A frame lasts until the next one, whatever its duration says, so a hole in the input is part of its time.
+    @Test func aHoleInTheInputIsValid() {
+        #expect(Self.violationAcrossAHole(rate: FrameRate(60)) == nil)
+        #expect(Self.violationAcrossAHole(rate: FrameRate(24)) == nil)
+        #expect(Self.violationAcrossAHole(rate: FrameRate(60), slowdown: 2) != nil, "Outputs at half the pace still drift")
+    }
+
     /// Ending short of the input by more than an output frame changes the total duration.
     @Test func endingEarlyDrifts() {
         let steps = Self.passthrough(10) + [.input(10, rate: 30), .input(11, rate: 30)]

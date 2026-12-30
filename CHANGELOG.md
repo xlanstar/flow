@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- A gap in a video's timestamps no longer turns off a Frame Graph node that changes the frame rate, such as SVP
 - With frame interpolation to 60 fps or more, drawing no longer makes new textures for almost every frame, which cost CPU time on the render thread
 
 ## [0.2.0] - 2026-12-29
