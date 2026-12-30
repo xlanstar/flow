@@ -57,7 +57,7 @@ final class FFmpegSubtitleDecoder: SubtitleDecoder {
     func decode(_ packet: Packet, into events: inout [SubtitleEvent]) throws {
         let codec = context.pointer
         guard !packet.bytes.isEmpty else { return }
-        // Text decoders read only `size` bytes, so the packet is lent without a buffer reference.
+        // Text decoders keep nothing of the packet, so it is lent without a buffer reference.
         try scratch.send(packet, referenced: false) { scratch in try decode(packet, scratch, codec, into: &events) }
     }
 

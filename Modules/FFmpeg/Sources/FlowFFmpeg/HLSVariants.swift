@@ -18,7 +18,8 @@ enum HLSVariants {
     }
 
     /// The core plays the default track of each kind: makes them `variant`'s, its own default first. WebVTT subtitle
-    /// renditions become `.other`: this hls demuxer returns none of their cues.
+    /// renditions become `.other`: the hls demuxer ignores `X-TIMESTAMP-MAP`, so unless the media's clock starts at 0,
+    /// their cues come too early or are dropped.
     static func tracks(_ tracks: [Track], variant: Set<Int>?) -> [Track] {
         var tracks = tracks
         for index in tracks.indices {

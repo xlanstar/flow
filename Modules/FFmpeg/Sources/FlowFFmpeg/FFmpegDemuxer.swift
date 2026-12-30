@@ -109,7 +109,8 @@ final class FFmpegDemuxer: Demuxer {
         openerIO.install(on: format)
         var opened: UnsafeMutablePointer<AVFormatContext>? = format
         // The hls demuxer keeps a segment's connection for the next only through FFmpeg's http protocol, not built:
-        // each segment is opened and closed through `openerIO`. Explicit, as hls warns when it turns them off itself.
+        // each segment, or run of byte ranges that follow each other, is opened and closed through `openerIO`.
+        // Explicit, as hls warns when it turns them off itself.
         var options: OpaquePointer?
         av_dict_set(&options, "http_persistent", "0", 0)
         av_dict_set(&options, "http_multiple", "0", 0)

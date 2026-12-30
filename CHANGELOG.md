@@ -20,6 +20,7 @@
 - A gap in a video's timestamps no longer turns off a Frame Graph node that changes the frame rate, such as SVP
 - `flow-module test` no longer crashes in `frame-encode` for modules with Frame Graph nodes
 - With frame interpolation to 60 fps or more, drawing no longer makes new textures for almost every frame, which cost CPU time on the render thread
+- HLS playlists with several variants and an `EXT-X-START` tag did not open. They now play
 
 ## [0.2.0] - 2026-12-29
 

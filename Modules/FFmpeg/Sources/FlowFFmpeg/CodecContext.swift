@@ -72,7 +72,7 @@ final class ScratchPacket {
     ///
     /// - Parameter referenced: Gives libavcodec a buffer reference that keeps `packet.owner` alive, for decoders that
     ///   hold on to packets (audio with frame threading or delay); without it the bytes are only lent for `body`, which
-    ///   suffices for decoders that read just `size` bytes during the call (text subtitles).
+    ///   suffices for text subtitle decoders and muxers.
     @inline(__always)
     func send<Result>(
         _ packet: Packet,
@@ -112,8 +112,17 @@ final class ScratchPacket {
             raw.storeBytes(of: UInt32(clamping: packet.trim.end).littleEndian, toByteOffset: 4, as: UInt32.self)
             raw.storeBytes(of: UInt16(0), toByteOffset: 8, as: UInt16.self)
         }
+        let isPadded = packet.padding >= AV_INPUT_BUFFER_PADDING_SIZE
+        guard referenced else {
+            // Text subtitle decoders and muxers do not copy it, but may read past the end.
+            if data != nil, !isPadded {
+                let code = av_packet_make_refcounted(scratch)
+                guard code >= 0 else { throw .call("av_packet_make_refcounted", code) }
+            }
+            return false
+        }
         // Without enough padding the packet is not refcounted, so libavcodec copies it into a padded buffer.
-        guard referenced, let data, packet.padding >= AV_INPUT_BUFFER_PADDING_SIZE else { return false }
+        guard let data, isPadded else { return false }
         if let owner = packet.owner as? FFmpegBuffer {
             let buffer = owner.buffer
             assert(

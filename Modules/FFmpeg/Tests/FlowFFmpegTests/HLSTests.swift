@@ -122,6 +122,16 @@ struct HLSTests {
         #expect(opener.lives.count.load(ordering: .relaxed) <= 1)
     }
 
+    /// Byte ranges that follow each other are read on from one source; the init section, before them, has its own.
+    @Test(arguments: [("single-ts.m3u8", ["single.ts"]), ("single-fmp4.m3u8", ["single.mp4", "single.mp4"])], [base, fileBase])
+    func consecutiveByteRangesShareASource(playlist: (name: String, opened: [String]), base: URL) throws {
+        let opener = FixtureOpener()
+        let demuxer = try Self.playlist(playlist.name, base: base, opener: opener)
+        _ = try Self.readAll(demuxer)
+        #expect(opener.opened.withLock(\.self) == playlist.opened)
+        #expect(opener.lives.peak.load(ordering: .relaxed) == 1)
+    }
+
     /// `EXT-X-BYTERANGE`, also of the init section: every frame plays, in order, and a seek lands on its segment's
     /// keyframe; local playlists too, where the hls demuxer seeks to each range's start.
     @Test(arguments: ["single-ts.m3u8", "single-fmp4.m3u8"], [base, fileBase])
@@ -189,7 +199,19 @@ struct HLSTests {
         #expect(opened.filter { $0.hasPrefix("high") } == ["high.m3u8", "high0.ts", "high1.ts", "high2.ts", "high3.ts"])
     }
 
-    /// WebVTT renditions are not subtitle tracks: the hls demuxer returns none of their cues. The playlist still opens.
+    /// `EXT-X-START` in a multivariant playlist opens, and playback still starts at 0.
+    @Test func multivariantPlaylistWithAStartPlaysFromZero() throws {
+        let text = "#EXTM3U\n#EXT-X-START:TIME-OFFSET=1.0\n#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=320x180\nts.m3u8\n"
+        let source = URLSource(url: Self.base.appending(path: "start.m3u8"), data: Data(text.utf8))
+        let demuxer = try FFmpegDemuxer(source: source, opener: FixtureOpener())
+        let video = try #require(Self.videoTrack(demuxer))
+        let frames = try Self.readAll(demuxer).filter { $0.trackIndex == video.index }.compactMap(\.pts).sorted()
+        #expect(frames.count == 60)
+        #expect(try #require(frames.first) < MediaTime(seconds: 0.1))
+    }
+
+    /// WebVTT renditions are not subtitle tracks: the hls demuxer ignores `X-TIMESTAMP-MAP`. It drops these cues, whose
+    /// times are before the segments' clock starts (1.4 s). The playlist still opens.
     @Test func subtitleRenditionsAreNotTracks() throws {
         let demuxer = try Self.playlist("multivariant-subtitles.m3u8")
         #expect(!demuxer.tracks.contains { if case .subtitle = $0.format { true } else { false } })

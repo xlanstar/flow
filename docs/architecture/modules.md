@@ -345,8 +345,8 @@ The demuxer reads through `MediaSource`, with zero-copy packets. It does not cal
 
 **HLS**: libavformat's hls demuxer reads the playlist, but variants and segments open through `MediaOpener`, so network I/O stays in `FlowNetwork`. This needs `scripts/ffmpeg-hls.patch` (see [C libraries](packages.md#c-libraries)).
 
-- **Opening**: a remote playlist can open only `http` and `https`; a local one also local files. Byte ranges work. Encrypted streams (AES-128, SAMPLE-AES) are not supported. Each segment is a new request.
-- **Variants** are all listed as tracks, and the one with the highest bandwidth plays, as with mpv's `hls-bitrate=max`; the others are not downloaded after opening. WebVTT renditions give no cues, so they are not subtitle tracks.
+- **Opening**: a remote playlist can open only `http` and `https`; a local one also local files. Byte ranges work. Encrypted streams (AES-128, SAMPLE-AES) are not supported. Each segment is a new request, except byte ranges that follow each other.
+- **Variants** are all listed as tracks, and the one with the highest bandwidth plays, as with mpv's `hls-bitrate=max`; the others are not downloaded after opening. WebVTT renditions are not subtitle tracks: libavformat ignores `X-TIMESTAMP-MAP`, so with MPEG-TS, whose clock rarely starts at 0, cues come too early or are dropped.
 - **Time** starts at 0 with the first packet, also in live streams.
 - **Seeking** goes to the segment that covers the target, then as in MPEG-TS.
 - **Live**: a playlist without `#EXT-X-ENDLIST` has no duration and cannot seek (see [State machine and seeking](engine.md#state-machine-and-seeking)). It starts at the third segment from the end. EVENT playlists can seek; their duration is that of the segments when opened.
