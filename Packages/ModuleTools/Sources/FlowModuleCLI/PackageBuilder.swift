@@ -35,9 +35,9 @@ struct PackageBuilder: Equatable {
     }
 
     /// Builds and packs into `output`, or else `.build/flow-module/<id>-<version>.flowmodule`, removing those of other
-    /// versions there; returns the bundle, left in `.build/flow-module/<id>/`, and the archive. The `.metallib` files go
-    /// into `Contents/Resources/`: those of the SwiftPM product's targets' resource bundles, such as `FlowMetalLibrary`'s,
-    /// or else the project's `Shaders/*.metal` compiled into `<library>.metallib`; and so does the project's LICENSE.
+    /// versions there; returns the bundle, left in `.build/flow-module/<id>/`, and the archive. Into `Contents/Resources/`
+    /// go the resources of the SwiftPM product's targets, `FlowMetalLibrary`'s metallib among them, or else the project's
+    /// `Shaders/*.metal` compiled into `<library>.metallib`; and the project's LICENSE.
     /// The bundle's binary has no local symbols; `writeSymbols` keeps them.
     func build(output: URL?, host: HostSupport = .flow) throws(ToolError) -> (bundle: ModuleBundle, archive: URL) {
         let manifestURL = packagePath.appending(path: Self.manifestName)
@@ -52,13 +52,13 @@ struct PackageBuilder: Equatable {
             let built = try buildSwiftPM()
             binary = built.binary
             if let warning = Self.sdkAliasWarning(binary: binary, id: manifest.id) { Tool.warn(warning) }
-            contents.metalLibraries += built.metalLibraries
+            contents.resourceItems += built.resources
         case .cargo:
             binary = try buildCargo(version: manifest.version.description)
-            contents.metalLibraries += try compileShaders(binary)
+            contents.resourceItems += try compileShaders(binary)
         case .cmake:
             binary = try buildCMake()
-            contents.metalLibraries += try compileShaders(binary)
+            contents.resourceItems += try compileShaders(binary)
         }
 
         try writeSymbols(of: binary, manifest: manifest)
@@ -108,7 +108,7 @@ struct PackageBuilder: Equatable {
         }
     }
 
-    private func buildSwiftPM() throws(ToolError) -> (binary: URL, metalLibraries: [URL]) {
+    private func buildSwiftPM() throws(ToolError) -> (binary: URL, resources: [URL]) {
         // At once, each 0.2–0.7 s: neither resolves dependencies nor locks `.build`, which `swift build` would wait for.
         let outputs = try Tool.runConcurrently([
             ("swift", ["package", "dump-package", "--package-path", packagePath.path]),
@@ -123,7 +123,7 @@ struct PackageBuilder: Equatable {
         guard FileManager.default.fileExists(atPath: binary.path) else {
             throw ToolError("no \(binary.lastPathComponent) in \(binPath): is \(product) a dynamic library product?")
         }
-        return (binary, package.metalLibraries(of: product, in: products))
+        return (binary, package.resources(of: product, in: products))
     }
 
     /// `cargo build --lib` of the workspace's default members; fails unless the library's package has the manifest's
@@ -281,14 +281,16 @@ struct DumpedPackage: Equatable {
         return name
     }
 
-    /// The `.metallib` files SwiftPM put in the resource bundles (`<package>_<target>.bundle`, flat or with
-    /// `Contents/Resources/`) of `product`'s targets in `products`, the build's bin path.
-    func metalLibraries(of product: String, in products: URL) -> [URL] {
+    /// The files and folders SwiftPM put in the resource bundles of `product`'s targets in `products`, the build's bin
+    /// path: `<package>_<target>.bundle`, flat or with `Contents/Resources/`, as `Bundle.module` finds them in tests.
+    func resources(of product: String, in products: URL) -> [URL] {
         let targets = self.products.first { $0.name == product }?.targets ?? []
         return targets.flatMap { target -> [URL] in
             let bundle = products.appending(path: "\(name)_\(target).bundle", directoryHint: .isDirectory)
-            let items = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
-            return items.filter { $0.pathExtension == "metallib" }.sorted { $0.path < $1.path }
+            let list = { (directory: URL) in try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) }
+            // SwiftPM writes the bundle's own Info.plist, and refuses a resource of that name.
+            return (list(bundle.appending(path: "Contents/Resources")) ?? list(bundle) ?? [])
+                .filter { $0.lastPathComponent != "Info.plist" }.sorted { $0.path < $1.path }
         }
     }
 }

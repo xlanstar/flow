@@ -170,7 +170,7 @@ Modules Flow maintains but does not ship are in [`xlanstar/flow-modules`](https:
 **`flow-module`** (`Packages/ModuleTools`) is the authors' command-line tool; `flow-module help <command>` lists its options.
 
 - `init` writes a project from the templates in `SDK/swift-template/` and `SDK/<lang>/template/`. The build tool plugin `EmbedSDKFiles` embeds them and the Shader ABI headers in the executable, and the conformance scenarios in the runner, so neither needs a checkout.
-- `build` detects SwiftPM, Cargo, or CMake, builds one arm64 release dylib, compiles shaders, and packs it. It strips local symbols from the packed copy (Anime4K went from 1.30 to 0.71 MB) and keeps them in a `.dSYM` with the same UUID. `pack` does not strip, since its input may be a debug build. Both sign every dylib ad hoc and then check the result as `verify` does.
+- `build` detects SwiftPM, Cargo, or CMake, builds one arm64 release dylib, compiles shaders, and packs it with the resources of the SwiftPM product's targets. It strips local symbols from the packed copy (Anime4K went from 1.30 to 0.71 MB) and keeps them in a `.dSYM` with the same UUID. `pack` does not strip, since its input may be a debug build. Both sign every dylib ad hoc and then check the result as `verify` does.
 - `verify` and the installer share `ModuleArchive` and `ModuleBundle.validate`, against `HostSupport.flow`, the ABI and capabilities of the same Flow version. `FlowExternalTests` checks that it agrees with the loader.
 - `test` runs `flow-module-conformance`, a separate executable because it depends on `FlowExternal`. It ships as one file, without `FlowMetal`'s resource bundle, so it runs nodes without Flow's shader library.
 - Exit codes: `0` success, `64` wrong arguments, `1` any other failure.

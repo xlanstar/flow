@@ -222,13 +222,15 @@ struct ModuleTemplateTests {
 
     /// The template's `FlowMetalLibrary` compiles the target's `Shaders/` once for both: `build` packs the metallib, and
     /// the tests find it in the target's resource bundle, as docs/module-sdk.md#testing tells authors: through
-    /// `Bundle.module` in Swift, next to the test bundle for a C target, which has no `Bundle.module`.
+    /// `Bundle.module` in Swift, next to the test bundle for a C target, which has no `Bundle.module`. So with the
+    /// target's other resources, a file and a folder here.
     @Test(arguments: [ModuleTemplate.Language.swift, .c])
-    func buildsShadersIntoTheModule(language: ModuleTemplate.Language) async throws {
+    func packsTheTargetsResources(language: ModuleTemplate.Language) async throws {
         let projects = try #require(TemplateProjects.current)
         let built = try await projects.withTemplate(language) { template in
             try Self.writeShaders(to: template.directory.appending(path: "Sources/HelloAv1/Shaders"))
             try "MIT".write(to: template.directory.appending(path: "LICENSE"), atomically: true, encoding: .utf8)
+            try Self.addResources(to: template.directory)
             let resources = language == .swift ? """
             let resources = try #require(Bundle.module.resourceURL)
             """ : """
@@ -254,8 +256,24 @@ struct ModuleTemplateTests {
             async let tested: Void = projects.test(template, filter: "findsTheLibrary")
             return try await (built, tested).0
         }
-        #expect(built.entries.contains("Contents/Resources/HelloAv1.metallib"))
-        #expect(built.entries.contains("Contents/Resources/LICENSE"))
+        #expect(Set(built.entries.filter { $0.hasPrefix("Contents/Resources/") && !$0.hasSuffix("/") }) == [
+            "Contents/Resources/HelloAv1.metallib", "Contents/Resources/LICENSE", "Contents/Resources/Models/small.weights",
+            "Contents/Resources/large.weights",
+        ])
+    }
+
+    /// Resources of the target of the SwiftPM project at `directory`: `large.weights`, and the folder `Models`.
+    private static func addResources(to directory: URL) throws {
+        let models = directory.appending(path: "Sources/HelloAv1/Data/Models", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+        try "large".write(to: models.appending(path: "../large.weights"), atomically: true, encoding: .utf8)
+        try "small".write(to: models.appending(path: "small.weights"), atomically: true, encoding: .utf8)
+        let manifest = directory.appending(path: "Package.swift")
+        let excluded = #"exclude: ["Shaders"],"#
+        let package = try String(contentsOf: manifest, encoding: .utf8)
+        try #require(package.contains(excluded))
+        try package.replacing(excluded, with: excluded + #" resources: [.copy("Data/large.weights"), .copy("Data/Models")],"#)
+            .write(to: manifest, atomically: true, encoding: .utf8)
     }
 
     /// A new version replaces the archives of others, which `verify` and `test` would not tell apart.

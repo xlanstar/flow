@@ -11,6 +11,7 @@
 
 - Settings window, Modules page: installed modules and Community Modules are one list. The top of the page has a search field, filters (Installed, Not Installed, Hide Built-in Modules, which is on by default), and ways to add a module (Choose File…, Install from GitHub…). The link to the GitHub repository is next to the version, and the license is no longer listed
 - The website is in English and Traditional Chinese and picks one by the browser's languages; a link in the header switches
+- `flow-module build` packs all resources of a SwiftPM module's targets, such as a file of weights, not only its metallib
 - `flow-module test` runs Frame Graph nodes on four frames of 64x64 instead of one of 4x4, so a node that interpolates between frames is checked too
 - The documentation, including the docs on the website, is in English, shorter, and checked against the code
 

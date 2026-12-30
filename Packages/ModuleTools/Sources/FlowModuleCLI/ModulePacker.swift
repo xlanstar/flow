@@ -5,8 +5,8 @@ import Foundation
 struct BundleContents: Equatable {
     /// Copied as `Contents/Resources/`.
     var resources: URL?
-    /// Copied into `Contents/Resources/`, e.g. the targets' `<target>.metallib` that `build` finds.
-    var metalLibraries: [URL] = []
+    /// Files and folders copied into `Contents/Resources/`: the targets' resources that `build` finds.
+    var resourceItems: [URL] = []
     /// Copied into `Contents/Resources/`: the project's `LicenseFile.files`.
     var licenses: [URL] = []
     /// Dylibs the binary loads through `@loader_path/../Frameworks/`, copied into `Contents/Frameworks/`.
@@ -46,8 +46,8 @@ struct ModulePacker: Equatable {
         let frameworks = contents.frameworks.map { $0.resolvingSymlinksInPath() }
         let names = frameworks.map(\.lastPathComponent)
         if let duplicate = Self.duplicate(in: names) { throw ToolError("two frameworks named \(duplicate)") }
-        let resourceFiles = contents.metalLibraries + contents.licenses
-        let resourceNames = resourceFiles.map(\.lastPathComponent)
+        let resourceItems = contents.resourceItems + contents.licenses
+        let resourceNames = resourceItems.map(\.lastPathComponent)
             + (contents.resources.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? [])
         if let duplicate = Self.duplicate(in: resourceNames) { throw ToolError("two resources named \(duplicate)") }
 
@@ -64,7 +64,7 @@ struct ModulePacker: Equatable {
             for framework in frameworks {
                 try files.copyItem(at: framework, to: frameworksDirectory.appending(path: framework.lastPathComponent))
             }
-            try copyResources(resourceFiles, to: contentsDirectory.appending(path: "Resources", directoryHint: .isDirectory))
+            try copyResources(resourceItems, to: contentsDirectory.appending(path: "Resources", directoryHint: .isDirectory))
         } catch {
             throw ToolError("cannot write \(directory.path): \(error.localizedDescription)")
         }
@@ -76,14 +76,14 @@ struct ModulePacker: Equatable {
         return try Self.validate(directory, for: host)
     }
 
-    /// Copies `contents.resources` as `directory`, and `resourceFiles` into it.
-    private func copyResources(_ resourceFiles: [URL], to directory: URL) throws {
+    /// Copies `contents.resources` as `directory`, and `resourceItems` into it.
+    private func copyResources(_ resourceItems: [URL], to directory: URL) throws {
         let files = FileManager.default
         if let resources = contents.resources { try files.copyItem(at: resources, to: directory) }
-        if !resourceFiles.isEmpty { try files.createDirectory(at: directory, withIntermediateDirectories: true) }
-        for file in resourceFiles {
+        if !resourceItems.isEmpty { try files.createDirectory(at: directory, withIntermediateDirectories: true) }
+        for item in resourceItems {
             // Such as the LICENSE of a repository's root, linked from each module's folder.
-            try files.copyItem(at: file.resolvingSymlinksInPath(), to: directory.appending(path: file.lastPathComponent))
+            try files.copyItem(at: item.resolvingSymlinksInPath(), to: directory.appending(path: item.lastPathComponent))
         }
     }
 

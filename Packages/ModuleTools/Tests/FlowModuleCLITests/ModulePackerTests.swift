@@ -174,28 +174,35 @@ struct ModulePackerTests {
         }
     }
 
-    /// Both layouts SwiftPM's build systems give a resource bundle; only the product's targets count.
-    @Test func findsTheProductsMetalLibraries() throws {
+    /// Both layouts SwiftPM's build systems give a resource bundle, without the bundle's own files; only the product's
+    /// targets count.
+    @Test func findsTheProductsResources() throws {
         let directory = try TemporaryDirectory()
         try directory.write("", to: "P_A.bundle/A.metallib")
+        try directory.write("", to: "P_A.bundle/Info.plist")
+        try directory.write("", to: "P_B.bundle/Contents/Info.plist")
+        try directory.write("", to: "P_B.bundle/Contents/_CodeSignature/CodeResources")
         try directory.write("", to: "P_B.bundle/Contents/Resources/B.metallib")
+        try directory.write("", to: "P_B.bundle/Contents/Resources/Models/B.weights")
         try directory.write("", to: "P_B.bundle/Contents/Resources/notes.txt")
         try directory.write("", to: "P_Other.bundle/Other.metallib")
         let package = try DumpedPackage(json: #"""
         {"name": "P", "products": [{"name": "M", "type": {"library": ["dynamic"]}, "targets": ["A", "B", "C"]}]}
         """#)
-        #expect(package.metalLibraries(of: "M", in: directory.url).map(\.lastPathComponent) == ["A.metallib", "B.metallib"])
+        #expect(package.resources(of: "M", in: directory.url).map(\.lastPathComponent) == ["A.metallib", "B.metallib", "Models", "notes.txt"])
     }
 
-    @Test func copiesMetalLibrariesIntoResources() throws {
+    @Test func copiesTheTargetsResources() throws {
         let directory = try TemporaryDirectory()
         let binary = try directory.compile(moduleSource(), to: "Packed.dylib")
         let library = try directory.write("MTLB", to: "P_A.bundle/A.metallib")
+        try directory.write("weights", to: "P_A.bundle/Models/A.weights")
         try directory.write("strings", to: "Resources/Localizable.strings")
-        let contents = BundleContents(resources: directory.url("Resources"), metalLibraries: [library])
+        let contents = BundleContents(resources: directory.url("Resources"), resourceItems: [library, directory.url("P_A.bundle/Models")])
         let bundle = try ModulePacker(binary: binary, manifest: directory.writeManifest(), contents: contents).makeBundle(at: directory.url("bundle"))
         let resources = try FileManager.default.contentsOfDirectory(atPath: bundle.url.appending(path: "Contents/Resources").path)
-        #expect(Set(resources) == ["A.metallib", "Localizable.strings"])
+        #expect(Set(resources) == ["A.metallib", "Localizable.strings", "Models"])
+        #expect(try Data(contentsOf: bundle.url.appending(path: "Contents/Resources/Models/A.weights")) == Data("weights".utf8))
 
         try directory.write("MTLB", to: "Resources/A.metallib")
         #expect(throws: ToolError("two resources named A.metallib")) {
