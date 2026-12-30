@@ -128,10 +128,13 @@ Other scenarios are read against Minimal (`play-1080p24-h264`) unless noted:
 | `play-1080p24-h264-movtext`, `-mkv-ass` | A cue every 2 s through `FlowLibass`: mov_text in MP4, ASS in Matroska |
 | `play-1080p24-h264-invert-node` | A Display Graph node at `main`, 3 passes |
 | `play-1080p24-h264-frame-node` | A Frame Graph node that forwards its input: the cost of the Frame Graph itself |
+| `play-1080p24-h264-metal-frame-node` | A Frame Graph node in a Metal 4 segment, `InvertFilterNode`; against `play-1080p24-h264-frame-node` |
+| `play-1080p24-h264-interpolation` | Frame interpolation to 59.94 fps by the simplest node, `BlendFilterNode`: the segment's window, times, and passed frames, and a longer read-ahead; against `play-1080p24-h264-metal-frame-node` |
+| `seek-1080p24-h264-interpolation` | Exact seeks with it, which must not draw the outputs before the target; against `seek-1080p24-h264` |
 | `play-1080p24-h264-lanczos-4k` | `render.scale=auto` with `FlowEffects`: Lanczos to 4K, 2 passes |
 | `play-2160p60-hevc-hdr10-bt2390` | Tone mapping in the graph, still 1 pass; against `play-2160p60-hevc-hdr10`, with the same PERF-01 budget |
 
-Software decoding writes each frame once on the CPU, so `sw` scenarios do not gate `cpuPixelAccess`; subtitle scenarios gate only the video's zero-copy and pass count. Frame Graph tasks run on the cooperative pool: their CPU is in `threads.other`, and their allocations are not in `engineThreadsMallocsPerFrame`.
+Software decoding writes each frame once on the CPU, so `sw` scenarios do not gate `cpuPixelAccess`; subtitle scenarios gate only the video's zero-copy and pass count. Interpolation does not gate pool misses: a few buffers of its longer read-ahead are still new to the display in the window. Frame Graph tasks run on the cooperative pool: their CPU is in `threads.other`, and their allocations are not in `engineThreadsMallocsPerFrame`.
 
 ## Infrastructure
 

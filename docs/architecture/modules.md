@@ -372,12 +372,23 @@ The package depends only on the FFmpeg XCFrameworks and the contracts, and no C 
 - **Shader ABI**: the headers in `Shaders/Include/Flow/` hold binding indices, function constants, uniforms, the `flow_sample` declaration, and color conversions. Metal and Swift share `ShaderABI.h`, the latter through the C target `FlowShaderABI`. `FLOW_SAMPLER(name)` checks a sampler function's signature at compile time. MSL compiled at run time cannot `#include`, so the headers are also bundled as text, which `Metal4ShaderABI.header()` returns expanded. Breaking changes raise `FLOW_SHADER_ABI_MAJOR`. Third-party modules use the SDK's copy (see [SDK](#sdk)).
 - **`FlowFrameInfo`** gives nodes per-frame values: source size, the video's size in the output, texture offset (0, as Flow does not crop), frame count, a random number in [0, 1), and the source's transfer function. It is 48 bytes, laid out alike in MSL and GLSL std140. Fields are only added at the end and `FLOW_TRANSFER_*` values never change, whatever the major, because external modules read it by length.
 
-**Frame Graph segments**: consecutive `Metal4FilterNode`s form one `Metal4FrameSegment` (see [Frame Graph](rendering.md#frame-graph)), with one output frame per input frame at the same time.
+**Frame Graph segments**: consecutive `Metal4FilterNode`s form one segment (see [Frame Graph](rendering.md#frame-graph)). A node reads the current input frame and, if it declares a `window`, up to 4 frames before and after it. By default it writes one output frame per input frame, at the same time; a node that reads the next frame may raise the frame rate.
 
-- **Building**: each node prepares for the output of the one before. If a node does not read that layout or changes the frame rate, the segment is skipped. It holds an input frame only while it processes it.
-- **Zero-copy**: input planes are read directly from their IOSurfaces. Output goes to the segment's own pool, which waits when downstream holds all its buffers. Nodes pass private textures between them.
-- **Encoding**: one command buffer and compute encoder per frame, with a barrier between nodes, on a command queue of its own.
-- **Completion**: `next()` awaits the GPU through commit feedback without blocking a thread. A GPU error throws, and the segment is bypassed. Only one frame per segment is on the GPU at a time.
+- **Groups**: a segment is a chain of `Metal4FrameSegment`s, its groups. A new group starts at every node with a window or a new frame rate, so a window always holds frames in IOSurfaces, and one command buffer encodes a node at most once. Each group pulls the one before, and its pool holds what the next group may hold.
+- **Building**: each node prepares for the output of the one before. The segment is skipped if a node does not read that layout, lowers the frame rate, raises it without reading the next frame, changes an unknown one, or has a window above 4. `heldInputFrames` is the sum of the windows, each with its current frame. Without windows the segment holds an input frame only while it processes it.
+- **State**: a node belongs to one segment, so it allocates in `prepare` and frees in `deinit`. What it keeps between frames is a cache by `Metal4WindowFrame.index`: the same index is the same frame, consecutive frames have consecutive indices, and a seek or a gap skips one. Nodes need no reset.
+- **Zero-copy**: input planes are read directly from their IOSurfaces. Output goes to the group's own pool, which waits when downstream holds all its buffers. Nodes of a group pass private textures between them.
+- **Encoding**: one command buffer and compute encoder per output, with a barrier between nodes, on a command queue the segment's groups share.
+- **Completion**: `next()` awaits the GPU through commit feedback without blocking a thread. A GPU error throws, and the segment is bypassed. Only one frame per segment is on the GPU at a time, so a node may write its own shared buffers in `encode`.
+
+`FrameTimeline` decides which output comes next and which frames it reads. Nodes never see PTS, seeks, or the end of the file.
+
+- **Output times**: at the same rate, the input's. At a new rate they are evenly spaced from the first frame of the generation, whatever the input's intervals are, until the last input frame ends.
+- **Position**: the current frame is the last one at or before the output, and `position`, in [0, 1), is where the output lies between it and the next one, measured on their real times. Within 1 ms of an input frame it is 0, because Matroska rounds PTS to milliseconds. The output keeps its own time.
+- **Telecine**: on an input with a `timeGrid`, frames last 3 and 2 fields in turn. For the position, a frame that repeats a field (`VideoFrame.fields`) counts as half a field later than one that does not, which makes them evenly spaced again. Durations do not count: a still lasts any time, and with B-frames MP4 stores those of the decode order. Frames that do not say which fields they repeat, such as VapourSynth's output, stay at their PTS.
+- **Edges and gaps**: past the start or end of the stream, a seek, or a gap, a window repeats the nearest frame. An interval above 125 ms and above 3 frames is a gap: nothing is interpolated across it, so a slide show does not morph.
+- **Passed frames**: a node with `passesInputFrames`, an interpolator, is not run for an output at an input frame's time or without a next frame. That output is the input frame itself, without a copy, unless the node changes the picture's format, or other nodes of the group still run on it.
+- **Landing**: before an exact seek's landing, the last group only times the outputs and draws none, except the one that lasts until the landing.
 
 ### Effects
 

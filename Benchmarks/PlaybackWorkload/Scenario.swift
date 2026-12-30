@@ -34,6 +34,16 @@ public struct Scenario: Sendable {
         case reselections([[String]], start: Duration, interval: Duration)
     }
 
+    /// A node of `render.frame-nodes`.
+    enum FrameNode: Sendable {
+        /// Of a Frame Graph runtime whose segment forwards its input frames (`MockFrameRuntime`).
+        case forward
+        /// `InvertFilterNode`, in a Metal 4 segment.
+        case invert
+        /// `BlendFilterNode` to 59.94 fps, in a Metal 4 segment.
+        case interpolate
+    }
+
     public var name: String
     /// A `Corpus/corpus.json` id.
     var corpus: String
@@ -43,9 +53,8 @@ public struct Scenario: Sendable {
     var properties: [String: PropertyValue] = [:]
     /// `InvertNode`s at `main`, registered after the modules (docs/benchmark.md#scenarios-and-corpus).
     var invertNodes = 0
-    /// `render.frame-nodes` holds one node of a Frame Graph runtime whose segment forwards its input frames
-    /// (`MockFrameRuntime`), registered after the modules (docs/benchmark.md#scenarios-and-corpus).
-    var passthroughSegment = false
+    /// The one node of `render.frame-nodes`, its type registered after the modules (docs/benchmark.md#scenarios-and-corpus).
+    var frameNode: FrameNode?
     /// The offscreen display's size.
     var outputSize = PixelSize(width: 1920, height: 1080)
     /// The offscreen display's EDR headroom; 1 = SDR.
@@ -116,6 +125,10 @@ extension Scenario {
     static let playingDeterministic: [BenchmarkMetric] =
         [FlowMetrics.Counter.cpuPixelAccess, .gpuCopy, .surfaceAlloc, .poolMiss].map(Metric.counter)
             + [Metric.passCount, Metric.passCountMismatch, Metric.surfaceMismatches]
+    /// `playingDeterministic` without the pools' counters.
+    static let retimedDeterministic = playingDeterministic.filter { metric in
+        ![FlowMetrics.Counter.surfaceAlloc, .poolMiss].map(Metric.counter).contains(metric)
+    }
     /// Nothing renders, submits, allocates, or runs on engine threads while paused or ended (PERF-04).
     static let idleDeterministic: [BenchmarkMetric] =
         FlowMetrics.Counter.allCases.map(Metric.counter)
@@ -160,7 +173,14 @@ extension Scenario {
         playing("play-1080p24-h264-invert-node", film, invertNodes: 1),
         // A Frame Graph segment that forwards its input (VID-08): the decoder writes the root queue and the Frame Graph's
         // task pulls the segment into the frame queue; the Frame Graph's own cost against Minimal.
-        playing("play-1080p24-h264-frame-node", film, passthroughSegment: true),
+        playing("play-1080p24-h264-frame-node", film, frameNode: .forward),
+        // A Metal 4 segment (VID-08): one dispatch per plane into the segment's own buffers, a command buffer per frame;
+        // against the segment above that forwards its input.
+        playing("play-1080p24-h264-metal-frame-node", film, frameNode: .invert),
+        // Frame interpolation (AI-04) to 59.94 fps on the 60 Hz display, by the simplest interpolator: the segment's window
+        // and times, one output in five an input frame passed on, and 30 frames of read-ahead; against the segment above.
+        // A few of the read-ahead's buffers are still new to the display in the window, so pool misses are recorded only.
+        playing("play-1080p24-h264-interpolation", film, frameNode: .interpolate, deterministic: retimedDeterministic),
         // A FlowEffects scaler (VID-04, PIPE-06): `film` upscaled to a 4K display by `render.scale=auto`, Lanczos in
         // sigmoid light. Two passes: the picture into sigmoid light, then the scaler as the fetch of the pass back to the
         // target.
@@ -225,6 +245,18 @@ extension Scenario {
                 + [Metric.passCountMismatch, Metric.surfaceMismatches],
             relativeRegression: [Metric.totalInstructionsPerFrame: 6]
         ),
+        // The same with frame interpolation (AI-04): the segment does not draw the outputs before the target, up to 10 s
+        // of video at 59.94 fps (docs/architecture/modules.md#metal).
+        Scenario(
+            name: "seek-1080p24-h264-interpolation",
+            corpus: film,
+            frameNode: .interpolate,
+            warmup: .seconds(3),
+            measure: .seeks(Array(repeating: [.seconds(5), .seconds(-5)], count: 5).flatMap(\.self), interval: .seconds(1)),
+            deterministic: [FlowMetrics.Counter.cpuPixelAccess, .gpuCopy].map(Metric.counter)
+                + [Metric.passCountMismatch, Metric.surfaceMismatches],
+            relativeRegression: [Metric.totalInstructionsPerFrame: 6]
+        ),
         // Module reselection while playing (docs/architecture/modules.md#enabling-and-disabling): VideoToolbox off and on, so the
         // video decoder switches to libavcodec and back, each decoding from the previous keyframe to the position. Switches
         // at 5.5–12.5 s, up to 0.25 s later as `playback.position` is published every 0.25 s, stay over 1 s from the
@@ -249,7 +281,7 @@ extension Scenario {
         modules: [String] = minimal,
         properties: [String: PropertyValue] = [:],
         invertNodes: Int = 0,
-        passthroughSegment: Bool = false,
+        frameNode: FrameNode? = nil,
         outputSize: PixelSize = PixelSize(width: 1920, height: 1080),
         headroom: Double = 1,
         refreshRate: Double = 60,
@@ -263,7 +295,7 @@ extension Scenario {
             modules: modules,
             properties: properties,
             invertNodes: invertNodes,
-            passthroughSegment: passthroughSegment,
+            frameNode: frameNode,
             outputSize: outputSize,
             headroom: headroom,
             refreshRate: refreshRate,

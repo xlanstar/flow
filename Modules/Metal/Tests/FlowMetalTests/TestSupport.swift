@@ -5,6 +5,7 @@ import FlowModuleAPI
 import Foundation
 import IOSurface
 import Metal
+import Synchronization
 import Testing
 
 // Test-only helpers. CPU pixel access (`CVPixelBufferLockBaseAddress`, `IOSurfaceLock`) is allowed here and nowhere
@@ -345,4 +346,49 @@ enum TestError: Error {
     case pixelBuffer(CVReturn)
     case wrongPipeline
     case wrongConnection
+}
+
+/// A `Metal4FilterNode` that copies its current frame's inverse and keeps what each `encode` got.
+final class ProbeFilterNode: Metal4FilterNode, Sendable {
+    struct Pass: Equatable {
+        /// Of the frames in the window, in time order.
+        var indices: [UInt64]
+        var position: Double
+    }
+
+    let descriptor: NodeDescriptor
+    let pixelFormats: [VideoPixelFormat] = [.nv12, .p010]
+    let window: FrameWindow
+    let passesInputFrames: Bool
+    let passes = Mutex<[Pass]>([])
+    private let change: @Sendable (inout StreamSpec) -> Void
+    private let kernel: InvertKernel
+
+    /// `change`: turns the input's spec into the output's.
+    init(
+        _ id: String = "probe", window: FrameWindow = .single, passesInputFrames: Bool = false,
+        change: @escaping @Sendable (inout StreamSpec) -> Void = { _ in }
+    ) throws {
+        descriptor = NodeDescriptor(id: id, placement: .frame)
+        self.window = window
+        self.passesInputFrames = passesInputFrames
+        self.change = change
+        kernel = try InvertKernel(context: requireContext())
+    }
+
+    func setQuality(_ level: Int) {}
+
+    func prepare(input: StreamSpec, device: any MTLDevice) -> StreamSpec {
+        var output = input
+        change(&output)
+        return output
+    }
+
+    func encode(_ encoder: any MTL4ComputeCommandEncoder, pass: Metal4FramePass) {
+        let indices = (-window.before...window.after).map { pass.frame($0).index }
+        passes.withLock { $0.append(Pass(indices: indices, position: pass.position)) }
+        for plane in 0..<pass.output.count {
+            kernel.dispatch(encoder, input: pass.input[plane], output: pass.output[plane])
+        }
+    }
 }

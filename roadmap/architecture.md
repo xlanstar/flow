@@ -159,7 +159,6 @@ What exists: [Frame Graph](../docs/architecture/rendering.md#frame-graph).
 
 ### Time
 
-- **Edges**: at a keyframe seek's start and at the end of the file, runtimes with a time window repeat the edge frame for missing neighbors.
 - **Output frame rate from the refresh rate** (design with AI-04): a frame interpolation node picks its output rate from the candidates `FlowEngine` offers, `highest refresh rate / (k * rate)` for positive integers k. That keeps `display-resample` possible and avoids chasing the refresh rate.
 
 ### Node types and parameters
@@ -330,7 +329,7 @@ What exists: [Official modules](../docs/architecture/modules.md#official-modules
 
 #### Metal
 
-- **Frame Graph nodes**: `Metal4FilterNode` takes one frame and gives one (see [Metal](../docs/architecture/modules.md#metal)). Add time windows (neighboring frames, raising `heldInputFrames`) and frame rate changes, and merge consecutive nodes into one kernel as in [DisplayRuntime](#displayruntime).
+- **Frame Graph nodes**: merge consecutive `Metal4FilterNode`s (see [Metal](../docs/architecture/modules.md#metal)) into one kernel as in [DisplayRuntime](#displayruntime).
 - **Pointwise nodes** implement `Metal4PointwiseNode: ShaderNode`, which provides a function like `Metal4SamplerNode` instead of dispatching, so they do not split the pass.
 - **Built-in nodes**: turn color conversion, chroma upsampling, linearization, overlay compositing, and the fallback scaler, tone mapping, and dither into nodes.
 

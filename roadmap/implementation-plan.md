@@ -48,7 +48,7 @@
      - Demux cache in `PacketSource` (see [State machine and seeking](architecture.md#state-machine-and-seeking)). Today only `HTTPSource`'s 16 MiB, `SMBSource`'s 3 blocks, and the packet rings are read ahead, and going back past what is kept requests it again.
      - Seeking in ADTS `.aac` reads forward from the last recorded frame, which takes long for a far target over a network. Estimate the position from the bit rate, then read forward to correct it.
    - **Frame Graph and user shaders**
-     - Metal 4 Frame Graph nodes: [time windows and frame rate changes](architecture.md#metal), with the first GPU node that needs neighboring frames (such as AI-02). When a node ships, add a playback scenario with a Metal segment to compare with `play-1080p24-h264-frame-node`.
+     - Metal 4 Frame Graph nodes: record the scenarios `play-1080p24-h264-metal-frame-node`, `play-1080p24-h264-interpolation`, and `seek-1080p24-h264-interpolation` in the baseline and write their `Thresholds/`, on the idle gate machine.
      - [Frame Graph](architecture.md#frame-graph): keep instances across parameter changes, with the first node type that need not evaluate again; limit a GPU segment's work, measured with the first expensive Metal node that ships (AI-02).
      - [VapourSynth](architecture.md#vapoursynth): float output, a QTGMC preset node, and the seek cost of heavy scripts, measured on a machine with QTGMC's dependencies.
      - `//!BUFFER` in `.metal` user shaders: layout rules to be decided (see [GLSL and user shaders](architecture.md#glsl-and-user-shaders)).
@@ -149,7 +149,7 @@ Options to trim the cost of features that shipped, as [Abstraction tax](../docs/
 | Storage in user shaders | A pass that uses storage waits for every earlier pass of the frame (not measured) | Nodes declare the storage they read and write, and passes wait only for those that share it |
 | External modules | Symbols: `FlowExternal` 125 KB, `FlowModuleFormat` 59 KB | An `-Osize` target for the control plane (see [Layers](architecture.md#layers)) |
 | Frame Graph read-ahead | Decoded surfaces 40.8 to 62.7 MB for 1080p24, 323.6 to 448.1 MB for 4K60 HDR10, when a segment passes its input through | Lower `EngineConfiguration.frameGraphPrereadSeconds` or `frameGraphPrereadBytes` |
-| Metal 4 Frame Graph segment | 16 KB | Move `InvertFilterNode` and `InvertNode` to a target only tests and Benchmarks use |
+| Metal 4 Frame Graph segment | 16 KB; time windows and frame rate changes 38 KB more (code 24 KB, `Blend.metal` 5 KB) | Move `InvertFilterNode`, `BlendFilterNode`, and `InvertNode` to a target only tests and Benchmarks use |
 | `display-resample` | Instructions per frame +11.6% for `play-1080p24-h264`, +8.6% with AC-3, +6.3% for `play-2160p60-hevc-hdr10` | Not tried: upsample by two with a half-band filter, then interpolate with a short one. Ruled out: skipping interpolation between phases, and fewer than about 30 taps, which both miss the current quality |
 
 ---

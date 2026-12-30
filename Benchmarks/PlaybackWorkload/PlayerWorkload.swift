@@ -46,6 +46,19 @@ struct StartupTimes {
     var restarted: UInt64
 }
 
+/// A node type whose entries make one Frame Graph node of the Metal module's runtime.
+private struct MetalFrameNodeType: NodeType {
+    let id: String
+    let title: LocalizedStringResource = "Benchmark"
+    let runtime = Metal4DisplayRuntime.runtimeID
+    let parameters: [NodeParameter] = []
+    let makeNode: @Sendable () throws -> any Metal4FilterNode
+
+    func make(_ arguments: [String: PropertyValue]) throws -> [any RenderNode] {
+        try [makeNode()]
+    }
+}
+
 /// The shipped player (`FlowComposition`) presenting offscreen through `OffscreenPresenter` (docs/benchmark.md#principles, docs/benchmark.md#infrastructure).
 ///
 /// Call order per run: `prepare()`, `run(for:)` for warmup, operations, the measured window, `finish()`; consecutive
@@ -62,7 +75,7 @@ final class PlayerWorkload {
     private let modules: [ModuleEntry]
     private let properties: [String: PropertyValue]
     private let invertNodes: Int
-    private let passthroughSegment: Bool
+    private let frameNode: Scenario.FrameNode?
     private let outputSize: PixelSize
     private let headroom: Double
     private let refreshRate: Double
@@ -87,7 +100,7 @@ final class PlayerWorkload {
         self.modules = modules
         properties = scenario.properties
         invertNodes = scenario.invertNodes
-        passthroughSegment = scenario.passthroughSegment
+        frameNode = scenario.frameNode
         outputSize = scenario.outputSize
         headroom = scenario.headroom
         refreshRate = scenario.refreshRate
@@ -235,6 +248,21 @@ final class PlayerWorkload {
 
     // MARK: Start
 
+    /// Registers the node's type and makes it the one entry of `render.frame-nodes`.
+    private func add(_ node: Scenario.FrameNode, to player: FlowPlayer) throws {
+        let id = "bench.frame-node"
+        switch node {
+        case .forward:
+            let runtime = MockFrameRuntime(id: "bench.forward")
+            player.register(runtime, type: MockNodeType(id, runtime: runtime.id))
+        case .invert:
+            player.register(MetalFrameNodeType(id: id) { try InvertFilterNode() })
+        case .interpolate:
+            player.register(MetalFrameNodeType(id: id) { try BlendFilterNode(frameRate: FrameRate(60_000, 1001)) })
+        }
+        try player.api.set(.renderFrameNodes, to: [["type": .string(id)]])
+    }
+
     /// Creates the player, attaches the offscreen surface, loads, and waits for the first frame and `playbackRestart`.
     func start() async throws -> StartupTimes {
         let origin = clock.now()
@@ -247,11 +275,7 @@ final class PlayerWorkload {
         for _ in 0..<invertNodes {
             try player.register(InvertNode())
         }
-        if passthroughSegment {
-            let runtime = MockFrameRuntime(id: "bench.passthrough")
-            player.register(runtime, type: MockNodeType("bench.passthrough", runtime: runtime.id))
-            try player.api.set(.renderFrameNodes, to: [["type": .string("bench.passthrough")]])
-        }
+        if let frameNode { try add(frameNode, to: player) }
         let recorder = recorder
         let surface = OffscreenSurface(size: outputSize, refreshRate: refreshRate, headroom: headroom) { recorder.record($0) }
         self.surface = surface

@@ -27,6 +27,7 @@ let package = Package(
                 .product(name: "FlowDiagnostics", package: "Core"),
                 .product(name: "FlowController", package: "Core"),
                 .product(name: "FlowEngine", package: "Core"),
+                .product(name: "FlowGraph", package: "Core"),
                 .product(name: "FlowModuleAPI", package: "Core"),
                 .product(name: "FlowModuleHost", package: "Core"),
                 .product(name: "FlowPlayerAPI", package: "Core"),
