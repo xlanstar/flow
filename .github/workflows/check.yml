@@ -76,7 +76,7 @@ jobs:
             Vendor/.work/ffmpeg.stamp
             Vendor/.work/ffmpeg-*.tar.xz
             Vendor/.work/ffmpeg-*/BUILD_CONFIG.txt
-          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-symbols.txt', 'scripts/lib/vendor.sh') }}
+          key: ffmpeg-${{ hashFiles('scripts/build-ffmpeg.sh', 'scripts/ffmpeg-symbols.txt', 'scripts/ffmpeg-hls.patch', 'scripts/lib/vendor.sh', '.xcode-version') }}
 
       - name: Build FFmpeg
         run: scripts/build-ffmpeg.sh
@@ -98,7 +98,7 @@ jobs:
             Vendor/.work/harfbuzz-*.tar.xz
             Vendor/.work/fribidi-*.tar.xz
             Vendor/.work/fribidi-*/BUILD_CONFIG.txt
-          key: libass-${{ hashFiles('scripts/build-libass.sh', 'scripts/lib/vendor.sh') }}
+          key: libass-${{ hashFiles('scripts/build-libass.sh', 'scripts/lib/vendor.sh', '.xcode-version') }}
 
       - name: Build libass
         run: |
@@ -114,7 +114,7 @@ jobs:
             Vendor/Licenses/dav1d
             Vendor/.work/dav1d.stamp
             Vendor/.work/dav1d-*.tar.xz
-          key: dav1d-${{ hashFiles('scripts/build-dav1d.sh', 'scripts/lib/vendor.sh') }}
+          key: dav1d-${{ hashFiles('scripts/build-dav1d.sh', 'scripts/lib/vendor.sh', '.xcode-version') }}
 
       - name: Build dav1d
         run: |
@@ -131,7 +131,7 @@ jobs:
             Vendor/.work/libsmb2.stamp
             Vendor/.work/libsmb2-*.tar.gz
             Vendor/.work/libsmb2-*/BUILD_CONFIG.txt
-          key: libsmb2-${{ hashFiles('scripts/build-libsmb2.sh', 'scripts/lib/vendor.sh') }}
+          key: libsmb2-${{ hashFiles('scripts/build-libsmb2.sh', 'scripts/lib/vendor.sh', '.xcode-version') }}
 
       - name: Build libsmb2
         run: |
@@ -151,7 +151,7 @@ jobs:
             Vendor/.work/glslang.stamp
             Vendor/.work/glslang-*.tar.gz
             Vendor/.work/SPIRV-Cross-*.tar.gz
-          key: glslang-${{ hashFiles('scripts/build-glslang.sh', 'scripts/lib/vendor.sh') }}
+          key: glslang-${{ hashFiles('scripts/build-glslang.sh', 'scripts/lib/vendor.sh', '.xcode-version') }}
 
       - name: Build glslang
         run: |

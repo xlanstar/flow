@@ -5,7 +5,7 @@
 Pushing a `v<version>` tag runs `.github/workflows/release.yml` (runner `xcode-27`):
 
 1. Check that the tag matches `MARKETING_VERSION` and extract the `[<version>]` section of `CHANGELOG.md`; stop if either fails
-2. Build FFmpeg, libass, dav1d, libsmb2, and glslang with SPIRV-Cross (`scripts/build-{ffmpeg,libass,dav1d,libsmb2,glslang}.sh`), cached by the hash of each script and `scripts/lib/vendor.sh` (FFmpeg also by `scripts/ffmpeg-symbols.txt`). libass and dav1d need meson and ninja; libsmb2 and glslang need cmake and ninja
+2. Build FFmpeg, libass, dav1d, libsmb2, and glslang with SPIRV-Cross (`scripts/build-{ffmpeg,libass,dav1d,libsmb2,glslang}.sh`), cached by the hash of each script, `scripts/lib/vendor.sh`, and `.xcode-version` (FFmpeg also by `scripts/ffmpeg-symbols.txt` and `scripts/ffmpeg-hls.patch`), since the scripts rebuild for another Xcode. libass and dav1d need meson and ninja; libsmb2 and glslang need cmake and ninja
 3. Import the signing certificate and the notarytool credentials into a temporary keychain
 4. Run `scripts/generate-project.sh`, `scripts/build.sh`, and `scripts/sign.sh` for Flow.app, `flow-module`, and `flow-module-conformance`
 5. Create the GitHub Release with the DMG, `flow-module-<version>.zip`, and the source tarball and `BUILD_CONFIG.txt` of each LGPL library (FFmpeg, FriBidi, libsmb2). Only the highest version is marked Latest, so a backport does not replace it
