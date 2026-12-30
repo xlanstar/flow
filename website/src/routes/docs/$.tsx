@@ -1,15 +1,16 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
+import { use } from "react";
 
 import { DocsLayout } from "@/components/docs/docs-layout";
 import { PageActions } from "@/components/docs/page-actions";
 import { Toc, TocCollapsible, TocProvider } from "@/components/docs/toc";
 import { mdxComponents } from "@/components/mdx";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { docChunk, docPath, loadDocModule, useDocModule } from "@/lib/doc-modules";
+import { docChunk, docPath, getDocModule } from "@/lib/doc-modules";
+import { docInfo } from "@/lib/docs";
 import { type NavPage, type NavSection, neighbours } from "@/lib/nav";
-import { pageInfo } from "@/lib/page-info";
 import { pageHead } from "@/lib/seo";
 import { flattenPages } from "@/lib/sidebar";
 import { docsIntro, githubBlob } from "@/lib/site";
@@ -18,7 +19,7 @@ import { docsUrl, markdownUrl } from "@/lib/urls";
 export const Route = createFileRoute("/docs/$")({
     // A slug without a doc matches no route, so 404.html hydrates there as at any other missing URL.
     params: { parse: (params) => (!params._splat || docPath(params._splat) ? params : false) },
-    // No server function: the doc chunk carries its frontmatter, so client navigation is one request.
+    // No server function: the doc chunk carries its title and description, so client navigation is one request.
     loader: async ({ params }) => {
         const slug = params._splat ?? "";
         if (!slug)
@@ -31,8 +32,7 @@ export const Route = createFileRoute("/docs/$")({
                 lead: docsIntro,
             };
         const path = docPath(slug)!;
-        const { frontmatter } = await loadDocModule(path);
-        return { slug, path, chunk: docChunk(path), ...pageInfo(frontmatter) };
+        return { slug, path, chunk: docChunk(path), ...(await docInfo(getDocModule(path))) };
     },
     head: ({ loaderData, match }) => {
         if (!loaderData) return {};
@@ -94,7 +94,8 @@ function Doc({
             {next && <Neighbour page={next} direction="next" />}
         </nav>
     );
-    const { default: MDX, toc } = useDocModule(path);
+    const { body: MDX, load } = getDocModule(path);
+    const { toc } = use(load());
     return (
         <TocProvider toc={toc}>
             <DocsLayout nav={nav} aside={<Toc toc={toc} />}>

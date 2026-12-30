@@ -1,16 +1,19 @@
-// Server only: imports every compiled doc.
-import { docs } from "collections/server";
+// Server only: loads every compiled doc.
 import type * as PageTree from "fumadocs-core/page-tree";
-import { type InferPageType, llms, loader } from "fumadocs-core/source";
+import { type InferPageType, llms, loader, update } from "fumadocs-core/source";
 
+import { type DocInfo, docInfo, docs } from "./docs";
 import type { NavPage, NavSection } from "./nav";
-import { type PageMeta, pageInfo } from "./page-info";
 import { checkSidebar, flattenPages, sidebar, type SidebarPage } from "./sidebar";
 import { siteName, siteUrl } from "./site";
 import { docsUrl, markdownUrl, slugSegments } from "./urls";
 
-export const source = loader({
-    source: docs.toFumadocsSource(),
+const infos = new Map(await Promise.all(docs.entries.map(async (doc) => [doc.info.path, await docInfo(doc)] as const)));
+const titled = update(docs.toFumadocsSource())
+    .page((page) => ({ type: page.type, path: page.path, data: { ...page.data, ...infos.get(page.path)! } }))
+    .build();
+
+export const source = loader(titled, {
     baseUrl: "/docs",
     slugs: (_file, next) => slugSegments(next()),
     pageTree: {
@@ -18,7 +21,7 @@ export const source = loader({
             {
                 // Search indexes the section names as breadcrumbs.
                 root(): PageTree.Root {
-                    const pages = new Map<string, { path: string; data: PageMeta }>();
+                    const pages = new Map<string, { path: string; data: DocInfo }>();
                     for (const path of this.storage.getFiles()) {
                         const file = this.storage.read(path);
                         if (file?.format === "page") pages.set(file.slugs.join("/"), { path, data: file.data });
@@ -39,7 +42,7 @@ export const source = loader({
 export type DocPage = InferPageType<typeof source>;
 
 /** A page, or a folder whose index is the page when it has nested pages. */
-function treeNode(doc: DocEntry<{ path: string; data: PageMeta }>): PageTree.Item | PageTree.Folder {
+function treeNode(doc: DocEntry<{ path: string; data: DocInfo }>): PageTree.Item | PageTree.Folder {
     const item: PageTree.Item = {
         type: "page",
         name: doc.name,
@@ -69,7 +72,7 @@ interface DocEntry<T> {
 }
 
 /** The only walk of `sidebar.ts`; `find` resolves a slug to its page. */
-function resolveSidebar<T extends { data: PageMeta }>(
+function resolveSidebar<T extends { data: DocInfo }>(
     find: (slug: string) => T | undefined,
 ): { title: string; docs: DocEntry<T>[] }[] {
     const resolve = (entries: readonly SidebarPage[]): DocEntry<T>[] =>
@@ -77,7 +80,7 @@ function resolveSidebar<T extends { data: PageMeta }>(
             const page = find(entry.slug);
             // checkSidebar reports it.
             if (!page) return [];
-            const { title, description } = pageInfo(page.data);
+            const { title, description } = page.data;
             const pages = resolve(entry.pages ?? []);
             return [{ slug: entry.slug, name: entry.title ?? title, title, description, page, pages }];
         });
@@ -109,7 +112,7 @@ function navPage({ slug, name, description, pages }: DocEntry<DocPage>): NavPage
 /** Processed Markdown with a title and the page URL. */
 async function renderMarkdown(page: DocPage): Promise<string> {
     const slug = page.slugs.join("/");
-    return `# ${pageInfo(page.data).title}\n\nURL: ${siteUrl}${docsUrl(slug)}\n\n${await page.data.getText("processed")}`;
+    return `# ${page.data.title}\n\nURL: ${siteUrl}${docsUrl(slug)}\n\n${await page.data.getText("processed")}`;
 }
 
 export const docsLlms = llms(source, { renderPage: renderMarkdown });

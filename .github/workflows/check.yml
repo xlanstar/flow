@@ -266,7 +266,7 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      # Before prek: typecheck needs the generated routeTree.gen.ts and .source/.
+      # Before prek: typecheck needs the generated routeTree.gen.ts.
       - run: bun run build
 
       - name: prek

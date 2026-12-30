@@ -31,7 +31,8 @@ The whole site is prerendered to `dist/client`. Every output file has an extensi
 
 ### 4.1 Loading
 
-- `source.config.ts` loads `../docs`. Files are `.md`, not MDX, so `<` and `{` never break parsing.
+- `src/lib/docs.ts` is the collection of `../docs`, and `source.config.ts` has the options of its compiler. Files are `.md`, not MDX, so `<` and `{` never break parsing.
+- The collection is async: a page loads only the doc it shows. The title and description come from the compiled doc (`docInfo()`), as §4.3 takes them from the body.
 - `includeProcessedMarkdown` feeds the `.md` routes and `llms-full.txt`. It comes from the source text, not from mdast, so the changes of §4.3, §4.4, and §4.7 are applied to it separately with `replaceSource()`.
 - Vite's `server.fs.allow` includes the repo root, so changes to `docs/` hot reload in dev.
 - `docs/` holds no file made for the website, such as `meta.json`.
@@ -265,7 +266,7 @@ Columns avoid repeating every key in every run; one line of History is over 200 
 
 ## 9. Search
 
-`api/search.json` is generated at build time from the docs only. It is downloaded when search first opens, and the search UI and engine load when the search button is hovered or focused, so neither is in the entry chunk. The sort index is off, because results rank by score only; this makes the file about 20% smaller.
+`api/search.json` is generated at build time from the docs only. It is downloaded when search first opens, and the search UI and engine load when the search button is hovered or focused, so neither is in the entry chunk. The sort index is off, because results rank by score only; this makes the file about 40% smaller.
 
 ## 10. Build and deployment
 
@@ -289,7 +290,7 @@ A static deployment has no server, so an ordinary server function fails during c
 - Server functions called by route loaders use `staticFunctionMiddleware`, always last, which saves their results as static JSON while prerendering.
 - Files of the repo are read only in server functions, server routes, and `vite.config.ts`. `lib/file-memo.ts` caches the parsed `History/` and `docs/` until a file changes, so prerendering parses them once and `vite dev` still sees edits.
 - Large data (benchmark series, the search index) skips loaders; the browser fetches the static files.
-- Doc pages use no server function: the loader imports the page's compiled chunk (`lib/doc-modules.ts`), so navigation is one request. `lib/vite-docs.ts` removes the server-only half of each chunk from the client and adds a `modulepreload` to the prerendered page.
+- Doc pages use no server function: the loader loads the page's compiled chunk (`lib/doc-modules.ts`), so navigation is one request. `lib/vite-docs.ts` removes the server-only half of each chunk from the client and adds a `modulepreload` to the prerendered page.
 
 ### 10.3 Cloudflare
 
@@ -311,7 +312,7 @@ A static deployment has no server, so an ordinary server function fails during c
 
 The flow and the secrets are in `.agents/skills/release/references/ci.md`.
 
-- The `website` job of Check builds before it runs prek, because the typecheck needs the generated `routeTree.gen.ts` and `.source/`. The build runs the checks of §4, §5, §6.6, and §7.1, so a mistake in `docs/` or `Benchmarks/History/` fails the PR. `bun test` and the e2e tests follow.
+- The `website` job of Check builds before it runs prek, because the typecheck needs the generated `routeTree.gen.ts`. The build runs the checks of §4, §5, §6.6, and §7.1, so a mistake in `docs/` or `Benchmarks/History/` fails the PR. `bun test` and the e2e tests follow.
 - Only `website.yml` deploys, called by Release with the tag or started by hand. Only the latest version deploys, so a backport never replaces the site with older docs.
 - `concurrency: website-deploy` does not cancel a running deployment, so an older one cannot finish last and replace a newer one.
 - PR previews (`website-preview.yml`) are only for PRs from the same repo, since forks get no secrets.

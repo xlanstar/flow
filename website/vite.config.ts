@@ -6,7 +6,7 @@ import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { redact } from "@tanstack/redact/vite";
 import react from "@vitejs/plugin-react";
-import mdx from "fumadocs-mdx/vite";
+import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig } from "vite";
 
 import { historyTargets } from "./src/lib/benchmark/load.ts";
@@ -67,7 +67,7 @@ export default defineConfig({
     plugins: [
         // Must come first; strips devtools from the build.
         devtools(),
-        mdx(await import("./source.config.ts")),
+        fumadocsMdx(),
         docsBundle(path.join(repoRoot, "docs")),
         // Before react(): the macros are part of the JSX.
         lingui({ macroTransform: true, failOnMissing: true, failOnCompileError: true }),

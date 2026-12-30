@@ -9,7 +9,7 @@
     "browser": true,
     "es2024": true
   },
-  "ignorePatterns": ["src/components/ui/**", "src/routeTree.gen.ts", "dist/**", ".source/**", ".wrangler/**"],
+  "ignorePatterns": ["src/components/ui/**", "src/routeTree.gen.ts", "dist/**", ".wrangler/**"],
   "rules": {
     "react/react-in-jsx-scope": "off",
     "no-underscore-dangle": [

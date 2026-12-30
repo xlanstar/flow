@@ -3,5 +3,5 @@
   "printWidth": 120,
   "sortImports": {},
   "sortTailwindcss": {},
-  "ignorePatterns": ["src/components/ui/", "src/routeTree.gen.ts", "dist/", ".source/", ".wrangler/", "bun.lock"]
+  "ignorePatterns": ["src/components/ui/", "src/routeTree.gen.ts", "dist/", ".wrangler/", "bun.lock"]
 }

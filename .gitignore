@@ -46,7 +46,6 @@ tmp/
 # website
 website/node_modules/
 website/dist/
-website/.source/
 website/.wrangler/
 website/src/routeTree.gen.ts
 website/test-results/
