@@ -52,17 +52,12 @@ export default defineConfig({
     define: {
         __FLOW_VERSION__: JSON.stringify(readVersion()),
     },
-    resolve: {
-        tsconfigPaths: true,
-        alias: { "elkjs/lib/elk.bundled.js": path.resolve("src/lib/elk-stub.ts") },
-    },
+    resolve: { tsconfigPaths: true },
     server: {
         port: 3000,
         // docs/, Benchmarks/ and project.yml live outside website/.
         fs: { allow: [repoRoot] },
     },
-    // Mermaid's chunks are large but load only on pages with a diagram.
-    build: { chunkSizeWarningLimit: 1500 },
     // Redact also has to redirect the react imports of server dependencies.
     ssr: {
         noExternal: true,

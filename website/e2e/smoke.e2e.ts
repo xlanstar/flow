@@ -48,8 +48,8 @@ test("every page renders without errors", async ({ page }) => {
                 ).toHaveAttribute("aria-selected", "true");
                 await expect(figure.locator("table")).toBeAttached();
             }
-            // A failed mermaid render leaves its scratch container in <body>.
-            await expect(page.locator('body > [id^="dmermaid-"]')).toHaveCount(0);
+            // Mermaid draws nothing outside the figures.
+            await expect(page.locator('body > [id*="mermaid-"]')).toHaveCount(0);
             expect(errors, `console errors on ${path}`).toEqual([]);
         });
     }

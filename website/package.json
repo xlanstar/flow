@@ -31,7 +31,7 @@
     "github-slugger": "^2.0.0",
     "lucide-react": "^1.97.0",
     "mdast-util-to-string": "^4.0.0",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "remark": "^15.0.1",

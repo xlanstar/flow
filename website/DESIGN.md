@@ -67,7 +67,8 @@ github-slugger, so anchors match GitHub's. Headings are in English and anchors a
 ### 4.6 Mermaid
 
 - Rendered in the browser. Mermaid loads once a diagram is within a screen of the viewport, and diagrams follow the light or dark theme. If rendering fails, the source stays.
-- `layout: "dagre"` is required: Mermaid 12 defaults to `elk`, and `elkjs` is a stub (§10.1).
+- `fontFamily` must name the fonts, not `inherit`: Mermaid measures the labels in a canvas.
+- Do not add `@mermaid-js/layout-elk`: its `elkjs` is EPL-2.0 OR GPL-3.0-or-later (§2).
 - The Markdown output keeps the ` ```mermaid ` block.
 
 ### 4.7 Charts
@@ -275,7 +276,6 @@ Columns avoid repeating every key in every run; one line of History is over 200 
 - `lingui()` transforms the macros natively, without Babel, and fails the build on a missing translation (§11).
 - Prerendering finds pages only through links, so `extraPages` in `vite.config.ts` must list every route that nothing links to, such as the `.md` and `.json` files.
 - `redact()` uses the default preset with nothing turned off, since Dialog and Sheet need portals.
-- `elkjs` (EPL-2.0 OR GPL-3.0-or-later) is replaced by a stub because of its license, so `mermaid.initialize` must set `layout: "dagre"` (§4.6). The e2e tests catch a diagram that reaches the stub, and `src/lib/elk-stub.test.ts` catches Mermaid importing elkjs from another path.
 - The `build` script is `bun --bun vite build`. Vite's shebang is Node, so without `--bun` prerendering would run on the runner's Node.
 
 ### 10.2 Data loading
