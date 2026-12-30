@@ -14,6 +14,8 @@
 
 ### Fixed
 
+- With frame interpolation to 60 fps or more, drawing no longer makes new textures for almost every frame, which cost CPU time on the render thread
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

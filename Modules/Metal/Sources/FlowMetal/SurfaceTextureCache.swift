@@ -7,7 +7,8 @@ import Metal
 
 /// Textures that view one IOSurface (zero-copy), made and kept by `SurfaceTextureCache`.
 protocol SurfaceTextures {
-    /// Cache entries: above the surfaces of this kind alive at once, so the steady state never thrashes.
+    /// Entries of a cache made without a capacity: above the surfaces of this kind alive at once, so the steady state
+    /// never thrashes.
     static var cacheCapacity: Int { get }
     /// Entries unused for this many frames are dropped, which releases surfaces of a replaced pool.
     static var staleAfter: UInt64 { get }
@@ -31,9 +32,16 @@ protocol SurfaceTextures {
 struct SourceTextures: SurfaceTextures {
     /// Most planes of any `VideoPixelFormat.PlaneLayout`.
     static let capacity = 3
-    /// Above the surface count of a VideoToolbox pool (DPB plus queued output).
-    static let cacheCapacity = 32
-    static let staleAfter: UInt64 = 128
+    /// Above the surfaces of a Frame Graph that interpolates to 120 fps, which the display draws in turn, so with too few
+    /// entries every lookup of a pool would miss: the frames from its read-ahead to the display
+    /// (docs/architecture/engine.md#frame-budget), some of them the decoder's own, passed on, and with those all the
+    /// others of the decoder's pool. From 24 fps that is 70 with VideoToolbox and 75 with libavcodec (measured); wider
+    /// windows and more reference frames add to it. Also above the surface count of a VideoToolbox pool (DPB plus queued
+    /// output).
+    static let cacheCapacity = 112
+    /// Above the frames until a decoder's surface comes back to the display when only one in several is the decoder's: at
+    /// 120 fps from 24, five times the surfaces of its pool.
+    static let staleAfter: UInt64 = 256
 
     // Fields, not an InlineArray, and one-byte scalars: the cache returns this every frame, and four words come back
     // in registers and copy inline (an InlineArray of references copies through its value witnesses).
@@ -191,10 +199,12 @@ final class SurfaceTextureCache<Textures: SurfaceTextures> {
     private let entries: UnsafeMutableBufferPointer<Entry>
     private let descriptor: MTLTextureDescriptor
 
-    /// `usage`: of the textures it makes, in place of `Textures.makeDescriptor()`'s, e.g. for planes the GPU writes.
-    init(device: any MTLDevice, usage: MTLTextureUsage? = nil) {
+    /// - Parameters:
+    ///   - capacity: Entries; above the surfaces used in turn, or every lookup misses.
+    ///   - usage: Of the textures it makes, in place of `Textures.makeDescriptor()`'s, e.g. for planes the GPU writes.
+    init(device: any MTLDevice, capacity: Int = Textures.cacheCapacity, usage: MTLTextureUsage? = nil) {
         self.device = device
-        entries = .allocate(capacity: Textures.cacheCapacity)
+        entries = .allocate(capacity: capacity)
         entries.initialize(repeating: Entry())
         descriptor = Textures.makeDescriptor()
         if let usage { descriptor.usage = usage }

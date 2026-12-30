@@ -180,14 +180,14 @@ extension Scenario {
         av1Hardware,
         // AV1 without VideoToolbox (PLAY-04): dav1d decodes in software on its own threads, writing each frame on the CPU;
         // against play-1080p24-h264-sw. The keyframe stays a reference for its whole 10 s GOP, so its buffer comes back to
-        // the display once per GOP after the texture cache dropped it as stale: one pool miss (three plane textures) in
-        // the window, exactly.
+        // the display once per GOP, 240 frames, before the texture cache drops it as stale.
         playing(
             "play-1080p24-av1-sw", av1,
             modules: withoutVideoToolbox + ["dev.lanstar.flow.dav1d"],
             deterministic: playingDeterministic.filter { $0 != Metric.counter(.cpuPixelAccess) }
         ),
-        // The same with film grain, which dav1d applies on the CPU into another buffer per frame.
+        // The same with film grain, which dav1d applies on the CPU into another buffer per frame. One comes back after the
+        // cache dropped it: one pool miss (three plane textures) in the window, exactly.
         playing(
             "play-1080p24-av1-sw-grain", av1Grain,
             modules: withoutVideoToolbox + ["dev.lanstar.flow.dav1d"],

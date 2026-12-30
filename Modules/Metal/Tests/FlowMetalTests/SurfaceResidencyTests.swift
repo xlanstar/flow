@@ -21,7 +21,7 @@ extension Metal4Tests {
         @Test("Cached textures stay resident; a frame's own textures leave with its slot when every entry is in flight")
         func transientTexturesLeaveWithTheirSlot() throws {
             let residency = try Self.residency()
-            // Frames 1...32 never complete, so the cache cannot evict any of them.
+            // The frames never complete, so the cache cannot evict any of them.
             var cached: [SourceTextures] = []
             for frame in 1...SourceTextures.cacheCapacity {
                 try cached.append(#require(residency.sourceTextures(for: Self.buffer(frame), frame: UInt64(frame), completed: 0, slot: 0)))
@@ -34,6 +34,34 @@ extension Metal4Tests {
             residency.release(slot: 1)
             #expect(!transient[0].isResident(in: residency) && !transient[1].isResident(in: residency))
             #expect(cached.allSatisfy { $0[0].isResident(in: residency) && $0[1].isResident(in: residency) })
+        }
+
+        @Test("Frames read ahead at 60 and 120 fps, whose surfaces are used in turn, make their textures once", arguments: [34, 68])
+        func longReadAhead(surfaces: Int) throws {
+            let residency = try Self.residency()
+            let buffers = try (0..<surfaces).map(Self.buffer)
+            for frame in 1...UInt64(3 * surfaces) {
+                let buffer = buffers[Int(frame) % surfaces]
+                _ = try #require(residency.sourceTextures(for: buffer, frame: frame, completed: frame - 1, slot: 0))
+                residency.release(slot: 0)
+            }
+            #expect(residency.texturesCreated == surfaces * 2)
+        }
+
+        @Test("At 120 fps from 24, the surfaces an interpolator draws and the decoder's it passes make their textures once", arguments: [
+            // Measured with libavcodec; and a wider window, more reference frames, or more threads.
+            (drawn: 50, decoded: 25), (drawn: 52, decoded: 30),
+        ])
+        func passedFrames(drawn: Int, decoded: Int) throws {
+            let residency = try Self.residency()
+            let buffers = try (0..<(drawn + decoded)).map(Self.buffer)
+            for frame in 0..<(5 * decoded * 4) {
+                // One output in five is the decoder's.
+                let index = frame % 5 == 0 ? drawn + frame / 5 % decoded : (frame - frame / 5 - 1) % drawn
+                _ = try #require(residency.sourceTextures(for: buffers[index], frame: UInt64(frame + 1), completed: UInt64(frame), slot: 0))
+                residency.release(slot: 0)
+            }
+            #expect(residency.texturesCreated == buffers.count * 2)
         }
 
         @Test("Idle release drops completed entries out of the set at once and keeps what frames in flight read")
