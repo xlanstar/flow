@@ -12,7 +12,7 @@ swiftlint 0.65.1
 # Xcode 專案產生
 xcodegen 2.49.1
 # website/
-bun 1.4.5
+bun 1.5.0
 # 品牌素材 SVG 最佳化（scripts/generate-brand.py）
 svgo 4.1.0
 # sourcekit-lsp 讀取 Xcode build settings
