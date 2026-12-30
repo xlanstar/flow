@@ -38,9 +38,9 @@
    - **Official modules** ([`xlanstar/flow-modules`](https://github.com/xlanstar/flow-modules); SDK problems found there go to the ABI 1 list above)
      - [Mark official modules](architecture.md#official-modules) on the Modules page and the website.
      - Measure ArtCNN on other chips. On the M4 Max, 1080p to 2160p takes 2.8 ms per frame with C4F16 and 11.5 ms with C4F32.
-     - **Frame interpolation** (AI-04): a prototype (DistilDRBA v2_lite, Metal kernels, half precision) shows it can run in real time. On the M4 Max one 1080p frame takes 2.0 ms, so 24 to 60 fps uses about 10% of the GPU at full clock, and 109 to 148 MB. Extrapolated by compute power, an M4 would use about 40% and an M1 about 61%. Compared with dropped original frames, its quality is below RIFE 4.22 lite (extrapolated to about 38%) in 8 of 10 scenes.
-       1. Port RIFE 4.22 lite to the same kernels, compare both by eye during playback, and choose one.
-       2. Design [time windows and frame rate changes](architecture.md#metal) and the [output frame rate](architecture.md#time), and open them to the SDK once the core and `FlowMetal` support them.
+     - **Frame interpolation** (AI-04): the official module DRBA (DistilDRBA v2_lite, on the SDK's `frame.node.window`) takes 1.4 to 1.7 ms per 1080p frame on the M4 Max, less where little of the picture moves. Compared with dropped original frames, a prototype's quality was below RIFE 4.22 lite in 8 of 10 scenes.
+       1. Play DRBA on an idle machine: dropped frames and A/V sync against the same clip without it, at 60 and 120 fps, 1080p and 2160p, HDR, and soft telecine. Then port RIFE 4.22 lite to the same kernels, compare both by eye, and choose one.
+       2. Design the [output frame rate](architecture.md#time) from the refresh rate.
        3. Prefer keeping the algorithm and model in `flow-modules`; build them in only if AI-04 has to work without installing anything.
 
        Not used: the original DRBA and GMFSS, whose softsplat is licensed for academic use only, and Apple's `VTLowLatencyFrameInterpolation`, whose factors of 2 and 4 cannot give an even 60 fps.
