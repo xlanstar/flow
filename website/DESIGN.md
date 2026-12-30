@@ -276,6 +276,10 @@ Columns avoid repeating every key in every run; one line of History is over 200 
 - `lingui()` transforms the macros natively, without Babel, and fails the build on a missing translation (§11).
 - Prerendering finds pages only through links, so `extraPages` in `vite.config.ts` must list every route that nothing links to, such as the `.md` and `.json` files.
 - `redact()` uses the default preset with nothing turned off, since Dialog and Sheet need portals.
+- Hydration keeps the attributes of the prerendered HTML, as in React, so the first render must match it:
+    - Pages are prerendered without search params. What comes from them applies only after `useHydrated()`, and links that compare the whole path set `includeSearch: false`.
+    - `404.html` is prerendered at `/404` but hydrates at the missing URL, where anything taken from the path differs. The root route mounts the page anew after hydration there.
+    - A route must not match a URL that has no page. It would suspend while hydrating `404.html`, and Redact, unlike React, leaves the server's nodes that the client does not render in a Suspense boundary, so the page would show twice.
 - The `build` script is `bun --bun vite build`. Vite's shebang is Node, so without `--bun` prerendering would run on the runner's Node.
 
 ### 10.2 Data loading

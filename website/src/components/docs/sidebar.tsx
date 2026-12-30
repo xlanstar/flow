@@ -17,7 +17,7 @@ function PageLink({ page, onNavigate, className }: { page: NavPage; onNavigate?:
         <Link
             to="/docs/$"
             params={{ _splat: page.slug }}
-            activeOptions={{ exact: true }}
+            activeOptions={{ exact: true, includeSearch: false }}
             className={cn(itemClass, className)}
             onClick={onNavigate}
         >
@@ -107,7 +107,7 @@ export function Sidebar({
                     <Link
                         to="/docs/$"
                         params={{ _splat: "" }}
-                        activeOptions={{ exact: true }}
+                        activeOptions={{ exact: true, includeSearch: false }}
                         className={itemClass}
                         onClick={onNavigate}
                     >

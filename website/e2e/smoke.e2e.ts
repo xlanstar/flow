@@ -94,6 +94,8 @@ test("Size shows the composition and sortable tables", async ({ page }) => {
     const errors = collectErrors(page);
     await page.goto("/benchmark?target=Size");
     await expect(page.locator("#size-composition")).toBeVisible({ timeout: 15_000 });
+    // Prerendered with the default target selected.
+    await expect(page.getByRole("tab", { selected: true })).toHaveText("Size");
     const sort = page.getByRole("button", { name: "From previous" }).first();
     await sort.click();
     await expect(page.locator('th[aria-sort="descending"]').first()).toContainText("From previous");
@@ -242,12 +244,35 @@ test("the pipeline simulation starts paused under reduced motion", async ({ page
 test("404 page", async ({ page }) => {
     for (const [path, title] of [
         ["/no-such-page", "Page not found"],
+        // A path that matches a route.
+        ["/docs/no-such-page", "Page not found"],
         ["/zh-TW/no-such-page", "找不到頁面"],
     ] as const) {
         const response = await page.goto(path);
         expect(response?.status()).toBe(404);
-        await expect(page.locator("h1").first()).toHaveText(title);
+        await expect(page).toHaveTitle(`${title} · Flow`);
+        await page.waitForLoadState("networkidle");
+        await expect(page.locator("h1")).toHaveText([title]);
+        // 404.html is prerendered at /404, but the links are those of the missing page.
+        const other = path.startsWith("/zh-TW") ? path.slice("/zh-TW".length) : `/zh-TW${path}`;
+        await expect(page.locator("header a[hreflang]")).toHaveAttribute("href", other);
     }
+    await page.goto("/docs/no-such-page");
+    const docs = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Docs" });
+    await expect(docs).toHaveAttribute("aria-current", "page");
+    await docs.click();
+    await expect(page.locator("h1")).toHaveText(["Documentation"]);
+    await expect(docs).toHaveAttribute("aria-current", "page");
+});
+
+test("the sidebar follows navigation from a URL with a query", async ({ page }) => {
+    await page.goto("/docs/cli?utm_source=x", { waitUntil: "networkidle" });
+    const sidebar = page.getByRole("navigation", { name: "Docs", exact: true });
+    const current = sidebar.locator('[aria-current="page"]');
+    await expect(current).toHaveText(["Command line"]);
+    await sidebar.getByRole("link", { name: "MCP" }).click();
+    await expect(page.locator("h1")).toHaveText(["MCP"]);
+    await expect(current).toHaveText(["MCP"]);
 });
 
 test.describe("languages", () => {

@@ -22,6 +22,7 @@
 - With frame interpolation to 60 fps or more, drawing no longer makes new textures for almost every frame, which cost CPU time on the render thread
 - Subtitles in Burmese, Khmer, Balinese, and Indic scripts no longer show some letters in the wrong form or place, for example in long Burmese lines
 - HLS playlists with several variants and an `EXT-X-START` tag did not open. They now play
+- The website's page for a missing address follows the dark theme and has a title
 
 ## [0.2.0] - 2026-12-29
 

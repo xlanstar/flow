@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { createFileRoute, getRouteApi, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 
 import { DocsLayout } from "@/components/docs/docs-layout";
@@ -16,6 +16,8 @@ import { docsIntro, githubBlob } from "@/lib/site";
 import { docsUrl, markdownUrl } from "@/lib/urls";
 
 export const Route = createFileRoute("/docs/$")({
+    // A slug without a doc matches no route, so 404.html hydrates there as at any other missing URL.
+    params: { parse: (params) => (!params._splat || docPath(params._splat) ? params : false) },
     // No server function: the doc chunk carries its frontmatter, so client navigation is one request.
     loader: async ({ params }) => {
         const slug = params._splat ?? "";
@@ -28,8 +30,7 @@ export const Route = createFileRoute("/docs/$")({
                 description: docsIntro,
                 lead: docsIntro,
             };
-        const path = docPath(slug);
-        if (!path) throw notFound();
+        const path = docPath(slug)!;
         const { frontmatter } = await loadDocModule(path);
         return { slug, path, chunk: docChunk(path), ...pageInfo(frontmatter) };
     },

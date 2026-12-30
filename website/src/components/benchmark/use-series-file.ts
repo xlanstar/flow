@@ -1,4 +1,5 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
+import { useHydrated } from "@tanstack/react-router";
 
 import type { SeriesFile } from "@/lib/benchmark/series";
 import { seriesUrl } from "@/lib/urls";
@@ -11,6 +12,8 @@ export function useSeriesFile(baseline: string, target: string): { data?: Series
     const url = seriesUrl(baseline, target);
     const { data, error } = useQuery(
         {
+            // Until then the target is the default one, not the URL's (useBenchmarkSearch).
+            enabled: useHydrated(),
             queryKey: ["series", url],
             queryFn: async ({ signal }) => {
                 const response = await fetch(url, { signal });

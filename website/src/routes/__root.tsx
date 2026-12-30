@@ -2,7 +2,14 @@ import type { I18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { TanStackDevtools } from "@tanstack/react-devtools";
-import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+    createRootRouteWithContext,
+    HeadContent,
+    Outlet,
+    Scripts,
+    useHydrated,
+    useRouterState,
+} from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { createServerFn } from "@tanstack/react-start";
 import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
@@ -55,8 +62,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootComponent() {
     const nav = Route.useLoaderData();
+    const hydrated = useHydrated();
+    // Only this route matches a missing page. Its HTML is that of /404, whose link states hydration would keep, so the
+    // key mounts the page anew after it.
+    const missing = useRouterState({ select: (state) => state.matches.length === 1 });
     return (
-        <div className="flex min-h-svh flex-col">
+        <div key={missing && !hydrated ? "404.html" : "page"} className="flex min-h-svh flex-col">
             <a
                 href="#main"
                 className="bg-background focus:ring-ring sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-2"
