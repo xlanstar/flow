@@ -22,12 +22,12 @@ Requires: Xcode, curl, shasum, cmake, ninja (brew install cmake ninja).
 USAGE
 }
 
-readonly GLSLANG_VERSION=16.6.0
-readonly GLSLANG_SHA256=9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2
+readonly GLSLANG_VERSION=16.7.0
+readonly GLSLANG_SHA256=68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e
 readonly GLSLANG_URL="https://github.com/KhronosGroup/glslang/archive/refs/tags/$GLSLANG_VERSION.tar.gz"
 # SPIRV-Cross tags releases by Vulkan SDK version.
-readonly SPIRV_CROSS_VERSION=vulkan-sdk-1.4.363.0
-readonly SPIRV_CROSS_SHA256=f708982e88b763ef5b0394ed468fc2c3628f68cdab89f2e7a946cd628c04e721
+readonly SPIRV_CROSS_VERSION=vulkan-sdk-1.4.370.0
+readonly SPIRV_CROSS_SHA256=b18cbcbc564ba21853e2d77956de949157cf70cf50928a7f97a5287e70494093
 readonly SPIRV_CROSS_URL="https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/$SPIRV_CROSS_VERSION.tar.gz"
 readonly MACOS_MIN=26.0
 readonly ARCH=arm64
