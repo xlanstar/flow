@@ -82,11 +82,12 @@ final class FrameChain: Sendable {
     /// The Frame Graph's output, which the display compiles for and syncs to.
     var output: StreamSpec { tail.spec }
 
-    /// Root first, then each segment in order (docs/architecture/rendering.md#frame-graph), for `generation`.
-    func reset(to generation: Generation) {
-        root.start(generation, spec: input)
-        for segment in segments {
-            segment.reset()
+    /// Root first, then each segment in order (docs/architecture/rendering.md#frame-graph), for `seek`'s generation. Only
+    /// the last segment learns the landing: the frames before it of the others are its input.
+    func reset(to seek: SeekEpoch) {
+        root.start(seek.generation, spec: input)
+        for (index, segment) in segments.enumerated() {
+            segment.reset(landing: index == segments.count - 1 && seek.landing.selectsFrame ? seek.target : nil)
         }
         state.reset()
     }

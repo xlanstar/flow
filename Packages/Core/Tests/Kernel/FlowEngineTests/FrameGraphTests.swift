@@ -119,6 +119,27 @@ struct FrameGraphTests {
         await harness.session.shutdown()
     }
 
+    /// docs/architecture/rendering.md#frame-graph: only the last segment learns where a seek lands, as the others' outputs
+    /// are read by the next segment; a keyframe seek shows every frame.
+    @Test func onlyTheLastSegmentGetsTheLanding() async throws {
+        let first = MockFrameRuntime(id: "first")
+        let last = MockFrameRuntime(id: "last")
+        let harness = Self.harness(media: MockMedia(duration: 2), [first, last])
+        try await harness.start(paused: true)
+        try #require(await harness.wait { harness.restarts == 1 })
+        try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 0.5), mode: .exact))
+        try #require(await harness.wait { harness.restarts == 2 && harness.renders > 1 })
+        try await harness.player.execute(.seek, SeekRequest(to: MediaTime(seconds: 1.2), mode: .keyframe))
+        try #require(await harness.wait { harness.restarts == 3 })
+        await harness.session.shutdown()
+
+        let landings = try [first, last].map { runtime in
+            try #require(runtime.makes.withLock { $0.first?.segment }).landings.withLock { $0 }
+        }
+        #expect(landings.last == [nil, 500_000_000, nil])
+        #expect(landings.first == [nil, nil, nil])
+    }
+
     /// docs/architecture/engine.md#frame-stepping: forward steps take the segment's queued outputs; a back step lands on the output
     /// before the one on screen, not on a decoded frame.
     @Test func framesStepOverTheLastSegmentsOutputs() async throws {

@@ -218,6 +218,8 @@ public final class MockFrameSegment: FrameSource {
     public let maxHeldFrames: Int
     public let configuration: Configuration
     public let resets = Atomic<Int>(0)
+    /// The landing of each reset, in order; `nil` for a plain `reset()`.
+    public let landings = Mutex<[Int64?]>([])
     /// `next()` calls that waited for downstream to release an output (`ownsOutputs`).
     public let outputWaits = Atomic<Int>(0)
     /// Frames `next()` returned.
@@ -286,6 +288,12 @@ public final class MockFrameSegment: FrameSource {
 
     /// Drops the retiming state; does not reset the input, which `FlowGraph` resets itself.
     public func reset() {
+        reset(landing: nil)
+    }
+
+    /// `reset()`, which keeps `landing` in `landings`; every frame still gets its picture.
+    public func reset(landing: Int64?) {
+        landings.withLock { $0.append(landing) }
         if running.load(ordering: .relaxed) > 0 { overlaps.wrappingAdd(1, ordering: .relaxed) }
         resets.wrappingAdd(1, ordering: .relaxed)
         state.withLock { state in state = State(epoch: state.epoch + 1) }

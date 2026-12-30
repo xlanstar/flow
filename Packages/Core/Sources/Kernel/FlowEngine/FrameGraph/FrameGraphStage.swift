@@ -234,7 +234,7 @@ final class FrameGraphStage: PipelineStage, Sendable {
     /// graph), and pulls it on a new task.
     private func startRun(_ seek: SeekEpoch) async -> Task<Void, Never> {
         let chain = state.withLock { $0.chain }
-        await offPool { chain.reset(to: seek.generation) }
+        await offPool { chain.reset(to: seek) }
         landing.reset()
         return Task(priority: .userInitiated) { [self] in
             await withTaskGroup { group in

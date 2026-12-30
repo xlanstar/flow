@@ -68,7 +68,7 @@ flowchart LR
 
 **Stream contract**
 
-- Everything is a `FrameSource` (`spec`, `next()`, `reset()`). The core makes one `next()` call at a time and calls `reset()` only between them, so state only they touch needs no lock.
+- Everything is a `FrameSource` (`spec`, `next()`, `reset()`, `reset(landing:)`). The core makes one `next()` call at a time and resets only between them, so state only they touch needs no lock.
 - Each seek generation is a separate stream: it starts at the keyframe before the landing point and ends when `next()` returns `nil`. Total frame count and duration may be unknown.
 - Output frames carry their own `pts` and `duration`. A segment whose `spec.frameRate` differs from its input's retimes; the core then clears its `spec.timeGrid`, and otherwise keeps the input's (see [Core protocols](engine.md#core-protocols)).
 - The core checks each segment's times: PTS strictly increases. Measured from the first input frame, the end of the output runs ahead of the input by at most one output frame, and behind by at most one output frame plus `heldInputFrames + 1` of the longest input frames. A frame lasts until the next one here, so a hole in the input counts as part of the frame before it. At the end of a generation the two differ by at most the last output frame.
@@ -90,7 +90,7 @@ flowchart LR
 
 - **Root**: `VideoFrameSink` writes into the `RootFrameQueue`, which is also the first segment's input. The Video decode thread pauses at its high water and is woken at the low water (see [Batched wakeups](engine.md#batched-wakeups)). The root drops only frames of old generations. A pull ends when it meets a newer generation, or when a replaced decoder changed the layout.
 - **Stage**: `FrameGraphStage` handles one generation at a time. On a seek it cancels the pull task, waits for it, resets the segments root first, and starts a new pull. This is not a hot path: Swift Concurrency, locks, and allocation are allowed. A segment must return soon after its task is cancelled, because the seek waits for it.
-- **Landing point**: `SeekLandingFilter` comes after the last segment and judges by output PTS. The root passes on the frames before the landing point, so segments that read neighbors miss none.
+- **Landing point**: `SeekLandingFilter` comes after the last segment and judges by output PTS. The root passes on the frames before the landing point, so segments that read neighbors miss none. `reset(landing:)` tells the last segment where an exact seek or a frame step lands: outputs that another one starting before the landing follows are never shown, so they may be any picture, with the right times. The other segments get `nil`, because their outputs are read by the next one. A segment that does not implement it gets a plain `reset()`.
 - **Read-ahead**: the pull task fills the `FrameQueue` to absorb jitter: `frameGraphPrereadSeconds` (0.5 s, at 30 fps if the rate is unknown) of the output, at most `frameGraphPrereadBytes` (256 MiB), and between `videoFrameHighWater` (5) and 63 frames. That is 12 frames for 1080p24, 30 for 1080p60, and 10 for 4K 10-bit.
 - **Wakeups**: at the read-ahead depth the task suspends. The Render thread resumes it once per batch (`videoFrameHighWater - videoFrameLowWater` frames), without allocating or blocking.
 - **Frame budget**: each segment gets its share through `maxHeldFrames` (see [Frame budget](engine.md#frame-budget)).
