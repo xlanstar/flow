@@ -1,5 +1,5 @@
 diff --git a/dist/esm/internal-request-response.js b/dist/esm/internal-request-response.js
-index 5aa9265e492a64e9c4daa3f5bf0b36d486123682..56218b7981d943e685c5a6820d2050567f9cea7a 100644
+index c6e9bae1ac1407212852073e5e732b7879616bb0..1da2eaf35477f61a0980b965ad5b3eeb1555b405 100644
 --- a/dist/esm/internal-request-response.js
 +++ b/dist/esm/internal-request-response.js
 @@ -296,7 +296,8 @@ function getHttpErrorStatus(status) {

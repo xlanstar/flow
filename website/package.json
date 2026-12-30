@@ -20,10 +20,10 @@
     "@lingui/react": "^6.13.0",
     "@tanstack/charts": "1.7.2",
     "@tanstack/react-query": "^5.109.0",
-    "@tanstack/react-router": "^1.170.46",
-    "@tanstack/react-start": "1.169.5",
+    "@tanstack/react-router": "^1.172.1",
+    "@tanstack/react-start": "1.170.3",
     "@tanstack/redact": "0.3.1",
-    "@tanstack/start-static-server-functions": "^1.167.44",
+    "@tanstack/start-static-server-functions": "^1.167.47",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "fumadocs-core": "16.18.4",
@@ -48,7 +48,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/devtools-vite": "^0.8.8",
     "@tanstack/react-devtools": "^0.10.17",
-    "@tanstack/react-router-devtools": "^1.167.3",
+    "@tanstack/react-router-devtools": "^1.167.7",
     "@types/bun": "^1.5.0",
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
@@ -67,6 +67,6 @@
   },
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
-    "@tanstack/start-server-core@1.169.45": "patches/@tanstack%2Fstart-server-core@1.169.45.patch"
+    "@tanstack/start-server-core@1.170.1": "patches/@tanstack%2Fstart-server-core@1.170.1.patch"
   }
 }
