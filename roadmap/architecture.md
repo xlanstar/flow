@@ -373,7 +373,7 @@ What exists: [`docs/architecture/player-api.md`](../docs/architecture/player-api
 - **File access**: playback history, including the welcome window's recent files, follows moved and renamed files with plain bookmarks (no App Sandbox).
 - **Recent files menus** (PLAT-13): the Dock menu and File > Open Recent use the welcome window's source, `PlaybackHistory.recent(limit:)`, not `NSDocumentController`'s recent documents.
 - **Accounts for network sources**: user name and password can only be part of the URL, and so appear in `playback.path`, error `detail`, and logs (see [Network](../docs/architecture/modules.md#network)). Flow could ask when the server requires them and store them in the Keychain, keeping the password out of all of these. The UI for asking is an open product decision.
-- **Automation**: App Intents, Shortcuts, and AppleScript wrap common Commands (PLAT-03); more `flow://` actions besides [`flow://open`](../docs/cli.md#url-scheme); `flow` reads Properties and waits for playback to end.
+- **Automation**: App Intents, Shortcuts, and AppleScript wrap common Commands (PLAT-03); more `flow://` actions besides [`flow://open` and `flow://install`](../docs/cli.md#url-scheme); `flow` reads Properties and waits for playback to end.
 - **External displays**: output to several displays at once.
 
 ---

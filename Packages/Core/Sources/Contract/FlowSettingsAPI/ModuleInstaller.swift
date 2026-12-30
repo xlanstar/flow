@@ -133,6 +133,8 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
     case network(String)
     /// The download from Community Modules is not the file it pins by SHA-256.
     case checksumMismatch
+    /// Community Modules has no module of the id that this Flow loads.
+    case notListed(String)
     /// The task was cancelled.
     case cancelled
 
@@ -153,6 +155,7 @@ public enum ModuleInstallError: Error, Sendable, Equatable {
         case .httpStatus(let status): .flowSettingsAPI("The server returned HTTP \(status).")
         case .network(let reason): .flowSettingsAPI("The server can’t be reached: \(reason)")
         case .checksumMismatch: .flowSettingsAPI("The download isn’t the file Community Modules lists. Try again later.")
+        case .notListed(let id): .flowSettingsAPI("Community Modules doesn’t list “\(id)” for this version of Flow.")
         case .cancelled: .flowSettingsAPI("Canceled.")
         }
     }

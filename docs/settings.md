@@ -108,7 +108,7 @@ Settings live in `~/.config/flow/settings.json`. Edit the file or use the [setti
 
 - **Turning a module off or on** applies at once: the video that is playing switches to other modules, or back. Features no other module provides, such as subtitles, stop. A module that is the only provider of a required part, such as the display, cannot be turned off; the reason is shown under its name, as it is for a module that failed to start.
 - **Search** matches names, ids, summaries, and repositories. **Filter** shows only Installed or Not Installed modules; Hide Built-in Modules is on by default. Both reset each time the page opens.
-- **Add**: Choose File... or Install from GitHub... (a repository, a release, a module's folder, or a `.flowmodule` download). You can also drop a `.flowmodule` on the page, open it in Finder, or drop it on the Dock icon.
+- **Add**: Choose File... or Install from GitHub... (a repository, a release, a module's folder, or a `.flowmodule` download). You can also drop a `.flowmodule` on the page, open it in Finder, or drop it on the Dock icon. Install on the [website's list](https://flow.lanstar.dev/modules) opens Flow and asks here.
 - **Before installing**, Flow shows the version, source, required capabilities, formats, and order to confirm. Modules are not signed and run with Flow's permissions, so install only modules you trust. See [Installation](architecture/modules.md#installation).
 - **More menu**: Show Data in Finder, or Uninstall... The module stops at once and is removed when Flow restarts; its data stays.
 - **Check for Updates** covers modules installed from GitHub or Community Modules. An update shows as `Update to <version>` and is confirmed like an install.

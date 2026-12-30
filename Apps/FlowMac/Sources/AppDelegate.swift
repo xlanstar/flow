@@ -1,7 +1,7 @@
 import AppKit
 import FlowDiagnostics
 
-/// Finder "Open With", `flow://open` links, the end of launch, and orderly engine shutdown on quit.
+/// Finder "Open With", `flow://` links, the end of launch, and orderly engine shutdown on quit.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let app = AppModel()

@@ -142,6 +142,53 @@
         }
       }
     },
+    "Community Modules doesn’t list “%@” for this version of Flow." : {
+      "comment" : "Installing a module from a link on the website failed: Community Modules has no module of the id that this Flow loads.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist in den Community-Modulen für diese Version von Flow nicht aufgeführt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” no figura en los módulos de la comunidad para esta versión de Flow."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas répertorié dans les modules de la communauté pour cette version de Flow."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は、このバージョンのFlow向けのコミュニティモジュールに掲載されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’은(는) 이 버전의 Flow용 커뮤니티 모듈에 등록되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "社区模块未列出适用于此版本 Flow 的“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "社群模組未列出適用於此版本 Flow 的「%@」。"
+          }
+        }
+      }
+    },
     "Fix the errors in %@ first." : {
       "comment" : "The settings window cannot save while the file (settings.json or input.conf) has a syntax error or cannot be read; the file name.",
       "localizations" : {

@@ -26,7 +26,7 @@ Flow/
 │   │   └── Development/         # In Core because Core's own tests use them
 │   │       ├── FlowSampling/    # Process, thread, and memory samplers
 │   │       └── FlowTestSupport/ # Mock modules, RecordingComponentRegistrar, fixtures
-│   ├── CLI/                     # Command line tool flow (FlowCLITool), and FlowCLI, which it shares with the app: flow://open links, Command socket
+│   ├── CLI/                     # Command line tool flow (FlowCLITool), and FlowCLI, which it shares with the app: flow:// links, Command socket
 │   ├── Composition/             # FlowComposition: the only place that assembles Modules/*; used by the app and Benchmarks
 │   ├── IntegrationTests/        # End-to-end playback: real modules with a mock or offscreen output
 │   ├── Library/                 # FlowLibrary: playback history and per-file overrides (SwiftData)

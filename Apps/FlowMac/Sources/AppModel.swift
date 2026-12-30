@@ -179,14 +179,10 @@ final class AppModel {
 
     /// Opens a `flow://open` link (docs/cli.md#url-scheme) or else the first file URL, or URL the player opens (a link
     /// dropped from a browser); for drops, Finder, and `flow`. A `.flowmodule` file is installed once confirmed in the
-    /// settings window instead (docs/architecture/modules.md#installation).
+    /// settings window instead (docs/architecture/modules.md#installation), as is the module of a `flow://install` link.
     @discardableResult
     func open(_ urls: [URL]) -> Bool {
-        if let moduleInstall, let module = urls.first(where: ModuleInstallModel.isModuleFile) {
-            moduleInstall.prepare(module)
-            isSettingsRequested = true
-            return true
-        }
+        if prepareModule(from: urls) { return true }
         if let request = urls.lazy.compactMap(OpenRequest.init(url:)).first {
             open(request)
             return true

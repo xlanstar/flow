@@ -79,6 +79,27 @@ public final class ModuleInstallModel {
 
     /// As `prepare(_:)` a URL, also for a module of Community Modules, or an update from where it came from.
     func prepare(_ source: ModuleUpdate.Source) {
+        prepare { [installer] progress async throws(ModuleInstallError) in
+            switch source {
+            case .url(let url): try await installer.prepare(url, progress: progress)
+            case .catalog(let listed): try await installer.prepare(listed, progress: progress)
+            }
+        }
+    }
+
+    /// As `prepare(_:)`, the module `id` of Community Modules, for a `flow://install` link. Any web page can open one, so
+    /// it does not replace an install in progress: the user could confirm another module than the one just read about.
+    public func prepareListed(_ id: String) {
+        guard phase == .idle else { return }
+        prepare { [installer] progress async throws(ModuleInstallError) in
+            guard let listed = try await installer.catalog().first(where: { $0.id == id }) else { throw .notListed(id) }
+            return try await installer.prepare(listed, progress: progress)
+        }
+    }
+
+    private func prepare(
+        _ work: @escaping @MainActor (@escaping @MainActor (ModuleDownloadProgress) -> Void) async throws(ModuleInstallError) -> PreparedModule
+    ) {
         cancel()
         phase = .preparing(nil)
         preparationCount += 1
@@ -89,10 +110,7 @@ public final class ModuleInstallModel {
         }
         preparation = Task {
             do throws(ModuleInstallError) {
-                let module = switch source {
-                case .url(let url): try await installer.prepare(url, progress: progress)
-                case .catalog(let listed): try await installer.prepare(listed, progress: progress)
-                }
+                let module = try await work(progress)
                 // Cancelled once ready: a file's checks do not stop midway.
                 guard !Task.isCancelled else {
                     installer.cancel(module)

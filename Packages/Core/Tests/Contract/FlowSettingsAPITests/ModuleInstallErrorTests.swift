@@ -20,7 +20,7 @@ struct ModuleInstallErrorTests {
 
     @Test(arguments: [
         ModuleInstallError.invalidModule("x"), .notPrepared, .notInstalled("x"), .failed("x"), .unsupportedURL, .noModuleAsset,
-        .multipleModules(["x"]), .httpStatus(403), .network("x"), .checksumMismatch, .cancelled,
+        .multipleModules(["x"]), .httpStatus(403), .network("x"), .checksumMismatch, .notListed("x"), .cancelled,
     ])
     func everyErrorIsTranslated(error: ModuleInstallError) {
         let chinese = Self.message(error, "zh-Hant-TW")

@@ -170,7 +170,7 @@ targets:
         product: FlowMCP
       - package: Library
         product: FlowLibrary
-      # Decodes the flow://open links of flow.
+      # Decodes flow://open and flow://install links.
       - package: CLI
         product: FlowCLI
       # docs/cli.md: Contents/Helpers/flow, which Homebrew links into PATH.

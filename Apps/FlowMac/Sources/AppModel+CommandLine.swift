@@ -6,10 +6,25 @@ import FlowUI
 import Foundation
 import os
 
-// flow (docs/cli.md): `flow://open` links and command lines.
+// flow (docs/cli.md): `flow://` links and command lines.
 extension AppModel {
+    /// Prepares the first `.flowmodule` file, or else the module of a `flow://install` link, for the user to confirm in
+    /// the settings window; `false` without one.
+    func prepareModule(from urls: [URL]) -> Bool {
+        guard let moduleInstall else { return false }
+        if let file = urls.first(where: ModuleInstallModel.isModuleFile) {
+            moduleInstall.prepare(file)
+        } else if let request = urls.lazy.compactMap(InstallRequest.init(url:)).first {
+            moduleInstall.prepareListed(request.id)
+        } else {
+            return false
+        }
+        isSettingsRequested = true
+        return true
+    }
+
     func open(_ request: OpenRequest) {
-        // Web pages can open `flow://` links, so they never install a module (docs/architecture/modules.md#installation).
+        // Web pages can open `flow://` links, so none installs a module from a URL (docs/architecture/modules.md#installation).
         if ModuleInstallModel.isModuleFile(request.media) {
             playerModel?.errorMessage = String(localized: "To install a module, open the .flowmodule file in Finder or in Settings › Modules.")
             return

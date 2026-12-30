@@ -1,6 +1,6 @@
 # Command line
 
-> Open videos from the terminal with `flow`, send Commands to a running Flow, and use `flow://open` links.
+> Open videos from the terminal with `flow`, send Commands to a running Flow, and use `flow://` links.
 
 ```sh
 flow movie.mkv                      # play, from where it last stopped
@@ -101,4 +101,12 @@ flow://open?url=<URL>&start=<seconds>&pause=1&fullscreen=1
 | `pause` | `1`, `true`, or `yes` stops at the first frame |
 | `fullscreen` | `1`, `true`, or `yes` enters full screen |
 
-Invalid and unknown parameters are ignored; a link without `url` does nothing. Because web pages can open links, a link cannot run Commands, change other Properties, or install a `.flowmodule`. Commands go only through the socket above.
+Invalid and unknown parameters are ignored; a link without `url` does nothing. Because web pages can open links, a link cannot run Commands, change other Properties, or install a `.flowmodule` from a URL. Commands go only through the socket above.
+
+### Install a module
+
+```
+flow://install?id=<module id>
+```
+
+Downloads the module with that `id` from [Community Modules](https://flow.lanstar.dev/modules) and shows it in the settings window, where you confirm the install. An id that is not listed shows an error, and a link opened while another install waits only shows that one.

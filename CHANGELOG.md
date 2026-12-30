@@ -4,6 +4,8 @@
 
 ### Added
 
+- Install a module from the website: the Install button of [Community Modules](https://flow.lanstar.dev/modules) opens Flow, which downloads the module and asks you to confirm. It is a `flow://install?id=…` link, which only takes modules on the list (see `docs/cli.md`)
+
 ### Improvement
 
 - Settings window, Modules page: installed modules and Community Modules are one list. The top of the page has a search field, filters (Installed, Not Installed, Hide Built-in Modules, which is on by default), and ways to add a module (Choose File…, Install from GitHub…). The link to the GitHub repository is next to the version, and the license is no longer listed

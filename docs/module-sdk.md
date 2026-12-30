@@ -824,7 +824,7 @@ Attach the `<id>-<version>.flowmodule` from `flow-module build` to a GitHub rele
 
 ## Community Modules
 
-Users can install the modules listed in [Community Modules](https://flow.lanstar.dev/modules) directly from **Settings > Modules**.
+Users can install the modules listed in [Community Modules](https://flow.lanstar.dev/modules) directly from **Settings > Modules**, or with the Install button there, which is a [`flow://install`](cli.md#install-a-module) link.
 
 1. [Publish](#publish) the `.flowmodule` in a release. Its URL must be https and must not change later.
 2. Open a PR that adds an entry to `modules` in `community/modules.json`:

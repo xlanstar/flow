@@ -331,6 +331,29 @@ struct ModuleInstallModelTests {
         #expect(model.failure == .install(.checksumMismatch))
     }
 
+    /// A `flow://install` link names a module of Community Modules, and leaves an install in progress alone.
+    @Test func installsTheModuleOfALink() async {
+        let prepared = PreparedModule(preparation: UUID(), id: module.id, name: "AV1", version: "1.1.0", source: "catalog")
+        installer.catalogModules = .success([listed])
+        installer.catalogPreparations[module.id] = .success(prepared)
+        model.prepareListed(module.id)
+        #expect(model.isShowingConfirmation)
+        await model.preparation?.value
+        #expect(model.phase == .confirming(prepared))
+        #expect(installer.installed.isEmpty, "Only once confirmed")
+
+        model.prepareListed("com.example.hls")
+        await model.preparation?.value
+        #expect(model.phase == .confirming(prepared))
+        #expect(installer.cancelled.isEmpty)
+
+        model.cancel()
+        model.prepareListed("com.example.hls")
+        await model.preparation?.value
+        #expect(model.phase == .idle)
+        #expect(model.failure == .install(.notListed("com.example.hls")))
+    }
+
     @Test func failedUpdateCheckIsReported() async {
         installer.updates = .failure(.httpStatus(403))
         model.checkForUpdates()
