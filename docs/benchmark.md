@@ -159,7 +159,7 @@ Paths without `scripts/` are in `Benchmarks/`, a separate SwiftPM package that d
 
 ## Baseline and gates
 
-**Baseline.** The package-benchmark baseline is local; `History/` is committed. The local baseline gates only while it is the latest record in `History/`, otherwise only `Thresholds/` applies. Run `baseline` after changing machines, upgrading macOS, cloning, or pulling a new record. The gate machine is an M4 Max (`m4-max`), and PERF requirements are accepted on it.
+**Baseline.** The package-benchmark baseline is local; `History/` is committed. The local baseline gates only while it is the latest record in `History/`, otherwise only `Thresholds/` applies. Run `baseline` after changing machines, upgrading macOS or package-benchmark, cloning, or pulling a new record. The gate machine is an M4 Max (`m4-max`), and PERF requirements are accepted on it.
 
 **Environment.** A failed check stops the measurement, and nothing is recorded. `size` needs no checks.
 

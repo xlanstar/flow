@@ -28,9 +28,7 @@ enum LaunchMetrics {
 
     /// Only budgets in `Thresholds/` are checked, at p90 (docs/benchmark.md#baseline-and-gates); unlisted metrics would
     /// get ±5% by default.
-    static var thresholds: [BenchmarkMetric: BenchmarkThresholds] {
-        Dictionary(uniqueKeysWithValues: all.map { ($0, BenchmarkThresholds(absolute: [.p90: 0])) })
-    }
+    static let thresholds = Dictionary(uniqueKeysWithValues: all.map { ($0, BenchmarkThresholds(absolute: [.p90: 0])) })
 
     private static func metric(_ name: String) -> BenchmarkMetric {
         .custom(name, polarity: .prefersSmaller, useScalingFactor: false)

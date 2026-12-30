@@ -9,7 +9,7 @@ let package = Package(
     name: "Benchmarks",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(url: "https://github.com/ordo-one/benchmark", from: "1.38.1"),
+        .package(url: "https://github.com/ordo-one/benchmark", from: "1.47.1"),
         .package(path: "../Packages/Core", traits: ["Metrics"]),
         // Playback builds its player from the app's composition root (docs/benchmark.md#principles), with counters on.
         .package(path: "../Packages/Composition", traits: ["Metrics"]),

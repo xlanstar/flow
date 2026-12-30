@@ -35,9 +35,7 @@ enum CompeteMetrics {
     } + [windowServerGPUPercentX100, gpuDeviceUtilizationPercent, windowPlaced]
 
     /// No gates: competitors and the screen are outside our control. Unlisted metrics would get ±5% by default.
-    static var thresholds: [BenchmarkMetric: BenchmarkThresholds] {
-        Dictionary(uniqueKeysWithValues: all.map { ($0, BenchmarkThresholds()) })
-    }
+    static let thresholds = Dictionary(uniqueKeysWithValues: all.map { ($0, BenchmarkThresholds()) })
 
     /// Values of `delta` for `group` over `seconds` with `frames` content frames.
     static func values(_ delta: GroupDelta, group: Group, seconds: Double, frames: Double) -> [(BenchmarkMetric, Int)] {

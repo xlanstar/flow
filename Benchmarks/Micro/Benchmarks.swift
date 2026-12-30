@@ -50,20 +50,15 @@ let benchmarks: @Sendable () -> Void = {
 
 /// Allocations stay 0 (zero values in Thresholds/); instructions within 1% of the baseline median; wall clock is reported only.
 // Instructions compare the median process (docs/benchmark.md#baseline-and-gates), which moves at most 0.3% on hot paths.
-// Computed: `BenchmarkThresholds` is not `Sendable`.
-var microThresholds: [BenchmarkMetric: BenchmarkThresholds] {
-    [
-        .mallocCountTotal: BenchmarkThresholds(absolute: [.p0: 0, .p25: 0, .p50: 0, .p75: 0, .p90: 0, .p99: 0, .p100: 0]),
-        .instructions: BenchmarkThresholds(relative: [.p50: 1]),
-        .wallClock: BenchmarkThresholds(),
-    ]
-}
+let microThresholds: [BenchmarkMetric: BenchmarkThresholds] = [
+    .mallocCountTotal: BenchmarkThresholds(absolute: [.p0: 0, .p25: 0, .p50: 0, .p75: 0, .p90: 0, .p99: 0, .p100: 0]),
+    .instructions: BenchmarkThresholds(relative: [.p50: 1]),
+    .wallClock: BenchmarkThresholds(),
+]
 
 /// Allocation counts compared with the baseline through p90 only: Metal and Swift tasks allocate in the odd sample, so
 /// above p90 the count moves by one or two between processes (docs/benchmark.md#baseline-and-gates).
-var allocationsThroughP90: BenchmarkThresholds {
-    BenchmarkThresholds(absolute: [.p0: 0, .p25: 0, .p50: 0, .p75: 0, .p90: 0])
-}
+let allocationsThroughP90 = BenchmarkThresholds(absolute: [.p0: 0, .p25: 0, .p50: 0, .p75: 0, .p90: 0])
 
 /// One process of several (`micro_runs` in `scripts/bench.sh`). Pick the `scalingFactor` that keeps a sample at 10 µs or
 /// more, nearest 100 µs: measuring adds about 0.5 µs to each sample, and longer samples leave few in this window. Exact

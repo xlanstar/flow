@@ -86,10 +86,11 @@ bench_path=/usr/bin:/bin:/usr/sbin:/sbin
 flow_defaults=dev.lanstar.flow
 defaults_backup="$root/Benchmarks/.build/$flow_defaults.plist"
 
-# `swift package benchmark` rebuilds the Benchmark module on every call (~20 s), so build once with SwiftPM and run
+# `swift package benchmark` turns BenchmarkTool's failure statuses, which the gate needs, into 1, and plans the whole
+# package on every call (about 3 s or more; `micro` makes over 15). So build once with SwiftPM and run
 # package-benchmark's BenchmarkTool directly. Its arguments are the plugin's private interface: on upgrading, compare
 # `bench` with `swift package benchmark ... --debug`.
-benchmark_version=1.38.1
+benchmark_version=1.47.1
 # Processes per Micro benchmark (docs/benchmark.md#baseline-and-gates); odd, so the median is one of them.
 micro_runs=5
 main_bin=
@@ -234,7 +235,8 @@ prepare() {
     done
 }
 
-# bench [--format <format>] <target> <BenchmarkTool arguments...>; text by default.
+# bench [--format <format>] <target> <BenchmarkTool arguments...>; text by default. Unlike the plugin, also passes the
+# executable to compare two baselines, so the thresholds are the code's rather than those recorded in the baseline.
 bench() {
     local format=text
     [[ $1 != --format ]] || { format=$2; shift 2; }
