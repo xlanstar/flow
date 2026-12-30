@@ -23,6 +23,7 @@
 - Subtitles in Burmese, Khmer, Balinese, and Indic scripts no longer show some letters in the wrong form or place, for example in long Burmese lines
 - HLS playlists with several variants and an `EXT-X-START` tag did not open. They now play
 - The website's page for a missing address follows the dark theme and has a title
+- When the last packet of an AV1 video was damaged, software decoding also lost the few frames before it
 
 ## [0.2.0] - 2026-12-29
 

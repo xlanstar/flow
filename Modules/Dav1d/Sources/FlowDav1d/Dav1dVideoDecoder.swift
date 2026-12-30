@@ -144,7 +144,7 @@ final class Dav1dVideoDecoder: VideoDecoder {
             owner.release()
             throw Dav1dError.call("dav1d_data_wrap", code: wrapped)
         }
-        // Unreferences what dav1d did not take: nothing once sent, or the packet when sending failed.
+        // Unreferences what dav1d did not take when this throws; nothing once sent.
         defer { dav1d_data_unref(&data) }
         data.m.timestamp = Int64(timeline.stamp(packet))
         // dav1d's loop: a second `dav1d_get_picture` in a row would wait for the oldest frame context, so one per send.
@@ -153,7 +153,9 @@ final class Dav1dVideoDecoder: VideoDecoder {
             try checkPictures()
             if sent < 0, sent != Self.again {
                 try Self.skipUnlessFatal(sent, "dav1d_send_data")
-                return
+                // The corrupt packet ends here, but a picture before it may be ready. Asking for one also keeps `drain`
+                // working: dav1d drains only from the second `dav1d_get_picture` in a row.
+                dav1d_data_unref(&data)
             }
             try receivePicture()
         } while data.sz > 0

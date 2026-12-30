@@ -21,8 +21,8 @@ Requires: Xcode, curl, shasum, meson, ninja (brew install meson ninja).
 USAGE
 }
 
-readonly DAV1D_VERSION=1.5.4
-readonly DAV1D_SHA256=686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5
+readonly DAV1D_VERSION=1.6.0
+readonly DAV1D_SHA256=bf6e056c1260cd0de03bacc41a49c738809750c7c3544ec2629070dc512562b7
 readonly DAV1D_URL="https://downloads.videolan.org/pub/videolan/dav1d/$DAV1D_VERSION/dav1d-$DAV1D_VERSION.tar.xz"
 readonly MACOS_MIN=26.0
 readonly ARCH=arm64

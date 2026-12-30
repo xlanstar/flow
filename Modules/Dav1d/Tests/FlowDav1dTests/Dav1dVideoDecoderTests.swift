@@ -250,14 +250,19 @@ struct Dav1dVideoDecoderTests {
         }
     }
 
-    @Test func corruptPacketsAreSkipped() throws {
+    /// A corrupt packet costs no other packet's frame, wherever it comes: first, between frames dav1d still holds, or last,
+    /// just before the drain.
+    @Test(arguments: [0, 20, 60])
+    func corruptPacketsAreSkipped(at index: Int) throws {
         let sink = RecordingFrameSink()
         let decoder = try factory.make(Clip.main.format, accepting: Self.everyLayout, heldFrames: 8, sink: sink)
         let garbage = PacketBytes(Data(repeating: 0xFF, count: 64))
-        try decoder.decode(Packet(
+        var packets = try Clip.main.packets()
+        packets.insert(Packet(
             trackIndex: 0, pts: .zero, dts: .zero, duration: nil, isKeyframe: true, bytes: UnsafeRawBufferPointer(garbage.bytes), owner: garbage
-        ))
-        try decodeAll(.main, decoder: decoder)
-        #expect(sink.snapshot.count == 60)
+        ), at: index)
+        for packet in packets { try decoder.decode(packet) }
+        try decoder.drain()
+        #expect(sink.snapshot.map { ($0.pts.seconds * 30).rounded() } == (0..<60).map(Double.init))
     }
 }

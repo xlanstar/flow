@@ -89,8 +89,8 @@ final class PicturePool: @unchecked Sendable {
         (value + alignment - 1) / alignment * alignment
     }
 
-    /// dav1d's rules for every buffer of the pool, checked on one: aligned planes and rows, Cb and Cr sharing a stride,
-    /// and each plane's aligned size plus the padding before the next plane or the end of the surface.
+    /// dav1d's rules for every buffer of the pool, checked on one, since all have its strides: aligned planes and rows, Cb
+    /// and Cr sharing a stride, and each plane's aligned size plus the padding before the next plane or the end of the surface.
     private func check(_ pixelFormat: VideoPixelFormat, aligned: PixelSize) throws(Dav1dError) {
         guard case .buffer(let buffer) = pool.makeBuffer(), let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue(),
               CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else {
