@@ -65,6 +65,7 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     case mpeg2TFF480i = "mpeg2-480i-tff.mkv"
     case h264SoftTelecine480iTS = "h264-480i-soft-telecine.ts"
     case h264SoftTelecine480i = "h264-480i-soft-telecine.mp4"
+    case h264SoftTelecine480iBFrames = "h264-480i-soft-telecine-bframes.mp4"
     case h264AACTS = "h264-aac.ts"
     case hevc10HDR10M2TS = "hevc10-hdr10.m2ts"
     case h264AACM2TS = "h264-aac.m2ts"

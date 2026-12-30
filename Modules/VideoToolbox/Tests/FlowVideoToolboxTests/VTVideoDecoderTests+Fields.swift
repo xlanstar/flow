@@ -40,8 +40,9 @@ extension VTVideoDecoderTests {
 
     /// Soft telecine decodes in hardware: progressive frames, every other one repeating a field, at the container's
     /// 3:2 times.
-    @Test func softTelecinedFramesRepeatAField() async throws {
-        let clip = try await open("h264-480i-soft-telecine.mp4")
+    @Test(arguments: ["h264-480i-soft-telecine.mp4", "h264-480i-soft-telecine-bframes.mp4"])
+    func softTelecinedFramesRepeatAField(_ fixture: String) async throws {
+        let clip = try await open(fixture)
         #expect(clip.format.fieldOrder == .progressive)
         #expect(factory.support(for: clip.format) == .hardware)
         let sink = RecordingSink()

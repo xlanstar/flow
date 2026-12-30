@@ -62,6 +62,9 @@ Default: test clips (each <= 2 s) for module and integration tests
                        code is the film frame
   h264-480i-soft-telecine.mp4
                        The same stream in MP4, whose sample durations average the film's 23.976 fps
+  h264-480i-soft-telecine-bframes.mp4
+                       The same film with two B-frames between P-frames: samples last 3 and 2 fields in turn in decode
+                       order, so most do not last as long as their frame is shown
   prores-480i-bff.mov  ProRes 422 Proxy 720x480 29.97 fps interlaced, bottom field first, BT.601, 3 frames, the same
                        fields as h264-1080i-tff.mp4
   vp9-aac.mp4          VP9 profile 0 8-bit with alt-ref frames (hidden, sent in superframes) + AAC 48 kHz stereo
@@ -444,6 +447,18 @@ soft_telecine_h264() {
 
 h264_480i_soft_telecine_ts() { soft_telecine_h264 "$1" -f mpegts; }
 h264_480i_soft_telecine_mp4() { soft_telecine_h264 "$1"; }
+
+# With B-frames only x264 itself knows the times. It rounds them to whole frames of two fields (0, 2, 3, 4, 5, 7, ...),
+# so setts puts each back on the field grid (0, 3, 5, 8, 10, 13, ... fields).
+h264_480i_soft_telecine_bframes_mp4() {
+    local stream="$1.mkv" fields="2*round(%s/2002)-between(mod(round(%s/2002),5),2,3)"
+    ff -f lavfi -i "testsrc2=size=720x480:rate=24000/1001:duration=1" -vf "format=yuv420p,$FIELD_CODE" -f yuv4mpegpipe - |
+        x264 --demuxer y4m --pulldown 32 --preset veryfast --keyint 15 --bframes 2 --b-adapt 0 --crf 22 --range tv \
+            --colorprim smpte170m --transfer smpte170m --colormatrix smpte170m --quiet -o "$stream" - 2>/dev/null
+    ff -i "$stream" -c copy \
+        -bsf:v "setts=time_base=1/60000:prescale=1:pts='1001*(${fields//%s/PTS})':dts='1001*(${fields//%s/DTS})'" "$1"
+    rm -f "$stream"
+}
 
 # prores_ks codes interlaced frames with +ildct and takes the field order from the frames.
 prores_480i_bff() {
@@ -852,6 +867,7 @@ fixture h264-1080i-tff.ts h264_1080i_tff_ts
 fixture mpeg2-480i-tff.mkv mpeg2_480i_tff
 fixture h264-480i-soft-telecine.ts h264_480i_soft_telecine_ts
 fixture h264-480i-soft-telecine.mp4 h264_480i_soft_telecine_mp4
+fixture h264-480i-soft-telecine-bframes.mp4 h264_480i_soft_telecine_bframes_mp4
 fixture prores-480i-bff.mov prores_480i_bff
 fixture vp9-aac.mp4 vp9_aac
 fixture vp9-10bit-pq.mp4 vp9_10bit_pq
