@@ -1,7 +1,7 @@
 // Build-time only (vite.config.ts): trims the client bundle of each doc and tells prerender its chunk.
 import path from "node:path";
 
-import { parseAst, type Plugin } from "vite";
+import { parseSync, type Plugin } from "vite";
 
 import { chunkUrls } from "./vite-chunks.ts";
 
@@ -23,7 +23,8 @@ export function docsBundle(docsDir: string): Plugin[] {
             transform: {
                 filter: { id: docModule },
                 handler(code, id) {
-                    const program = parseAst(code, { lang: "js" });
+                    const { program, errors } = parseSync(id, code, { lang: "js" });
+                    if (errors.length > 0) throw new Error(`${id}: ${errors[0]!.message}`);
                     let out = code;
                     let removed = 0;
                     for (const node of program.body) {
