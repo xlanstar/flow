@@ -4,6 +4,14 @@
 
 ### Added
 
+### Improvement
+
+### Fixed
+
+## [0.3.0] - 2027-01-03
+
+### Added
+
 - Install a module from the website: the Install button of [Community Modules](https://flow.lanstar.dev/modules) opens Flow, which downloads the module and asks you to confirm. It is a `flow://install?id=…` link, which only takes modules on the list (see `docs/cli.md`)
 - Module SDK 0.4.0 (Swift) and 0.2.0 (Rust): a module's Frame Graph nodes can read up to 4 frames before and after the current one and raise the frame rate, for frame interpolation and temporal filters (capability `frame.node.window`, see [Module development](docs/module-sdk.md#node-types)). `TestFilterNode.makeSegment` runs such a node on the GPU in tests. Modules built with earlier SDKs keep working
 
