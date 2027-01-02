@@ -1,13 +1,24 @@
 {
     "modules": [
         {
+            "id": "dev.lanstar.ani4k",
+            "name": "Ani4K & AniSD",
+            "description": "Upscales the luma of animation with Ani4K v2 or AniSD, rewritten in Metal. The weights are CC BY-NC 4.0: no commercial use.",
+            "version": "0.1.0",
+            "abi": 0,
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/Ani4K-v0.1.0/dev.lanstar.ani4k-0.1.0.flowmodule",
+            "sha256": "710eadf6319ccf163dead290b687c029964475097323ef341e28074e585f3c67",
+            "repository": "https://github.com/xlanstar/flow-modules",
+            "license": "MIT AND CC-BY-NC-4.0"
+        },
+        {
             "id": "dev.lanstar.anime4k",
             "name": "Anime4K",
             "description": "Restores and upscales anime with Anime4K, rewritten in Metal.",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "abi": 0,
-            "url": "https://github.com/xlanstar/flow-modules/releases/download/Anime4K-v0.1.0/dev.lanstar.anime4k-0.1.0.flowmodule",
-            "sha256": "ecefe0f0d9de2fbb1e6079b88eab612b775187b1fc55a18c90e63ac7dde7eff3",
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/Anime4K-v0.1.1/dev.lanstar.anime4k-0.1.1.flowmodule",
+            "sha256": "1014b62cf5682adc60dbf353639222f608b604866a3cc4f05dcd3497db122bbe",
             "repository": "https://github.com/xlanstar/flow-modules",
             "license": "MIT"
         },
@@ -15,12 +26,67 @@
             "id": "dev.lanstar.artcnn",
             "name": "ArtCNN",
             "description": "Doubles the luma resolution of anime and illustrations with ArtCNN, rewritten in Metal.",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "abi": 0,
-            "url": "https://github.com/xlanstar/flow-modules/releases/download/ArtCNN-v0.1.0/dev.lanstar.artcnn-0.1.0.flowmodule",
-            "sha256": "3b566174dc4cfe70135fdd6f6f7f5ef3f72b95e07f0b6ecee5d99acac05e6ed0",
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/ArtCNN-v0.1.1/dev.lanstar.artcnn-0.1.1.flowmodule",
+            "sha256": "8d00b23e059a892f76e756078b6a327e7b9f3bfef91a77c01591a14314f1a1a9",
             "repository": "https://github.com/xlanstar/flow-modules",
             "license": "MIT"
+        },
+        {
+            "id": "dev.lanstar.drba",
+            "name": "DRBA",
+            "description": "Interpolates animation to 60 or 120 fps with DistilDRBA, rewritten in Metal. Needs Flow 0.3.0.",
+            "version": "0.1.0",
+            "abi": 0,
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/DRBA-v0.1.0/dev.lanstar.drba-0.1.0.flowmodule",
+            "sha256": "0db72d2ec5bb7a4fb4356e1cb64f15b590e4680cf5693b83a0894d543952e7db",
+            "repository": "https://github.com/xlanstar/flow-modules",
+            "license": "MIT"
+        },
+        {
+            "id": "dev.lanstar.fsrcnnx",
+            "name": "FSRCNNX",
+            "description": "Doubles the luma resolution of live action and animation with FSRCNNX, rewritten in Metal.",
+            "version": "0.1.0",
+            "abi": 0,
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/FSRCNNX-v0.1.0/dev.lanstar.fsrcnnx-0.1.0.flowmodule",
+            "sha256": "0582c65262d284e580a08a16bad1cb739004026d14bca5b9c7d2b38d26cc6c24",
+            "repository": "https://github.com/xlanstar/flow-modules",
+            "license": "LGPL-3.0-or-later"
+        },
+        {
+            "id": "dev.lanstar.k7anime",
+            "name": "k7 Anime",
+            "description": "Upscales modern animation with clean lines with k7 Anime, rewritten in Metal.",
+            "version": "0.1.0",
+            "abi": 0,
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/K7Anime-v0.1.0/dev.lanstar.k7anime-0.1.0.flowmodule",
+            "sha256": "433db4295ef1b493ad7316d93edd7845696fb701e20fb7a46c0b32d5145a54ac",
+            "repository": "https://github.com/xlanstar/flow-modules",
+            "license": "MIT"
+        },
+        {
+            "id": "dev.lanstar.nnedi3",
+            "name": "NNEDI3",
+            "description": "Doubles the luma resolution with NNEDI3, with smooth edges and little aliasing, rewritten in Metal.",
+            "version": "0.1.0",
+            "abi": 0,
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/NNEDI3-v0.1.0/dev.lanstar.nnedi3-0.1.0.flowmodule",
+            "sha256": "ac0fc5fd92dc0fc487338fc5a5c4623b5aee0bb931df1566a2a130bd65ca2c70",
+            "repository": "https://github.com/xlanstar/flow-modules",
+            "license": "GPL-3.0-or-later"
+        },
+        {
+            "id": "dev.lanstar.snapdragon-gsr",
+            "name": "Snapdragon GSR & QuickSRNet",
+            "description": "Fast upscaling with sharpening with Snapdragon GSR, and QuickSRNet for natural images, rewritten in Metal.",
+            "version": "0.1.0",
+            "abi": 0,
+            "url": "https://github.com/xlanstar/flow-modules/releases/download/SnapdragonGSR-v0.1.0/dev.lanstar.snapdragon-gsr-0.1.0.flowmodule",
+            "sha256": "d6c2512c5c6f69846ee16101e8a3772446471a114ff6ef5a314d07f3bf84c2e6",
+            "repository": "https://github.com/xlanstar/flow-modules",
+            "license": "MIT AND BSD-3-Clause"
         }
     ]
 }
