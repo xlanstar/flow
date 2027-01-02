@@ -19,6 +19,32 @@ extension VTVideoDecoderTests {
         #expect(fields == Array(repeating: FrameFields(order: order), count: 30))
     }
 
+    /// A frame whose field POCs are equal is progressive in a stream that may interlace, also after an interlaced one:
+    /// FFmpeg's parser leaves its field order as it was.
+    @Test func parserGivesEachFrameItsOwnFieldOrder() throws {
+        // Main profile, `frame_mbs_only_flag` and `mb_adaptive_frame_field_flag` 0, 4-bit frame_num and POC.
+        let sps = [0x67, 77, 0, 30] + Self.bits("1 1 1 1 010 0 000010100 0001000 0 0 1 0 0")
+        // `bottom_field_pic_order_in_frame_present_flag` 1.
+        let pps = [0x68] + Self.bits("1 1 0 1 1 1 1 0 00 1 1 1 0 0 0")
+        let record = [1, 77, 0, 30, 0xFF, 0xE1, 0, UInt8(sps.count)] + sps + [1, 0, UInt8(pps.count)] + pps
+        var format = VideoFormat(codec: .h264, chromaFormat: .yuv420, chromaBitDepth: 8, size: PixelSize(width: 320, height: 256))
+        format.extradata = record
+        let parser = try PictureParser(format)
+        // IDR slices that differ in `delta_pic_order_cnt_bottom`: 1, then 0.
+        let orders = ["010", "1"].map { delta in
+            let slice = [0x65] + Self.bits("1 0001000 1 0000 0 1 0000 \(delta) 0 0 1111111111111111")
+            return ([0, 0, 0, UInt8(slice.count)] + slice).withUnsafeBytes { parser.picture(of: $0).fields.order }
+        }
+        #expect(orders == [.topFieldFirst, .progressive])
+    }
+
+    /// Bytes of `text`'s binary digits, then the RBSP stop bit.
+    private static func bits(_ text: String) -> [UInt8] {
+        var digits = text.filter { $0 != " " } + "1"
+        digits += String(repeating: "0", count: (8 - digits.count % 8) % 8)
+        return stride(from: 0, to: digits.count, by: 8).compactMap { UInt8(digits.dropFirst($0).prefix(8), radix: 2) }
+    }
+
     /// The hardware decoder takes no interlaced H.264 (M4 Max: `VTDecompressionSessionCreate` fails with -12911), so
     /// `make` throws and the engine falls back to software (docs/codecs.md#video); where it does, frames carry the order.
     @Test(arguments: [("h264-1080i-tff.mp4", FieldOrder.topFieldFirst), ("h264-480i-bff.mp4", .bottomFieldFirst)])

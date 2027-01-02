@@ -25,8 +25,8 @@ Requires: Xcode, curl, shasum.
 USAGE
 }
 
-readonly FFMPEG_VERSION=9.0.3
-readonly FFMPEG_SHA256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+readonly FFMPEG_VERSION=9.1
+readonly FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 readonly FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
 readonly MACOS_MIN=26.0
 readonly ARCH=arm64

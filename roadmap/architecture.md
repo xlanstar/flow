@@ -313,7 +313,7 @@ What exists: [Official modules](../docs/architecture/modules.md#official-modules
 
 - **Bitmap subtitles** (SUB-07): `FFmpegSubtitleDecoderFactory` also decodes them, and a new `FFmpegBitmapSubtitleRendererFactory` draws them.
 - **HLS** (what exists: [FFmpeg](../docs/architecture/modules.md#ffmpeg)):
-  - WebVTT subtitle renditions; the hls demuxer of FFmpeg 9.0.3 ignores `X-TIMESTAMP-MAP`, so unless the media's clock starts at 0, cues come too early or are dropped.
+  - WebVTT subtitle renditions; the hls demuxer of FFmpeg 9.1 ignores `X-TIMESTAMP-MAP`, so unless the media's clock starts at 0, cues come too early or are dropped.
   - Encryption: AES-128, with `MediaOpenerIO` decrypting `crypto` URLs, and SAMPLE-AES.
   - Switching variants by bandwidth.
   - Reading only the chosen variant's first segment when opening, instead of every variant's.

@@ -349,7 +349,7 @@ The demuxer reads through `MediaSource`, with zero-copy packets. It does not cal
 - **Variants** are all listed as tracks, and the one with the highest bandwidth plays, as with mpv's `hls-bitrate=max`; the others are not downloaded after opening. WebVTT renditions are not subtitle tracks: libavformat ignores `X-TIMESTAMP-MAP`, so with MPEG-TS, whose clock rarely starts at 0, cues come too early or are dropped.
 - **Time** starts at 0 with the first packet, also in live streams.
 - **Seeking** goes to the segment that covers the target, then as in MPEG-TS.
-- **Live**: a playlist without `#EXT-X-ENDLIST` has no duration and cannot seek (see [State machine and seeking](engine.md#state-machine-and-seeking)). It starts at the third segment from the end. EVENT playlists can seek; their duration is that of the segments when opened.
+- **Live**: a playlist without `#EXT-X-ENDLIST` has no duration and cannot seek (see [State machine and seeking](engine.md#state-machine-and-seeking)); libavformat could, but only in the segments the playlist still lists. It starts at the third segment from the end. EVENT playlists can seek; their duration is that of the segments when opened.
 - **Errors**: a segment that does not open is skipped. If opening fails, the error carries the last failure's reason, such as a segment's 404.
 
 **Subtitle preroll**: after a seek, libavformat's Matroska demuxer does not send subtitles that began before the landing cluster and still show. With a subtitle track on, Flow reads from a keyframe at least 1 s earlier, as mpv does, and passes on only those subtitles from before the landing point; audio and video packets are the same as without. Subtitles that began even earlier are missing until the next one. MP4 sends them itself.

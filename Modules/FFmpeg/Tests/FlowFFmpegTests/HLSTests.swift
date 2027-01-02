@@ -3,6 +3,9 @@ import FlowMedia
 import FlowModuleAPI
 import FlowTestSupport
 import Foundation
+import libavcodec
+import libavformat
+import libavutil
 import Synchronization
 import Testing
 
@@ -47,10 +50,13 @@ struct HLSTests {
         let lives = Lives()
         let blocked: String?
         let isBlocking = Atomic<Bool>(false)
+        /// By name, before the fixtures.
+        let playlists: [String: Data]
         private let cancelled = Atomic<Bool>(false)
 
-        init(blocked: String? = nil) {
+        init(blocked: String? = nil, playlists: [String: Data] = [:]) {
             self.blocked = blocked
+            self.playlists = playlists
         }
 
         func open(_ url: URL) throws -> any MediaSource {
@@ -63,7 +69,7 @@ struct HLSTests {
                 }
                 throw CancellationError()
             }
-            return try URLSource(url: url, data: Fixtures.data("hls/\(name)"), lives: lives)
+            return try URLSource(url: url, data: playlists[name] ?? Fixtures.data("hls/\(name)"), lives: lives)
         }
 
         func cancel() {
@@ -208,6 +214,61 @@ struct HLSTests {
         let frames = try Self.readAll(demuxer).filter { $0.trackIndex == video.index }.compactMap(\.pts).sorted()
         #expect(frames.count == 60)
         #expect(try #require(frames.first) < MediaTime(seconds: 0.1))
+    }
+
+    /// `ts.m3u8` without `EXT-X-ENDLIST`, of `type`. Loaded again, it is complete. Playback starts at the third segment
+    /// from the end, `ts1.ts`.
+    static func growingPlaylist(type: String?) throws -> FFmpegDemuxer {
+        let complete = try Fixtures.data("hls/ts.m3u8")
+        let text = String(decoding: complete, as: UTF8.self)
+            .replacing("#EXT-X-PLAYLIST-TYPE:VOD\n", with: type.map { "#EXT-X-PLAYLIST-TYPE:\($0)\n" } ?? "")
+            .replacing("#EXT-X-ENDLIST\n", with: "")
+        let source = URLSource(url: base.appending(path: "growing.m3u8"), data: Data(text.utf8))
+        return try FFmpegDemuxer(source: source, opener: FixtureOpener(playlists: ["growing.m3u8": complete]))
+    }
+
+    /// The hls demuxer could seek in the segments a live playlist lists.
+    @Test func livePlaylistStartsAtZeroAndDoesNotSeek() throws {
+        let demuxer = try Self.growingPlaylist(type: nil)
+        #expect(!demuxer.isSeekable)
+        let video = try #require(Self.videoTrack(demuxer))
+        #expect(video.duration == nil)
+        demuxer.setEnabledTracks([video.index])
+        let pts = try #require(try demuxer.readPacket()?.pts)
+        #expect(pts >= .zero && pts < MediaTime(seconds: 0.1), "\(pts.seconds)")
+    }
+
+    /// Time 0 is where playback started, not the segment before; past the last segment, a seek lands in it.
+    @Test func eventPlaylistSeeks() throws {
+        let demuxer = try Self.growingPlaylist(type: "EVENT")
+        #expect(demuxer.isSeekable)
+        let video = try #require(Self.videoTrack(demuxer))
+        #expect(video.duration == MediaTime(seconds: 2))
+        demuxer.setEnabledTracks([video.index])
+        let start = try #require(try demuxer.readPacket()?.pts)
+        for (target, segment) in [(0.0, 0.0), (0.7, 0.5), (1.9, 1.0), (2.0, 1.0)] {
+            try demuxer.seek(to: MediaTime(seconds: target), mode: .exact)
+            let packet = try #require(try demuxer.readPacket())
+            #expect(packet.isKeyframe)
+            #expect(packet.pts == start + MediaTime(value: Int64(segment * 2), timescale: 2), "Seek to \(target) landed at \(packet.pts?.seconds ?? -1)")
+        }
+    }
+
+    /// The hls demuxer counts from the earliest packet of the first segment: audio here, read after the first video
+    /// packet, where media time starts. A seek to the end stays in the playlist, past which the demuxer fails.
+    @Test func timelineSeeksWithinThePlaylist() throws {
+        let format = try #require(avformat_alloc_context())
+        defer { avformat_free_context(format) }
+        let stream = try #require(avformat_new_stream(format, nil))
+        let base = AVRational(num: 1, den: 90_000)
+        (stream.pointee.time_base, stream.pointee.start_time, format.pointee.duration) = (base, 128_000, 2_000_000)
+        var timeline = HLSTimeline()
+        var packet = AVPacket()
+        (packet.pts, packet.dts) = (132_000, 132_000)
+        timeline.place(&packet, stream: 0, timeBases: [base])
+        #expect(packet.pts == 0)
+        #expect(timeline.timestamp(MediaTime(seconds: 1), stream: 0, in: format) == 222_000)
+        #expect(timeline.timestamp(MediaTime(seconds: 2), stream: 0, in: format) == 128_000 + 180_000 - 1)
     }
 
     /// WebVTT renditions are not subtitle tracks: the hls demuxer ignores `X-TIMESTAMP-MAP`. It drops these cues, whose

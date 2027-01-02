@@ -73,6 +73,8 @@ final class PictureParser {
         var outputSize: Int32 = 0
         // Unchanged when the parser finds no slice.
         parser.pointee.output_picture_number = .min
+        // Unchanged in a frame whose field POCs are equal, without `pic_struct` or MBAFF: progressive.
+        parser.pointee.field_order = AV_FIELD_PROGRESSIVE
         _ = av_parser_parse2(
             parser, context, &output, &outputSize, base.assumingMemoryBound(to: UInt8.self), Int32(length), Self.noTimestamp,
             Self.noTimestamp, 0

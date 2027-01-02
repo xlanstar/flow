@@ -134,8 +134,9 @@ final class FFmpegDemuxer: Demuxer {
         let formatName = format.pointee.iformat.map { String(cString: $0.pointee.name) }
         let isTransportStream = formatName == "mpegts"
         isHLS = formatName == "hls"
-        // A live playlist (`AVFMTCTX_UNSEEKABLE`) cannot seek; the playlist's own source is not read by offset again.
-        isSeekable = isHLS ? format.pointee.ctx_flags & AVFMTCTX_UNSEEKABLE == 0 : source.isSeekable
+        // The playlist's own source is not read by offset again. Only a live playlist has no duration; the hls demuxer
+        // seeks in the segments it lists, but they expire (docs/architecture/modules.md#ffmpeg).
+        isSeekable = isHLS ? format.pointee.duration != LibAV.noPTS : source.isSeekable
         if formatName == "aac" {
             // libavformat's `data_offset`, where the first frame starts: `avio_tell`, an inline function in C.
             let start = format.pointee.pb.map { $0.pointee.pos - Int64($0.pointee.buf_end - $0.pointee.buf_ptr) } ?? 0
@@ -413,7 +414,7 @@ final class FFmpegDemuxer: Demuxer {
     /// `av_seek_frame` to media time `time` in `stream`.
     private func seekFormat(stream index: Int, to time: MediaTime, flags: Int32) -> Int32 {
         let timestamp = isHLS
-            ? hlsTimeline.timestamp(time, stream: index, base: timeBases[index], duration: format.pointee.duration)
+            ? hlsTimeline.timestamp(time, stream: index, in: format)
             : LibAV.timestamp(time, timeBases[index])
         return av_seek_frame(format, Int32(index), timestamp, flags)
     }

@@ -22,6 +22,7 @@
 - With frame interpolation to 60 fps or more, drawing no longer makes new textures for almost every frame, which cost CPU time on the render thread
 - Subtitles in Burmese, Khmer, Balinese, and Indic scripts no longer show some letters in the wrong form or place, for example in long Burmese lines
 - HLS playlists with several variants and an `EXT-X-START` tag did not open. They now play
+- Seeking near the end of an HLS stream that is still growing (an `EVENT` playlist) no longer fails
 - The website's page for a missing address follows the dark theme and has a title
 - When the last packet of an AV1 video was damaged, software decoding also lost the few frames before it
 
